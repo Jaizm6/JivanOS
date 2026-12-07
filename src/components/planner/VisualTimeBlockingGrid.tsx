@@ -31,7 +31,6 @@ import {
   Heart,
   ShoppingBag,
   Home,
-  ArrowLeft,
   Flame,
   CheckSquare,
   Palette,
@@ -50,6 +49,8 @@ import {
 } from '../../constants/structuredCatalog';
 import { StructuredIconColorPicker } from '../common/StructuredIconColorPicker';
 import { ScrollableCompactDateStrip } from '../common/ScrollableCompactDateStrip';
+import { BackButton } from '../common/BackButton';
+import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 
 export interface VisualTimeBlockingGridProps {
   selectedDate: string;
@@ -651,7 +652,7 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
 
   const [useAMPM, setUseAMPM] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem('omni_timeline_use_ampm');
+      const saved = localStorage.getItem('jivanos_timeline_use_ampm');
       return saved !== null ? saved === 'true' : true;
     } catch {
       return true;
@@ -659,13 +660,13 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
   });
   useEffect(() => {
     try {
-      localStorage.setItem('omni_timeline_use_ampm', String(useAMPM));
+      localStorage.setItem('jivanos_timeline_use_ampm', String(useAMPM));
     } catch {}
   }, [useAMPM]);
 
   const [colorMode, setColorMode] = useState<TimelineColorMode>(() => {
     try {
-      const saved = localStorage.getItem('omni_timeline_color_mode');
+      const saved = localStorage.getItem('jivanos_timeline_color_mode');
       return saved === 'classic' ? 'classic' : '2channel';
     } catch {
       return '2channel';
@@ -673,7 +674,7 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
   });
   useEffect(() => {
     try {
-      localStorage.setItem('omni_timeline_color_mode', colorMode);
+      localStorage.setItem('jivanos_timeline_color_mode', colorMode);
     } catch {}
   }, [colorMode]);
 
@@ -685,6 +686,10 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
 
   // Active item inspector (on-demand sidecar on Desktop lg+, bottom sheet on Mobile & Tablet)
   const [inspectedItemId, setInspectedItemId] = useState<string | null>(null);
+
+  useBackHandler(Boolean(inspectedItemId), () => setInspectedItemId(null), {
+    priority: BACK_PRIORITY.MODAL,
+  });
 
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
   const [customizingItemId, setCustomizingItemId] = useState<string | null>(null);
@@ -1362,15 +1367,15 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
     return (
       <div className="flex flex-col h-full">
         {/* Clean Top Inspector Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-zinc-800/80 shrink-0">
-          <button
-            type="button"
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 dark:border-zinc-800/80 shrink-0">
+          <BackButton
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{backLabel || 'Back'}</span>
-          </button>
+            variant="ghost"
+            size="sm"
+            ariaLabel="Back"
+            title="Back"
+            className="-ml-1"
+          />
 
           <div className="flex items-center gap-2 text-[11px] font-medium text-slate-400 dark:text-zinc-500">
             <span>{sourceLabel}</span>

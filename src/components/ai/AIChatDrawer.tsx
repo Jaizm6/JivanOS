@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sparkles,
@@ -138,12 +139,16 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
   const [confirmClear, setConfirmClear] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
 
-  const [provider, setProvider] = useState(() => localStorage.getItem('omni_ai_provider') || 'gemini');
-  const [model, setModel] = useState(() => normalizeModelId(localStorage.getItem('omni_ai_model')));
+  useBackHandler(isOpen && showConfig, () => setShowConfig(false), {
+    priority: BACK_PRIORITY.SUB_MODAL,
+  });
+
+  const [provider, setProvider] = useState(() => localStorage.getItem('jivanos_ai_provider') || 'gemini');
+  const [model, setModel] = useState(() => normalizeModelId(localStorage.getItem('jivanos_ai_model')));
   const [apiKey, setApiKey] = useState(
-    () => localStorage.getItem(`omni_custom_${localStorage.getItem('omni_ai_provider') || 'gemini'}_api_key`) || ''
+    () => localStorage.getItem(`jivanos_custom_${localStorage.getItem('jivanos_ai_provider') || 'gemini'}_api_key`) || ''
   );
-  const [baseUrl, setBaseUrl] = useState(() => localStorage.getItem('omni_ai_base_url') || '');
+  const [baseUrl, setBaseUrl] = useState(() => localStorage.getItem('jivanos_ai_base_url') || '');
 
   const [isVerifying, setIsVerifying] = useState(false);
   const [verifyStatus, setVerifyStatus] = useState<{
@@ -165,39 +170,39 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
       setConfirmClear(false);
       return;
     }
-    const savedProvider = localStorage.getItem('omni_ai_provider') || 'gemini';
-    const savedModel = normalizeModelId(localStorage.getItem('omni_ai_model'));
+    const savedProvider = localStorage.getItem('jivanos_ai_provider') || 'gemini';
+    const savedModel = normalizeModelId(localStorage.getItem('jivanos_ai_model'));
     setProvider(savedProvider);
     setModel(savedModel);
-    setApiKey(localStorage.getItem(`omni_custom_${savedProvider}_api_key`) || '');
-    setBaseUrl(localStorage.getItem('omni_ai_base_url') || '');
+    setApiKey(localStorage.getItem(`jivanos_custom_${savedProvider}_api_key`) || '');
+    setBaseUrl(localStorage.getItem('jivanos_ai_base_url') || '');
   }, [isOpen]);
 
   const handleSelectProvider = (newProvider: string) => {
     setProvider(newProvider);
-    localStorage.setItem('omni_ai_provider', newProvider);
+    localStorage.setItem('jivanos_ai_provider', newProvider);
     const matched = AI_PROVIDERS.find(p => p.id === newProvider);
     const defaultMod = matched ? matched.defaultModel : 'gemini-4-hydrogen';
     setModel(defaultMod);
-    localStorage.setItem('omni_ai_model', defaultMod);
-    setApiKey(localStorage.getItem(`omni_custom_${newProvider}_api_key`) || '');
+    localStorage.setItem('jivanos_ai_model', defaultMod);
+    setApiKey(localStorage.getItem(`jivanos_custom_${newProvider}_api_key`) || '');
     setVerifyStatus({ tested: false, success: false, message: '' });
   };
 
   const handleSelectModel = (newModel: string) => {
     setModel(newModel);
-    localStorage.setItem('omni_ai_model', newModel);
+    localStorage.setItem('jivanos_ai_model', newModel);
     setVerifyStatus({ tested: false, success: false, message: '' });
   };
 
   const handleSaveConfig = () => {
-    localStorage.setItem('omni_ai_provider', provider);
-    localStorage.setItem('omni_ai_model', model);
-    localStorage.setItem(`omni_custom_${provider}_api_key`, apiKey.trim());
+    localStorage.setItem('jivanos_ai_provider', provider);
+    localStorage.setItem('jivanos_ai_model', model);
+    localStorage.setItem(`jivanos_custom_${provider}_api_key`, apiKey.trim());
     if (baseUrl.trim()) {
-      localStorage.setItem('omni_ai_base_url', baseUrl.trim());
+      localStorage.setItem('jivanos_ai_base_url', baseUrl.trim());
     } else {
-      localStorage.removeItem('omni_ai_base_url');
+      localStorage.removeItem('jivanos_ai_base_url');
     }
     pushNotification('Model Updated', `Active model set to ${formatSelectedModelName(model)}`, 'system');
     handleTestConnection();

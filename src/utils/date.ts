@@ -5,7 +5,7 @@
  */
 
 export function getStoredTimezone(): string {
-  try { return localStorage.getItem('omni_timezone') || 'Asia/Kolkata'; } catch { return 'Asia/Kolkata'; }
+  try { return localStorage.getItem('jivanos_timezone') || 'Asia/Kolkata'; } catch { return 'Asia/Kolkata'; }
 }
 
 export function getNowInStoredTimezone(): Date {

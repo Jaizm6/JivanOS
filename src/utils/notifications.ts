@@ -106,9 +106,9 @@ export class NotificationService {
         navigator.serviceWorker.addEventListener('message', event => {
           const { type, taskId } = event.data || {};
           if (type === 'NOTIFICATION_ACTION_SNOOZE' && taskId) {
-            window.dispatchEvent(new CustomEvent('omnilifeos_snooze_task', { detail: { taskId } }));
+            window.dispatchEvent(new CustomEvent('jivanos_snooze_task', { detail: { taskId } }));
           } else if (type === 'NOTIFICATION_ACTION_COMPLETE' && taskId) {
-            window.dispatchEvent(new CustomEvent('omnilifeos_complete_task', { detail: { taskId } }));
+            window.dispatchEvent(new CustomEvent('jivanos_complete_task', { detail: { taskId } }));
           }
         });
       }
@@ -175,9 +175,9 @@ export class NotificationService {
           const taskId = event?.notification?.extra?.taskId;
           if (!taskId) return;
           if (actionId === 'complete') {
-            window.dispatchEvent(new CustomEvent('omnilifeos_complete_task', { detail: { taskId } }));
+            window.dispatchEvent(new CustomEvent('jivanos_complete_task', { detail: { taskId } }));
           } else if (actionId === 'snooze') {
-            window.dispatchEvent(new CustomEvent('omnilifeos_snooze_task', { detail: { taskId } }));
+            window.dispatchEvent(new CustomEvent('jivanos_snooze_task', { detail: { taskId } }));
           }
         });
       }

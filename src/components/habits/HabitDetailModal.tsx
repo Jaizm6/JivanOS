@@ -27,6 +27,8 @@ import { InlineTagMeta } from '../common/TagVisuals';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import { FORM_SPRING, FORM_EXIT_TRANSITION, CRISP_TRANSFORM_TEMPLATE } from '../common/FormPrimitives';
 import { showAndroidToast } from '../common/AndroidToast';
+import { BackButton } from '../common/BackButton';
+import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 
 interface HabitDetailModalProps {
   habit: Habit;
@@ -58,6 +60,11 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [notesExpanded, setNotesExpanded] = useState(false);
+
+  useBackHandler(true, onClose, { priority: BACK_PRIORITY.MODAL });
+  useBackHandler(showDeleteConfirm, () => setShowDeleteConfirm(false), {
+    priority: BACK_PRIORITY.SUB_MODAL,
+  });
 
   const isDark =
     theme === 'dark' ||
@@ -476,19 +483,18 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
         }}
       >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <button
-            type="button"
+          <BackButton
             onClick={onClose}
-            aria-label="Back to habits"
-            className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer border active:scale-95"
+            variant="custom"
+            size="lg"
+            ariaLabel="Back"
+            title="Back"
             style={{
               backgroundColor: themeStyles.backBtnBg,
               color: themeStyles.backBtnColor,
               borderColor: themeStyles.backBtnBorder,
             }}
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
+          />
 
           <div
             className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border"

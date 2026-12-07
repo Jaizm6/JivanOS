@@ -8,7 +8,6 @@ import {
   X,
   Check,
   AlertTriangle,
-  ArrowLeft,
   ChevronRight,
   CheckSquare,
   Flame,
@@ -33,6 +32,7 @@ import { GoalEditModal } from '../goals/GoalEditModal';
 import { formatLocalDate } from '../../utils/date';
 import { haptics } from '../../utils/haptics';
 import { soundEngine } from '../../utils/audio';
+import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 
 type TagFilter = 'all' | 'used' | 'unused';
 type DetailTab = 'all' | 'tasks' | 'habits' | 'goals';
@@ -144,6 +144,10 @@ export const TagsManager: React.FC = () => {
     return tags.find(t => cleanTagName(t.name).toLowerCase() === cleanTarget) || null;
   }, [tags, selectedTagName]);
 
+  useBackHandler(Boolean(selectedTagObj), () => setSelectedTagName(null), {
+    priority: BACK_PRIORITY.SUBVIEW,
+  });
+
   const usedCount = useMemo(
     () => tags.filter(t => getLinked(t.name).total > 0).length,
     [tags, linkedMap]
@@ -248,19 +252,9 @@ export const TagsManager: React.FC = () => {
           data-tonal-tone="neutral"
           className="p-2.5 sm:p-3 rounded-[20px] space-y-2 w-full min-w-0"
         >
-          {/* Row 1: Back + Tag Identity + Edit/Delete + Add Linked Task */}
+          {/* Row 1: Tag Identity + Edit/Delete + Add Linked Task */}
           <div className="flex items-center justify-between gap-2 w-full min-w-0">
             <div className="flex items-center gap-2 min-w-0 flex-1">
-              <button
-                type="button"
-                onClick={() => setSelectedTagName(null)}
-                className="h-8 px-2.5 rounded-full bg-[#f3f6fc] dark:bg-zinc-900 hover:bg-slate-200/80 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-200 text-xs font-bold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
-                title="Back to all tags"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Tags</span>
-              </button>
-
               <PetalShapeBadge
                 shape={shape}
                 sizeClass="w-8 h-8"

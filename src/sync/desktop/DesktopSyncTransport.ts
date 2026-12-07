@@ -26,9 +26,21 @@ import {
   runDesktopOAuthLoopback,
 } from '../../desktop/OAuthLoopback';
 import {
+  clearInMemoryGDriveToken,
+  setInMemoryGDriveProfile,
+  setInMemoryGDriveToken,
+} from '../../lib/googleAuth';
+import {
   sendDesktopSyncNotification,
   updateTraySyncTooltip,
 } from '../../desktop/TrayService';
+
+function syncGDriveMemoryCache(bundle: DesktopOAuthTokenBundle | null | undefined): void {
+  if (!bundle?.accessToken) return;
+  const expiresInSec = Math.max(60, Math.floor(((bundle.expiresAt || 0) - Date.now()) / 1000));
+  setInMemoryGDriveToken(bundle.accessToken, expiresInSec);
+  setInMemoryGDriveProfile(bundle.email || null, bundle.name || null);
+}
 
 /**
  * Synchronously reads cached desktop OAuth profile metadata from the in-memory
@@ -75,7 +87,8 @@ export interface DesktopSyncBridge {
 
 const GDRIVE_FILES_ENDPOINT = 'https://www.googleapis.com/drive/v3/files';
 const GDRIVE_UPLOAD_ENDPOINT = 'https://www.googleapis.com/upload/drive/v3/files';
-const GDRIVE_BACKUP_NAME = 'backup.json';
+const GDRIVE_SYNC_NAME = 'jivanos-sync.enc';
+const GDRIVE_LEGACY_BACKUP_NAME = 'backup.json';
 
 async function fetchGoogleProfile(accessToken: string): Promise<{ name: string; email: string }> {
   const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
@@ -102,12 +115,13 @@ async function fetchDropboxProfile(accessToken: string): Promise<{ name: string;
   };
 }
 
-async function findGDriveBackupFile(
-  accessToken: string
+async function findGDriveFileByName(
+  accessToken: string,
+  fileName: string
 ): Promise<{ id: string; modifiedTime: string; size: number } | null> {
-  const q = encodeURIComponent(`name='${GDRIVE_BACKUP_NAME}' and trashed=false`);
+  const q = encodeURIComponent(`name='${fileName}' and trashed=false`);
   const res = await fetch(
-    `${GDRIVE_FILES_ENDPOINT}?spaces=appDataFolder&q=${q}&fields=files(id,name,modifiedTime,size)&pageSize=1`,
+    `${GDRIVE_FILES_ENDPOINT}?spaces=appDataFolder&q=${q}&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime,size)&pageSize=1`,
     { headers: { Authorization: `Bearer ${accessToken}` } }
   );
   if (!res.ok) return null;
@@ -119,6 +133,15 @@ async function findGDriveBackupFile(
     modifiedTime: String(file.modifiedTime || new Date().toISOString()),
     size: Number(file.size || 0),
   };
+}
+
+async function findGDriveBackupFile(
+  accessToken: string,
+  allowLegacyFallback = true
+): Promise<{ id: string; modifiedTime: string; size: number } | null> {
+  const primary = await findGDriveFileByName(accessToken, GDRIVE_SYNC_NAME);
+  if (primary || !allowLegacyFallback) return primary;
+  return findGDriveFileByName(accessToken, GDRIVE_LEGACY_BACKUP_NAME);
 }
 
 function createTauriDesktopSyncBridge(): DesktopSyncBridge {
@@ -141,7 +164,8 @@ function createTauriDesktopSyncBridge(): DesktopSyncBridge {
       };
       await KeychainService.setToken(providerId, JSON.stringify(enriched));
       if (providerId === 'gdrive') {
-        updateStoredDriveSyncMeta({ lastError: null });
+        syncGDriveMemoryCache(enriched);
+        updateStoredDriveSyncMeta({ wasConnected: true, lastError: null });
       } else {
         updateStoredDropboxSyncMeta({ lastError: null });
       }
@@ -157,7 +181,14 @@ function createTauriDesktopSyncBridge(): DesktopSyncBridge {
     async silentReAuth(providerId: SyncProviderId): Promise<SyncAccount | null> {
       if (providerId !== 'gdrive' && providerId !== 'dropbox') return null;
       const bundle = await getValidDesktopOAuthToken(providerId);
-      if (!bundle?.accessToken) return null;
+      if (!bundle?.accessToken) {
+        if (providerId === 'gdrive') clearInMemoryGDriveToken();
+        return null;
+      }
+      if (providerId === 'gdrive') {
+        syncGDriveMemoryCache(bundle);
+        updateStoredDriveSyncMeta({ wasConnected: true });
+      }
       const name = bundle.name || (providerId === 'gdrive' ? 'Google Drive' : 'Dropbox');
       const email = bundle.email || '';
       return {
@@ -175,7 +206,9 @@ function createTauriDesktopSyncBridge(): DesktopSyncBridge {
     async disconnect(providerId: SyncProviderId): Promise<void> {
       await KeychainService.deleteToken(providerId);
       if (providerId === 'gdrive') {
+        clearInMemoryGDriveToken();
         updateStoredDriveSyncMeta({
+          wasConnected: false,
           lastSyncedAt: null,
           lastFileSizeBytes: null,
           lastError: null,
@@ -204,6 +237,7 @@ function createTauriDesktopSyncBridge(): DesktopSyncBridge {
         if (!bundle?.accessToken) {
           throw new Error(`Reconnect ${providerId} to resume desktop sync.`);
         }
+        if (providerId === 'gdrive') syncGDriveMemoryCache(bundle);
 
         const sizeBytes = new TextEncoder().encode(payloadJson).byteLength;
 
@@ -239,12 +273,12 @@ function createTauriDesktopSyncBridge(): DesktopSyncBridge {
           return { lastModified, fileSizeBytes };
         }
 
-        // Google Drive AppDataFolder upload/update
-        const existing = await findGDriveBackupFile(bundle.accessToken);
+        // Google Drive AppDataFolder upload/update (jivanos-sync.enc)
+        const existing = await findGDriveFileByName(bundle.accessToken, GDRIVE_SYNC_NAME);
         const boundary = `jivanos_desktop_${Date.now()}`;
         const metadata = existing
-          ? { name: GDRIVE_BACKUP_NAME, mimeType: 'application/json' }
-          : { name: GDRIVE_BACKUP_NAME, parents: ['appDataFolder'], mimeType: 'application/json' };
+          ? { name: GDRIVE_SYNC_NAME, mimeType: 'application/json' }
+          : { name: GDRIVE_SYNC_NAME, parents: ['appDataFolder'], mimeType: 'application/json' };
 
         const multipartBody = [
           `--${boundary}`,
@@ -302,6 +336,7 @@ function createTauriDesktopSyncBridge(): DesktopSyncBridge {
       if (!bundle?.accessToken) {
         throw new Error(`Reconnect ${providerId} before restoring.`);
       }
+      if (providerId === 'gdrive') syncGDriveMemoryCache(bundle);
 
       if (providerId === 'dropbox') {
         const res = await fetch('https://content.dropboxapi.com/2/files/download', {
@@ -352,6 +387,7 @@ function createTauriDesktopSyncBridge(): DesktopSyncBridge {
       if (providerId !== 'gdrive' && providerId !== 'dropbox') return null;
       const bundle = await getValidDesktopOAuthToken(providerId);
       if (!bundle?.accessToken) return null;
+      if (providerId === 'gdrive') syncGDriveMemoryCache(bundle);
 
       if (providerId === 'dropbox') {
         const res = await fetch('https://api.dropboxapi.com/2/files/get_metadata', {

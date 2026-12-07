@@ -91,8 +91,8 @@ export const ActiveAlarmBanner: React.FC = () => {
     const syncStyle = () => {
       setAlarmPopupStyle(soundEngine.getAlarmPopupStyle());
     };
-    window.addEventListener('omni_popup_style_changed', syncStyle);
-    return () => window.removeEventListener('omni_popup_style_changed', syncStyle);
+    window.addEventListener('jivanos_popup_style_changed', syncStyle);
+    return () => window.removeEventListener('jivanos_popup_style_changed', syncStyle);
   }, []);
 
   // Listen for custom trigger events across the entire application
@@ -117,9 +117,9 @@ export const ActiveAlarmBanner: React.FC = () => {
       soundEngine.playAlarmChime();
     };
 
-    window.addEventListener('omnilifeos_trigger_alarm' as any, handleTrigger);
+    window.addEventListener('jivanos_trigger_alarm' as any, handleTrigger);
     return () => {
-      window.removeEventListener('omnilifeos_trigger_alarm' as any, handleTrigger);
+      window.removeEventListener('jivanos_trigger_alarm' as any, handleTrigger);
     };
   }, []);
 
@@ -246,7 +246,7 @@ export const ActiveAlarmBanner: React.FC = () => {
       handleDismiss(id, 'snoozed');
       setTimeout(() => {
         window.dispatchEvent(
-          new CustomEvent('omnilifeos_trigger_alarm', { detail: alertToSnooze })
+          new CustomEvent('jivanos_trigger_alarm', { detail: alertToSnooze })
         );
       }, minutes * 60 * 1000);
     }

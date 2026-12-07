@@ -7,7 +7,7 @@ All notable changes to **JivanOS** (`https://github.com/Jaizm6/JivanOS`) are doc
 ## [3.0.0] — 2026-11-18
 
 ### Android APK & Release Pipeline
-- **In-Place APK Upgrades (`com.jivanos.lifesystem`)**: Pinned deterministic Android APK signing (`signingConfigs.debug` and `signingConfigs.release` in `.github/workflows/build-android-apk.yml`) using the repository's base64 keystore so every release from `v3.0.0` onward installs cleanly over the previous version without signature conflict errors.
+- **In-Place APK Upgrades (`com.jaiz.jivanos`)**: Pinned deterministic Android APK signing (`signingConfigs.debug` and `signingConfigs.release` in `.github/workflows/build-android-apk.yml`) using the repository's base64 keystore so every release from `v3.0.0` onward installs cleanly over the previous version without signature conflict errors.
 - **Versioned Release Automation**: Automated `versionCode` (`30000 + GITHUB_RUN_NUMBER`) and `versionName` (`3.0.<run>`) generation with `apksigner` certificate verification during GitHub Actions builds.
 - **One-Time Migration Note**: Users upgrading from legacy `v2.1.x` builds should export a local JSON backup (or sync to a drive), uninstall `v2.1.x` once, and install `v3.0.0`. All future updates from `v3.0.0+` upgrade seamlessly in place.
 
@@ -26,7 +26,7 @@ All notable changes to **JivanOS** (`https://github.com/Jaizm6/JivanOS`) are doc
 ---
 
 ## [2.1.7] — Legacy Signed Build Lineage
-- Prior Android release build (`com.jivanos.lifesystem`) built before deterministic CI signing keystore pinning.
+- Prior Android release build (`com.jaiz.jivanos`) built before deterministic CI signing keystore pinning.
 - Introduced Material 3 Expressive themes, Sound Synthesizer channels, Eisenhower Matrix, Medication dose logs, Hydration adaptive reminders, and Universal Export Hub.
 
 ## [2.0.0] — Cross-Platform Life OS Foundation

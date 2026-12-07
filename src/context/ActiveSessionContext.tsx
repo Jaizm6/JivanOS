@@ -46,14 +46,14 @@ const defaultEmptySession: ActiveSessionState = {
 export const ActiveSessionProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [sessions, setSessions] = useState<ActiveSessionState[]>(() => {
     try {
-      const savedSessions = localStorage.getItem('omni_active_sessions');
+      const savedSessions = localStorage.getItem('jivanos_active_sessions');
       if (savedSessions) {
         const parsed = JSON.parse(savedSessions);
         if (Array.isArray(parsed) && parsed.length > 0) {
           return parsed.map((s: ActiveSessionState) => ({ ...s, isRunning: false }));
         }
       }
-      const savedSingle = localStorage.getItem('omni_active_session');
+      const savedSingle = localStorage.getItem('jivanos_active_session');
       if (savedSingle) {
         const parsed = JSON.parse(savedSingle);
         if (parsed && parsed.activeId) {
@@ -75,11 +75,11 @@ export const ActiveSessionProvider: React.FC<{ children: ReactNode }> = ({ child
   useEffect(() => {
     const timer = setTimeout(() => {
       try {
-        localStorage.setItem('omni_active_sessions', JSON.stringify(sessions));
+        localStorage.setItem('jivanos_active_sessions', JSON.stringify(sessions));
         if (sessions.length > 0) {
-          localStorage.setItem('omni_active_session', JSON.stringify(session));
+          localStorage.setItem('jivanos_active_session', JSON.stringify(session));
         } else {
-          localStorage.removeItem('omni_active_session');
+          localStorage.removeItem('jivanos_active_session');
         }
       } catch {}
     }, 1500);
@@ -197,8 +197,8 @@ export const ActiveSessionProvider: React.FC<{ children: ReactNode }> = ({ child
         setIsPiPVisible(false);
         setActiveSessionIndex(0);
         try {
-          localStorage.removeItem('omni_active_sessions');
-          localStorage.removeItem('omni_active_session');
+          localStorage.removeItem('jivanos_active_sessions');
+          localStorage.removeItem('jivanos_active_session');
         } catch {}
       } else {
         setActiveSessionIndex(curr => Math.min(curr, Math.max(0, filtered.length - 1)));

@@ -21,12 +21,13 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Lightweight Google Drive REST v3 AppDataFolder client using pure Android HttpURLConnection.
- * Stores and reads a single hidden file: appDataFolder/backup.json
+ * Stores and reads a single hidden file: appDataFolder/jivanos-sync.enc (with backup.json fallback)
  * Scope: https://www.googleapis.com/auth/drive.appdata ONLY.
  */
 public class JivanDriveAppDataClient {
 
     public static final String DRIVE_APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
+    public static final String SYNC_FILENAME = "jivanos-sync.enc";
     public static final String BACKUP_FILENAME = "backup.json";
     public static final String PREFS_NAME = "jivanos_drive_sync_prefs";
     public static final String KEY_LAST_MODIFIED = "last_modified";
@@ -86,8 +87,14 @@ public class JivanDriveAppDataClient {
     }
 
     public static SyncFileInfo findBackupFile(String accessToken) throws Exception {
+        SyncFileInfo primary = findFileByName(accessToken, SYNC_FILENAME);
+        if (primary != null) return primary;
+        return findFileByName(accessToken, BACKUP_FILENAME);
+    }
+
+    public static SyncFileInfo findFileByName(String accessToken, String fileName) throws Exception {
         String query = URLEncoder.encode(
-                "name = '" + BACKUP_FILENAME + "' and trashed = false",
+                "name = '" + fileName + "' and trashed = false",
                 "UTF-8"
         );
         String urlStr = "https://www.googleapis.com/drive/v3/files"
@@ -133,7 +140,7 @@ public class JivanDriveAppDataClient {
         byte[] contentBytes = (jsonPayload != null ? jsonPayload : "{}")
                 .getBytes(StandardCharsets.UTF_8);
 
-        SyncFileInfo existing = findBackupFile(accessToken);
+        SyncFileInfo existing = findFileByName(accessToken, SYNC_FILENAME);
         HttpURLConnection conn;
 
         if (existing != null) {
@@ -156,7 +163,7 @@ public class JivanDriveAppDataClient {
             }
         } else {
             String boundary = "jivanos_appdata_boundary_" + System.currentTimeMillis();
-            String metadataJson = "{\"name\":\"" + BACKUP_FILENAME
+            String metadataJson = "{\"name\":\"" + SYNC_FILENAME
                     + "\",\"parents\":[\"appDataFolder\"],\"mimeType\":\"application/json\"}";
 
             ByteArrayOutputStream bodyStream = new ByteArrayOutputStream();

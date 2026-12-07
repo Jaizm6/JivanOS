@@ -528,9 +528,9 @@ interface StripPrefs {
 }
 
 const getPrefKeys = (storageKey: string) => ({
-  finish: `omni_date_strip_finish_${storageKey}`,
-  shape: `omni_date_strip_shape_id_${storageKey}`,
-  theme: `omni_date_strip_theme_${storageKey}`,
+  finish: `jivanos_date_strip_finish_${storageKey}`,
+  shape: `jivanos_date_strip_shape_id_${storageKey}`,
+  theme: `jivanos_date_strip_theme_${storageKey}`,
 });
 
 const readStripPrefs = (
@@ -550,20 +550,20 @@ const readStripPrefs = (
   try {
     const savedFinish =
       localStorage.getItem(keys.finish) ??
-      (allowLegacyFallback ? localStorage.getItem('omni_date_strip_shape') : null);
+      (allowLegacyFallback ? localStorage.getItem('jivanos_date_strip_shape') : null);
     if (savedFinish === 'dualtone' || savedFinish === 'expressive') finish = 'dualtone';
     else if (savedFinish === 'tonal' || savedFinish === 'soft' || savedFinish === 'split') finish = savedFinish;
     else if (savedFinish === 'clean') finish = 'clean';
 
     const savedShape = (localStorage.getItem(keys.shape) ??
-      (allowLegacyFallback ? localStorage.getItem('omni_date_strip_geo_shape') : null)) as StripShapeId | null;
+      (allowLegacyFallback ? localStorage.getItem('jivanos_date_strip_geo_shape') : null)) as StripShapeId | null;
     if (savedShape && ALL_SHAPES.some(s => s.id === savedShape)) {
       shape = savedShape;
     }
 
     const savedTheme =
       localStorage.getItem(keys.theme) ??
-      (allowLegacyFallback ? localStorage.getItem('omni_date_strip_theme') : null);
+      (allowLegacyFallback ? localStorage.getItem('jivanos_date_strip_theme') : null);
     if (savedTheme && PALETTES[savedTheme]) {
       theme = savedTheme;
     } else if (savedTheme && LEGACY_THEME_MAP[savedTheme]) {

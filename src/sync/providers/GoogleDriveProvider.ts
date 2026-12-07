@@ -4,7 +4,7 @@
  * Implements the shared SyncProvider contract across:
  * - Android: Capacitor JivanGoogleDrivePlugin (Google Sign-In SDK + Drive appDataFolder + WorkManager)
  * - Desktop (Electron/Tauri): Native DesktopSyncBridge (loopback OAuth PKCE + OS keychain + Node/Rust HTTP)
- * - Web / Desktop PWA: Firebase Auth GoogleAuthProvider (in-memory token) + fetch Drive REST API v3
+ * - Web / Desktop PWA: Google Identity Services (GIS) in-memory token + fetch Drive REST API v3
  */
 
 import {
@@ -14,9 +14,10 @@ import {
   buildDriveBackupEnvelope,
   connectGoogleDrive,
   disconnectGoogleDrive,
+  encryptDrivePayloadIfConfigured,
   getConnectedDriveAccount,
   getLastSyncInfo as getDriveLastSyncInfo,
-  parseDriveBackupEnvelope,
+  parseDriveBackupEnvelopeAsync,
   restoreFromDrive,
   silentReAuthGoogleDrive,
 } from '../../utils/googleDriveSync';
@@ -70,7 +71,8 @@ export class GoogleDriveSyncProvider implements SyncProvider {
     const desktop = getDesktopSyncTransport();
     if (desktop) {
       const envelope = buildDriveBackupEnvelope(data);
-      return desktop.backup(this.id, JSON.stringify(envelope));
+      const encoded = await encryptDrivePayloadIfConfigured(envelope);
+      return desktop.backup(this.id, encoded);
     }
     return backupToDrive(data);
   }
@@ -82,7 +84,7 @@ export class GoogleDriveSyncProvider implements SyncProvider {
       if (!raw.found || !raw.content) {
         return { found: false, envelope: null, lastModified: null, fileSizeBytes: 0 };
       }
-      const envelope = parseDriveBackupEnvelope(raw.content);
+      const envelope = await parseDriveBackupEnvelopeAsync(raw.content);
       return {
         found: Boolean(envelope),
         envelope,

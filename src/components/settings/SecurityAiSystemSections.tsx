@@ -254,42 +254,42 @@ export const AiSettingsSection: React.FC<AiSettingsSectionProps> = ({
   const [model, setModel] = useState(selectedAiModelInput);
   const [baseUrlInput, setBaseUrlInput] = useState(() => {
     try {
-      return localStorage.getItem('omni_ai_base_url') || 'https://api.openai.com/v1';
+      return localStorage.getItem('jivanos_ai_base_url') || 'https://api.openai.com/v1';
     } catch {
       return 'https://api.openai.com/v1';
     }
   });
   const [customGeminiKey, setCustomGeminiKey] = useState(() => {
     try {
-      return localStorage.getItem('omni_custom_gemini_api_key') || '';
+      return localStorage.getItem('jivanos_custom_gemini_api_key') || '';
     } catch {
       return '';
     }
   });
   const [customOpenaiKey, setCustomOpenaiKey] = useState(() => {
     try {
-      return localStorage.getItem('omni_custom_openai_api_key') || '';
+      return localStorage.getItem('jivanos_custom_openai_api_key') || '';
     } catch {
       return '';
     }
   });
   const [customDeepseekKey, setCustomDeepseekKey] = useState(() => {
     try {
-      return localStorage.getItem('omni_custom_deepseek_api_key') || '';
+      return localStorage.getItem('jivanos_custom_deepseek_api_key') || '';
     } catch {
       return '';
     }
   });
   const [customQwenKey, setCustomQwenKey] = useState(() => {
     try {
-      return localStorage.getItem('omni_custom_qwen_api_key') || '';
+      return localStorage.getItem('jivanos_custom_qwen_api_key') || '';
     } catch {
       return '';
     }
   });
   const [customLocalKey, setCustomLocalKey] = useState(() => {
     try {
-      return localStorage.getItem('omni_custom_local_api_key') || 'ollama';
+      return localStorage.getItem('jivanos_custom_local_api_key') || 'ollama';
     } catch {
       return 'ollama';
     }
@@ -320,14 +320,14 @@ export const AiSettingsSection: React.FC<AiSettingsSectionProps> = ({
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      localStorage.setItem('omni_ai_provider', provider);
-      localStorage.setItem('omni_ai_model', model);
-      localStorage.setItem('omni_ai_base_url', baseUrlInput.trim());
-      localStorage.setItem('omni_custom_gemini_api_key', customGeminiKey.trim());
-      localStorage.setItem('omni_custom_openai_api_key', customOpenaiKey.trim());
-      localStorage.setItem('omni_custom_deepseek_api_key', customDeepseekKey.trim());
-      localStorage.setItem('omni_custom_qwen_api_key', customQwenKey.trim());
-      localStorage.setItem('omni_custom_local_api_key', customLocalKey.trim());
+      localStorage.setItem('jivanos_ai_provider', provider);
+      localStorage.setItem('jivanos_ai_model', model);
+      localStorage.setItem('jivanos_ai_base_url', baseUrlInput.trim());
+      localStorage.setItem('jivanos_custom_gemini_api_key', customGeminiKey.trim());
+      localStorage.setItem('jivanos_custom_openai_api_key', customOpenaiKey.trim());
+      localStorage.setItem('jivanos_custom_deepseek_api_key', customDeepseekKey.trim());
+      localStorage.setItem('jivanos_custom_qwen_api_key', customQwenKey.trim());
+      localStorage.setItem('jivanos_custom_local_api_key', customLocalKey.trim());
 
       onAiSummaryChange(provider, model);
       setAiSettingsMsg('Saved');
@@ -533,7 +533,7 @@ export const RegionalScheduleSection: React.FC<RegionalScheduleSectionProps> = (
   const handleSaveTimezone = (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      localStorage.setItem('omni_timezone', tz);
+      localStorage.setItem('jivanos_timezone', tz);
       onTimezoneChange(tz);
       setTimezoneMsg('Saved');
       setTimeout(() => setTimezoneMsg(''), 2500);
@@ -558,7 +558,7 @@ export const RegionalScheduleSection: React.FC<RegionalScheduleSectionProps> = (
                 const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
                 if (detected) {
                   setTz(detected);
-                  localStorage.setItem('omni_timezone', detected);
+                  localStorage.setItem('jivanos_timezone', detected);
                   onTimezoneChange(detected);
                   setTimezoneMsg('Auto-detected');
                   setTimeout(() => setTimezoneMsg(''), 2500);

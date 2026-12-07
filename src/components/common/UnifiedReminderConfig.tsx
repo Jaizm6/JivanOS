@@ -61,7 +61,7 @@ export const UnifiedReminderConfig: React.FC<UnifiedReminderConfigProps> = ({
       soundEngine.playAlarmChime();
       // Trigger ActiveAlarmBanner with audible chime and snooze/action controls (Big notification only)
       window.dispatchEvent(
-        new CustomEvent('omnilifeos_trigger_alarm', {
+        new CustomEvent('jivanos_trigger_alarm', {
           detail: {
             id: `test-${Date.now()}`,
             source: sourceType,
@@ -76,7 +76,7 @@ export const UnifiedReminderConfig: React.FC<UnifiedReminderConfigProps> = ({
       soundEngine.playSuccessChime();
       // Dispatch in-app toast notification (Small notification only)
       window.dispatchEvent(
-        new CustomEvent('omnilifeos_push_toast', {
+        new CustomEvent('jivanos_push_toast', {
           detail: {
             title: `🔔 Test Reminder: ${titleForTest || 'Reminder'}`,
             body: `Scheduled for ${isAllDay ? 'All Day' : dueTime} (${reminderTiming.replace('_', ' ')}) • Repeat: ${repeatType !== 'none' ? repeatType : 'None'}`,

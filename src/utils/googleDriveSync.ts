@@ -8,11 +8,11 @@
  *    - Silent re-auth on launch
  *    - WorkManager background autoSync(intervalMinutes)
  * 2) Web / Desktop / PWA:
- *    - Firebase Auth GoogleAuthProvider with drive.appdata ONLY
+ *    - Direct Google Identity Services (GIS) OAuth with drive.appdata ONLY
  *    - Strict in-memory OAuth access token cache (never stored in localStorage/sessionStorage)
- *    - Google Drive REST API v3 against hidden `appDataFolder/backup.json`
+ *    - Google Drive REST API v3 against hidden `appDataFolder/jivanos-sync.enc`
  *
- * Backup file envelope (appDataFolder/backup.json):
+ * Backup file envelope (appDataFolder/jivanos-sync.enc):
  * {
  *   "schemaVersion": 1,
  *   "app": "JivanOS",
@@ -27,16 +27,22 @@ import {
   mergeQuoteSyncData,
 } from './quoteSync';
 import {
-  connectGoogleDriveWithFirebase,
-  gdriveAuth,
+  clearInMemoryGDriveToken,
+  connectGoogleDriveWithGIS,
+  disconnectGoogleDriveTauri,
   getInMemoryGDriveDisplayName,
   getInMemoryGDriveEmail,
   getInMemoryGDriveToken,
+  getValidTauriDriveToken,
   isCapacitorNative,
-  revokeWebGDriveToken,
-} from '../lib/firebase';
+  isTauriDesktop,
+} from '../lib/googleAuth';
+import { KeychainService } from '../desktop/KeychainService';
+import { decryptText, encryptText } from './crypto';
 
-export const DRIVE_BACKUP_FILENAME = 'backup.json';
+export const DRIVE_SYNC_FILENAME = 'jivanos-sync.enc';
+export const DRIVE_LEGACY_BACKUP_FILENAME = 'backup.json';
+export const DRIVE_BACKUP_FILENAME = DRIVE_SYNC_FILENAME;
 export const DRIVE_SYNC_META_KEY = 'jivanos_gdrive_sync_meta_v1';
 export const DRIVE_SYNC_STATE_EVENT = 'jivanos:gdrive-sync-updated';
 
@@ -110,6 +116,31 @@ interface NativeJivanGoogleDrivePlugin {
 // Runtime in-memory state (never puts OAuth tokens into localStorage)
 let currentConnectedAccount: DriveAccountInfo | null = null;
 let webAutoSyncTimer: ReturnType<typeof setInterval> | null = null;
+let activeSyncE2eeEnabled = false;
+let activeSyncPassphrase = '';
+
+export function setActiveSyncPassphrase(enabled: boolean, passphrase?: string): void {
+  activeSyncE2eeEnabled = Boolean(enabled);
+  activeSyncPassphrase = (passphrase || '').trim();
+}
+
+export function getActiveSyncPassphrase(): { enabled: boolean; passphrase: string } {
+  if (activeSyncPassphrase) {
+    return { enabled: activeSyncE2eeEnabled, passphrase: activeSyncPassphrase };
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem('jivanos_state_v1_joplin_sync_settings');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const enabled = Boolean(parsed?.e2eeEnabled);
+        const pass = typeof parsed?.e2eePassphrase === 'string' ? parsed.e2eePassphrase.trim() : '';
+        return { enabled, passphrase: pass };
+      }
+    }
+  } catch {}
+  return { enabled: false, passphrase: '' };
+}
 
 function getNativeDrivePlugin(): NativeJivanGoogleDrivePlugin | null {
   try {
@@ -216,13 +247,12 @@ export function getConnectedDriveAccount(): DriveAccountInfo | null {
   if (currentConnectedAccount?.connected) {
     return currentConnectedAccount;
   }
-  // Check in-memory web token cache
+  // Check in-memory web/desktop token cache
   const webToken = getInMemoryGDriveToken();
   if (webToken) {
-    const email = getInMemoryGDriveEmail() || gdriveAuth.currentUser?.email || '';
+    const email = getInMemoryGDriveEmail() || '';
     const name =
       getInMemoryGDriveDisplayName() ||
-      gdriveAuth.currentUser?.displayName ||
       (email ? email.split('@')[0] : 'Google User');
     currentConnectedAccount = {
       connected: true,
@@ -231,6 +261,26 @@ export function getConnectedDriveAccount(): DriveAccountInfo | null {
       initials: computeInitials(name, email),
     };
     return currentConnectedAccount;
+  }
+  // Check Tauri desktop OS keychain mirror
+  if (isTauriDesktop()) {
+    const cachedRaw = KeychainService.getCachedTokenSync('gdrive');
+    if (cachedRaw) {
+      try {
+        const bundle = JSON.parse(cachedRaw);
+        if (bundle?.accessToken || bundle?.refreshToken) {
+          const email = bundle.email || '';
+          const name = bundle.name || (email ? email.split('@')[0] : 'Google Drive');
+          currentConnectedAccount = {
+            connected: true,
+            name,
+            email,
+            initials: computeInitials(name, email),
+          };
+          return currentConnectedAccount;
+        }
+      } catch {}
+    }
   }
   return null;
 }
@@ -290,6 +340,72 @@ export function parseDriveBackupEnvelope(rawText: string): DriveBackupEnvelope |
   }
 }
 
+export async function encryptDrivePayloadIfConfigured(
+  envelope: DriveBackupEnvelope,
+  passphraseOverride?: string
+): Promise<string> {
+  const plainJson = JSON.stringify(envelope);
+  const { enabled, passphrase } = getActiveSyncPassphrase();
+  const effectivePass = (passphraseOverride ?? (enabled ? passphrase : '')).trim();
+  if (!effectivePass) {
+    return plainJson;
+  }
+  const encrypted = await encryptText(plainJson, effectivePass);
+  return JSON.stringify({
+    schemaVersion: 1,
+    app: 'JivanOS',
+    encrypted: true,
+    cipher: 'AES-256-GCM',
+    kdf: 'PBKDF2-SHA256-100000',
+    updatedAt: envelope.updatedAt,
+    deviceId: envelope.deviceId,
+    payload: encrypted,
+  });
+}
+
+export async function parseDriveBackupEnvelopeAsync(
+  rawText: string,
+  passphraseOverride?: string
+): Promise<DriveBackupEnvelope | null> {
+  if (!rawText || !rawText.trim()) return null;
+  try {
+    const parsed = JSON.parse(rawText);
+    if (parsed && parsed.encrypted === true && parsed.payload?.cipherText && parsed.payload?.iv && parsed.payload?.salt) {
+      const { passphrase } = getActiveSyncPassphrase();
+      const effectivePass = (passphraseOverride ?? passphrase).trim();
+      if (!effectivePass) {
+        throw new Error(
+          'Encrypted Drive sync file (jivanos-sync.enc) requires your Sync Passphrase. Enter it in Sync Rules.'
+        );
+      }
+      const decrypted = await decryptText(parsed.payload, effectivePass);
+      return parseDriveBackupEnvelope(decrypted);
+    }
+    if (parsed && parsed.__jivanos_e2ee && parsed.cipherText && parsed.iv && parsed.salt) {
+      const { passphrase } = getActiveSyncPassphrase();
+      const effectivePass = (passphraseOverride ?? passphrase).trim();
+      if (!effectivePass) {
+        throw new Error(
+          'Encrypted Drive sync file (jivanos-sync.enc) requires your Sync Passphrase. Enter it in Sync Rules.'
+        );
+      }
+      const decrypted = await decryptText(
+        { cipherText: parsed.cipherText, iv: parsed.iv, salt: parsed.salt },
+        effectivePass
+      );
+      return parseDriveBackupEnvelope(decrypted);
+    }
+  } catch (err: any) {
+    if (
+      err?.message?.includes('Sync Passphrase') ||
+      err?.message?.includes('Decryption failed')
+    ) {
+      throw err;
+    }
+  }
+  return parseDriveBackupEnvelope(rawText);
+}
+
 export function formatRelativeSyncTime(iso: string | null | undefined): string {
   if (!iso) return 'Never synced';
   const ts = Date.parse(iso);
@@ -314,7 +430,7 @@ export function formatDriveFileSize(bytes: number | null | undefined): string {
 }
 
 // ============================================================================
-// AUTHENTICATION (Android Google Sign-In SDK + Web Firebase drive.appdata)
+// AUTHENTICATION (Android Google Sign-In SDK + Web GIS drive.appdata)
 // ============================================================================
 
 export async function connectGoogleDrive(): Promise<DriveAccountInfo> {
@@ -342,8 +458,8 @@ export async function connectGoogleDrive(): Promise<DriveAccountInfo> {
     );
   }
 
-  // Web/Desktop: Firebase Auth GoogleAuthProvider with drive.appdata scope ONLY
-  const result = await connectGoogleDriveWithFirebase();
+  // Web/Desktop: Direct Google Identity Services (GIS) with drive.appdata scope ONLY
+  const result = await connectGoogleDriveWithGIS();
   const name = result.displayName || (result.email ? result.email.split('@')[0] : 'Google User');
   const email = result.email || '';
   currentConnectedAccount = {
@@ -385,6 +501,28 @@ export async function silentReAuthGoogleDrive(): Promise<DriveAccountInfo | null
     }
   }
 
+  if (isTauriDesktop()) {
+    try {
+      const bundle = await getValidTauriDriveToken();
+      if (bundle?.accessToken) {
+        const email = bundle.email || '';
+        const name = bundle.name || (email ? email.split('@')[0] : 'Google Drive');
+        currentConnectedAccount = {
+          connected: true,
+          name,
+          email,
+          initials: computeInitials(name, email),
+        };
+        updateStoredDriveSyncMeta({ wasConnected: true });
+        return currentConnectedAccount;
+      }
+      currentConnectedAccount = null;
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
   // Web: OAuth access token is strictly in memory for security.
   // If already in memory for this session, return the active account.
   return getConnectedDriveAccount();
@@ -403,8 +541,10 @@ export async function disconnectGoogleDrive(): Promise<void> {
     } catch {
       // Proceed to clear local state regardless
     }
+  } else if (isTauriDesktop()) {
+    await disconnectGoogleDriveTauri().catch(() => {});
   } else {
-    await revokeWebGDriveToken();
+    clearInMemoryGDriveToken();
   }
 
   currentConnectedAccount = null;
@@ -422,12 +562,13 @@ export async function disconnectGoogleDrive(): Promise<void> {
 // WEB DRIVE REST v3 HELPERS (appDataFolder ONLY)
 // ============================================================================
 
-async function webFindAppDataBackupFile(
-  token: string
+async function webFindAppDataFileByName(
+  token: string,
+  fileName: string
 ): Promise<{ id: string; modifiedTime: string; size: number } | null> {
-  const q = encodeURIComponent(`name = '${DRIVE_BACKUP_FILENAME}' and trashed = false`);
+  const q = encodeURIComponent(`name = '${fileName}' and trashed = false`);
   const res = await fetch(
-    `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,name,modifiedTime,size)&pageSize=5`,
+    `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime,size)&pageSize=5`,
     {
       headers: { Authorization: `Bearer ${token}` },
     }
@@ -449,12 +590,25 @@ async function webFindAppDataBackupFile(
   };
 }
 
+async function webFindAppDataBackupFile(
+  token: string,
+  allowLegacyFallback = true
+): Promise<{ id: string; modifiedTime: string; size: number } | null> {
+  const primary = await webFindAppDataFileByName(token, DRIVE_SYNC_FILENAME);
+  if (primary || !allowLegacyFallback) return primary;
+  return webFindAppDataFileByName(token, DRIVE_LEGACY_BACKUP_FILENAME);
+}
+
 export async function getValidDriveAccessToken(): Promise<string | null> {
+  if (isTauriDesktop()) {
+    const bundle = await getValidTauriDriveToken();
+    return bundle?.accessToken || null;
+  }
   return getInMemoryGDriveToken() || null;
 }
 
-function getRequiredWebToken(): string {
-  const token = getInMemoryGDriveToken();
+async function getRequiredWebToken(): Promise<string> {
+  const token = await getValidDriveAccessToken();
   if (!token) {
     throw new Error('Google Drive is not connected for this session. Click Connect Google Drive first.');
   }
@@ -467,7 +621,7 @@ function getRequiredWebToken(): string {
 
 export async function backupToDrive(data: Record<string, any>): Promise<DriveSyncInfo> {
   const envelope = buildDriveBackupEnvelope(data);
-  const payloadJson = JSON.stringify(envelope);
+  const payloadJson = await encryptDrivePayloadIfConfigured(envelope);
 
   const nativePlugin = getNativeDrivePlugin();
   if (nativePlugin) {
@@ -482,8 +636,8 @@ export async function backupToDrive(data: Record<string, any>): Promise<DriveSyn
     return { lastModified, fileSizeBytes };
   }
 
-  const token = getRequiredWebToken();
-  const existing = await webFindAppDataBackupFile(token);
+  const token = await getRequiredWebToken();
+  const existing = await webFindAppDataFileByName(token, DRIVE_SYNC_FILENAME);
 
   let response: Response;
   if (existing) {
@@ -501,7 +655,7 @@ export async function backupToDrive(data: Record<string, any>): Promise<DriveSyn
   } else {
     const boundary = `jivanos_appdata_${Date.now()}`;
     const metadata = {
-      name: DRIVE_BACKUP_FILENAME,
+      name: DRIVE_SYNC_FILENAME,
       parents: ['appDataFolder'],
       mimeType: 'application/json',
     };
@@ -554,7 +708,7 @@ export async function restoreFromDrive(): Promise<DriveRestoreResponse> {
     if (!res.found || !res.content) {
       return { found: false, envelope: null, lastModified: null, fileSizeBytes: 0 };
     }
-    const envelope = parseDriveBackupEnvelope(res.content);
+    const envelope = await parseDriveBackupEnvelopeAsync(res.content);
     return {
       found: Boolean(envelope),
       envelope,
@@ -563,8 +717,8 @@ export async function restoreFromDrive(): Promise<DriveRestoreResponse> {
     };
   }
 
-  const token = getRequiredWebToken();
-  const existing = await webFindAppDataBackupFile(token);
+  const token = await getRequiredWebToken();
+  const existing = await webFindAppDataBackupFile(token, true);
   if (!existing) {
     return { found: false, envelope: null, lastModified: null, fileSizeBytes: 0 };
   }
@@ -580,7 +734,7 @@ export async function restoreFromDrive(): Promise<DriveRestoreResponse> {
   }
 
   const rawText = await res.text();
-  const envelope = parseDriveBackupEnvelope(rawText);
+  const envelope = await parseDriveBackupEnvelopeAsync(rawText);
   return {
     found: Boolean(envelope),
     envelope,
@@ -604,10 +758,10 @@ export async function getLastSyncInfo(): Promise<DriveSyncInfo | null> {
     return info;
   }
 
-  const token = getInMemoryGDriveToken();
+  const token = await getValidDriveAccessToken();
   if (!token) return null;
 
-  const existing = await webFindAppDataBackupFile(token);
+  const existing = await webFindAppDataBackupFile(token, true);
   if (!existing) return null;
 
   const info: DriveSyncInfo = {
@@ -655,8 +809,9 @@ export async function cachePayloadForBackgroundSync(data: Record<string, any>): 
   if (!nativePlugin) return;
   try {
     const envelope = buildDriveBackupEnvelope(data);
+    const payloadJson = await encryptDrivePayloadIfConfigured(envelope);
     await nativePlugin.cacheLocalPayloadForBackgroundSync({
-      payloadJson: JSON.stringify(envelope),
+      payloadJson,
     });
   } catch {
     // Silent background cache failure should never disrupt UI

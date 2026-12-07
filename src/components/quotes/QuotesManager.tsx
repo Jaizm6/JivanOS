@@ -140,7 +140,7 @@ export const QuotesManager: React.FC = () => {
   // Hero offset synced with QuoteBanner.tsx via localStorage
   const [quoteOffset, setQuoteOffset] = useState<number>(() => {
     try {
-      const savedOffset = localStorage.getItem('omni_quote_pair_offset');
+      const savedOffset = localStorage.getItem('jivanos_quote_pair_offset');
       const parsed = savedOffset ? parseInt(savedOffset, 10) : 0;
       return Number.isFinite(parsed) ? parsed : 0;
     } catch {
@@ -151,7 +151,7 @@ export const QuotesManager: React.FC = () => {
   // Focused quote opened from WisdomQuote banner
   const [focusedQuoteId, setFocusedQuoteId] = useState<string | null>(() => {
     try {
-      return localStorage.getItem('omni_focused_quote_id');
+      return localStorage.getItem('jivanos_focused_quote_id');
     } catch {
       return null;
     }
@@ -164,14 +164,14 @@ export const QuotesManager: React.FC = () => {
         setFocusedQuoteId(id);
       }
     };
-    window.addEventListener('omni_focus_quote', handleFocusQuote);
-    return () => window.removeEventListener('omni_focus_quote', handleFocusQuote);
+    window.addEventListener('jivanos_focus_quote', handleFocusQuote);
+    return () => window.removeEventListener('jivanos_focus_quote', handleFocusQuote);
   }, []);
 
   const clearFocusedQuote = useCallback(() => {
     setFocusedQuoteId(null);
     try {
-      localStorage.removeItem('omni_focused_quote_id');
+      localStorage.removeItem('jivanos_focused_quote_id');
     } catch {
       // ignore
     }
@@ -208,7 +208,7 @@ export const QuotesManager: React.FC = () => {
         const nextOffset = nextIdx - dayOfYear;
         setQuoteOffset(nextOffset);
         try {
-          localStorage.setItem('omni_quote_pair_offset', String(nextOffset));
+          localStorage.setItem('jivanos_quote_pair_offset', String(nextOffset));
         } catch {
           // ignore
         }
@@ -219,7 +219,7 @@ export const QuotesManager: React.FC = () => {
       setQuoteOffset(prev => {
         const next = prev + delta;
         try {
-          localStorage.setItem('omni_quote_pair_offset', String(next));
+          localStorage.setItem('jivanos_quote_pair_offset', String(next));
         } catch {
           // ignore
         }

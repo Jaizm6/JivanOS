@@ -28,6 +28,7 @@ import {
   UNIFIED_MODAL_POSITION_CLASS,
   useModalScrollLock,
 } from '../common/FormPrimitives';
+import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 
 interface BillDetailModalProps {
   bill: Bill;
@@ -47,6 +48,7 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
   const [confirmArchive, setConfirmArchive] = useState(false);
 
   useModalScrollLock(true);
+  useBackHandler(true, onClose, { priority: BACK_PRIORITY.MODAL });
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

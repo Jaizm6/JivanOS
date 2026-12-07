@@ -42,7 +42,7 @@ export const HydrationDashboard: React.FC = () => {
   const handleJumpToWater = () => {
     setActiveTab('habits');
     const targetId = waterHabit?.id || 'hab_1';
-    window.dispatchEvent(new CustomEvent('omni-jump-to-habit', { detail: { habitId: targetId } }));
+    window.dispatchEvent(new CustomEvent('jivanos-jump-to-habit', { detail: { habitId: targetId } }));
     setTimeout(() => {
       const el = document.getElementById(`habit-${targetId}`) || document.querySelector(`[data-habit-id="${targetId}"]`);
       if (el) {

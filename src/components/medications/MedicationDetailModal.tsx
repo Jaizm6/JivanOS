@@ -26,6 +26,7 @@ import {
   UNIFIED_MODAL_POSITION_CLASS,
   useModalScrollLock,
 } from '../common/FormPrimitives';
+import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 
 interface MedicationDetailModalProps {
   medication: Medication;
@@ -51,6 +52,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
   const [confirmArchive, setConfirmArchive] = useState(false);
 
   useModalScrollLock(true);
+  useBackHandler(true, onClose, { priority: BACK_PRIORITY.MODAL });
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

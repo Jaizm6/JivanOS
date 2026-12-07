@@ -229,7 +229,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       soundEngine.playSuccessChime();
     }
     window.dispatchEvent(
-      new CustomEvent('omnilifeos_trigger_alarm', {
+      new CustomEvent('jivanos_trigger_alarm', {
         detail: {
           id: `test_med_${Date.now()}`,
           source: 'medication',

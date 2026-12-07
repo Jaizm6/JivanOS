@@ -24,7 +24,7 @@ import {
   mergeDriveData,
   parseDriveBackupEnvelope,
 } from './googleDriveSync';
-import { isCapacitorNative } from '../lib/firebase';
+import { isCapacitorNative } from '../lib/googleAuth';
 
 export const DROPBOX_APP_KEY = '7vi2yjqec4ezw1q';
 export const DROPBOX_ANDROID_REDIRECT_URI = 'db-7vi2yjqec4ezw1q://2/token';

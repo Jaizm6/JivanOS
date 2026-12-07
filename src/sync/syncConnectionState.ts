@@ -1,19 +1,14 @@
-import type { User as FirebaseUser } from 'firebase/auth';
 import type { JoplinSyncSettings } from '../types';
 import { getConnectedDriveAccount, getStoredDriveSyncMeta } from '../utils/googleDriveSync';
 import { getConnectedDropboxAccount, getStoredDropboxSyncMeta } from '../utils/dropboxSync';
-import { getStoredTelegramAuth } from './providers/TelegramSyncProvider';
 import { getStoredMegaAuth, hasActiveMegaSession } from './providers/MEGASyncProvider';
-import { getStoredCloudMeta } from './providers/FirestoreSyncProvider';
 import { getCachedDesktopOAuthAccount } from './desktop/DesktopSyncTransport';
-import { KeychainService, isDesktop } from '../desktop/KeychainService';
+import { isDesktop } from '../desktop/KeychainService';
 import { getSyncthingFolderState } from './unifiedSyncBackupEngine';
 
 export type UnifiedProviderId =
-  | 'firebase'
   | 'gdrive'
   | 'dropbox'
-  | 'telegram'
   | 'mega'
   | 'webdav'
   | 'local_folder'
@@ -53,24 +48,11 @@ export function requestOpenBackupSyncScreen(): void {
  * Never fabricates timestamps or returns disconnected providers as connected.
  */
 export function getRealSyncOverview(
-  firebaseUser: FirebaseUser | null,
   joplinSyncSettings: JoplinSyncSettings
 ): RealSyncOverview {
   const connected: ConnectedProviderSummary[] = [];
 
-  // 1. JivanOS Cloud (Firebase) — only when explicitly connected via JivanOS Cloud (never auto-connected by Google Drive)
-  const cloudMeta = getStoredCloudMeta();
-  if (firebaseUser && firebaseUser.emailVerified && cloudMeta.cloudOptInConnected) {
-    connected.push({
-      id: 'firebase',
-      label: 'JivanOS Cloud',
-      accountLabel: firebaseUser.email || firebaseUser.displayName || 'Signed in',
-      lastSyncedAt: cloudMeta.lastSyncedAt || null,
-      brandColor: '#4F46E5',
-    });
-  }
-
-  // 2. Google Drive
+  // 1. Google Drive
   const gdriveAcc = isDesktop()
     ? getCachedDesktopOAuthAccount('gdrive')
     : getConnectedDriveAccount();
@@ -85,7 +67,7 @@ export function getRealSyncOverview(
     });
   }
 
-  // 3. Dropbox
+  // 2. Dropbox
   const dropboxAcc = isDesktop()
     ? getCachedDesktopOAuthAccount('dropbox')
     : getConnectedDropboxAccount();
@@ -100,22 +82,7 @@ export function getRealSyncOverview(
     });
   }
 
-  // 4. Telegram (Basic)
-  const tgAuth = getStoredTelegramAuth();
-  const hasTelegramToken = Boolean(
-    tgAuth?.botToken || (isDesktop() && KeychainService.getCachedTokenSync('telegram'))
-  );
-  if (hasTelegramToken && tgAuth?.chatId) {
-    connected.push({
-      id: 'telegram',
-      label: 'Telegram (Basic)',
-      accountLabel: tgAuth.botUsername ? `@${tgAuth.botUsername}` : 'Telegram Bot',
-      lastSyncedAt: tgAuth.lastSyncedAt || null,
-      brandColor: '#229ED9',
-    });
-  }
-
-  // 5. MEGA (only when active session exists in sessionStorage)
+  // 3. MEGA (only when active session exists in sessionStorage)
   const megaAuth = getStoredMegaAuth();
   if (megaAuth?.email && hasActiveMegaSession()) {
     connected.push({
@@ -127,7 +94,7 @@ export function getRealSyncOverview(
     });
   }
 
-  // 6. WebDAV / Nextcloud (merged single provider)
+  // 4. WebDAV / Nextcloud (merged single provider)
   const webdavCfg = joplinSyncSettings.drives.webdav;
   const nextcloudCfg = joplinSyncSettings.drives.nextcloud;
   const activeDavCfg =
@@ -151,7 +118,7 @@ export function getRealSyncOverview(
     });
   }
 
-  // 7. Local / Syncthing folder
+  // 5. Local / Syncthing folder
   const syncthingState = getSyncthingFolderState();
   if (syncthingState.connected) {
     connected.push({
@@ -163,7 +130,7 @@ export function getRealSyncOverview(
     });
   }
 
-  // 8. S3 / MinIO (Advanced)
+  // 6. S3 / MinIO (Advanced)
   const s3Cfg = joplinSyncSettings.drives.s3;
   if (
     s3Cfg?.s3Endpoint?.trim() &&

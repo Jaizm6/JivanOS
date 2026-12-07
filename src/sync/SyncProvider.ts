@@ -8,9 +8,9 @@
  */
 
 import type { AutoSyncIntervalMinutes, DriveBackupEnvelope } from '../utils/googleDriveSync';
-import { isCapacitorNative } from '../lib/firebase';
+import { isCapacitorNative } from '../lib/googleAuth';
 
-export type SyncProviderId = 'jivanos_cloud' | 'gdrive' | 'dropbox' | 'telegram' | 'mega';
+export type SyncProviderId = 'gdrive' | 'dropbox' | 'mega';
 
 export type SyncPlatform = 'android' | 'ios' | 'desktop' | 'web';
 

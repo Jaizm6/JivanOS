@@ -43,7 +43,7 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = ({ className = '' }) => {
 
   const [quoteOffset, setQuoteOffset] = useState(() => {
     try {
-      const savedOffset = localStorage.getItem('omni_quote_pair_offset');
+      const savedOffset = localStorage.getItem('jivanos_quote_pair_offset');
       return savedOffset ? parseInt(savedOffset, 10) : 0;
     } catch {
       return 0;
@@ -137,7 +137,7 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = ({ className = '' }) => {
     setQuoteOffset(prev => {
       const next = prev + 1;
       try {
-        localStorage.setItem('omni_quote_pair_offset', next.toString());
+        localStorage.setItem('jivanos_quote_pair_offset', next.toString());
       } catch {}
       return next;
     });
@@ -148,7 +148,7 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = ({ className = '' }) => {
     setQuoteOffset(prev => {
       const next = prev - 1;
       try {
-        localStorage.setItem('omni_quote_pair_offset', next.toString());
+        localStorage.setItem('jivanos_quote_pair_offset', next.toString());
       } catch {}
       return next;
     });
@@ -196,12 +196,12 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = ({ className = '' }) => {
     setIsMenuOpen(false);
     setIsExpanded(false);
     try {
-      localStorage.setItem('omni_focused_quote_id', currentQuote.id);
+      localStorage.setItem('jivanos_focused_quote_id', currentQuote.id);
     } catch {}
     setActiveTab('quotes');
     setTimeout(() => {
       window.dispatchEvent(
-        new CustomEvent('omni_focus_quote', { detail: { quoteId: currentQuote.id } })
+        new CustomEvent('jivanos_focus_quote', { detail: { quoteId: currentQuote.id } })
       );
     }, 50);
   };
@@ -396,7 +396,7 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = ({ className = '' }) => {
                   setIsMenuOpen(false);
                   setIsExpanded(false);
                   try {
-                    localStorage.removeItem('omni_focused_quote_id');
+                    localStorage.removeItem('jivanos_focused_quote_id');
                   } catch {}
                   setActiveTab('quotes');
                 }}

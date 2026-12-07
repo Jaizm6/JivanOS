@@ -26,6 +26,7 @@ import {
   M3SegmentedGroup,
   getPetalGroupRadiusClass,
 } from '../common/PetalExpressive';
+import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 
 interface NotificationDrawerProps {
   isOpen: boolean;
@@ -55,6 +56,10 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, 
   const [alarmHistoryFilter, setAlarmHistoryFilter] = useState<'all' | 'completed' | 'snoozed' | 'dismissed'>('all');
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [sysPerm, setSysPerm] = useState<NotificationPermissionStatus>(() => notificationService.getPermission());
+
+  useBackHandler(isOpen && isSettingsModalOpen, () => setIsSettingsModalOpen(false), {
+    priority: BACK_PRIORITY.SUB_MODAL,
+  });
 
   if (!isOpen) return null;
 

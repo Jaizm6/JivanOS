@@ -15,9 +15,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { open as openExternalUrl } from '@tauri-apps/plugin-shell';
 import { KeychainService, isDesktop } from './KeychainService';
 import { DROPBOX_APP_KEY } from '../utils/dropboxSync';
-import firebaseConfig from '../../firebase-applet-config.json';
 
-export type DesktopOAuthProvider = 'gdrive' | 'dropbox' | 'pcloud';
+export type DesktopOAuthProvider = 'gdrive' | 'gdrive_profile' | 'dropbox' | 'pcloud';
 
 export interface DesktopOAuthTokenBundle {
   provider: DesktopOAuthProvider;
@@ -35,6 +34,7 @@ export interface LoopbackOAuthConfig {
   authorizeEndpoint: string;
   tokenEndpoint: string;
   clientId: string;
+  clientSecret?: string;
   scope?: string;
   extraAuthorizeParams?: Record<string, string>;
   timeoutSeconds?: number;
@@ -85,6 +85,23 @@ function assertSafeHttpsUrl(rawUrl: string): void {
   }
 }
 
+const FALLBACK_GOOGLE_DESKTOP_CLIENT_ID =
+  '';
+const FALLBACK_GOOGLE_DESKTOP_CLIENT_SECRET =
+  '';
+
+export function getGoogleDesktopCredentials(): { clientId: string; clientSecret: string } {
+  const envId = String((import.meta as any).env?.VITE_GOOGLE_DESKTOP_CLIENT_ID || '').trim();
+  const envSecret = String((import.meta as any).env?.VITE_GOOGLE_DESKTOP_CLIENT_SECRET || '').trim();
+  return {
+    clientId: envId && !envId.includes('PASTE_YOUR') ? envId : FALLBACK_GOOGLE_DESKTOP_CLIENT_ID,
+    clientSecret:
+      envSecret && !envSecret.includes('PASTE_YOUR')
+        ? envSecret
+        : FALLBACK_GOOGLE_DESKTOP_CLIENT_SECRET,
+  };
+}
+
 /**
  * Default desktop OAuth configurations for registered JivanOS providers.
  * Redirect URIs registered in provider consoles:
@@ -105,24 +122,21 @@ export function getProviderOAuthConfig(provider: DesktopOAuthProvider): Loopback
     };
   }
 
-  if (provider === 'gdrive') {
-    const gdriveClientId =
-      (import.meta as any).env?.VITE_GOOGLE_DESKTOP_CLIENT_ID ||
-      (firebaseConfig as { oAuthClientId?: string }).oAuthClientId ||
-      '';
-    if (!gdriveClientId) {
-      throw new Error('Google Drive desktop OAuth Client ID is not configured.');
-    }
+  if (provider === 'gdrive' || provider === 'gdrive_profile') {
+    const { clientId, clientSecret } = getGoogleDesktopCredentials();
     return {
-      provider: 'gdrive',
+      provider,
       authorizeEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
       tokenEndpoint: 'https://oauth2.googleapis.com/token',
-      clientId: gdriveClientId,
+      clientId,
+      clientSecret,
       scope:
-        'openid email profile https://www.googleapis.com/auth/drive.appdata',
+        provider === 'gdrive'
+          ? 'https://www.googleapis.com/auth/drive.appdata openid email profile'
+          : 'openid email profile',
       extraAuthorizeParams: {
         access_type: 'offline',
-        prompt: 'select_account consent',
+        prompt: 'consent',
       },
     };
   }
@@ -200,6 +214,9 @@ export async function runDesktopOAuthLoopback(
       code_verifier: verifier,
       redirect_uri: callback.redirectUri,
     });
+    if (config.clientSecret) {
+      body.set('client_secret', config.clientSecret);
+    }
 
     const tokenRes = await fetch(config.tokenEndpoint, {
       method: 'POST',
@@ -208,7 +225,14 @@ export async function runDesktopOAuthLoopback(
     });
 
     if (!tokenRes.ok) {
-      throw new Error(`Token exchange failed for ${config.provider} (HTTP ${tokenRes.status}).`);
+      let detail = '';
+      try {
+        const errJson = await tokenRes.json();
+        detail = errJson?.error_description || errJson?.error || '';
+      } catch {}
+      throw new Error(
+        `Token exchange failed for ${config.provider} (HTTP ${tokenRes.status})${detail ? `: ${detail}` : '.'}`
+      );
     }
 
     const tokenJson = await tokenRes.json();
@@ -253,16 +277,14 @@ export async function getValidDesktopOAuthToken(
     return null;
   }
 
-  if (!bundle?.accessToken) return null;
-
   // Still valid for > 60 seconds
-  if (Date.now() < (bundle.expiresAt || 0) - 60_000) {
+  if (bundle?.accessToken && Date.now() < (bundle.expiresAt || 0) - 60_000) {
     return bundle;
   }
 
   // Attempt silent refresh using refresh_token
-  if (!bundle.refreshToken) {
-    return bundle;
+  if (!bundle?.refreshToken) {
+    return null;
   }
 
   const config = getProviderOAuthConfig(provider);
@@ -271,6 +293,9 @@ export async function getValidDesktopOAuthToken(
     refresh_token: bundle.refreshToken,
     client_id: config.clientId,
   });
+  if (config.clientSecret) {
+    body.set('client_secret', config.clientSecret);
+  }
 
   const res = await fetch(config.tokenEndpoint, {
     method: 'POST',
@@ -279,6 +304,12 @@ export async function getValidDesktopOAuthToken(
   });
 
   if (!res.ok) {
+    try {
+      const errJson = await res.json();
+      if (errJson?.error === 'invalid_grant') {
+        await KeychainService.deleteToken(provider);
+      }
+    } catch {}
     return null;
   }
 

@@ -21,6 +21,9 @@ import {
   setSavedExpressiveShapes,
   setSavedPetalColorStyle,
 } from '../common/PetalExpressive';
+import { APP_LOGO_OPTIONS, getAppLogoTheme } from '../../utils/appLogos';
+import { JivanLogoMark } from '../common/JivanLogo';
+import type { AppLogoId } from '../../types';
 
 interface AppearanceSettingsSectionProps {
   onExpressiveShapesChange?: (enabled: boolean) => void;
@@ -29,7 +32,7 @@ interface AppearanceSettingsSectionProps {
 export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps> = ({
   onExpressiveShapesChange,
 }) => {
-  const { theme, setTheme, accentTone, setAccentTone } = useApp();
+  const { theme, setTheme, accentTone, setAccentTone, appLogo, setAppLogo } = useApp();
 
   const [paletteMode, setPaletteModeState] = useState<VisualPaletteMode>(() =>
     getVisualPaletteMode()
@@ -79,8 +82,18 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
     } catch {}
   };
 
+  const handleSelectAppLogo = (logoId: AppLogoId, label: string) => {
+    if (appLogo === logoId) return;
+    setAppLogo(logoId);
+    try {
+      soundEngine.playClick?.();
+    } catch {}
+    showAndroidToast(`App logo: ${label}`);
+  };
+
   const activeHarmonyLabel =
     PETAL_COLOR_STYLES.find((s) => s.id === colorStyle)?.label || 'Tonal Spot';
+  const activeLogoLabel = getAppLogoTheme(appLogo).label;
 
   return (
     <div className="space-y-4 w-full min-w-0">
@@ -324,6 +337,75 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
               })}
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Group 3: App Logo Selector (9 Color Themes) */}
+      <div className="space-y-1.5">
+        <div className="text-xs font-medium text-slate-500 dark:text-zinc-400 px-3">
+          App logo
+        </div>
+
+        <div className="rounded-[22px] bg-white dark:bg-zinc-900 border border-[#E5E7EB]/80 dark:border-zinc-800/90 overflow-hidden p-4 space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[15px] font-medium text-slate-900 dark:text-zinc-100">
+                Choose icon style
+              </div>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
+                Updates sidebar, lock screen &amp; browser tab icon
+              </p>
+            </div>
+            <span className="text-[13px] font-medium text-slate-500 dark:text-zinc-400 shrink-0">
+              {activeLogoLabel}
+            </span>
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label="App logo style"
+            className="grid grid-cols-3 gap-2.5 sm:gap-3"
+          >
+            {APP_LOGO_OPTIONS.map((opt) => {
+              const isSelected = appLogo === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  onClick={() => handleSelectAppLogo(opt.id, opt.label)}
+                  className={`group relative flex flex-col items-center gap-2 py-3 px-2 rounded-[20px] border transition cursor-pointer active:scale-[0.97] ${
+                    isSelected
+                      ? 'bg-slate-50 dark:bg-zinc-800/90 border-[#4F46E5] ring-2 ring-[#4F46E5]/20'
+                      : 'bg-slate-50/60 dark:bg-zinc-800/40 border-slate-200/70 dark:border-zinc-800 hover:bg-slate-100/80 dark:hover:bg-zinc-800/75'
+                  }`}
+                >
+                  <div className="relative">
+                    <JivanLogoMark
+                      withFrame
+                      variant={opt.id}
+                      className="w-14 h-14 sm:w-16 sm:h-16 drop-shadow-xs transition-transform duration-150 group-hover:scale-[1.04]"
+                    />
+                    {isSelected && (
+                      <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#4F46E5] text-white flex items-center justify-center shadow-sm ring-2 ring-white dark:ring-zinc-900">
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      </span>
+                    )}
+                  </div>
+                  <span
+                    className={`text-xs leading-tight tracking-tight ${
+                      isSelected
+                        ? 'font-semibold text-slate-900 dark:text-white'
+                        : 'font-medium text-slate-600 dark:text-zinc-300'
+                    }`}
+                  >
+                    {opt.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>

@@ -34,7 +34,7 @@ export const PinnedItemDashboard: React.FC = () => {
   const handleJump = () => {
     if (isHabit && targetHabit) {
       setActiveTab('habits');
-      window.dispatchEvent(new CustomEvent('omni-jump-to-habit', { detail: { habitId: targetHabit.id } }));
+      window.dispatchEvent(new CustomEvent('jivanos-jump-to-habit', { detail: { habitId: targetHabit.id } }));
       setTimeout(() => {
         const el = document.getElementById(`habit-${targetHabit.id}`) || document.querySelector(`[data-habit-id="${targetHabit.id}"]`);
         if (el) {

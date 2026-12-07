@@ -11,7 +11,7 @@ export class HapticFeedbackService {
 
   constructor() {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('omniplan_haptics_enabled');
+      const saved = localStorage.getItem('jivanos_haptics_enabled');
       if (saved !== null) {
         this.isEnabled = saved === 'true';
       }
@@ -25,7 +25,7 @@ export class HapticFeedbackService {
     this.isEnabled = enabled;
     if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem('omniplan_haptics_enabled', String(enabled));
+        localStorage.setItem('jivanos_haptics_enabled', String(enabled));
       } catch {}
     }
   }

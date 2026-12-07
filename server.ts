@@ -101,17 +101,6 @@ function savePersistedSyncState() {
   }
 }
 
-function getFirebaseOAuthClientId(): string {
-  try {
-    const cfgPath = path.join(appDir, 'firebase-applet-config.json');
-    if (fs.existsSync(cfgPath)) {
-      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf-8'));
-      if (typeof parsed.oAuthClientId === 'string') return parsed.oAuthClientId.trim();
-    }
-  } catch {}
-  return '';
-}
-
 function normalizeVaultId(raw: string): string {
   return String(raw || '')
     .trim()
@@ -151,7 +140,11 @@ async function startServer() {
   // Expose public OAuth Client IDs configured on server/project (never secrets)
   app.get('/api/sync/oauth-config', (_req, res) => {
     res.json({
-      gdriveClientId: process.env.GOOGLE_DRIVE_CLIENT_ID || '',
+      gdriveClientId:
+        process.env.VITE_GOOGLE_WEB_CLIENT_ID ||
+        process.env.GOOGLE_DRIVE_CLIENT_ID ||
+        process.env.GOOGLE_WEB_CLIENT_ID ||
+        '',
     });
   });
 
@@ -322,7 +315,7 @@ async function startServer() {
 
   // Cloud Backup: Manual or Automated Backup snapshots
   app.post('/api/backup/create', (req, res) => {
-    const { userId, email, payload, source = 'manual', provider = 'omni_cloud', openSourceConfig } = req.body;
+    const { userId, email, payload, source = 'manual', provider = 'local', openSourceConfig } = req.body;
     const accountKey = resolveAccountKey(email, userId);
 
     if (!payload) {
@@ -350,7 +343,6 @@ async function startServer() {
     }
 
     const providerNames: Record<string, string> = {
-      firebase: 'Firebase Cloud Firestore',
       gdrive: 'Google Drive',
       dropbox: 'Dropbox',
       mega: 'MEGA Cloud',
@@ -358,7 +350,6 @@ async function startServer() {
       nextcloud: 'Nextcloud (WebDAV)',
       webdav: 'WebDAV Storage',
       minio_s3: 'MinIO S3 Storage',
-      omni_cloud: 'Omni Cloud Vault',
       local: 'Local Device',
     };
 
@@ -432,7 +423,7 @@ async function startServer() {
       } else if (provider === 'minio_s3') {
         return res.json({
           success: true,
-          message: `MinIO / S3 endpoint reachable. Target bucket "${s3Bucket || 'omni-backups'}" verified for encrypted snapshots.`,
+          message: `MinIO / S3 endpoint reachable. Target bucket "${s3Bucket || 'jivanos-backups'}" verified for encrypted snapshots.`,
         });
       }
 
@@ -496,129 +487,6 @@ async function startServer() {
 </html>`);
   };
   app.get(['/auth/oauth-callback', '/auth/oauth-callback/', '/auth/callback', '/auth/callback/'], oauthCallbackHandler);
-
-  // Stateless zero-logging Telegram Bot API fallback proxy (strict method allowlist)
-  const ALLOWED_TELEGRAM_METHODS = new Set([
-    'getMe',
-    'getUpdates',
-    'deleteWebhook',
-    'sendMessage',
-    'sendDocument',
-    'editMessageMedia',
-    'pinChatMessage',
-    'unpinChatMessage',
-    'deleteMessage',
-    'getChat',
-    'getFile',
-  ]);
-  app.post('/api/sync/telegram-api', async (req, res) => {
-    const { botToken, method, params, file } = req.body || {};
-    const cleanToken = typeof botToken === 'string' ? botToken.trim() : '';
-    const cleanMethod = typeof method === 'string' ? method.trim() : '';
-    if (
-      !/^\d{5,}:[A-Za-z0-9_-]{20,128}$/.test(cleanToken) ||
-      !ALLOWED_TELEGRAM_METHODS.has(cleanMethod)
-    ) {
-      return res.status(400).json({ ok: false, description: 'Invalid Telegram API request.' });
-    }
-    try {
-      const targetUrl = `https://api.telegram.org/bot${cleanToken}/${cleanMethod}`;
-      let fetchInit: RequestInit;
-      if (
-        (cleanMethod === 'sendDocument' || cleanMethod === 'editMessageMedia') &&
-        file &&
-        typeof file.contentBase64 === 'string'
-      ) {
-        const fileName =
-          typeof file.name === 'string' && /^[A-Za-z0-9._-]{1,100}$/.test(file.name)
-            ? file.name
-            : 'backup.json';
-        const mimeType =
-          typeof file.mimeType === 'string' && file.mimeType.length <= 80
-            ? file.mimeType
-            : 'application/json';
-        const formData = new FormData();
-        if (cleanMethod === 'editMessageMedia') {
-          if (params && typeof params === 'object') {
-            if (params.chat_id !== undefined) formData.append('chat_id', String(params.chat_id));
-            if (params.message_id !== undefined) {
-              formData.append('message_id', String(params.message_id));
-            }
-            formData.append(
-              'media',
-              JSON.stringify({
-                type: 'document',
-                media: 'attach://document',
-                caption: typeof params.caption === 'string' ? params.caption : '',
-              })
-            );
-          }
-        } else if (params && typeof params === 'object') {
-          for (const [k, v] of Object.entries(params)) {
-            if (v !== undefined && v !== null) {
-              formData.append(k, String(v));
-            }
-          }
-        }
-        const buf = Buffer.from(file.contentBase64, 'base64');
-        formData.append('document', new Blob([buf], { type: mimeType }), fileName);
-        fetchInit = {
-          method: 'POST',
-          body: formData,
-          signal: AbortSignal.timeout(15000),
-        };
-      } else if (params && typeof params === 'object' && Object.keys(params).length > 0) {
-        fetchInit = {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(params),
-          signal: AbortSignal.timeout(12000),
-        };
-      } else {
-        fetchInit = {
-          method: 'GET',
-          signal: AbortSignal.timeout(12000),
-        };
-      }
-
-      const tgRes = await fetch(targetUrl, fetchInit);
-      const text = await tgRes.text();
-      res.status(tgRes.status).type('application/json').send(text);
-    } catch (err: any) {
-      const isTimeout = err?.name === 'TimeoutError' || err?.name === 'AbortError';
-      return res.status(isTimeout ? 504 : 502).json({
-        ok: false,
-        description: isTimeout
-          ? 'Telegram Bot API timed out. Please try again.'
-          : 'Could not reach Telegram Bot API.',
-      });
-    }
-  });
-
-  // Stateless zero-logging Telegram Bot file download fallback (browser CORS safety for restore)
-  app.post('/api/sync/telegram-file', async (req, res) => {
-    const { botToken, filePath } = req.body || {};
-    if (
-      typeof botToken !== 'string' ||
-      typeof filePath !== 'string' ||
-      !/^\d{5,}:[A-Za-z0-9_-]{20,128}$/.test(botToken.trim()) ||
-      !/^[A-Za-z0-9_./-]{1,256}$/.test(filePath.trim()) ||
-      filePath.includes('..')
-    ) {
-      return res.status(400).json({ success: false, error: 'Invalid Telegram file download request.' });
-    }
-    try {
-      const targetUrl = `https://api.telegram.org/file/bot${botToken.trim()}/${filePath.trim().replace(/^\/+/, '')}`;
-      const tgRes = await fetch(targetUrl, { signal: AbortSignal.timeout(15000) });
-      if (!tgRes.ok) {
-        return res.status(tgRes.status).json({ success: false, error: `Telegram file download failed (HTTP ${tgRes.status}).` });
-      }
-      const text = await tgRes.text();
-      return res.status(200).type('application/json').send(text);
-    } catch {
-      return res.status(502).json({ success: false, error: 'Could not reach Telegram file server.' });
-    }
-  });
 
   // WebDAV / Nextcloud Server Proxy (Prevents CORS blocks on self-hosted Nextcloud/ownCloud/Koofr/pCloud/NAS)
   app.post('/api/backup/webdav-proxy', async (req, res) => {
@@ -917,7 +785,7 @@ async function startServer() {
       const isTomorrow = lower.includes('tomorrow');
       const dueDate = isTomorrow ? tomorrow : nextWeek;
 
-      return `I've prepared a reminder for your **${title}** for **$${amount.toFixed(2)}** due on **${dueDate}**.\n\n<omni_action>{"type":"bill","title":"${title}","category":"${category}","amount":${amount},"currency":"$","dueDate":"${dueDate}","recurring":"monthly","autoPay":false,"notes":"Generated via JivanOS Assistant"}</omni_action>\n\nClick the card below to add it directly to your Bills tracker!`;
+      return `I've prepared a reminder for your **${title}** for **$${amount.toFixed(2)}** due on **${dueDate}**.\n\n<jivan_action>{"type":"bill","title":"${title}","category":"${category}","amount":${amount},"currency":"$","dueDate":"${dueDate}","recurring":"monthly","autoPay":false,"notes":"Generated via JivanOS Assistant"}</jivan_action>\n\nClick the card below to add it directly to your Bills tracker!`;
     }
 
     // 2. HABITS
@@ -994,7 +862,7 @@ async function startServer() {
       const durationMatch = message.match(/(\d+)\s*(min|m|minute)/i);
       const timerMinutes = durationMatch ? parseInt(durationMatch[1], 10) : 20;
 
-      return `Excellent choice for consistency! I've configured your new habit in the **${cat.toUpperCase()}** section: **${cleanName}**.\n\n<omni_action>{"type":"habit","name":"${cleanName}","category":"${cat}","frequency":"daily","targetDaysPerWeek":7,"timerMinutes":${timerMinutes},"color":"${color}","notes":"Built with JivanOS Assistant"}</omni_action>\n\nTap the action card below to save it to your Habits Tracker!`;
+      return `Excellent choice for consistency! I've configured your new habit in the **${cat.toUpperCase()}** section: **${cleanName}**.\n\n<jivan_action>{"type":"habit","name":"${cleanName}","category":"${cat}","frequency":"daily","targetDaysPerWeek":7,"timerMinutes":${timerMinutes},"color":"${color}","notes":"Built with JivanOS Assistant"}</jivan_action>\n\nTap the action card below to save it to your Habits Tracker!`;
     }
 
     // 3. GOALS
@@ -1013,7 +881,7 @@ async function startServer() {
           .trim() || 'New Milestone Goal';
       const cleanTitle = goalTitle.charAt(0).toUpperCase() + goalTitle.slice(1);
 
-      return `Goal setting is key to deliberate progress. Here is your structured roadmap for **${cleanTitle}**:\n\n<omni_action>{"type":"goal","title":"${cleanTitle}","category":"personal","targetDate":"${nextWeek}","milestones":["Establish benchmark and baseline metrics","Execute core weekly routines","Review progress and calibrate"]}</omni_action>\n\nClick below to add it to your active Goals!`;
+      return `Goal setting is key to deliberate progress. Here is your structured roadmap for **${cleanTitle}**:\n\n<jivan_action>{"type":"goal","title":"${cleanTitle}","category":"personal","targetDate":"${nextWeek}","milestones":["Establish benchmark and baseline metrics","Execute core weekly routines","Review progress and calibrate"]}</jivan_action>\n\nClick below to add it to your active Goals!`;
     }
 
     // 4. TASKS / ACTIONS (Default fallback)
@@ -1028,7 +896,7 @@ async function startServer() {
     const priority = isUrgent ? 'P1' : 'P2';
     const dueDate = lower.includes('tomorrow') ? tomorrow : todayStr;
 
-    return `I've organized this action item for you: **${cleanTask}**.\n\n<omni_action>{"type":"task","title":"${cleanTask}","priority":"${priority}","dueDate":"${dueDate}","project":"Work & Engineering","subtasks":["Prepare requirements","Execute checklist"],"quadrant":"urgent_important"}</omni_action>\n\nTap the card below to add it to your tasks right away!`;
+    return `I've organized this action item for you: **${cleanTask}**.\n\n<jivan_action>{"type":"task","title":"${cleanTask}","priority":"${priority}","dueDate":"${dueDate}","project":"Work & Engineering","subtasks":["Prepare requirements","Execute checklist"],"quadrant":"urgent_important"}</jivan_action>\n\nTap the card below to add it to your tasks right away!`;
   }
 
   // Helper: Call Gemini with model fallback chain
@@ -1243,28 +1111,28 @@ ${scheduleSummary}
 AGENT GUIDELINES:
 1. Ground your responses in the user's actual life state. If they ask "Plan my day" or "What should I do now?", prioritize their real overdue/P1 tasks and scheduled events.
 2. CRITICAL ACTION PROTOCOL: When creating, scheduling, or suggesting items, generate one or more structured action blocks using:
-<omni_action>{"type":"task"|"habit"|"bill"|"goal"|"medication"|"event", ...}</omni_action>
+<jivan_action>{"type":"task"|"habit"|"bill"|"goal"|"medication"|"event", ...}</jivan_action>
 
 ACTION SCHEMAS:
 - Task:
-<omni_action>{"type":"task","title":"Task title","priority":"P1"|"P2"|"P3"|"P4","dueDate":"YYYY-MM-DD","project":"Work & Engineering","subtasks":["Subtask 1","Subtask 2"],"quadrant":"urgent_important"|"not_urgent_important"|"urgent_not_important"|"neither"}</omni_action>
+<jivan_action>{"type":"task","title":"Task title","priority":"P1"|"P2"|"P3"|"P4","dueDate":"YYYY-MM-DD","project":"Work & Engineering","subtasks":["Subtask 1","Subtask 2"],"quadrant":"urgent_important"|"not_urgent_important"|"urgent_not_important"|"neither"}</jivan_action>
 
 - Habit:
-<omni_action>{"type":"habit","name":"Habit name","category":"health"|"fitness"|"mind"|"productivity"|"learning","frequency":"daily","targetDaysPerWeek":7,"timerMinutes":20,"color":"#10b981"}</omni_action>
+<jivan_action>{"type":"habit","name":"Habit name","category":"health"|"fitness"|"mind"|"productivity"|"learning","frequency":"daily","targetDaysPerWeek":7,"timerMinutes":20,"color":"#10b981"}</jivan_action>
 
 - Medication:
-<omni_action>{"type":"medication","name":"Medication name","dosage":"500mg","scheduleTimes":["09:00","21:00"],"totalPills":60,"remainingPills":60,"refillThreshold":10,"frequency":"daily"}</omni_action>
+<jivan_action>{"type":"medication","name":"Medication name","dosage":"500mg","scheduleTimes":["09:00","21:00"],"totalPills":60,"remainingPills":60,"refillThreshold":10,"frequency":"daily"}</jivan_action>
 
 - Schedule Event (Time-blocking):
-<omni_action>{"type":"event","title":"Event title","date":"YYYY-MM-DD","startTime":"09:00","endTime":"10:00","category":"work"|"fitness"|"health"|"routine"}</omni_action>
+<jivan_action>{"type":"event","title":"Event title","date":"YYYY-MM-DD","startTime":"09:00","endTime":"10:00","category":"work"|"fitness"|"health"|"routine"}</jivan_action>
 
 - Bill:
-<omni_action>{"type":"bill","title":"Bill name","category":"credit_card"|"electricity"|"rent"|"internet"|"subscription"|"other","amount":85.00,"currency":"$","dueDate":"YYYY-MM-DD","recurring":"monthly","autoPay":false}</omni_action>
+<jivan_action>{"type":"bill","title":"Bill name","category":"credit_card"|"electricity"|"rent"|"internet"|"subscription"|"other","amount":85.00,"currency":"$","dueDate":"YYYY-MM-DD","recurring":"monthly","autoPay":false}</jivan_action>
 
 - Goal:
-<omni_action>{"type":"goal","title":"Goal title","category":"career"|"health"|"finance"|"personal","targetDate":"YYYY-MM-DD","milestones":["Milestone 1","Milestone 2"]}</omni_action>
+<jivan_action>{"type":"goal","title":"Goal title","category":"career"|"health"|"finance"|"personal","targetDate":"YYYY-MM-DD","milestones":["Milestone 1","Milestone 2"]}</jivan_action>
 
-You can output multiple <omni_action> tags when preparing comprehensive daily routines or multi-item requests!
+You can output multiple <jivan_action> tags when preparing comprehensive daily routines or multi-item requests!
 Be concise, motivating, structured, and action-oriented. Format responses in clean Markdown.`;
 
       if (aiProvider === 'openai' || aiProvider === 'deepseek' || aiProvider === 'qwen' || aiProvider === 'local') {
@@ -1505,7 +1373,7 @@ Be concise, motivating, structured, and action-oriented. Format responses in cle
       insights: matchedGoal
         ? `Aligns with your life goal "${matchedGoal.title}". Breaking this down into clear steps increases completion velocity.`
         : `Decomposing this item into clear milestones prevents procrastination and provides immediate momentum.`,
-      modelUsed: 'omni-smart-heuristic',
+      modelUsed: 'jivanos-smart-heuristic',
     };
   }
 

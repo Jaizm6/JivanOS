@@ -7,9 +7,6 @@ export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
   return {
     plugins: [react(), tailwindcss()],
-    define: {
-      'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
-    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
@@ -28,9 +25,6 @@ export default defineConfig(({mode}) => {
         'framer-motion',
         'recharts',
         'canvas-confetti',
-        'firebase/app',
-        'firebase/auth',
-        'firebase/firestore',
       ],
     },
     worker: {
@@ -42,7 +36,6 @@ export default defineConfig(({mode}) => {
         output: {
           manualChunks: {
             'vendor-react': ['react', 'react-dom'],
-            'vendor-firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore'],
             'vendor-charts': ['recharts'],
             'vendor-motion': ['framer-motion'],
             'vendor-icons': ['lucide-react'],

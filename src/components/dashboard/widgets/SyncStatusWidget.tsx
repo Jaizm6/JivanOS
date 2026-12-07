@@ -29,7 +29,8 @@ export const SyncStatusWidget: React.FC = () => {
     syncWithCloud,
     restoreCloudBackup,
     userProfile,
-    firebaseUser,
+    googleUser,
+    joplinSyncSettings,
     loginWithGoogle,
     isOnline,
     tasks,
@@ -97,9 +98,9 @@ export const SyncStatusWidget: React.FC = () => {
     try {
       setIsSyncingManual(true);
       await syncWithCloud();
-      pushNotification('Cloud Sync Complete', 'All tasks, meds, habits & profile saved to Firestore.', 'system');
+      pushNotification('Sync Complete', 'All tasks, meds, habits & profile synced with your connected drive.', 'system');
     } catch (e: any) {
-      pushNotification('Sync Failed', e?.message || 'Could not sync to cloud.', 'system');
+      pushNotification('Sync Failed', e?.message || 'Could not sync to drive.', 'system');
     } finally {
       setIsSyncingManual(false);
     }
@@ -110,12 +111,12 @@ export const SyncStatusWidget: React.FC = () => {
       setIsRestoringManual(true);
       const ok = await restoreCloudBackup();
       if (ok) {
-        pushNotification('Sync Restored', 'Latest data successfully pulled from cloud Firestore.', 'system');
+        pushNotification('Sync Restored', 'Latest data successfully pulled and merged from your connected drive.', 'system');
       } else {
         pushNotification('Restore Info', 'No newer remote snapshot found or already up-to-date.', 'system');
       }
     } catch (e: any) {
-      pushNotification('Pull Failed', e?.message || 'Could not retrieve cloud data.', 'system');
+      pushNotification('Pull Failed', e?.message || 'Could not retrieve remote sync data.', 'system');
     } finally {
       setIsRestoringManual(false);
     }
@@ -193,7 +194,7 @@ export const SyncStatusWidget: React.FC = () => {
               </div>
             </div>
             <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
-              Live Firestore persistence & instant device pairing across PC & Android
+              Local-first storage &amp; encrypted multi-drive sync across PC &amp; Android
             </p>
           </div>
         </div>
@@ -205,7 +206,7 @@ export const SyncStatusWidget: React.FC = () => {
             onClick={handleManualPush}
             disabled={isBusy}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold shadow-xs transition active:scale-95 disabled:opacity-50 cursor-pointer"
-            title="Push current local tasks, meds, and profile data to Firestore"
+            title="Push and merge local tasks, meds, and profile data across connected drives"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isBusy ? 'animate-spin' : ''}`} />
             <span>Sync Now</span>
@@ -226,25 +227,25 @@ export const SyncStatusWidget: React.FC = () => {
 
       {/* Main Info Columns */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3">
-        {/* 1. Firestore Cloud Database Card */}
+        {/* 1. Multi-Drive Sync Engine Card */}
         <div className="p-3.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-750 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-2">
               <div className="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400">
                 <Database className="w-4 h-4" />
                 <span className="text-[11.5px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                  Firestore Cloud DB
+                  Multi-Drive Sync
                 </span>
               </div>
               <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-emerald-100/70 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 font-semibold">
-                Live Listener Active
+                {joplinSyncSettings.primaryTarget !== 'none' ? 'Auto-Sync Active' : 'Local-First Vault'}
               </span>
             </div>
 
             <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                  <Clock className="w-3 h-3 text-slate-400" /> Last Cloud Sync:
+                  <Clock className="w-3 h-3 text-slate-400" /> Last Drive Sync:
                 </span>
                 <span className="font-bold text-slate-900 dark:text-white" title={formatExactTime(lastSyncTime)}>
                   {formatRelativeTime(lastSyncTime)}
@@ -259,9 +260,9 @@ export const SyncStatusWidget: React.FC = () => {
               </div>
 
               <div className="flex items-center justify-between text-[11px]">
-                <span className="text-slate-500 dark:text-slate-400">Database Name:</span>
-                <span className="font-mono text-[9.5px] text-indigo-600 dark:text-indigo-400 truncate max-w-[140px]" title="ai-studio-remixremixomnili-9010b5de-bad6-48f4-8e1f-5c9740929002">
-                  omnili-9010b5de
+                <span className="text-slate-500 dark:text-slate-400">Primary Target:</span>
+                <span className="font-mono text-[9.5px] text-indigo-600 dark:text-indigo-400 truncate max-w-[140px]" title="Active Sync Drive">
+                  {joplinSyncSettings.primaryTarget !== 'none' ? joplinSyncSettings.primaryTarget : 'local-vault'}
                 </span>
               </div>
             </div>
@@ -275,7 +276,7 @@ export const SyncStatusWidget: React.FC = () => {
               className="text-[10.5px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
             >
               <DownloadCloud className="w-3 h-3" />
-              <span>Pull Latest from Cloud</span>
+              <span>Pull Latest from Drive</span>
             </button>
             <button
               type="button"
@@ -297,7 +298,7 @@ export const SyncStatusWidget: React.FC = () => {
                   User Profile Sync
                 </span>
               </div>
-              {firebaseUser ? (
+              {googleUser ? (
                 <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-blue-100/70 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 font-semibold flex items-center gap-0.5">
                   <ShieldCheck className="w-2.5 h-2.5" /> Google Auth
                 </span>
@@ -330,7 +331,7 @@ export const SyncStatusWidget: React.FC = () => {
                     : 'Local Vault User'}
                 </p>
                 <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate font-mono">
-                  {firebaseUser?.email ||
+                  {googleUser?.email ||
                     userProfile?.email ||
                     userProfile?.identifier ||
                     'Local only'}
@@ -355,14 +356,14 @@ export const SyncStatusWidget: React.FC = () => {
           </div>
 
           <div className="pt-2 mt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between">
-            {!firebaseUser ? (
+            {!googleUser ? (
               <button
                 type="button"
                 onClick={loginWithGoogle}
                 className="text-[10.5px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer"
               >
                 <ShieldCheck className="w-3 h-3" />
-                <span>Optional Cloud Sign-In</span>
+                <span>Optional Google Sign-In</span>
               </button>
             ) : (
               <span className="text-[10.5px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">

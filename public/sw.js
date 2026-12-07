@@ -119,7 +119,7 @@ self.addEventListener('push', event => {
     body: 'You have a scheduled task due now in JivanOS.',
     icon: '/icon.svg',
     badge: '/icon.svg',
-    tag: 'omnilifeos-task-alert',
+    tag: 'jivanos-task-alert',
   };
 
   if (event.data) {
@@ -141,7 +141,7 @@ self.addEventListener('push', event => {
     body: data.body,
     icon: data.icon || '/pwa-192x192.png',
     badge: data.badge || '/pwa-192x192.png',
-    tag: data.tag || 'omnilifeos-task-alert',
+    tag: data.tag || 'jivanos-task-alert',
     renotify: true,
     requireInteraction: true,
     vibrate: [250, 120, 250, 120, 350],

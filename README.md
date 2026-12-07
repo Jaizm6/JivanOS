@@ -103,7 +103,7 @@ npm run tauri:build
 
 ## Android APK Installation & Upgrades (`v3.0.0+`)
 
-- Starting in **`v3.0.0`**, GitHub Actions (`/.github/workflows/build-android-apk.yml`) signs every APK deterministically with the pinned repository release keystore (`com.jivanos.lifesystem`) and increments `versionCode` (`30000 + run_number`).
+- Starting in **`v3.0.0`**, GitHub Actions (`/.github/workflows/build-android-apk.yml`) signs every APK deterministically with the pinned repository release keystore (`com.jaiz.jivanos`) and increments `versionCode` (`30000 + run_number`).
 - **Upgrading from `v2.1.x` (One-Time Step)**: Because `v2.1.x` APKs used an ephemeral runner keystore, Android will reject an over-the-top update from `v2.1.x` with a package conflict. Export a local JSON backup (or sync to a drive), uninstall `v2.1.x` once, and install `v3.0.0`.
 - **Upgrading from `v3.0.0` onward**: Every future `v3.0.x` APK updates smoothly in place without uninstalling or losing local data.
 

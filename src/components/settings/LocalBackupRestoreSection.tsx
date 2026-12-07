@@ -23,10 +23,8 @@ import {
   saveRotatingAutoSnapshot,
   validateBackupPayload,
 } from '../../utils/localBackupEngine';
-import { JivanOSCloudSection } from '../../sync/ui/JivanOSCloudSection';
 import { GoogleDriveSyncSection } from './GoogleDriveSyncSection';
 import { DropboxSyncSection } from './DropboxSyncSection';
-import { TelegramSyncSection } from '../../sync/ui/TelegramSyncSection';
 
 interface PendingRestorePayload {
   sourceLabel: string;
@@ -178,17 +176,11 @@ export const LocalBackupRestoreSection: React.FC = () => {
 
   return (
     <div className="space-y-4 w-full min-w-0">
-      {/* 1. JivanOS Cloud — premium, top position */}
-      <JivanOSCloudSection />
-
-      {/* 2. Google Drive — free */}
+      {/* 1. Google Drive — free */}
       <GoogleDriveSyncSection />
 
-      {/* 3. Dropbox — free */}
+      {/* 2. Dropbox — free */}
       <DropboxSyncSection />
-
-      {/* 4. Telegram — free, power users */}
-      <TelegramSyncSection />
 
       <div className="py-1">
         <div className="h-px bg-slate-200/90 dark:bg-zinc-800" />

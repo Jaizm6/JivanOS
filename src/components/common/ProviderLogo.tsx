@@ -11,9 +11,7 @@ export type ProviderId =
   | 'proton'
   | 'local'
   | 'local_folder'
-  | 'webdav'
-  | 'omni_cloud'
-  | 'firebase';
+  | 'webdav';
 
 interface ProviderLogoProps {
   provider: ProviderId | string;
@@ -244,47 +242,6 @@ export const ProviderLogo: React.FC<ProviderLogoProps> = ({
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
-          />
-        </svg>
-      );
-
-    case 'omni_cloud':
-      return (
-        <svg
-          viewBox="0 0 24 24"
-          className={className}
-          style={sizeStyle}
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <rect width="24" height="24" rx="5" fill="#4F46E5" fillOpacity="0.15" />
-          <path
-            d="M13 2L4 14H11L10 22L20 9H13L13 2Z"
-            fill="#4F46E5"
-          />
-        </svg>
-      );
-
-    case 'firebase':
-      return (
-        <svg
-          viewBox="0 0 24 24"
-          className={className}
-          style={sizeStyle}
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path
-            d="M3.89 15.67L5.8 3.54a.7.7 0 011.23-.39l3.35 6.27-6.49 6.25z"
-            fill="#FFA000"
-          />
-          <path
-            d="M12.43 8.35L10.38 4.4a.7.7 0 00-1.24 0L3.89 15.67l8.54-7.32z"
-            fill="#F57C00"
-          />
-          <path
-            d="M12.43 8.35l7.68 7.32a.7.7 0 01-.27 1.15l-7.41 3.95a1.4 1.4 0 01-1.33 0L3.69 16.82a.7.7 0 01-.25-1.15l8.99-7.32z"
-            fill="#FFCA28"
           />
         </svg>
       );

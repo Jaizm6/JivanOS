@@ -469,22 +469,22 @@ export class SoundEngine {
 
   constructor() {
     if (typeof window !== 'undefined') {
-      const savedVol = localStorage.getItem('omniplan_audio_volume');
+      const savedVol = localStorage.getItem('jivanos_audio_volume');
       if (savedVol) this.masterVolume = parseFloat(savedVol) || 0.8;
 
-      const savedTone = localStorage.getItem('omniplan_alarm_tone') as AlarmToneType | null;
+      const savedTone = localStorage.getItem('jivanos_alarm_tone') as AlarmToneType | null;
       if (savedTone) {
         this.currentAlarmTone = this.normalizeAlarmTone(savedTone);
         this.eventSounds.alarm_ringtone = this.currentAlarmTone;
       }
 
-      const savedNotif = localStorage.getItem('omniplan_completion_sound') as NotificationSoundType | null;
+      const savedNotif = localStorage.getItem('jivanos_completion_sound') as NotificationSoundType | null;
       if (savedNotif) {
         this.currentNotificationSound = savedNotif;
         this.eventSounds.task_complete = savedNotif;
       }
 
-      const savedEventMap = localStorage.getItem('omniplan_event_sounds');
+      const savedEventMap = localStorage.getItem('jivanos_event_sounds');
       if (savedEventMap) {
         try {
           const parsed = JSON.parse(savedEventMap);
@@ -498,7 +498,7 @@ export class SoundEngine {
         } catch {}
       }
 
-      const savedAlarmPopup = localStorage.getItem('omniplan_alarm_popup_style_v2') as AlarmPopupStyle | null;
+      const savedAlarmPopup = localStorage.getItem('jivanos_alarm_popup_style_v2') as AlarmPopupStyle | null;
       if (
         savedAlarmPopup === 'ticktick_card' ||
         savedAlarmPopup === 'pip_card' ||
@@ -507,18 +507,18 @@ export class SoundEngine {
         this.alarmPopupStyle = savedAlarmPopup;
       }
 
-      const savedSnooze = localStorage.getItem('omniplan_alarm_snooze_options');
+      const savedSnooze = localStorage.getItem('jivanos_alarm_snooze_options');
       if (savedSnooze) {
         try {
           this.snoozeOptions = JSON.parse(savedSnooze);
         } catch {}
       }
 
-      const savedExpand = localStorage.getItem('omniplan_alarm_stack_expand') as 'expanded' | 'collapsed' | null;
+      const savedExpand = localStorage.getItem('jivanos_alarm_stack_expand') as 'expanded' | 'collapsed' | null;
       if (savedExpand) this.stackExpandBehavior = savedExpand;
 
       ['task', 'medication', 'water', 'bill', 'habit', 'schedule', 'quote'].forEach(type => {
-        const saved = localStorage.getItem(`omniplan_sound_toggle_${type}`);
+        const saved = localStorage.getItem(`jivanos_sound_toggle_${type}`);
         if (saved !== null) {
           this.typeSoundEnabled[type] = saved === 'true';
         }
@@ -570,7 +570,7 @@ export class SoundEngine {
   setVolume(vol: number) {
     this.masterVolume = Math.max(0, Math.min(1, vol));
     if (typeof window !== 'undefined') {
-      localStorage.setItem('omniplan_audio_volume', this.masterVolume.toString());
+      localStorage.setItem('jivanos_audio_volume', this.masterVolume.toString());
     }
   }
 
@@ -583,8 +583,8 @@ export class SoundEngine {
     this.currentAlarmTone = this.normalizeAlarmTone(tone);
     this.eventSounds.alarm_ringtone = this.currentAlarmTone;
     if (typeof window !== 'undefined') {
-      localStorage.setItem('omniplan_alarm_tone', this.currentAlarmTone);
-      localStorage.setItem('omniplan_event_sounds', JSON.stringify(this.eventSounds));
+      localStorage.setItem('jivanos_alarm_tone', this.currentAlarmTone);
+      localStorage.setItem('jivanos_event_sounds', JSON.stringify(this.eventSounds));
     }
   }
 
@@ -605,8 +605,8 @@ export class SoundEngine {
     this.currentNotificationSound = sound;
     this.eventSounds.task_complete = sound;
     if (typeof window !== 'undefined') {
-      localStorage.setItem('omniplan_completion_sound', sound);
-      localStorage.setItem('omniplan_event_sounds', JSON.stringify(this.eventSounds));
+      localStorage.setItem('jivanos_completion_sound', sound);
+      localStorage.setItem('jivanos_event_sounds', JSON.stringify(this.eventSounds));
     }
   }
 
@@ -624,16 +624,16 @@ export class SoundEngine {
     if (event === 'alarm_ringtone') {
       this.currentAlarmTone = this.normalizeAlarmTone(soundId);
       if (typeof window !== 'undefined') {
-        localStorage.setItem('omniplan_alarm_tone', this.currentAlarmTone);
+        localStorage.setItem('jivanos_alarm_tone', this.currentAlarmTone);
       }
     } else if (event === 'task_complete') {
       this.currentNotificationSound = soundId as NotificationSoundType;
       if (typeof window !== 'undefined') {
-        localStorage.setItem('omniplan_completion_sound', soundId);
+        localStorage.setItem('jivanos_completion_sound', soundId);
       }
     }
     if (typeof window !== 'undefined') {
-      localStorage.setItem('omniplan_event_sounds', JSON.stringify(this.eventSounds));
+      localStorage.setItem('jivanos_event_sounds', JSON.stringify(this.eventSounds));
     }
   }
 
@@ -659,7 +659,7 @@ export class SoundEngine {
   setSoundEnabled(category: string, enabled: boolean) {
     this.typeSoundEnabled[category] = enabled;
     if (typeof window !== 'undefined') {
-      localStorage.setItem(`omniplan_sound_toggle_${category}`, enabled.toString());
+      localStorage.setItem(`jivanos_sound_toggle_${category}`, enabled.toString());
     }
   }
 
@@ -674,7 +674,7 @@ export class SoundEngine {
   setSnoozeOptions(options: number[]) {
     this.snoozeOptions = options;
     if (typeof window !== 'undefined') {
-      localStorage.setItem('omniplan_alarm_snooze_options', JSON.stringify(options));
+      localStorage.setItem('jivanos_alarm_snooze_options', JSON.stringify(options));
     }
   }
 
@@ -685,7 +685,7 @@ export class SoundEngine {
   setStackExpandBehavior(behavior: 'expanded' | 'collapsed') {
     this.stackExpandBehavior = behavior;
     if (typeof window !== 'undefined') {
-      localStorage.setItem('omniplan_alarm_stack_expand', behavior);
+      localStorage.setItem('jivanos_alarm_stack_expand', behavior);
     }
   }
 
@@ -697,8 +697,8 @@ export class SoundEngine {
   setAlarmPopupStyle(style: AlarmPopupStyle) {
     this.alarmPopupStyle = style;
     if (typeof window !== 'undefined') {
-      localStorage.setItem('omniplan_alarm_popup_style_v2', style);
-      window.dispatchEvent(new CustomEvent('omni_popup_style_changed'));
+      localStorage.setItem('jivanos_alarm_popup_style_v2', style);
+      window.dispatchEvent(new CustomEvent('jivanos_popup_style_changed'));
     }
   }
 

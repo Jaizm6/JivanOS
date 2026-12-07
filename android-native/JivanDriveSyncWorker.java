@@ -17,7 +17,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * WorkManager periodic background worker for JivanOS Google Drive AppData auto-sync.
- * Silently uploads the latest cached JivanOS backup envelope to Drive appDataFolder/backup.json.
+ * Silently uploads the latest cached JivanOS backup envelope to Drive appDataFolder/jivanos-sync.enc.
  */
 public class JivanDriveSyncWorker extends Worker {
 

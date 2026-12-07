@@ -77,7 +77,6 @@ import { formatOSDate, formatLocalDate } from '../../utils/date';
 import { getEisenhowerMeta } from '../../utils/eisenhower';
 import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { ScrollableCompactDateStrip } from '../common/ScrollableCompactDateStrip';
-import { getTaskFromFirestore } from '../../utils/TaskSyncDiagnostics';
 import { isScheduleItemOnDate } from '../../utils/scheduleRecurrence';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -407,7 +406,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
 
     setIsSmartSort(false);
     try {
-      localStorage.setItem('omnilifeos_task_smart_sort', 'false');
+      localStorage.setItem('jivanos_task_smart_sort', 'false');
     } catch {}
   }, []);
 
@@ -476,7 +475,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     });
     setIsSmartSort(false);
     try {
-      localStorage.setItem('omnilifeos_task_smart_sort', 'false');
+      localStorage.setItem('jivanos_task_smart_sort', 'false');
     } catch {}
     soundEngine?.playClick?.();
   };
@@ -512,7 +511,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   // Smart Sort state: Pin high-priority overdue, sort by priority and due date proximity
   const [isSmartSort, setIsSmartSort] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem('omnilifeos_task_smart_sort');
+      const saved = localStorage.getItem('jivanos_task_smart_sort');
       return saved !== null ? saved === 'true' : true;
     } catch {
       return true;
@@ -523,7 +522,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     const nextVal = !isSmartSort;
     setIsSmartSort(nextVal);
     try {
-      localStorage.setItem('omnilifeos_task_smart_sort', String(nextVal));
+      localStorage.setItem('jivanos_task_smart_sort', String(nextVal));
     } catch {}
     if (nextVal) {
       soundEngine?.playSuccessChime?.();
@@ -825,12 +824,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     setIsTaskModalOpen(true);
   };
 
-  const openEditTask = async (task: TaskItem) => {
-    const serverTask = await getTaskFromFirestore(task.id);
-    if (serverTask && serverTask.updatedAt && task.updatedAt && new Date(serverTask.updatedAt) > new Date(task.updatedAt)) {
-      setConflictData({ local: task, server: serverTask });
-      return;
-    }
+  const openEditTask = (task: TaskItem) => {
     setEventToEdit(null);
     setTaskToEdit(task);
     setTaskModalInitialMode('task');
@@ -928,8 +922,8 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       }
     };
 
-    window.addEventListener('omni-jump-to-task', handleJumpToTask);
-    return () => window.removeEventListener('omni-jump-to-task', handleJumpToTask);
+    window.addEventListener('jivanos-jump-to-task', handleJumpToTask);
+    return () => window.removeEventListener('jivanos-jump-to-task', handleJumpToTask);
   }, [tasks, filter, searchQuery, taskTypeFilter, selectedPriority, selectedCategory, selectedProject, selectedGoal]);
 
   const toggleSubtasksView = (taskId: string) => {
@@ -1872,7 +1866,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                 {isOnline ? 'Pending Offline Synchronizations' : 'Offline Mode Active'}
               </div>
               <div className="text-[11px] text-amber-700 dark:text-amber-400">
-                {offlinePendingQueue.length} operation{offlinePendingQueue.length === 1 ? '' : 's'} waiting to sync with Firestore.
+                {offlinePendingQueue.length} operation{offlinePendingQueue.length === 1 ? '' : 's'} waiting to sync across connected drives.
               </div>
             </div>
           </div>

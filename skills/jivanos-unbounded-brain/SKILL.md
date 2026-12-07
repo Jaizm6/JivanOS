@@ -1,12 +1,12 @@
 ---
 name: jivanos-unbounded-brain
-description: The Unbounded Cognitive Execution Engine (@unbounded 1-to-1000 mindset) and Complete Living Project Memory Codex for JivanOS (OmniLifeOS). Read and auto-update this skill whenever designing, engineering, refining, or extending any feature in JivanOS.
+description: The Unbounded Cognitive Execution Engine (@unbounded 1-to-1000 mindset) and Complete Living Project Memory Codex for JivanOS. Read and auto-update this skill whenever designing, engineering, refining, or extending any feature in JivanOS.
 ---
 
 # JivanOS Unbounded Brain & Living Project Memory Skill (`jivanos-unbounded-brain`)
 
 > **MANDATORY OPERATING DIRECTIVE:**
-> This skill is the **Central Nervous System, Cognitive Execution Engine, and Living Project Backup** for **JivanOS (OmniLifeOS)**.
+> This skill is the **Central Nervous System, Cognitive Execution Engine, and Living Project Backup** for **JivanOS**.
 > Every time a new feature is planned, modified, debugged, or finalized in this application, you MUST operate under **Part 1 (The `@unbounded` Engine)** and automatically update **Part 2 (The Living Memory Codex)** so this file remains a 100% lossless, up-to-date architectural and visual blueprint of the entire platform.
 
 ---
@@ -25,7 +25,7 @@ Treat the user's input or reference idea as the **seed (`1`)**, run **1,000 ment
 ### 2. Principal Systems & Performance Engineer
 - **60fps Zero-Lag Architecture:** Engineer all drag physics, swipe gestures, horizontal ribbon scrolling, and animations for 60fps smoothness using `translate3d`, `will-change-transform`, window-bound pointer listeners without per-frame re-bind lag, and lazy-loaded route/modal splitting (`React.lazy` + `Suspense`).
 - **100% Offline-First Synthesis & Determinism:** Use pure Web Audio API synthesis for all 46+ audio tones (zero external audio asset dependencies or network lag), unthrottled background scheduling, and deterministic local + Firestore cloud state synchronization.
-- **Rock-Solid Persistence:** Persist every user preference, custom sound mapping, pop-up style, theme token, and entity state cleanly in `localStorage` and Cloud Sync (`ai-studio-remixremixomnili-9010b5de-bad6-48f4-8e1f-5c9740929002`), broadcasting real-time custom DOM events (`omni_popup_style_changed`, `omni_quote_theme_changed`, `omnilifeos_trigger_alarm`) so all mounted components react instantaneously without page reloads.
+- **Rock-Solid Persistence:** Persist every user preference, custom sound mapping, pop-up style, theme token, and entity state cleanly in `localStorage` and Cloud Sync (`ai-studio-remixremixomnili-9010b5de-bad6-48f4-8e1f-5c9740929002`), broadcasting real-time custom DOM events (`jivanos_popup_style_changed`, `jivanos_quote_theme_changed`, `jivanos_trigger_alarm`) so all mounted components react instantaneously without page reloads.
 
 ### 3. Cognitive UX Psychologist
 - **Human Visual Comfort & Spatial Flow:** Design every card, form disclosure, badge, and action bar for zero cognitive overload. Group related actions logically, keep primary actions thumb-accessible on mobile and effortless on desktop, and ensure clear visual hierarchy.
@@ -44,7 +44,7 @@ Treat the user's input or reference idea as the **seed (`1`)**, run **1,000 ment
 ## PART 2: COMPLETE LIVING MEMORY CODEX OF JIVANOS (START TO PRESENT)
 
 ### 1. Core Vision & End-to-End Platform Architecture
-**JivanOS (OmniLifeOS)** is an all-in-one, offline-capable, cloud-synced Personal Life Operating System & Daily Planner combining the best mechanics of **TickTick**, **Tickit (Habit Tracker & Daily Planner)**, **Structured Timeline Planning**, **Medication & Hydration Tracking**, **Finance & Bill Management**, and **Curated Daily Wisdom**.
+**JivanOS** is an all-in-one, offline-capable, cloud-synced Personal Life Operating System & Daily Planner combining the best mechanics of **TickTick**, **Tickit (Habit Tracker & Daily Planner)**, **Structured Timeline Planning**, **Medication & Hydration Tracking**, **Finance & Bill Management**, and **Curated Daily Wisdom**.
 
 #### Core Modules & Data Flow:
 1. **Tasks, Subtasks, Kanban & Eisenhower Matrix (`TaskManager.tsx`):**
@@ -94,7 +94,7 @@ All legacy generic sounds were removed and replaced with **46 authentic, zero-la
   - **Musical, Melodic & Zen Ringtones:** `ticktick_default`, `jingle`, `spiral`, `aurora`, `breeze`, `crystal`, `echo`, `harp`, `marimba`, `pulse`, `radar`, `ripple`, `telegraph`, `twinkle`, `xylophone`, `zen_bell` (432Hz singing bowl), `sunrise`, `gentle_bell`, `morning_birds`, `wind_chimes`, `piano_chime` (Grand Piano Cmaj9), `guitar_strum` (6-String Acoustic G Major), `kalimba` (Thumb Piano), `singing_bowl` (Deep Temple Bronze Bell).
 
 #### B. Per-Event Sound Assignment Matrix (`EVENT_SOUND_ITEMS`)
-Users can assign a dedicated tone to each individual event category across JivanOS (persisted in `localStorage` under `omniplan_event_sounds`):
+Users can assign a dedicated tone to each individual event category across JivanOS (persisted in `localStorage` under `jivanos_event_sounds`):
 1. `task_complete` — Task & Subtask Check-off (Default: `tick`)
 2. `habit_complete` — Habit Check-off (Default: `bubble_pop`)
 3. `win_streak` — Win Streak & Goal Milestone (Default: `win_triumph`)
@@ -110,7 +110,7 @@ Users can assign a dedicated tone to each individual event category across Jivan
 - Tactile micro-haptics (`tick`, `pop`, `coin`, `knock`, `celebration`, `complete`, `toggle`) are used exclusively for interactive UI check-offs and non-alarm interactions when enabled.
 
 #### D. 3-Mode Notification Pop-Up System (`AutoDismissToast` in `src/App.tsx`)
-Controlled via `soundEngine.getNotificationPopupStyle()` (`omniplan_notif_popup_style`):
+Controlled via `soundEngine.getNotificationPopupStyle()` (`jivanos_notif_popup_style`):
 1. **`dynamic_island` (Dynamic Island / Camera Pill — Default):**
    - Top-center obsidian capsule (`bg-zinc-950/95 text-white border border-white/15 backdrop-blur-2xl`) with camera-lens category icon, pulsing emerald live dot, animated 3-bar equalizer, title/subtitle, and circular progress check button.
    - **Tap to Expand:** Smoothly morphs into a `rounded-[28px]` expanded Dynamic Island card with full body text, priority/due badges, and capsule action buttons (`Complete`, `Snooze 5m`, `Open`, `Dismiss`).
@@ -126,7 +126,7 @@ Controlled via `soundEngine.getNotificationPopupStyle()` (`omniplan_notif_popup_
 - *Universal Gestures across all 4 styles:* Swipe right (`>= 45px`) to Mark Done, swipe left (`<= -45px`) to Snooze 5m, swipe up/down to Dismiss.
 
 #### E. Active Alarm & Task Pop-Up Card (`ActiveAlarmBanner.tsx`)
-Controlled via `soundEngine.getAlarmPopupStyle()` (`omniplan_alarm_popup_style_v2`, default `'ticktick_card'`):
+Controlled via `soundEngine.getAlarmPopupStyle()` (`jivanos_alarm_popup_style_v2`, default `'ticktick_card'`):
 1. **`ticktick_card` (TickTick Bottom-Sheet Task Reminder / Alarm Pop-Up Card — Default):**
    - Exact replica of the TickTick bottom-sheet task pop-up card (`rounded-[28px]`, `bg-[#1c1c1e]`, `border-white/[0.08]`, docked at bottom of viewport).
    - **Header:** Blue date/time range (`#4c8df6`, e.g., `Yesterday, 9:00am - 9:20am`) + recurring loop icon (`RefreshCw`) on the left; project/category badge (`👋 Welcome`), concentric circle Focus/Open target button (`◉` — starts a 25m Pomodoro focus timer for the task and navigates to it), multi-alert pagination (`1/2`), and Dismiss `×` button on the right.

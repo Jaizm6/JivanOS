@@ -38,20 +38,14 @@ import {
 } from './utils/googleDriveSync';
 import { DROPBOX_SYNC_STATE_EVENT } from './utils/dropboxSync';
 import {
-  TELEGRAM_SYNC_STATE_EVENT,
-  telegramSyncProvider,
-} from './sync/providers/TelegramSyncProvider';
-import {
   MEGA_SYNC_STATE_EVENT,
   megaSyncProvider,
 } from './sync/providers/MEGASyncProvider';
-import {
-  JIVANOS_CLOUD_STATE_EVENT,
-  firestoreSyncProvider,
-} from './sync/providers/FirestoreSyncProvider';
 import { googleDriveSyncProvider } from './sync/providers/GoogleDriveProvider';
 import { dropboxSyncProvider } from './sync/providers/DropboxProvider';
 import { UnifiedSyncBackupCoordinator } from './sync/UnifiedSyncBackupCoordinator';
+import { BACK_PRIORITY, useBackHandler } from './utils/backNavigation';
+import { useDrawerSwipe } from './hooks/useDrawerSwipe';
 
 // Lazy-loaded secondary tabs and modals with automatic network retry
 const MedicationManager = lazyWithRetry(() => import('./components/medications/MedicationManager').then(m => ({ default: m.MedicationManager })));
@@ -103,6 +97,8 @@ const AppContent: React.FC = () => {
   const {
     activeTab,
     setActiveTab,
+    canGoBack,
+    goBack,
     isNotificationDrawerOpen,
     setIsNotificationDrawerOpen,
     isAIChatOpen,
@@ -117,417 +113,126 @@ const AppContent: React.FC = () => {
     setIsSidebarCollapsed,
     appLock,
     exportEncryptedJSON,
-    firebaseUser,
     joplinSyncSettings,
     syncDriveNow,
   } = useApp();
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
 
-  const isSidebarCollapsedRef = useRef(isSidebarCollapsed);
-  isSidebarCollapsedRef.current = isSidebarCollapsed;
+  useBackHandler(isQuickAddOpen, () => setIsQuickAddOpen(false), {
+    priority: BACK_PRIORITY.MODAL,
+  });
 
-  const setIsSidebarCollapsedRef = useRef(setIsSidebarCollapsed);
-  setIsSidebarCollapsedRef.current = setIsSidebarCollapsed;
-
-  const drawerDragRef = useRef<{
-    startX: number;
-    startY: number;
-    lastX: number;
-    lastTime: number;
-    dx: number;
-    dy: number;
-    vx: number;
-    lockedAxis: 'x' | 'y' | null;
-    startOpen: boolean;
-    startOffsetPx: number;
-    drawerWidth: number;
-    isEdgeStart: boolean;
-  } | null>(null);
-
-  const drawerSettleTimerRef = useRef<number | null>(null);
+  // Systematic Back Navigation Bridge: Browser History API (popstate), Capacitor Android Hardware Back,
+  // Keyboard (Alt+ArrowLeft), and Mouse Back Button (button 3).
+  const goBackRef = useRef(goBack);
+  goBackRef.current = goBack;
+  const isLockedRef = useRef(Boolean(appLock?.isLocked));
+  isLockedRef.current = Boolean(appLock?.isLocked);
+  const hasHistoryGuardRef = useRef(false);
+  const lastRootBackPressRef = useRef(0);
 
   useEffect(() => {
-    // If toggled via button click while no touch-drag settle timer is owning inline styles, ensure CSS data-open rules control transform smoothly
-    if (drawerDragRef.current === null && drawerSettleTimerRef.current === null) {
-      const sidebar = document.querySelector<HTMLElement>('[data-drawer-sidebar="true"]');
-      if (sidebar) {
-        sidebar.style.removeProperty('transition');
-        sidebar.style.removeProperty('transform');
-        sidebar.style.removeProperty('pointer-events');
-      }
-      const backdrop = document.querySelector<HTMLElement>('[data-drawer-backdrop="true"]');
-      if (backdrop) {
-        backdrop.style.removeProperty('transition');
-        backdrop.style.removeProperty('opacity');
-        backdrop.style.removeProperty('visibility');
-        backdrop.style.removeProperty('pointer-events');
+    if (typeof window === 'undefined') return;
+    if (canGoBack && !hasHistoryGuardRef.current) {
+      try {
+        window.history.pushState({ jivanosBackGuard: true }, '');
+        hasHistoryGuardRef.current = true;
+      } catch {
+        // Ignore restricted history environments
       }
     }
-  }, [isSidebarCollapsed]);
+  }, [canGoBack]);
 
-  // Fluid Real-Time Touch-Drag Physics for Left Panel Drawer
-  // Animates sidebar & backdrop directly on the GPU compositor with mid-flight catch & zero scroll blocking.
   useEffect(() => {
-    let isTouchMoveAttached = false;
-    let rafId: number | null = null;
-    let pendingOffsetPx: number | null = null;
-    let pendingDrawerWidth = 276;
-    let transitionEndCleanup: (() => void) | null = null;
+    if (typeof window === 'undefined') return;
 
-    const getSidebarEl = () =>
-      document.querySelector<HTMLElement>('[data-drawer-sidebar="true"]');
-    const getBackdropEl = () =>
-      document.querySelector<HTMLElement>('[data-drawer-backdrop="true"]');
-
-    const clearInlineDragStyles = () => {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      transitionEndCleanup?.();
-      transitionEndCleanup = null;
-      pendingOffsetPx = null;
-      const sidebar = getSidebarEl();
-      if (sidebar) {
-        sidebar.style.removeProperty('transition');
-        sidebar.style.removeProperty('transform');
-        sidebar.style.removeProperty('pointer-events');
-      }
-      const backdrop = getBackdropEl();
-      if (backdrop) {
-        backdrop.style.removeProperty('transition');
-        backdrop.style.removeProperty('opacity');
-        backdrop.style.removeProperty('visibility');
-        backdrop.style.removeProperty('pointer-events');
-      }
-    };
-
-    const detachMoveListeners = () => {
-      if (isTouchMoveAttached) {
-        window.removeEventListener('touchmove', onTouchMove, { capture: true });
-        isTouchMoveAttached = false;
-      }
-      window.removeEventListener('touchend', onTouchEndOrCancel, { capture: true });
-      window.removeEventListener('touchcancel', onTouchEndOrCancel, { capture: true });
-    };
-
-    // Yield to horizontal chip/date strips only if they can actually scroll backwards (scrollLeft > 2)
-    const hasActiveLeftScrollAncestor = (el: HTMLElement | null): boolean => {
-      let cur = el;
-      while (cur && cur !== document.body && cur !== document.documentElement) {
-        if (cur.scrollLeft > 2 && cur.scrollWidth > cur.clientWidth + 4) {
-          const style = window.getComputedStyle(cur);
-          if (style.overflowX === 'auto' || style.overflowX === 'scroll') {
-            return true;
-          }
-        }
-        cur = cur.parentElement;
-      }
-      return false;
-    };
-
-    const applyDragFrame = () => {
-      rafId = null;
-      if (pendingOffsetPx === null) return;
-      const offsetPx = pendingOffsetPx;
-      const drawerWidth = pendingDrawerWidth;
-      const progress = Math.max(0, Math.min(1, offsetPx / drawerWidth));
-      const sidebar = getSidebarEl();
-      if (sidebar) {
-        sidebar.style.transform = `translate3d(${(offsetPx - drawerWidth).toFixed(1)}px, 0, 0)`;
-      }
-      const backdrop = getBackdropEl();
-      if (backdrop) {
-        backdrop.style.opacity = progress.toFixed(3);
-      }
-    };
-
-    const settleDrawer = (targetOpen: boolean) => {
-      // Flush any unapplied final finger coordinate before starting release glide
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      if (pendingOffsetPx !== null) {
-        applyDragFrame();
-        pendingOffsetPx = null;
-      }
-      if (drawerSettleTimerRef.current !== null) {
-        clearTimeout(drawerSettleTimerRef.current);
-        drawerSettleTimerRef.current = null;
-      }
-      transitionEndCleanup?.();
-      transitionEndCleanup = null;
-
-      isSidebarCollapsedRef.current = !targetOpen;
-      const sidebar = getSidebarEl();
-      const backdrop = getBackdropEl();
-      const durationMs = targetOpen ? 280 : 220;
-      const easing = targetOpen
-        ? 'cubic-bezier(0.05, 0.7, 0.1, 1)'
-        : 'cubic-bezier(0.2, 0, 0, 1)';
-
-      if (sidebar) {
-        // Ensure current inline transform is committed on the compositor before applying transition
-        void sidebar.offsetWidth;
-        sidebar.setAttribute('data-open', targetOpen ? 'true' : 'false');
-        sidebar.style.transition = `transform ${durationMs}ms ${easing}`;
-        sidebar.style.transform = targetOpen ? 'translate3d(0, 0, 0)' : 'translate3d(-100%, 0, 0)';
-        sidebar.style.pointerEvents = targetOpen ? 'auto' : 'none';
-
-        const onTransitionEnd = (ev: TransitionEvent) => {
-          if (ev.target === sidebar && ev.propertyName === 'transform') {
-            if (drawerSettleTimerRef.current !== null) {
-              clearTimeout(drawerSettleTimerRef.current);
-              drawerSettleTimerRef.current = null;
-            }
-            clearInlineDragStyles();
-          }
-        };
-        sidebar.addEventListener('transitionend', onTransitionEnd);
-        transitionEndCleanup = () => sidebar.removeEventListener('transitionend', onTransitionEnd);
-      }
-      if (backdrop) {
-        backdrop.setAttribute('data-open', targetOpen ? 'true' : 'false');
-        backdrop.style.transition = `opacity ${durationMs}ms ${easing}`;
-        backdrop.style.visibility = 'visible';
-        backdrop.style.opacity = targetOpen ? '1' : '0';
-        backdrop.style.pointerEvents = targetOpen ? 'auto' : 'none';
-      }
-
-      setIsSidebarCollapsedRef.current(!targetOpen);
-
-      drawerSettleTimerRef.current = window.setTimeout(() => {
-        drawerSettleTimerRef.current = null;
-        clearInlineDragStyles();
-      }, durationMs + 50);
-    };
-
-    const forceAbortDrag = () => {
-      detachMoveListeners();
-      const state = drawerDragRef.current;
-      drawerDragRef.current = null;
-      if (state?.lockedAxis === 'x') {
-        settleDrawer(!isSidebarCollapsedRef.current);
-      } else if (drawerSettleTimerRef.current === null) {
-        clearInlineDragStyles();
-      }
-    };
-
-    const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1) {
-        if (drawerDragRef.current) forceAbortDrag();
+    const handlePopState = () => {
+      hasHistoryGuardRef.current = false;
+      if (isLockedRef.current) {
+        try {
+          window.history.pushState({ jivanosBackGuard: true }, '');
+          hasHistoryGuardRef.current = true;
+        } catch {}
         return;
       }
-
-      const drawerWidth = window.innerWidth >= 640 ? 292 : 276;
-      let liveOffsetPx: number | null = null;
-
-      // Catch mid-flight settle cleanly from actual compositor pixel position instead of snapping
-      if (drawerSettleTimerRef.current !== null) {
-        clearTimeout(drawerSettleTimerRef.current);
-        drawerSettleTimerRef.current = null;
-        transitionEndCleanup?.();
-        transitionEndCleanup = null;
-        const sidebar = getSidebarEl();
-        if (sidebar) {
-          const matrixStr = window.getComputedStyle(sidebar).transform;
-          let currentTx = 0;
-          if (matrixStr && matrixStr !== 'none') {
-            try {
-              currentTx = new DOMMatrixReadOnly(matrixStr).m41;
-            } catch {
-              currentTx = 0;
-            }
-          }
-          liveOffsetPx = Math.max(0, Math.min(drawerWidth, drawerWidth + currentTx));
-          sidebar.style.transition = 'none';
-          sidebar.style.transform = `translate3d(${(liveOffsetPx - drawerWidth).toFixed(1)}px, 0, 0)`;
-          sidebar.style.pointerEvents = 'auto';
-          const backdrop = getBackdropEl();
-          if (backdrop) {
-            backdrop.style.transition = 'none';
-            backdrop.style.visibility = 'visible';
-            backdrop.style.opacity = (liveOffsetPx / drawerWidth).toFixed(3);
-            backdrop.style.pointerEvents = 'auto';
-          }
-        }
-      }
-
-      const t = e.touches[0];
-      const target = e.target as HTMLElement | null;
-
-      const isEdgeSensor = Boolean(target?.closest('[data-drawer-edge-sensor]'));
-      // Left-side thumb zone (~30% width, 96..132px) clears Android/iOS OS back bezel cleanly
-      const thumbZoneWidth = Math.max(96, Math.min(132, Math.round(window.innerWidth * 0.3)));
-      const isEdgeStart = isEdgeSensor || t.clientX <= thumbZoneWidth;
-      const startOpen = !isSidebarCollapsedRef.current;
-      const isInFlight = liveOffsetPx !== null && liveOffsetPx > 12;
-
-      if (!startOpen && !isEdgeStart && !isInFlight) {
-        drawerDragRef.current = null;
-        return;
-      }
-
-      // Do not hijack touch gestures inside dialogs, alerts/toasts, inputs, or explicit opt-outs
-      if (
-        !isEdgeSensor &&
-        target?.closest('[role="dialog"], [role="alert"], .modal-content, input, textarea, select, [data-no-drawer-swipe]')
-      ) {
-        drawerDragRef.current = null;
-        return;
-      }
-
-      // Only yield to horizontal strips outside the strict 44px left bezel when scrolled right
-      if (!startOpen && !isEdgeSensor && t.clientX > 44 && hasActiveLeftScrollAncestor(target)) {
-        drawerDragRef.current = null;
-        return;
-      }
-
-      const now = performance.now();
-
-      drawerDragRef.current = {
-        startX: t.clientX,
-        startY: t.clientY,
-        lastX: t.clientX,
-        lastTime: now,
-        dx: 0,
-        dy: 0,
-        vx: 0,
-        lockedAxis: null,
-        startOpen,
-        startOffsetPx: liveOffsetPx ?? (startOpen ? drawerWidth : 0),
-        drawerWidth,
-        isEdgeStart,
-      };
-
-      if (!isTouchMoveAttached) {
-        window.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
-        isTouchMoveAttached = true;
-      }
-      window.addEventListener('touchend', onTouchEndOrCancel, { passive: true, capture: true });
-      window.addEventListener('touchcancel', onTouchEndOrCancel, { passive: true, capture: true });
+      goBackRef.current();
     };
 
-    const onTouchMove = (e: TouchEvent) => {
-      const state = drawerDragRef.current;
-      if (!state || e.touches.length !== 1) return;
-
-      const t = e.touches[0];
-      const now = performance.now();
-      const dt = Math.max(1, now - state.lastTime);
-      const dx = t.clientX - state.startX;
-      const dy = t.clientY - state.startY;
-      const absDx = Math.abs(dx);
-      const absDy = Math.abs(dy);
-
-      // Determine gesture axis lock on initial movement
-      if (state.lockedAxis === null) {
-        if (absDx < 5 && absDy < 5) return;
-
-        // If drawer is closed at rest and user swipes left instead of right, yield immediately for horizontal scrolling
-        if (!state.startOpen && state.startOffsetPx === 0 && dx < -6) {
-          drawerDragRef.current = null;
-          detachMoveListeners();
-          return;
-        }
-
-        const isStrongEdge = state.isEdgeStart && state.startX <= 42;
-        const minHorizontalDelta = state.startOpen || state.startOffsetPx > 0 ? 7 : isStrongEdge ? 6 : 9;
-        const horizontalDominanceRatio = state.startOpen || state.startOffsetPx > 0 ? 1.0 : isStrongEdge ? 0.85 : 1.08;
-        const minVerticalBail = isStrongEdge ? 16 : 12;
-
-        const wantsToOpen = (!state.startOpen || state.startOffsetPx < state.drawerWidth) && dx > minHorizontalDelta;
-        const wantsToClose = (state.startOpen || state.startOffsetPx > 0) && dx < -minHorizontalDelta;
-
-        if ((wantsToOpen || wantsToClose) && absDx >= absDy * horizontalDominanceRatio) {
-          state.lockedAxis = 'x';
-          const sidebar = getSidebarEl();
-          if (sidebar) {
-            sidebar.style.transition = 'none';
-            sidebar.style.pointerEvents = 'auto';
-          }
-          const backdrop = getBackdropEl();
-          if (backdrop) {
-            backdrop.style.transition = 'none';
-            backdrop.style.visibility = 'visible';
-            backdrop.style.pointerEvents = 'auto';
-          }
-        } else if (absDy > minVerticalBail && absDy > absDx * 1.15) {
-          state.lockedAxis = 'y';
-          drawerDragRef.current = null;
-          detachMoveListeners();
-          return;
-        } else {
-          return;
-        }
-      }
-
-      if (state.lockedAxis === 'x') {
-        if (e.cancelable) {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (isLockedRef.current) return;
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key === 'ArrowLeft') {
+        if (goBackRef.current()) {
           e.preventDefault();
         }
+      }
+    };
 
-        const instVx = (t.clientX - state.lastX) / dt;
-        state.vx = state.vx * 0.35 + instVx * 0.65;
-        state.lastX = t.clientX;
-        state.lastTime = now;
-        state.dx = dx;
-        state.dy = dy;
-
-        pendingOffsetPx = Math.max(0, Math.min(state.drawerWidth, state.startOffsetPx + dx));
-        pendingDrawerWidth = state.drawerWidth;
-
-        if (rafId === null) {
-          rafId = requestAnimationFrame(applyDragFrame);
+    const handleMouseUp = (e: MouseEvent) => {
+      if (isLockedRef.current) return;
+      if (e.button === 3) {
+        if (goBackRef.current()) {
+          e.preventDefault();
         }
       }
     };
 
-    const onTouchEndOrCancel = (e?: TouchEvent) => {
-      if (e && e.type === 'touchend' && e.touches.length > 0) return;
-      detachMoveListeners();
-      const state = drawerDragRef.current;
-      drawerDragRef.current = null;
-      if (!state) return;
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('mouseup', handleMouseUp);
 
-      if (state.lockedAxis === 'x') {
-        const { dx, vx, startOpen, startOffsetPx, drawerWidth } = state;
-        const offsetPx = Math.max(0, Math.min(drawerWidth, startOffsetPx + dx));
-        const progress = offsetPx / drawerWidth;
-
-        if (!startOpen) {
-          const shouldOpen =
-            (dx >= 32 || (vx >= 0.2 && dx >= 12) || progress >= 0.22) && vx > -0.2;
-          settleDrawer(shouldOpen);
-        } else {
-          const shouldClose =
-            (dx <= -32 || (vx <= -0.2 && dx <= -12) || progress <= 0.78) && vx < 0.2;
-          settleDrawer(!shouldClose);
+    // Capacitor Android hardware back button support
+    let removeCapacitorBackListener: (() => void) | null = null;
+    const capApp = (window as any)?.Capacitor?.Plugins?.App;
+    if (capApp && typeof capApp.addListener === 'function') {
+      try {
+        const listenerMaybePromise = capApp.addListener('backButton', () => {
+          if (isLockedRef.current) return;
+          if (goBackRef.current()) return;
+          const now = Date.now();
+          if (now - lastRootBackPressRef.current < 2000) {
+            capApp.exitApp?.();
+          } else {
+            lastRootBackPressRef.current = now;
+            showAndroidToast('Press back again to exit', 2000, 'default');
+          }
+        });
+        if (listenerMaybePromise && typeof listenerMaybePromise.then === 'function') {
+          listenerMaybePromise
+            .then((handle: { remove?: () => void }) => {
+              removeCapacitorBackListener = () => handle?.remove?.();
+            })
+            .catch(() => {});
+        } else if (listenerMaybePromise && typeof listenerMaybePromise.remove === 'function') {
+          removeCapacitorBackListener = () => listenerMaybePromise.remove();
         }
-      } else if (drawerSettleTimerRef.current === null && !isSidebarCollapsedRef.current !== state.startOpen) {
-        // Restore clean state if interrupted settle was barely touched without locking X
-        clearInlineDragStyles();
+      } catch {
+        // Ignore if Capacitor App plugin is unavailable
       }
-    };
-
-    const onVisibilityChange = () => {
-      if (document.hidden) forceAbortDrag();
-    };
-
-    window.addEventListener('touchstart', onTouchStart, { passive: true, capture: true });
-    window.addEventListener('blur', forceAbortDrag);
-    document.addEventListener('visibilitychange', onVisibilityChange);
+    }
 
     return () => {
-      if (drawerSettleTimerRef.current !== null) clearTimeout(drawerSettleTimerRef.current);
-      clearInlineDragStyles();
-      detachMoveListeners();
-      window.removeEventListener('touchstart', onTouchStart, { capture: true });
-      window.removeEventListener('blur', forceAbortDrag);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('mouseup', handleMouseUp);
+      removeCapacitorBackListener?.();
     };
   }, []);
+
+  const isDrawerSwipeDisabled = Boolean(
+    appLock?.isLocked ||
+      isAuthModalOpen ||
+      isAIChatOpen ||
+      isNotificationDrawerOpen ||
+      isWidgetModalOpen ||
+      isInstallModalOpen ||
+      isQuickAddOpen
+  );
+
+  useDrawerSwipe({
+    isOpen: !isSidebarCollapsed,
+    setIsOpen: (next) => setIsSidebarCollapsed(!next),
+    disabled: isDrawerSwipeDisabled,
+  });
 
   useEffect(() => {
     const setAppHeight = () => {
@@ -621,14 +326,12 @@ const AppContent: React.FC = () => {
 
   // Phase 9 Desktop Shell: hydrate OS keychain tokens, register Tray menu & global shortcuts (Ctrl+S, Ctrl+E, Ctrl+,)
   const desktopContextRef = useRef({
-    firebaseUser,
     joplinSyncSettings,
     exportEncryptedJSON,
     syncDriveNow,
     setActiveTab,
   });
   desktopContextRef.current = {
-    firebaseUser,
     joplinSyncSettings,
     exportEncryptedJSON,
     syncDriveNow,
@@ -640,7 +343,7 @@ const AppContent: React.FC = () => {
 
     const refreshTrayTooltip = () => {
       const ctx = desktopContextRef.current;
-      const overview = getRealSyncOverview(ctx.firebaseUser, ctx.joplinSyncSettings);
+      const overview = getRealSyncOverview(ctx.joplinSyncSettings);
       if (overview.latestSyncedAt) {
         void TrayService.updateTraySyncTooltip(
           `Synced ${formatRelativeSyncTime(overview.latestSyncedAt)}`
@@ -658,12 +361,11 @@ const AppContent: React.FC = () => {
     void Promise.allSettled([
       googleDriveSyncProvider.silentReAuth(),
       dropboxSyncProvider.silentReAuth(),
-      telegramSyncProvider.silentReAuth(),
     ]).then(() => refreshTrayTooltip());
 
     const handleDesktopSyncNow = async () => {
       const ctx = desktopContextRef.current;
-      const overview = getRealSyncOverview(ctx.firebaseUser, ctx.joplinSyncSettings);
+      const overview = getRealSyncOverview(ctx.joplinSyncSettings);
       if (!overview.hasAnyConnected) {
         showAndroidToast('Connect a sync provider in Settings → Backup & Sync', 2800, 'default');
         ctx.setActiveTab('settings');
@@ -686,13 +388,8 @@ const AppContent: React.FC = () => {
           await googleDriveSyncProvider.backup(localPayload);
         } else if (target.id === 'dropbox') {
           await dropboxSyncProvider.backup(localPayload);
-        } else if (target.id === 'telegram') {
-          await telegramSyncProvider.backup(localPayload);
         } else if (target.id === 'mega') {
           await megaSyncProvider.backup(localPayload);
-        } else if (target.id === 'firebase') {
-          await firestoreSyncProvider.backup(localPayload);
-          await TrayService.sendDesktopSyncNotification(true);
         } else {
           await ctx.syncDriveNow(target.id);
           await TrayService.sendDesktopSyncNotification(true);
@@ -728,9 +425,7 @@ const AppContent: React.FC = () => {
     const syncEvents = [
       DRIVE_SYNC_STATE_EVENT,
       DROPBOX_SYNC_STATE_EVENT,
-      TELEGRAM_SYNC_STATE_EVENT,
       MEGA_SYNC_STATE_EVENT,
-      JIVANOS_CLOUD_STATE_EVENT,
     ];
     syncEvents.forEach((ev) => window.addEventListener(ev, refreshTrayTooltip));
     const tooltipTimer = window.setInterval(refreshTrayTooltip, 60000);
@@ -769,7 +464,7 @@ const AppContent: React.FC = () => {
       {/* Smooth GPU-Composited Left Panel Drawer */}
       <Sidebar />
 
-      {/* Tap-to-Close Scrim Overlay (synchronized CSS opacity + delayed visibility on close, touch-none blocks background scroll) */}
+      {/* 2. Always-Mounted GPU Scrim Backdrop */}
       <div
         data-drawer-backdrop="true"
         data-open={isDrawerOpen ? 'true' : 'false'}
@@ -778,7 +473,7 @@ const AppContent: React.FC = () => {
           if (isDrawerOpen && e.cancelable) e.preventDefault();
         }}
         aria-hidden="true"
-        className="fixed inset-0 z-[75] bg-black/25 dark:bg-black/50 cursor-pointer touch-none overscroll-none"
+        className="fixed inset-0 z-[70] bg-slate-950/45 cursor-pointer touch-none overscroll-none"
       />
 
       {/* Main Viewport Container (Stationary, zero blur, crisp native rendering) */}

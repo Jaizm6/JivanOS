@@ -19,7 +19,7 @@ export const PersonalProfileScreen: React.FC<PersonalProfileScreenProps> = ({
     updateUserProfile,
     currency,
     setCurrency,
-    firebaseUser,
+    googleUser,
     loginWithGoogle,
     logout,
     authError,
@@ -125,7 +125,7 @@ export const PersonalProfileScreen: React.FC<PersonalProfileScreenProps> = ({
         title="Personal profile"
         onBack={onBack}
         actions={
-          firebaseUser ? (
+          googleUser ? (
             <button
               type="button"
               onClick={() => logout()}

@@ -483,7 +483,7 @@ function isEmoji(str: string): boolean {
 }
 
 /**
- * Universal Icon Component for OmniLifeOS
+ * Universal Icon Component for JivanOS
  */
 export const IconRenderer: React.FC<IconRendererProps> = ({
   icon,

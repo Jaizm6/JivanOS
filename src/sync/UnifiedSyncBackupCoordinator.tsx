@@ -31,13 +31,7 @@ import {
   getStoredDropboxSyncMeta,
   updateStoredDropboxSyncMeta,
 } from '../utils/dropboxSync';
-import {
-  TELEGRAM_SYNC_STATE_EVENT,
-  getStoredTelegramAuth,
-  telegramSyncProvider,
-} from './providers/TelegramSyncProvider';
 import { MEGA_SYNC_STATE_EVENT, megaSyncProvider } from './providers/MEGASyncProvider';
-import { JIVANOS_CLOUD_STATE_EVENT, firestoreSyncProvider } from './providers/FirestoreSyncProvider';
 import { googleDriveSyncProvider } from './providers/GoogleDriveProvider';
 import { dropboxSyncProvider } from './providers/DropboxProvider';
 import { getRealSyncOverview } from './syncConnectionState';
@@ -72,11 +66,9 @@ export function triggerUnifiedBackupNow(
 
 const PROVIDER_LABELS: Record<ActiveSyncProviderId, string> = {
   none: 'None',
-  firebase: 'JivanOS Cloud',
   gdrive: 'Google Drive',
   dropbox: 'Dropbox',
   webdav: 'WebDAV / Nextcloud',
-  telegram: 'Telegram',
   local_folder: 'Local / Syncthing folder',
   mega: 'MEGA',
   s3: 'S3 / MinIO',
@@ -102,7 +94,6 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
     profile,
     exportEncryptedJSON,
     replaceAllAppDataFromBackup,
-    firebaseUser,
     joplinSyncSettings,
     syncDriveNow,
   } = useApp();
@@ -111,14 +102,12 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
   const appApiRef = useRef({
     exportEncryptedJSON,
     replaceAllAppDataFromBackup,
-    firebaseUser,
     joplinSyncSettings,
     syncDriveNow,
   });
   appApiRef.current = {
     exportEncryptedJSON,
     replaceAllAppDataFromBackup,
-    firebaseUser,
     joplinSyncSettings,
     syncDriveNow,
   };
@@ -141,7 +130,6 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
   );
   const hashCheckTimerRef = useRef<number | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
-  const telegramCooldownTimerRef = useRef<number | null>(null);
   const remoteApplyTimerRef = useRef<number | null>(null);
   const lastObservedHashRef = useRef<string | null>(null);
   const applyingRemoteDataRef = useRef(false);
@@ -163,10 +151,7 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
     if (current.activeProvider && current.activeProvider !== 'none') {
       return current.activeProvider;
     }
-    const overview = getRealSyncOverview(
-      appApiRef.current.firebaseUser,
-      appApiRef.current.joplinSyncSettings
-    );
+    const overview = getRealSyncOverview(appApiRef.current.joplinSyncSettings);
     const firstConnected = overview.connectedProviders[0]?.id as ActiveSyncProviderId | undefined;
     if (firstConnected) {
       activateSyncProviderIfNone(firstConnected);
@@ -184,9 +169,7 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
     const events = [
       DRIVE_SYNC_STATE_EVENT,
       DROPBOX_SYNC_STATE_EVENT,
-      TELEGRAM_SYNC_STATE_EVENT,
       MEGA_SYNC_STATE_EVENT,
-      JIVANOS_CLOUD_STATE_EVENT,
       SYNCTHING_FOLDER_STATE_EVENT,
     ];
     const onProviderEvent = () => {
@@ -196,7 +179,7 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
     return () => {
       events.forEach((ev) => window.removeEventListener(ev, onProviderEvent));
     };
-  }, [ensureActiveProviderIfConnected, firebaseUser, joplinSyncSettings]);
+  }, [ensureActiveProviderIfConnected, joplinSyncSettings]);
 
   /**
    * SEND (Push) to the active (or specified) sync provider.
@@ -242,28 +225,7 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
         const payload = options?.payloadOverride || getLocalDataObject();
         let syncedIso = new Date().toISOString();
 
-        if (providerId === 'telegram') {
-          const res = await telegramSyncProvider.syncPush(payload, {
-            force: Boolean(options?.manual),
-          });
-          if (res.rateLimited && res.nextAllowedInMs) {
-            hasUnsyncedChangesRef.current = true;
-            saveUnifiedSyncSettings({
-              status: 'waiting',
-              lastError: null,
-            });
-            if (telegramCooldownTimerRef.current !== null) {
-              window.clearTimeout(telegramCooldownTimerRef.current);
-            }
-            telegramCooldownTimerRef.current = window.setTimeout(() => {
-              telegramCooldownTimerRef.current = null;
-              void runSyncPush({ manual: false, providerIdOverride: providerId });
-            }, res.nextAllowedInMs + 250);
-            isUploadingRef.current = false;
-            return;
-          }
-          syncedIso = res.lastModified || syncedIso;
-        } else if (providerId === 'local_folder') {
+        if (providerId === 'local_folder') {
           if (!getSyncthingFolderState().connected) {
             throw new Error('Select a Local / Syncthing folder first.');
           }
@@ -274,9 +236,6 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
           syncedIso = res.lastModified || syncedIso;
         } else if (providerId === 'dropbox') {
           const res = await dropboxSyncProvider.backup(payload);
-          syncedIso = res.lastModified || syncedIso;
-        } else if (providerId === 'firebase') {
-          const res = await firestoreSyncProvider.backup(payload);
           syncedIso = res.lastModified || syncedIso;
         } else if (providerId === 'mega') {
           const res = await megaSyncProvider.backup(payload);
@@ -391,24 +350,7 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
         let remoteEnvelope: DriveBackupEnvelope | null = null;
         let remoteModifiedIso: string | null = null;
 
-        if (providerId === 'telegram') {
-          const tgLastSynced = getStoredTelegramAuth()?.lastSyncedAt || null;
-          const pulled = await telegramSyncProvider.syncPull(
-            options?.manual || options?.pushAfterMerge ? null : tgLastSynced
-          );
-          if (pulled.skippedNotNewer) {
-            if (options?.manual || options?.pushAfterMerge || hasUnsyncedChangesRef.current) {
-              await runSyncPush({
-                manual: options?.manual,
-                providerIdOverride: providerId,
-                payloadOverride: localData,
-              });
-            }
-            return;
-          }
-          remoteEnvelope = pulled.envelope;
-          remoteModifiedIso = pulled.lastModified;
-        } else if (providerId === 'gdrive') {
+        if (providerId === 'gdrive') {
           const info = await googleDriveSyncProvider.getLastSyncInfo();
           const driveLastSynced = getStoredDriveSyncMeta().lastSyncedAt;
           const remoteChanged = Boolean(
@@ -434,10 +376,6 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
             remoteEnvelope = res.envelope;
             remoteModifiedIso = res.lastModified;
           }
-        } else if (providerId === 'firebase') {
-          const res = await firestoreSyncProvider.restore();
-          remoteEnvelope = res.envelope;
-          remoteModifiedIso = res.lastModified;
         } else if (providerId === 'mega') {
           const res = await megaSyncProvider.restore();
           remoteEnvelope = res.envelope;
@@ -682,10 +620,7 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
       return;
     }
 
-    const effectiveMinutes =
-      activeProvider === 'telegram'
-        ? Math.max(2, settings.receiveIntervalMinutes)
-        : Math.max(1, settings.receiveIntervalMinutes);
+    const effectiveMinutes = Math.max(1, settings.receiveIntervalMinutes);
 
     const timer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
@@ -718,7 +653,6 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
         password: detail.password,
         isManual: true,
         targetDestinations: targetDestination ? [targetDestination] : undefined,
-        firebaseUser: appApiRef.current.firebaseUser,
         joplinSyncSettings: appApiRef.current.joplinSyncSettings,
         syncDriveNow: appApiRef.current.syncDriveNow,
       });
@@ -778,7 +712,6 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
         await executeMultiDestinationBackup({
           rawData: getLocalDataObject(),
           isManual: false,
-          firebaseUser: appApiRef.current.firebaseUser,
           joplinSyncSettings: appApiRef.current.joplinSyncSettings,
           syncDriveNow: appApiRef.current.syncDriveNow,
         });

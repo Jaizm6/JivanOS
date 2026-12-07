@@ -389,7 +389,7 @@ export const GoogleDriveSyncSection: React.FC<GoogleDriveSyncSectionProps> = ({
     <>
       <SyncProviderRow
         name="Google Drive"
-        description="Private AppData backup"
+        description="Encrypted AppData sync"
         logo={<GoogleLogoSvg className="w-4.5 h-4.5" />}
         logoBgClass="bg-blue-50 dark:bg-blue-950/60"
         brandColor="#4285F4"
@@ -547,7 +547,7 @@ export const GoogleDriveSyncSection: React.FC<GoogleDriveSyncSectionProps> = ({
               </h3>
               <p className="text-sm text-slate-600 dark:text-zinc-300 leading-relaxed">
                 This will save your current JivanOS data to your private Drive AppData folder (
-                <code className="font-mono text-xs">backup.json</code>).
+                <code className="font-mono text-xs">jivanos-sync.enc</code>).
               </p>
             </div>
             <div className="flex items-center justify-end gap-2 pt-2">

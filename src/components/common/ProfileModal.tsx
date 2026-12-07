@@ -11,7 +11,6 @@ import {
   Activity,
   Mail,
   Cloud,
-  Flame,
   LogOut,
   FolderSync,
   AlertCircle,
@@ -35,7 +34,7 @@ export const ProfileModal: React.FC = () => {
     pushNotification,
     currency,
     setCurrency,
-    firebaseUser,
+    googleUser,
     authError,
     clearAuthError,
     loginWithGoogle,
@@ -182,7 +181,7 @@ export const ProfileModal: React.FC = () => {
   };
 
   const displayName = nickname.trim() || fullName.trim().split(' ')[0] || 'User';
-  const realSyncOverview = getRealSyncOverview(firebaseUser, joplinSyncSettings);
+  const realSyncOverview = getRealSyncOverview(joplinSyncSettings);
   const openManageSync = () => {
     setIsAuthModalOpen(false);
     setActiveTab('settings');
@@ -505,24 +504,24 @@ export const ProfileModal: React.FC = () => {
             </div>
           </div>
 
-          {/* Optional JivanOS Cloud (Firebase Auth) Row */}
-          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          {/* Optional Google Profile Sign-In Row (Decoupled from Drive Sync) */}
+          <div className="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
-                <Flame className="w-4 h-4" />
+              <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <User className="w-4 h-4" />
               </div>
               <div className="min-w-0">
                 <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                  Optional JivanOS Cloud Account (Firebase)
+                  Google Profile Sign-In
                 </span>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  {firebaseUser
-                    ? `Signed in as ${firebaseUser.email || firebaseUser.displayName}`
-                    : 'Optional: Sign in with Google, or use Google Drive / Dropbox / WebDAV sync instead'}
+                  {googleUser
+                    ? `Signed in as ${googleUser.email || googleUser.displayName}`
+                    : 'Optional: Sign in with Google for profile details, or connect drives in Sync & Backup'}
                 </p>
               </div>
             </div>
-            {firebaseUser ? (
+            {googleUser ? (
               <button
                 type="button"
                 onClick={logout}
@@ -538,7 +537,7 @@ export const ProfileModal: React.FC = () => {
                 onClick={handleGoogleSignIn}
                 className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-white border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold shadow-xs transition flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
               >
-                <Flame className="w-3.5 h-3.5 text-amber-500" />
+                <Cloud className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                 <span>{isLoggingIn ? 'Connecting...' : 'Sign in with Google'}</span>
               </button>
             )}

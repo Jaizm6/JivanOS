@@ -59,6 +59,7 @@ import { HabitDetailModal } from './HabitDetailModal';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import { formatLocalDate } from '../../utils/date';
 import { CardCalendarButton } from '../common/CardReminderCalendarModal';
+import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 import {
   SmoothCollapse,
   PetalShapeBadge,
@@ -112,6 +113,10 @@ export const HabitTracker: React.FC = () => {
   // Navigation tab: 'habits' | 'selfcare' | 'reports' (Routines merged into Habits as Tags)
   const [activeTab, setActiveTab] = useState<'habits' | 'selfcare' | 'reports'>('habits');
   const [showArchivedHabits, setShowArchivedHabits] = useState(false);
+
+  useBackHandler(showArchivedHabits, () => setShowArchivedHabits(false), {
+    priority: BACK_PRIORITY.SUBVIEW,
+  });
   const isDesktopMd = useIsDesktopMd();
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -138,14 +143,14 @@ export const HabitTracker: React.FC = () => {
 
   useEffect(() => {
     const handlePalette = () => setPaletteTick(t => t + 1);
-    window.addEventListener('omni-palette-change', handlePalette);
-    return () => window.removeEventListener('omni-palette-change', handlePalette);
+    window.addEventListener('jivanos-palette-change', handlePalette);
+    return () => window.removeEventListener('jivanos-palette-change', handlePalette);
   }, []);
 
   // Quick Daily Counters State
   const [waterGlasses, setWaterGlasses] = useState(() => {
     try {
-      const saved = localStorage.getItem('omni_quick_water');
+      const saved = localStorage.getItem('jivanos_quick_water');
       return saved ? Number(saved) : 4;
     } catch {
       return 4;
@@ -153,7 +158,7 @@ export const HabitTracker: React.FC = () => {
   });
   const [sleepHours, setSleepHours] = useState(() => {
     try {
-      const saved = localStorage.getItem('omni_quick_sleep');
+      const saved = localStorage.getItem('jivanos_quick_sleep');
       return saved ? Number(saved) : 7.5;
     } catch {
       return 7.5;
@@ -161,7 +166,7 @@ export const HabitTracker: React.FC = () => {
   });
   const [exerciseMins, setExerciseMins] = useState(() => {
     try {
-      const saved = localStorage.getItem('omni_quick_exercise');
+      const saved = localStorage.getItem('jivanos_quick_exercise');
       return saved ? Number(saved) : 30;
     } catch {
       return 30;
@@ -407,8 +412,8 @@ export const HabitTracker: React.FC = () => {
         setSelectedCategory('all');
       }
     };
-    window.addEventListener('omni-jump-to-habit', handleJumpToHabit);
-    return () => window.removeEventListener('omni-jump-to-habit', handleJumpToHabit);
+    window.addEventListener('jivanos-jump-to-habit', handleJumpToHabit);
+    return () => window.removeEventListener('jivanos-jump-to-habit', handleJumpToHabit);
   }, [selectedCategory]);
 
   const handleStartTimer = (habit: Habit) => {
@@ -735,13 +740,6 @@ export const HabitTracker: React.FC = () => {
                 <Archive className="w-4 h-4 text-slate-500 dark:text-zinc-400 shrink-0" />
                 <span className="truncate">Viewing Archived Habits · {archivedHabits.length}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowArchivedHabits(false)}
-                className="px-2.5 py-1 rounded-full bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200/80 dark:border-zinc-700 text-[11px] font-bold hover:bg-slate-50 dark:hover:bg-zinc-700 transition cursor-pointer shrink-0 whitespace-nowrap"
-              >
-                Back to Active
-              </button>
             </div>
           )}
 
@@ -764,15 +762,7 @@ export const HabitTracker: React.FC = () => {
                     ? 'Habits you archive because you achieved or paused them will appear here so you can restore them anytime.'
                     : 'Start tracking small daily disciplines to build effortless positive momentum.'}
                 </p>
-                {showArchivedHabits ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowArchivedHabits(false)}
-                    className="px-4 py-2 rounded-full bg-slate-800 dark:bg-zinc-200 text-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 transition shadow-xs cursor-pointer"
-                  >
-                    Back to Active Habits
-                  </button>
-                ) : (
+                {!showArchivedHabits && (
                   <button
                     onClick={() => openAddModal()}
                     className="px-4 py-2 rounded-full bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-500 transition shadow-xs cursor-pointer"

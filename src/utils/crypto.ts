@@ -117,7 +117,7 @@ export async function decryptText(
  */
 export async function hashPasscode(passcode: string): Promise<string> {
   const encoder = new TextEncoder();
-  const data = encoder.encode(passcode + '_omni_salt_secure');
+  const data = encoder.encode(passcode + '_jivanos_salt_secure');
   const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
   return bufferToBase64(hashBuffer);
 }

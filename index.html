@@ -27,12 +27,24 @@
     <script>
       (function() {
         try {
-          var saved = localStorage.getItem('omniplan_theme');
+          var legacyTheme = localStorage.getItem('omniplan_theme');
+          if (legacyTheme !== null && localStorage.getItem('jivanos_theme') === null) {
+            localStorage.setItem('jivanos_theme', legacyTheme);
+          }
+          var legacyStyle = localStorage.getItem('omniplan_theme_style');
+          if (legacyStyle !== null && localStorage.getItem('jivanos_theme_style') === null) {
+            localStorage.setItem('jivanos_theme_style', legacyStyle);
+          }
+          var legacyTone = localStorage.getItem('omniplan_accent_tone');
+          if (legacyTone !== null && localStorage.getItem('jivanos_accent_tone') === null) {
+            localStorage.setItem('jivanos_accent_tone', legacyTone);
+          }
+          var saved = localStorage.getItem('jivanos_theme');
           var isDark = saved === 'dark';
-          var savedStyle = localStorage.getItem('omniplan_theme_style') || 'bento';
+          var savedStyle = localStorage.getItem('jivanos_theme_style') || 'bento';
           var validStyles = ['bento', 'glass', 'pastel', 'neumorphic', 'claymorphic', 'standard', 'sea-glass'];
           if (validStyles.indexOf(savedStyle) === -1) savedStyle = 'bento';
-          var savedTone = localStorage.getItem('omniplan_accent_tone') || 'indigo';
+          var savedTone = localStorage.getItem('jivanos_accent_tone') || 'indigo';
           document.documentElement.classList.add('theme-' + savedStyle);
           document.documentElement.setAttribute('data-accent', savedTone);
           if (isDark) {

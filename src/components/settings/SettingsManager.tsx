@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { JivanLogoMark } from '../layout/Sidebar';
+import { JivanLogoMark, useAppLogo } from '../layout/Sidebar';
 import { APP_GITHUB_REPO, APP_VERSION } from '../../utils/appVersion';
 import { soundEngine } from '../../utils/audio';
 import { NotificationSettingsModal } from '../notifications/NotificationSettingsModal';
@@ -36,9 +36,7 @@ import {
 } from '../../sync/syncConnectionState';
 import { DRIVE_SYNC_STATE_EVENT } from '../../utils/googleDriveSync';
 import { DROPBOX_SYNC_STATE_EVENT } from '../../utils/dropboxSync';
-import { TELEGRAM_SYNC_STATE_EVENT } from '../../sync/providers/TelegramSyncProvider';
 import { MEGA_SYNC_STATE_EVENT } from '../../sync/providers/MEGASyncProvider';
-import { JIVANOS_CLOUD_STATE_EVENT } from '../../sync/providers/FirestoreSyncProvider';
 import {
   M3Switch,
   PetalExpressiveShape,
@@ -48,6 +46,7 @@ import {
 import { showAndroidToast } from '../common/AndroidToast';
 import { isDesktop } from '../../desktop/KeychainService';
 import { TrayService } from '../../desktop/TrayService';
+import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 
 export type SettingsSectionId =
   | 'backup_sync'
@@ -73,7 +72,8 @@ interface SettingsRowItem {
 }
 
 export const SettingsManager: React.FC = () => {
-  const { theme, userProfile, appLock, joplinSyncSettings, firebaseUser } = useApp();
+  const { theme, userProfile, appLock, joplinSyncSettings, googleUser } = useApp();
+  const activeLogo = useAppLogo();
 
   const [expressiveShapes, setExpressiveShapes] = useState<boolean>(() =>
     getSavedExpressiveShapes()
@@ -127,6 +127,14 @@ export const SettingsManager: React.FC = () => {
   });
   const [searchQuery, setSearchQuery] = useState('');
 
+  useBackHandler(activeSection !== null, () => setActiveSection(null), {
+    priority: BACK_PRIORITY.SUBVIEW,
+  });
+
+  useBackHandler(isNotifSettingsOpen, () => setIsNotifSettingsOpen(false), {
+    priority: BACK_PRIORITY.MODAL,
+  });
+
   // Keep real provider sync overview live
   const [, setSyncStateTick] = useState(0);
   useEffect(() => {
@@ -143,31 +151,27 @@ export const SettingsManager: React.FC = () => {
     window.addEventListener(NAVIGATE_SETTINGS_SECTION_EVENT, handleNavigateEvent);
     window.addEventListener(DRIVE_SYNC_STATE_EVENT, bump);
     window.addEventListener(DROPBOX_SYNC_STATE_EVENT, bump);
-    window.addEventListener(TELEGRAM_SYNC_STATE_EVENT, bump);
     window.addEventListener(MEGA_SYNC_STATE_EVENT, bump);
-    window.addEventListener(JIVANOS_CLOUD_STATE_EVENT, bump);
     return () => {
       window.removeEventListener(NAVIGATE_SETTINGS_SECTION_EVENT, handleNavigateEvent);
       window.removeEventListener(DRIVE_SYNC_STATE_EVENT, bump);
       window.removeEventListener(DROPBOX_SYNC_STATE_EVENT, bump);
-      window.removeEventListener(TELEGRAM_SYNC_STATE_EVENT, bump);
       window.removeEventListener(MEGA_SYNC_STATE_EVENT, bump);
-      window.removeEventListener(JIVANOS_CLOUD_STATE_EVENT, bump);
     };
   }, []);
 
-  const realSyncOverview = getRealSyncOverview(firebaseUser, joplinSyncSettings);
+  const realSyncOverview = getRealSyncOverview(joplinSyncSettings);
 
   const [aiProviderInput, setAiProviderInput] = useState(() => {
     try {
-      return localStorage.getItem('omni_ai_provider') || 'gemini';
+      return localStorage.getItem('jivanos_ai_provider') || 'gemini';
     } catch {
       return 'gemini';
     }
   });
   const [selectedAiModelInput, setSelectedAiModelInput] = useState(() => {
     try {
-      const m = localStorage.getItem('omni_ai_model');
+      const m = localStorage.getItem('jivanos_ai_model');
       return !m || m === 'gemini-3.8-flash' ? 'gemini-4-hydrogen' : m;
     } catch {
       return 'gemini-4-hydrogen';
@@ -175,7 +179,7 @@ export const SettingsManager: React.FC = () => {
   });
   const [timezoneInput, setTimezoneInput] = useState(() => {
     try {
-      return localStorage.getItem('omni_timezone') || 'Asia/Kolkata';
+      return localStorage.getItem('jivanos_timezone') || 'Asia/Kolkata';
     } catch {
       return 'Asia/Kolkata';
     }
@@ -204,7 +208,7 @@ export const SettingsManager: React.FC = () => {
       group: 'personalize',
       title: 'Display & appearance',
       rightValue: theme === 'dark' ? 'Dark' : 'Light',
-      keywords: 'theme dark light amoled oled palette color harmony shapes appearance',
+      keywords: 'theme dark light amoled oled palette color harmony shapes appearance logo icon app icon',
       icon: <Palette className="w-4 h-4 text-white" />,
       circleBg: 'bg-amber-500',
       fillClass: 'text-amber-500',
@@ -244,7 +248,7 @@ export const SettingsManager: React.FC = () => {
       rightValue: realSyncOverview.hasAnyConnected
         ? `${realSyncOverview.connectedCount} connected`
         : 'Not connected',
-      keywords: 'cloud google drive dropbox telegram webdav nextcloud s3 export restore snapshot',
+      keywords: 'cloud google drive dropbox mega webdav nextcloud s3 export restore snapshot',
       icon: <Cloud className="w-4 h-4 text-white" />,
       circleBg: 'bg-sky-500',
       fillClass: 'text-sky-500',
@@ -457,7 +461,7 @@ export const SettingsManager: React.FC = () => {
                       {displayName}
                     </div>
                     <p className="text-xs text-slate-500 dark:text-zinc-400 truncate mt-0.5">
-                      {userProfile.email || firebaseUser?.email || 'Manage profile, currency & account'}
+                      {userProfile.email || googleUser?.email || 'Manage profile, currency & account'}
                     </p>
                   </div>
                 </div>
@@ -511,7 +515,13 @@ export const SettingsManager: React.FC = () => {
                 <div className="flex items-center gap-3 min-w-0">
                   <JivanLogoMark withFrame className="w-8 h-8 shrink-0" />
                   <span className="text-[15px] font-medium text-slate-900 dark:text-zinc-100 truncate">
-                    About JivanOS
+                    About Jivan
+                    <span
+                      className="font-bold transition-colors duration-200"
+                      style={{ color: activeLogo.accent }}
+                    >
+                      OS
+                    </span>
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0 text-[13px] text-slate-400 dark:text-zinc-500 tabular-nums">

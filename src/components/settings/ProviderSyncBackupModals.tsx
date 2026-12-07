@@ -30,7 +30,11 @@ import {
   triggerUnifiedBackupNow,
   triggerUnifiedSyncNow,
 } from '../../sync/UnifiedSyncBackupCoordinator';
-import { formatRelativeSyncTime } from '../../utils/googleDriveSync';
+import {
+  formatRelativeSyncTime,
+  setActiveSyncPassphrase,
+} from '../../utils/googleDriveSync';
+import { useApp } from '../../context/AppContext';
 import { showAndroidToast } from '../common/AndroidToast';
 
 export type ProviderPopupTarget =
@@ -94,7 +98,11 @@ export const ProviderSyncBackupModals: React.FC<ProviderSyncBackupModalsProps> =
   backupSettings,
   onSettingsChanged,
 }) => {
+  const { joplinSyncSettings, updateJoplinSyncSettings } = useApp();
   const [backupPassword, setBackupPassword] = useState('');
+  const [syncPassphraseInput, setSyncPassphraseInput] = useState(
+    () => joplinSyncSettings.e2eePassphrase || ''
+  );
 
   if (!target) return null;
 
@@ -320,6 +328,67 @@ export const ProviderSyncBackupModals: React.FC<ProviderSyncBackupModalsProps> =
                 <option value="wifi">Wi-Fi only</option>
               </select>
             </div>
+
+            {/* Encrypt Drive Sync (E2EE Passphrase) */}
+            <div className="px-3.5 py-3 space-y-2">
+              <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <Lock className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13px] font-semibold text-slate-900 dark:text-zinc-100">
+                      Encrypt Drive sync (AES-256)
+                    </div>
+                    <div className="text-[11.5px] text-slate-500 dark:text-zinc-400 mt-0.5 leading-snug">
+                      Encrypts <span className="font-mono text-[10.5px]">jivanos-sync.enc</span> locally with PBKDF2 + AES-GCM before uploading
+                    </div>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(joplinSyncSettings.e2eeEnabled)}
+                  onChange={(e) => {
+                    const enabled = e.target.checked;
+                    const pass = syncPassphraseInput.trim();
+                    updateJoplinSyncSettings({
+                      e2eeEnabled: enabled,
+                      e2eePassphrase: pass,
+                    });
+                    setActiveSyncPassphrase(enabled, pass);
+                    onSettingsChanged();
+                    showAndroidToast(
+                      enabled
+                        ? pass
+                          ? 'Encrypted Drive sync enabled'
+                          : 'Enter an encryption passphrase below to lock sync'
+                        : 'Drive sync encryption disabled',
+                      2200,
+                      'default'
+                    );
+                  }}
+                />
+              </label>
+
+              {joplinSyncSettings.e2eeEnabled && (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="password"
+                    aria-label="Sync encryption passphrase"
+                    value={syncPassphraseInput}
+                    onChange={(e) => {
+                      const nextPass = e.target.value;
+                      setSyncPassphraseInput(nextPass);
+                      updateJoplinSyncSettings({
+                        e2eeEnabled: true,
+                        e2eePassphrase: nextPass.trim(),
+                      });
+                      setActiveSyncPassphrase(true, nextPass.trim());
+                    }}
+                    placeholder="Enter sync passphrase (use same on all devices)…"
+                    className="flex-1 min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-xs text-slate-900 dark:text-zinc-100 outline-none"
+                  />
+                </div>
+              )}
+            </div>
           </div>
 
           {syncSettings.lastError && isActive && (
@@ -370,8 +439,18 @@ export const ProviderSyncBackupModals: React.FC<ProviderSyncBackupModalsProps> =
               </h3>
               <p className="text-xs text-slate-500 dark:text-zinc-400">
                 {destStatus?.lastBackupAt
-                  ? `Last backed up ${formatRelativeSyncTime(destStatus.lastBackupAt)} · Keeps last 4`
-                  : 'Timestamped history copies · Keeps last 4 backups'}
+                  ? `Last backed up ${formatRelativeSyncTime(destStatus.lastBackupAt)} · ${
+                      isGlobalBackupRules
+                        ? 'Keeps last 5 on Drive · 4 elsewhere'
+                        : destId === 'gdrive'
+                          ? 'Keeps last 5'
+                          : 'Keeps last 4'
+                    }`
+                  : isGlobalBackupRules
+                    ? 'Timestamped history copies · Keeps last 5 on Drive · 4 elsewhere'
+                    : destId === 'gdrive'
+                      ? 'Timestamped history copies · Keeps last 5 backups'
+                      : 'Timestamped history copies · Keeps last 4 backups'}
               </p>
             </div>
           </div>

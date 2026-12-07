@@ -18,6 +18,7 @@ import { ReminderType } from '../../types';
 import { getAvailableAccentColors } from '../../utils/activityStyles';
 import { useApp } from '../../context/AppContext';
 import { PetalShapeBadge, PetalExpressiveShape } from './PetalExpressive';
+import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 
 // Material 3 Expressive snappy emphasized motion curves (zero lag, crisp settled frames)
 export const FORM_EASE: [number, number, number, number] = [0.2, 0.0, 0.0, 1.0];
@@ -153,6 +154,7 @@ export const UnifiedFormModal: React.FC<UnifiedFormModalProps> = ({
   zIndexClass = 'z-[200]',
 }) => {
   useModalScrollLock(isOpen);
+  useBackHandler(isOpen, onClose, { priority: BACK_PRIORITY.MODAL });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -304,6 +306,7 @@ export const UnifiedSubModal: React.FC<UnifiedSubModalProps> = ({
   maxWidthClass = 'sm:max-w-md',
 }) => {
   useModalScrollLock(isOpen);
+  useBackHandler(isOpen, onClose, { priority: BACK_PRIORITY.SUB_MODAL });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -878,7 +881,7 @@ export const CentralizedReminderPicker: React.FC<CentralizedReminderPickerProps>
       soundEngine.playSuccessChime();
     }
     window.dispatchEvent(
-      new CustomEvent('omnilifeos_trigger_alarm', {
+      new CustomEvent('jivanos_trigger_alarm', {
         detail: {
           id: `test_${Date.now()}`,
           source: testCategory,

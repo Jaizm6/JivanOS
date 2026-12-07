@@ -10,10 +10,11 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { playLockSound } from '../../utils/audio';
-import { OmniLogo } from '../common/OmniLogo';
+import { JivanLogo, useAppLogo } from '../common/JivanLogo';
 
 export const AppLockScreen: React.FC = () => {
   const { appLock, unlockApp } = useApp();
+  const activeLogo = useAppLogo();
   const [enteredPin, setEnteredPin] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [isAuthenticatingBio, setIsAuthenticatingBio] = useState(false);
@@ -88,14 +89,20 @@ export const AppLockScreen: React.FC = () => {
       <div className="w-full max-w-sm flex flex-col items-center text-center">
         {/* App Logo & Lock Avatar */}
         <div className="mb-4 relative">
-          <OmniLogo size="xl" showText={false} />
+          <JivanLogo size="xl" showText={false} />
           <div className="absolute -bottom-1 -right-1 p-1.5 rounded-full bg-indigo-600 text-white shadow-md border-2 border-slate-950">
             <Lock className="w-3.5 h-3.5" />
           </div>
         </div>
 
         <h2 className="text-xl font-bold tracking-tight text-white">
-          Jivan<span className="text-indigo-400">OS</span>
+          Jivan
+          <span
+            className="transition-colors duration-200"
+            style={{ color: activeLogo.accent }}
+          >
+            OS
+          </span>
         </h2>
         <p className="text-xs text-slate-400 mt-1">
           {appLock.lockType === 'biometric' || appLock.lockType === 'both' || appLock.biometricEnabled

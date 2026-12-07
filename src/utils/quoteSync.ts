@@ -1,11 +1,11 @@
 import { CURATED_QUOTES, DEFAULT_QUOTE_CATEGORIES, QuoteCategory, QuoteItem } from '../data/quotes';
 import { isCustomQuote } from './quoteText';
 
-export const QUOTE_CUSTOM_KEY = 'omnilife_user_custom_quotes_v5';
-export const QUOTE_EDITED_KEY = 'omnilife_edited_quotes_v5';
-export const QUOTE_DELETED_KEY = 'omnilife_deleted_quote_ids_v5';
-export const QUOTE_FAVORITES_KEY = 'omnilife_favorite_quotes';
-export const QUOTE_FAVORITES_LEGACY_KEY = 'omniplan_state_v1_favorite_quotes';
+export const QUOTE_CUSTOM_KEY = 'jivanos_user_custom_quotes_v5';
+export const QUOTE_EDITED_KEY = 'jivanos_edited_quotes_v5';
+export const QUOTE_DELETED_KEY = 'jivanos_deleted_quote_ids_v5';
+export const QUOTE_FAVORITES_KEY = 'jivanos_favorite_quotes';
+export const QUOTE_FAVORITES_LEGACY_KEY = 'jivanos_state_v1_favorite_quotes';
 export const QUOTE_CATEGORIES_KEY = 'jivanos_quote_categories_v1';
 export const QUOTE_META_KEY = 'jivanos_quote_meta_v1';
 export const QUOTE_SAFETY_COPY_KEY = 'jivanos_quote_safety_copy_v1';
@@ -258,13 +258,6 @@ export function ensureQuoteMetaMigrated(): QuoteMeta {
  */
 export function buildQuotesFromStorage(): QuoteItem[] {
   try {
-    try {
-      localStorage.removeItem('omnilife_quotes_v3');
-      localStorage.removeItem('omnilife_quotes_v2');
-      localStorage.removeItem('omnilife_quotes');
-    } catch {
-      // ignore
-    }
 
     let userCustomQuotes: QuoteItem[] = [];
     const parsedCustom = safeParseJson<unknown>(safeGetItem(QUOTE_CUSTOM_KEY));

@@ -3,10 +3,10 @@ import { useApp } from '../../context/AppContext';
 import { notificationService } from '../../utils/notifications';
 import { toSentenceCase } from '../../utils/quoteText';
 
-export const QUOTE_REMINDER_ENABLED_KEY = 'omni_quote_reminder_enabled';
-export const QUOTE_REMINDER_MORNING_KEY = 'omni_quote_reminder_morning';
-export const QUOTE_REMINDER_EVENING_KEY = 'omni_quote_reminder_evening';
-export const QUOTE_REMINDER_LAST_FIRED_KEY = 'omni_quote_reminder_last_fired';
+export const QUOTE_REMINDER_ENABLED_KEY = 'jivanos_quote_reminder_enabled';
+export const QUOTE_REMINDER_MORNING_KEY = 'jivanos_quote_reminder_morning';
+export const QUOTE_REMINDER_EVENING_KEY = 'jivanos_quote_reminder_evening';
+export const QUOTE_REMINDER_LAST_FIRED_KEY = 'jivanos_quote_reminder_last_fired';
 export const QUOTE_REMINDER_PREFS_EVENT = 'jivanos_quote_reminder_prefs_updated';
 
 interface LastFiredState {

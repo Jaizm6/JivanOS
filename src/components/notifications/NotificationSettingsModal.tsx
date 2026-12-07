@@ -106,7 +106,7 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
 
   const handlePreviewAlarmPip = () => {
     window.dispatchEvent(
-      new CustomEvent('omnilifeos_trigger_alarm', {
+      new CustomEvent('jivanos_trigger_alarm', {
         detail: {
           id: `preview_pip_alarm_${Date.now()}`,
           source: 'task',

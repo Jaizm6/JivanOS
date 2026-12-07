@@ -134,7 +134,7 @@ export function getFontInlineStyle(_options: TypographyOptions, _isDarkMode?: bo
 
 export type VisualPaletteMode = 'colorful' | 'mono_accent';
 
-const PALETTE_STORAGE_KEY = 'omni_visual_palette_mode';
+const PALETTE_STORAGE_KEY = 'jivanos_visual_palette_mode';
 
 export function getVisualPaletteMode(): VisualPaletteMode {
   if (typeof window === 'undefined') return 'colorful';
@@ -158,7 +158,7 @@ export function setVisualPaletteMode(mode: VisualPaletteMode): void {
         document.documentElement.setAttribute('data-color-style', 'tonal_spot');
       }
     }
-    window.dispatchEvent(new CustomEvent('omni-palette-change', { detail: mode }));
+    window.dispatchEvent(new CustomEvent('jivanos-palette-change', { detail: mode }));
   } catch {}
 }
 

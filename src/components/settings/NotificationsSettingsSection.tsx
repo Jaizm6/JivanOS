@@ -52,7 +52,7 @@ export const NotificationsSettingsSection: React.FC<NotificationsSettingsSection
               type="button"
               onClick={() => {
                 window.dispatchEvent(
-                  new CustomEvent('omnilifeos_trigger_alarm', {
+                  new CustomEvent('jivanos_trigger_alarm', {
                     detail: {
                       id: `settings_pip_alarm_${Date.now()}`,
                       source: 'task',

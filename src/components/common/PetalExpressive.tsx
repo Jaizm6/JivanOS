@@ -313,8 +313,8 @@ export const PetalShapeBadge: React.FC<PetalShapeBadgeProps> = ({
         setExpressiveEnabled(getSavedExpressiveShapes());
       }
     };
-    window.addEventListener('omni-expressive-shapes-change', handleShapeToggle);
-    return () => window.removeEventListener('omni-expressive-shapes-change', handleShapeToggle);
+    window.addEventListener('jivanos-expressive-shapes-change', handleShapeToggle);
+    return () => window.removeEventListener('jivanos-expressive-shapes-change', handleShapeToggle);
   }, []);
 
   const effectiveShape: PetalExpressiveShape = expressiveEnabled ? shape : 'squircle';
@@ -539,7 +539,7 @@ export function setSavedPetalColorStyle(style: PetalColorStyleId) {
     if (typeof document !== 'undefined') {
       document.documentElement.setAttribute('data-color-style', style);
     }
-    window.dispatchEvent(new CustomEvent('omni-petal-style-change', { detail: style }));
+    window.dispatchEvent(new CustomEvent('jivanos-petal-style-change', { detail: style }));
   } catch {}
 }
 
@@ -558,7 +558,7 @@ export function setSavedAmoledBlack(enabled: boolean) {
     if (typeof document !== 'undefined') {
       document.documentElement.setAttribute('data-amoled', enabled ? 'true' : 'false');
     }
-    window.dispatchEvent(new CustomEvent('omni-amoled-change', { detail: enabled }));
+    window.dispatchEvent(new CustomEvent('jivanos-amoled-change', { detail: enabled }));
   } catch {}
 }
 
@@ -577,7 +577,7 @@ export function setSavedExpressiveShapes(enabled: boolean) {
     if (typeof document !== 'undefined') {
       document.documentElement.setAttribute('data-expressive-shapes', enabled ? 'true' : 'false');
     }
-    window.dispatchEvent(new CustomEvent('omni-expressive-shapes-change', { detail: enabled }));
+    window.dispatchEvent(new CustomEvent('jivanos-expressive-shapes-change', { detail: enabled }));
   } catch {}
 }
 

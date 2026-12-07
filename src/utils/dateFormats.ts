@@ -1,5 +1,5 @@
 /**
- * OmniOS Unified Date-Time Formatters
+ * JivanOS Unified Date-Time Formatters
  * Adheres strictly to user-prescribed specifications:
  * - DDMMYYYY (e.g. 24/09/2026)
  * - DDMM (e.g. 24/09)
@@ -110,7 +110,7 @@ export function formatDDMonthYYYY_HHMMSS(input?: string | number | Date | null):
  * - 'dateTime': DD/MM/YYYY 13:14 (24/09/2026 13:14)
  * - 'namedDateTime': 24 Sep 2026 13:14
  */
-export function formatOmniDate(
+export function formatJivanDate(
   input?: string | number | Date | null,
   variant: 'compact' | 'date' | 'dateTime' | 'namedDateTime' = 'date',
   timeFallback?: string

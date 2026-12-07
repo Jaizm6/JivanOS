@@ -6,7 +6,6 @@
  * 4. Dropbox (OAuth 2.0 PKCE / Dropbox API v2 /jivanos-sync.json)
  * 5. Nextcloud & Generic WebDAV (PROPFIND / GET / PUT / MKCOL with automatic server proxy fallback for CORS)
  * 6. S3-Compatible Object Storage (AWS S3, Cloudflare R2, MinIO, Backblaze B2 — WebCrypto SigV4 + proxy fallback)
- * 7. JivanOS Cloud (Firebase Firestore authenticated users/{uid})
  *
  * Includes conflict-safe item-level merge (`updatedAt` + `deletedIds` tombstones)
  * and full Personal Details (`profile`) synchronization (display photo, DOB, name, nickname, bio, metrics, currency).
@@ -19,11 +18,10 @@ import {
   mergeQuoteSyncData,
 } from './quoteSync';
 import {
-  saveUserDataToFirestore,
-  getUserDataFromFirestore,
   getInMemoryGDriveToken,
   isRunningInIframe,
-} from '../lib/firebase';
+} from '../lib/googleAuth';
+import { getValidDriveAccessToken } from './googleDriveSync';
 import {
   getConnectedDropboxAccount,
   getValidDropboxAccessToken,
@@ -106,13 +104,6 @@ export const DEFAULT_JOPLIN_SYNC_SETTINGS: JoplinSyncSettings = {
       s3Region: '',
       s3AccessKey: '',
       s3SecretKey: '',
-      lastStatus: 'idle',
-    },
-    firebase: {
-      id: 'firebase',
-      enabled: false,
-      autoBackupEnabled: false,
-      label: 'JivanOS Cloud (Firebase)',
       lastStatus: 'idle',
     },
   },
@@ -445,6 +436,7 @@ export function mergeSyncPayloads(
     theme: preferRemoteScalar ? remoteObj.theme || localObj.theme : localObj.theme || remoteObj.theme,
     themeStyle: preferRemoteScalar ? remoteObj.themeStyle || localObj.themeStyle : localObj.themeStyle || remoteObj.themeStyle,
     accentTone: preferRemoteScalar ? remoteObj.accentTone || localObj.accentTone : localObj.accentTone || remoteObj.accentTone,
+    appLogo: preferRemoteScalar ? remoteObj.appLogo || localObj.appLogo : localObj.appLogo || remoteObj.appLogo,
     favoriteQuoteIds: mergedFavoriteQuoteIds,
     ...(mergedQuoteLibrary ? { quoteLibrary: mergedQuoteLibrary } : {}),
     deletedIds: Array.from(deletedSet).slice(-500),
@@ -480,6 +472,19 @@ export async function decodeSyncEnvelope(
   if (!rawStr) return '';
   try {
     const parsed = JSON.parse(rawStr);
+    if (parsed && parsed.encrypted === true && parsed.payload?.cipherText && parsed.payload?.iv && parsed.payload?.salt) {
+      if (!passphrase || !passphrase.trim()) {
+        throw new Error('Remote sync vault is encrypted. Please enter your E2EE Sync Passphrase in Sync Settings.');
+      }
+      const decrypted = await decryptText(parsed.payload, passphrase.trim());
+      try {
+        const inner = JSON.parse(decrypted);
+        if (inner && inner.app === 'JivanOS' && inner.data && typeof inner.data === 'object') {
+          return JSON.stringify(inner.data);
+        }
+      } catch {}
+      return decrypted;
+    }
     if (parsed && parsed.__jivanos_e2ee && parsed.cipherText && parsed.iv && parsed.salt) {
       if (!passphrase || !passphrase.trim()) {
         throw new Error('Remote sync vault is encrypted. Please enter your E2EE Sync Passphrase in Sync Settings.');
@@ -492,6 +497,9 @@ export async function decodeSyncEnvelope(
         },
         passphrase.trim()
       );
+    }
+    if (parsed && parsed.app === 'JivanOS' && parsed.data && typeof parsed.data === 'object') {
+      return JSON.stringify(parsed.data);
     }
     return typeof parsed === 'object' ? JSON.stringify(parsed) : rawStr;
   } catch (err: any) {
@@ -587,14 +595,17 @@ async function s3Request(
   return { status: data.status || 200, text: data.body || '' };
 }
 
-function resolveGoogleDriveToken(cfg: SyncDriveConfig): string {
-  return (cfg.accessToken || getInMemoryGDriveToken() || '').trim();
+async function resolveGoogleDriveTokenAsync(cfg: SyncDriveConfig): Promise<string> {
+  const direct = (cfg.accessToken || '').trim();
+  if (direct) return direct;
+  const refreshed = await getValidDriveAccessToken();
+  return (refreshed || getInMemoryGDriveToken() || '').trim();
 }
 
-async function googleDriveFindSyncFile(token: string, fileName = 'jivanos-sync.json'): Promise<string | null> {
+async function googleDriveFindSyncFile(token: string, fileName = 'jivanos-sync.enc'): Promise<string | null> {
   const q = encodeURIComponent(`name = '${fileName}' and trashed = false`);
   const res = await fetch(
-    `https://www.googleapis.com/drive/v3/files?q=${q}&spaces=appDataFolder&fields=files(id,name,modifiedTime)&pageSize=5`,
+    `https://www.googleapis.com/drive/v3/files?q=${q}&spaces=appDataFolder&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime)&pageSize=5`,
     {
       headers: { Authorization: `Bearer ${token.trim()}` },
     }
@@ -610,9 +621,15 @@ async function googleDriveFindSyncFile(token: string, fileName = 'jivanos-sync.j
 }
 
 async function googleDrivePull(cfg: SyncDriveConfig): Promise<string | null> {
-  const token = resolveGoogleDriveToken(cfg);
+  const token = await resolveGoogleDriveTokenAsync(cfg);
   if (!token) throw new Error('Google Drive is not connected for this session. Click Sign in with Google first.');
-  const fileId = await googleDriveFindSyncFile(token, 'jivanos-sync.json');
+  let fileId = await googleDriveFindSyncFile(token, 'jivanos-sync.enc');
+  if (!fileId) {
+    fileId = await googleDriveFindSyncFile(token, 'backup.json');
+  }
+  if (!fileId) {
+    fileId = await googleDriveFindSyncFile(token, 'jivanos-sync.json');
+  }
   if (!fileId) return null;
   const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -621,10 +638,10 @@ async function googleDrivePull(cfg: SyncDriveConfig): Promise<string | null> {
   return await res.text();
 }
 
-async function googleDrivePush(cfg: SyncDriveConfig, content: string, fileName = 'jivanos-sync.json'): Promise<boolean> {
-  const token = resolveGoogleDriveToken(cfg);
+async function googleDrivePush(cfg: SyncDriveConfig, content: string, fileName = 'jivanos-sync.enc'): Promise<boolean> {
+  const token = await resolveGoogleDriveTokenAsync(cfg);
   if (!token) throw new Error('Google Drive is not connected for this session. Click Sign in with Google first.');
-  const existingId = fileName === 'jivanos-sync.json' ? await googleDriveFindSyncFile(token, fileName) : null;
+  const existingId = fileName === 'jivanos-sync.enc' ? await googleDriveFindSyncFile(token, fileName) : null;
 
   if (existingId) {
     const res = await fetch(
@@ -768,8 +785,7 @@ export async function fetchServerOAuthDefaults(): Promise<{
 
 export async function pullFromDrive(
   driveId: SyncDriveId,
-  cfg: SyncDriveConfig,
-  firebaseUid?: string | null
+  cfg: SyncDriveConfig
 ): Promise<string | null> {
   switch (driveId) {
     case 'jivanos_vault':
@@ -795,11 +811,6 @@ export async function pullFromDrive(
       return await googleDrivePull(cfg);
     case 'dropbox':
       return await dropboxPull(cfg);
-    case 'firebase': {
-      if (!firebaseUid) return null;
-      const docData = await getUserDataFromFirestore(firebaseUid);
-      return docData?.payload || null;
-    }
     default:
       return null;
   }
@@ -809,7 +820,7 @@ export async function pushToDrive(
   driveId: SyncDriveId,
   cfg: SyncDriveConfig,
   encodedContent: string,
-  options?: { isBackupSnapshot?: boolean; firebaseUid?: string | null; email?: string }
+  options?: { isBackupSnapshot?: boolean; email?: string }
 ): Promise<boolean> {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
   const snapshotName = options?.isBackupSnapshot ? `jivanos-backup-${stamp}.json` : 'jivanos-sync.json';
@@ -842,7 +853,7 @@ export async function pushToDrive(
       return true;
     }
     case 'gdrive': {
-      await googleDrivePush(cfg, encodedContent, 'jivanos-sync.json');
+      await googleDrivePush(cfg, encodedContent, 'jivanos-sync.enc');
       if (options?.isBackupSnapshot) {
         try {
           await googleDrivePush(cfg, encodedContent, snapshotName);
@@ -858,17 +869,6 @@ export async function pushToDrive(
         } catch {}
       }
       return true;
-    }
-    case 'firebase': {
-      if (!options?.firebaseUid) {
-        throw new Error('Sign in with Google first to sync with JivanOS Cloud (Firebase).');
-      }
-      return await saveUserDataToFirestore(options.firebaseUid, {
-        email: options.email || '',
-        payload: encodedContent,
-        provider: 'firebase',
-        source: options.isBackupSnapshot ? 'manual' : 'auto',
-      });
     }
     default:
       return false;
@@ -936,8 +936,7 @@ export function launchDriveOAuthPopup(
  */
 export async function testDriveConnection(
   driveId: SyncDriveId,
-  cfg: SyncDriveConfig,
-  firebaseUid?: string | null
+  cfg: SyncDriveConfig
 ): Promise<{ success: boolean; message: string }> {
   try {
     switch (driveId) {
@@ -975,7 +974,7 @@ export async function testDriveConnection(
         };
       }
       case 'gdrive': {
-        const token = resolveGoogleDriveToken(cfg);
+        const token = await resolveGoogleDriveTokenAsync(cfg);
         if (!token) {
           return { success: false, message: 'Google Drive is not connected for this session. Click Sign in with Google first.' };
         }
@@ -1046,12 +1045,6 @@ export async function testDriveConnection(
               ? `Success! Connected to bucket "${cfg.s3Bucket}" and found existing sync file.`
               : `Success! Bucket "${cfg.s3Bucket}" reachable (HTTP ${res.status}). Ready to sync.`,
         };
-      }
-      case 'firebase': {
-        if (!firebaseUid) {
-          return { success: false, message: 'Sign in with Google on a web browser to activate JivanOS Cloud (Firestore).' };
-        }
-        return { success: true, message: 'Success! Authenticated with JivanOS Cloud (Firestore).' };
       }
       default:
         return { success: false, message: 'Unsupported sync target.' };

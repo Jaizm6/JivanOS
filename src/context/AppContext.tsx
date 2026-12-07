@@ -6,6 +6,7 @@ import {
   AIMessage,
   AlarmHistoryItem,
   AppLockConfig,
+  AppLogoId,
   AppNotification,
   AppTag,
   AppTheme,
@@ -62,6 +63,12 @@ import {
   saveQuoteMeta,
   saveStoredQuoteCategories,
 } from '../utils/quoteSync';
+import {
+  BackStackSnapshot,
+  consumeBackHandler,
+  getBackStackSnapshot,
+  subscribeBackStack,
+} from '../utils/backNavigation';
 import { contentHashSync, loadQuoteWasm } from '../utils/quoteWasm';
 import { isCustomQuote } from '../utils/quoteText';
 import { EXTRA_PALETTE_KEYS } from '../components/quotes/quoteColors';
@@ -90,6 +97,7 @@ import {
   autoSync as scheduleGoogleDriveAutoSync,
   backupToDrive,
   cachePayloadForBackgroundSync,
+  getConnectedDriveAccount,
   getStoredDriveSyncMeta,
   silentReAuthGoogleDrive,
 } from '../utils/googleDriveSync';
@@ -103,23 +111,24 @@ import {
 } from '../utils/dropboxSync';
 import { calculateHabitStreak, formatLocalDate } from '../utils/date';
 import {
-  auth,
-  db,
-  doc,
-  onSnapshot,
-  signInWithGoogle,
-  connectGoogleDriveWithFirebase,
-  getInMemoryGDriveToken,
-  setInMemoryGDriveToken,
+  applyAppLogoFavicon,
+  getSavedAppLogo,
+  isValidAppLogoId,
+  setSavedAppLogo,
+} from '../utils/appLogos';
+import { AppLogoProvider } from '../components/common/JivanLogo';
+import {
+  GoogleProfileUser,
   clearInMemoryGDriveToken,
-  getRedirectResult,
-  firebaseSignOut,
-  onAuthStateChanged,
-  saveUserDataToFirestore,
-  getUserDataFromFirestore,
-  firebaseConfig,
-  FirebaseUser,
-} from '../lib/firebase';
+  connectGoogleDriveWithGIS,
+  getInMemoryGDriveToken,
+  getInMemoryGoogleProfileUser,
+  isTauriDesktop,
+  setInMemoryGDriveToken,
+  signInWithGoogleProfileGIS,
+  signOutGoogleProfileGIS,
+  silentReAuthGoogleProfileTauri,
+} from '../lib/googleAuth';
 import {
   DEFAULT_JOPLIN_SYNC_SETTINGS,
   mergeSyncPayloads,
@@ -139,7 +148,7 @@ import {
   validateBackupPayload,
 } from '../utils/localBackupEngine';
 import { showAndroidToast } from '../components/common/AndroidToast';
-import { getStoredCloudMeta, updateStoredCloudMeta } from '../sync/providers/FirestoreSyncProvider';
+import { setActiveSyncPassphrase } from '../utils/googleDriveSync';
 
 export interface GlobalTimerState {
   activeId: string | null;
@@ -166,8 +175,14 @@ interface AppContextType {
   setThemeStyle: (s: ThemeStyle) => void;
   accentTone: AccentTone;
   setAccentTone: (tone: AccentTone) => void;
+  appLogo: AppLogoId;
+  setAppLogo: (logo: AppLogoId) => void;
   activeTab: ActiveTab;
   setActiveTab: (t: ActiveTab) => void;
+  tabHistory: ActiveTab[];
+  canGoBack: boolean;
+  showNavbarBackButton: boolean;
+  goBack: () => boolean;
   selectedDate: string;
   setSelectedDate: (dateStr: string) => void;
 
@@ -188,7 +203,7 @@ interface AppContextType {
   profile: UserProfile;
   setProfile: (p: UserProfile) => void;
   isLoggedIn: boolean;
-  firebaseUser: FirebaseUser | null;
+  googleUser: GoogleProfileUser | null;
   authError: string | null;
   clearAuthError: () => void;
   login: (identifier: string, isPhone: boolean, require2FA?: boolean) => Promise<{ need2FA: boolean; devCode?: string }>;
@@ -505,7 +520,7 @@ export interface UndoSnackbarData {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
-const LOCAL_STORAGE_KEY = 'omniplan_state_v1';
+const LOCAL_STORAGE_KEY = 'jivanos_state_v1';
 
 const initializedStorageKeys = new Set<string>();
 const pendingStorageTimers: Record<string, ReturnType<typeof setTimeout>> = {};
@@ -532,7 +547,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [theme, setThemeState] = useState<AppTheme>(() => {
     try {
       if (typeof window !== 'undefined') {
-        const saved = localStorage.getItem('omniplan_theme');
+        const saved = localStorage.getItem('jivanos_theme');
         if (saved === 'dark' || saved === 'light') return saved;
       }
     } catch {}
@@ -546,12 +561,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [accentTone, setAccentToneState] = useState<AccentTone>(() => {
     try {
       if (typeof window !== 'undefined') {
-        const saved = localStorage.getItem('omniplan_accent_tone') as AccentTone;
+        const saved = localStorage.getItem('jivanos_accent_tone') as AccentTone;
         if (['indigo', 'emerald', 'violet', 'rose', 'amber', 'cyan'].includes(saved)) return saved;
       }
     } catch {}
     return 'indigo';
   });
+
+  const [appLogo, setAppLogoState] = useState<AppLogoId>(() => getSavedAppLogo());
 
   const applyThemeMode = (currentTheme: AppTheme) => {
     try {
@@ -595,14 +612,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     applyThemeMode(newTheme);
     setThemeState(newTheme);
     try {
-      localStorage.setItem('omniplan_theme', newTheme);
+      localStorage.setItem('jivanos_theme', newTheme);
     } catch {}
   };
 
   const setThemeStyle = (newStyle: ThemeStyle) => {
     setThemeStyleState(newStyle);
     try {
-      localStorage.setItem('omniplan_theme_style', newStyle);
+      localStorage.setItem('jivanos_theme_style', newStyle);
     } catch {}
     applyThemeStyle(newStyle);
   };
@@ -610,9 +627,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const setAccentTone = (tone: AccentTone) => {
     setAccentToneState(tone);
     try {
-      localStorage.setItem('omniplan_accent_tone', tone);
+      localStorage.setItem('jivanos_accent_tone', tone);
     } catch {}
     applyAccentTone(tone);
+  };
+
+  const setAppLogo = (logo: AppLogoId) => {
+    const safeLogo: AppLogoId = isValidAppLogoId(logo) ? logo : 'midnight';
+    setAppLogoState(safeLogo);
+    setSavedAppLogo(safeLogo);
   };
 
   useEffect(() => {
@@ -627,7 +650,35 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     applyAccentTone(accentTone);
   }, [accentTone]);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('tasks');
+  useEffect(() => {
+    applyAppLogoFavicon(appLogo);
+  }, [appLogo]);
+
+  const [activeTab, setActiveTabState] = useState<ActiveTab>('tasks');
+  const [tabHistory, setTabHistory] = useState<ActiveTab[]>([]);
+  const activeTabRef = useRef<ActiveTab>(activeTab);
+  activeTabRef.current = activeTab;
+  const tabHistoryRef = useRef<ActiveTab[]>(tabHistory);
+  tabHistoryRef.current = tabHistory;
+
+  const setActiveTab = useCallback((nextTab: ActiveTab) => {
+    const current = activeTabRef.current;
+    if (nextTab === current) return;
+    if (nextTab === 'tasks') {
+      tabHistoryRef.current = [];
+      setTabHistory([]);
+    } else {
+      setTabHistory((prev) => {
+        const next = prev[prev.length - 1] === current ? prev : [...prev, current];
+        const trimmed = next.length > 20 ? next.slice(next.length - 20) : next;
+        tabHistoryRef.current = trimmed;
+        return trimmed;
+      });
+    }
+    activeTabRef.current = nextTab;
+    setActiveTabState(nextTab);
+  }, []);
+
   const [selectedDate, setSelectedDate] = useState<string>(() => formatLocalDate(new Date()));
 
   // Online / Offline tracking
@@ -1351,9 +1402,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // Notifications: Welcome notification only shown once during initial setup, not every time!
   const [notifications, setNotifications] = useState<AppNotification[]>(() => {
     try {
-      const hasSeen = localStorage.getItem('omniplan_welcome_shown');
+      const hasSeen = localStorage.getItem('jivanos_welcome_shown');
       if (!hasSeen) {
-        localStorage.setItem('omniplan_welcome_shown', 'true');
+        localStorage.setItem('jivanos_welcome_shown', 'true');
         return [
           {
             id: 'notif_welcome',
@@ -1430,7 +1481,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // Sync state & Selected Account Email (empty until user explicitly logs in or sets sync email)
   const [syncEmail, setSyncEmailState] = useState<string>(() => {
     try {
-      const hasExplicitAuth = localStorage.getItem('omniplan_user_explicit_login') === 'true';
+      const hasExplicitAuth = localStorage.getItem('jivanos_user_explicit_login') === 'true';
       if (!hasExplicitAuth) return '';
       const saved = localStorage.getItem(`${LOCAL_STORAGE_KEY}_sync_email`);
       return saved || profile?.identifier || '';
@@ -1441,7 +1492,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const [savedSyncEmails, setSavedSyncEmails] = useState<string[]>(() => {
     try {
-      const hasExplicitAuth = localStorage.getItem('omniplan_user_explicit_login') === 'true';
+      const hasExplicitAuth = localStorage.getItem('jivanos_user_explicit_login') === 'true';
       if (!hasExplicitAuth) return [];
       const saved = localStorage.getItem(`${LOCAL_STORAGE_KEY}_saved_sync_emails`);
       if (saved) {
@@ -1579,25 +1630,28 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setTrashBin([]);
   }, []);
 
-  // Strip any Google Workspace OAuth access tokens (must remain memory-only) and stale Firebase oAuthClientId before persisting
+  // Strip any Google Workspace OAuth access tokens (must remain memory-only) and legacy Firebase fields before persisting
   const sanitizeJoplinSettingsForStorage = useCallback((settings: JoplinSyncSettings): JoplinSyncSettings => {
-    const firebaseOAuthId = (firebaseConfig as any)?.oAuthClientId || '';
-    const gdriveCfg = settings.drives?.gdrive;
-    if (!gdriveCfg) return settings;
+    const cleanTarget =
+      (settings.primaryTarget as string) === 'firebase' ? 'none' : settings.primaryTarget;
+    const rawDrives = { ...(settings.drives || {}) } as Record<string, any>;
+    delete rawDrives.firebase;
+    const gdriveCfg = rawDrives.gdrive;
+    if (gdriveCfg) {
+      rawDrives.gdrive = {
+        ...gdriveCfg,
+        accessToken: '',
+        clientId:
+          gdriveCfg.clientId &&
+          gdriveCfg.clientId.includes('keejp4ga2s286scae8aq90a6vv532mfn')
+            ? ''
+            : gdriveCfg.clientId || '',
+      };
+    }
     return {
       ...settings,
-      drives: {
-        ...settings.drives,
-        gdrive: {
-          ...gdriveCfg,
-          accessToken: '',
-          clientId:
-            gdriveCfg.clientId &&
-            (gdriveCfg.clientId === firebaseOAuthId || gdriveCfg.clientId.includes('keejp4ga2s286scae8aq90a6vv532mfn'))
-              ? ''
-              : gdriveCfg.clientId || '',
-        },
-      },
+      primaryTarget: cleanTarget,
+      drives: rawDrives as JoplinSyncSettings['drives'],
     };
   }, []);
 
@@ -1611,20 +1665,21 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         const merged: JoplinSyncSettings = {
           ...DEFAULT_JOPLIN_SYNC_SETTINGS,
           ...parsed,
+          primaryTarget:
+            parsed.primaryTarget === 'firebase' ? 'none' : (parsed.primaryTarget || 'none'),
           drives: {
             ...DEFAULT_JOPLIN_SYNC_SETTINGS.drives,
             ...(parsed.drives || {}),
           },
         };
-        const firebaseOAuthId = (firebaseConfig as any)?.oAuthClientId || '';
+        delete (merged.drives as Record<string, any>).firebase;
         if (merged.drives.gdrive) {
           merged.drives.gdrive = {
             ...merged.drives.gdrive,
             accessToken: '',
             clientId:
               merged.drives.gdrive.clientId &&
-              (merged.drives.gdrive.clientId === firebaseOAuthId ||
-                merged.drives.gdrive.clientId.includes('keejp4ga2s286scae8aq90a6vv532mfn'))
+              merged.drives.gdrive.clientId.includes('keejp4ga2s286scae8aq90a6vv532mfn')
                 ? ''
                 : merged.drives.gdrive.clientId || '',
           };
@@ -1701,14 +1756,24 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   );
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
 
-  // Firebase Auth State & Real-time Cloud Sync (Strictly Authenticated UID)
-  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  // Direct Google OAuth Profile State (decoupled from Google Drive sync)
+  const [googleUser, setGoogleUser] = useState<GoogleProfileUser | null>(() =>
+    getInMemoryGoogleProfileUser()
+  );
   const [authError, setAuthError] = useState<string | null>(null);
   const clearAuthError = useCallback(() => setAuthError(null), []);
   const joplinSyncSettingsRef = useRef<JoplinSyncSettings>(joplinSyncSettings);
   useEffect(() => {
     joplinSyncSettingsRef.current = joplinSyncSettings;
   }, [joplinSyncSettings]);
+
+  // Keep Google Drive E2EE passphrase in sync with active settings
+  useEffect(() => {
+    setActiveSyncPassphrase(
+      Boolean(joplinSyncSettings.e2eeEnabled),
+      joplinSyncSettings.e2eePassphrase
+    );
+  }, [joplinSyncSettings.e2eeEnabled, joplinSyncSettings.e2eePassphrase]);
 
   // Hydrate default OAuth Client IDs from server configuration if not overridden locally
   useEffect(() => {
@@ -1738,149 +1803,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const isAutoSnapshotMountRef = useRef(true);
   const lastSyncedPayloadHashRef = useRef<string>('');
   const lastAutoSnapshotHashRef = useRef<string>('');
-
-  useEffect(() => {
-    let firestoreUnsub: (() => void) | null = null;
-    let cancelled = false;
-
-    const redirectPromise = getRedirectResult(auth)
-      .then((res) => {
-        if (res?.user) {
-          localStorage.setItem('omniplan_user_explicit_login', 'true');
-        }
-      })
-      .catch(() => {});
-
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      await redirectPromise;
-      if (cancelled) return;
-
-      if (firestoreUnsub) {
-        firestoreUnsub();
-        firestoreUnsub = null;
-      }
-
-      const hasExplicitAuth =
-        getStoredCloudMeta().cloudOptInConnected ||
-        localStorage.getItem('omniplan_user_explicit_login') === 'true';
-
-      if (user && user.uid && !hasExplicitAuth) {
-        // Stale OS/IndexedDB Firebase session without an active opt-in on this install: sign out silently
-        setFirebaseUser(null);
-        clearInMemoryGDriveToken();
-        setIsGDriveConnected(false);
-        firebaseSignOut(auth).catch(() => {});
-        return;
-      }
-
-      setFirebaseUser(user);
-
-      if (user && user.uid) {
-        const emailLower = (user.email || '').toLowerCase();
-        localStorage.setItem('omniplan_user_explicit_login', 'true');
-        if (emailLower) {
-          setSyncEmailState(emailLower);
-          setSavedSyncEmails(prev => (prev.includes(emailLower) ? prev : [...prev, emailLower]));
-          localStorage.setItem(`${LOCAL_STORAGE_KEY}_sync_email`, emailLower);
-        }
-
-        // Preserve any local personal customizations (avatarPhoto, nickname, DOB, height/weight) when signing in
-        setProfile(prev => ({
-          ...prev,
-          id: user.uid,
-          identifier: emailLower || prev.identifier,
-          email: emailLower || prev.email,
-          name:
-            prev.name && prev.name !== 'Guest'
-              ? prev.name
-              : user.displayName || (emailLower ? emailLower.split('@')[0] : 'User'),
-          avatarPhoto: prev.avatarPhoto || user.photoURL || '',
-          type: 'email',
-          updatedAt: prev.updatedAt || new Date().toISOString(),
-        }));
-
-        updateDriveConfig('firebase', {
-          enabled: true,
-          accountEmail: emailLower,
-          lastStatus: 'synced',
-        });
-
-        // Initial conflict-free merge pull from authenticated user's Firestore doc (users/{uid})
-        try {
-          const remoteData = await getUserDataFromFirestore(user.uid);
-          if (remoteData && remoteData.payload) {
-            const latestSyncCfg = joplinSyncSettingsRef.current;
-            const plainRemote = await decodeSyncEnvelope(
-              typeof remoteData.payload === 'string' ? remoteData.payload : JSON.stringify(remoteData.payload),
-              latestSyncCfg.e2eePassphrase
-            );
-            const merged = mergeSyncPayloads(
-              compilePayloadRef.current(),
-              plainRemote,
-              latestSyncCfg.syncPersonalDetails
-            );
-            isApplyingRemoteSyncRef.current = true;
-            importBackupJSONRef.current(JSON.stringify(merged));
-            setLastSyncTime(remoteData.updatedAt || new Date().toISOString());
-            setSyncStatus('synced');
-            setTimeout(() => {
-              isApplyingRemoteSyncRef.current = false;
-            }, 1500);
-          }
-        } catch (e) {
-          console.warn('Initial Firestore pull info:', e);
-        }
-
-        // Attach Real-time listener on authenticated user's Firestore document
-        try {
-          firestoreUnsub = onSnapshot(
-            doc(db, 'users', user.uid),
-            async (docSnap) => {
-              if (docSnap.exists()) {
-                const remoteData = docSnap.data();
-                if (remoteData && remoteData.payload) {
-                  try {
-                    const latestSyncCfg = joplinSyncSettingsRef.current;
-                    const plainRemote = await decodeSyncEnvelope(
-                      typeof remoteData.payload === 'string' ? remoteData.payload : JSON.stringify(remoteData.payload),
-                      latestSyncCfg.e2eePassphrase
-                    );
-                    const merged = mergeSyncPayloads(
-                      compilePayloadRef.current(),
-                      plainRemote,
-                      latestSyncCfg.syncPersonalDetails
-                    );
-                    isApplyingRemoteSyncRef.current = true;
-                    importBackupJSONRef.current(JSON.stringify(merged));
-                    setLastSyncTime(remoteData.updatedAt || new Date().toISOString());
-                    setSyncStatus('synced');
-                  } catch {} finally {
-                    setTimeout(() => {
-                      isApplyingRemoteSyncRef.current = false;
-                    }, 1500);
-                  }
-                }
-              }
-            },
-            (err) => {
-              console.warn('Firestore realtime snapshot listener info:', err);
-            }
-          );
-        } catch (e) {
-          console.warn('Error attaching Firestore realtime listener:', e);
-        }
-      } else {
-        clearInMemoryGDriveToken();
-        setIsGDriveConnected(false);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      unsubscribe();
-      if (firestoreUnsub) firestoreUnsub();
-    };
-  }, []);
 
   // Modals state
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -2318,7 +2240,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               
               if (med.reminderType === 'alarm') {
                 window.dispatchEvent(
-                  new CustomEvent('omnilifeos_trigger_alarm', {
+                  new CustomEvent('jivanos_trigger_alarm', {
                     detail: {
                       id: `alarm-med-${med.id}-${Date.now()}`,
                       source: 'medication',
@@ -2359,7 +2281,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
               if (med.reminderType === 'alarm') {
                 window.dispatchEvent(
-                  new CustomEvent('omnilifeos_trigger_alarm', {
+                  new CustomEvent('jivanos_trigger_alarm', {
                     detail: {
                       id: `alarm-med-custom-${med.id}-${Date.now()}`,
                       source: 'medication',
@@ -2415,7 +2337,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
               if (task.reminderType === 'alarm') {
                 window.dispatchEvent(
-                  new CustomEvent('omnilifeos_trigger_alarm', {
+                  new CustomEvent('jivanos_trigger_alarm', {
                     detail: {
                       id: `alarm-task-${task.id}-${Date.now()}`,
                       source: 'task',
@@ -2484,7 +2406,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
                 if (finalReminderType === 'alarm') {
                   window.dispatchEvent(
-                    new CustomEvent('omnilifeos_trigger_alarm', {
+                    new CustomEvent('jivanos_trigger_alarm', {
                       detail: {
                         id: `alarm-task-alert-${task.id}-${alert.id || alert.type}-${Date.now()}`,
                         source: 'task',
@@ -2541,7 +2463,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                     const finalReminderType = (alert as any).reminderType || task.reminderType || 'notification';
                     if (finalReminderType === 'alarm') {
                       window.dispatchEvent(
-                        new CustomEvent('omnilifeos_trigger_alarm', {
+                        new CustomEvent('jivanos_trigger_alarm', {
                           detail: {
                             id: `alarm-task-schedule-${task.id}-${ds.date}-${alert.id || alertTime}`,
                             source: 'task',
@@ -2607,7 +2529,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
           if (item.reminderType === 'alarm') {
             window.dispatchEvent(
-              new CustomEvent('omnilifeos_trigger_alarm', {
+              new CustomEvent('jivanos_trigger_alarm', {
                 detail: {
                   id: `alarm-${item.id}-${Date.now()}`,
                   source: 'schedule',
@@ -2649,7 +2571,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
           if (habit.reminderType === 'alarm') {
             window.dispatchEvent(
-              new CustomEvent('omnilifeos_trigger_alarm', {
+              new CustomEvent('jivanos_trigger_alarm', {
                 detail: {
                   id: `alarm-habit-${habit.id}-${Date.now()}`,
                   source: 'habit',
@@ -2698,7 +2620,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
             if (bill.reminderType === 'alarm') {
               window.dispatchEvent(
-                new CustomEvent('omnilifeos_trigger_alarm', {
+                new CustomEvent('jivanos_trigger_alarm', {
                   detail: {
                     id: `alarm-bill-${bill.id}-${Date.now()}`,
                     source: 'bill',
@@ -2737,7 +2659,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         pushNotification(ce.detail.title, ce.detail.body, ce.detail.category || 'task', { sound: ce.detail.sound || 'task' });
       }
     };
-    window.addEventListener('omnilifeos_push_toast', handlePushToast);
+    window.addEventListener('jivanos_push_toast', handlePushToast);
 
     // Defer first reminder scan slightly so initial boot renders without main-thread contention
     const initialReminderTimer = setTimeout(checkReminders, 1500);
@@ -2756,7 +2678,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return () => {
       clearTimeout(initialReminderTimer);
       unsubscribeWorker();
-      window.removeEventListener('omnilifeos_push_toast', handlePushToast);
+      window.removeEventListener('jivanos_push_toast', handlePushToast);
       window.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       window.removeEventListener('focus', handleVisibilityOrFocus);
     };
@@ -2805,8 +2727,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       // pushNotification('Task Completed', 'Marked task as done from notification.', 'task');
     };
 
-    window.addEventListener('omnilifeos_snooze_task', handleSnooze);
-    window.addEventListener('omnilifeos_complete_task', handleComplete);
+    window.addEventListener('jivanos_snooze_task', handleSnooze);
+    window.addEventListener('jivanos_complete_task', handleComplete);
 
     // Handle cold-start notification actions launched from OS tray (?notifAction=complete|snooze&taskId=...)
     try {
@@ -2815,9 +2737,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const taskId = params.get('taskId');
       if (action && taskId) {
         if (action === 'snooze') {
-          handleSnooze(new CustomEvent('omnilifeos_snooze_task', { detail: { taskId } }));
+          handleSnooze(new CustomEvent('jivanos_snooze_task', { detail: { taskId } }));
         } else if (action === 'complete') {
-          handleComplete(new CustomEvent('omnilifeos_complete_task', { detail: { taskId } }));
+          handleComplete(new CustomEvent('jivanos_complete_task', { detail: { taskId } }));
         }
         params.delete('notifAction');
         params.delete('taskId');
@@ -2827,8 +2749,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     } catch {}
 
     return () => {
-      window.removeEventListener('omnilifeos_snooze_task', handleSnooze);
-      window.removeEventListener('omnilifeos_complete_task', handleComplete);
+      window.removeEventListener('jivanos_snooze_task', handleSnooze);
+      window.removeEventListener('jivanos_complete_task', handleComplete);
     };
   }, [pushNotification]);
 
@@ -2941,7 +2863,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
       if (data.user) {
         const cleanIdentifier = String(data.user.identifier || identifier).trim().toLowerCase();
-        localStorage.setItem('omniplan_user_explicit_login', 'true');
+        localStorage.setItem('jivanos_user_explicit_login', 'true');
         if (cleanIdentifier.includes('@')) {
           setSyncEmailState(cleanIdentifier);
           localStorage.setItem(`${LOCAL_STORAGE_KEY}_sync_email`, cleanIdentifier);
@@ -2960,7 +2882,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     } catch {
       // Offline fallback
       const cleanIdentifier = identifier.trim().toLowerCase();
-      localStorage.setItem('omniplan_user_explicit_login', 'true');
+      localStorage.setItem('jivanos_user_explicit_login', 'true');
       if (cleanIdentifier.includes('@')) {
         setSyncEmailState(cleanIdentifier);
         localStorage.setItem(`${LOCAL_STORAGE_KEY}_sync_email`, cleanIdentifier);
@@ -2985,7 +2907,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       });
       const data = await res.json();
       if (data.status === 'authenticated') {
-        localStorage.setItem('omniplan_user_explicit_login', 'true');
+        localStorage.setItem('jivanos_user_explicit_login', 'true');
         setProfile(prev => ({
           ...prev,
           twoFactorEnabled: true,
@@ -3002,12 +2924,32 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const loginWithGoogle = async (): Promise<boolean> => {
     setAuthError(null);
     try {
-      const user = await signInWithGoogle();
+      const user = await signInWithGoogleProfileGIS();
       if (user) {
-        localStorage.setItem('omniplan_user_explicit_login', 'true');
+        setGoogleUser(user);
+        localStorage.setItem('jivanos_user_explicit_login', 'true');
+        const emailLower = (user.email || '').toLowerCase();
+        if (emailLower) {
+          setSyncEmailState(emailLower);
+          setSavedSyncEmails(prev => (prev.includes(emailLower) ? prev : [...prev, emailLower]));
+          localStorage.setItem(`${LOCAL_STORAGE_KEY}_sync_email`, emailLower);
+        }
+        setProfile(prev => ({
+          ...prev,
+          id: user.uid,
+          identifier: emailLower || prev.identifier,
+          email: emailLower || prev.email,
+          name:
+            prev.name && prev.name !== 'Guest'
+              ? prev.name
+              : user.displayName || (emailLower ? emailLower.split('@')[0] : 'User'),
+          avatarPhoto: prev.avatarPhoto || user.photoURL || '',
+          type: 'email',
+          updatedAt: prev.updatedAt || new Date().toISOString(),
+        }));
         pushNotification(
-          'Google Account Connected',
-          `Signed in as ${user.displayName || user.email}. Cloud sync active.`,
+          'Google Profile Connected',
+          `Signed in as ${user.displayName || user.email}.`,
           'system'
         );
         soundEngine.playSuccessChime();
@@ -3025,17 +2967,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const logout = () => {
     try {
-      localStorage.removeItem('omniplan_user_explicit_login');
+      localStorage.removeItem('jivanos_user_explicit_login');
       localStorage.removeItem(`${LOCAL_STORAGE_KEY}_sync_email`);
       localStorage.removeItem(`${LOCAL_STORAGE_KEY}_profile`);
-      updateStoredCloudMeta({ cloudOptInConnected: false, lastError: null });
-      updateDriveConfig('firebase', { enabled: false, accountEmail: '', lastStatus: 'idle' });
-      firebaseSignOut(auth).catch(() => {});
+      signOutGoogleProfileGIS().catch(() => {});
     } catch {}
-    setFirebaseUser(null);
+    setGoogleUser(null);
     setSyncEmailState('');
     setProfile(initialProfile);
-    pushNotification('Logged Out', 'You have signed out of your account.', 'system');
+    pushNotification('Logged Out', 'You have signed out of your profile.', 'system');
   };
 
   // Medication handlers
@@ -5484,7 +5424,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   useEffect(() => {
     try {
       const customOnes = quotes.filter(q => isCustomQuote(q));
-      localStorage.setItem('omnilife_user_custom_quotes_v5', JSON.stringify(customOnes));
+      localStorage.setItem('jivanos_user_custom_quotes_v5', JSON.stringify(customOnes));
     } catch (e) {
       console.error(e);
     }
@@ -5684,7 +5624,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const [workflowStages, setWorkflowStages] = useState<WorkflowStage[]>(() => {
     try {
-      const saved = localStorage.getItem('omnilife_task_workflow_stages');
+      const saved = localStorage.getItem('jivanos_task_workflow_stages');
       if (saved) return JSON.parse(saved);
     } catch (e) {
       console.error(e);
@@ -5694,7 +5634,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   useEffect(() => {
     try {
-      localStorage.setItem('omnilife_task_workflow_stages', JSON.stringify(workflowStages));
+      localStorage.setItem('jivanos_task_workflow_stages', JSON.stringify(workflowStages));
     } catch (e) {
       console.error(e);
     }
@@ -5920,12 +5860,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setIsAILoading(true);
 
     try {
-      const aiProvider = localStorage.getItem('omni_ai_provider') || 'gemini';
-      const storedModel = localStorage.getItem('omni_ai_model');
+      const aiProvider = localStorage.getItem('jivanos_ai_provider') || 'gemini';
+      const storedModel = localStorage.getItem('jivanos_ai_model');
       const selectedModel =
         !storedModel || storedModel === 'gemini-3.8-flash' ? 'gemini-4-hydrogen' : storedModel;
-      const baseUrl = localStorage.getItem('omni_ai_base_url') || '';
-      const customApiKey = localStorage.getItem(`omni_custom_${aiProvider}_api_key`) || '';
+      const baseUrl = localStorage.getItem('jivanos_ai_base_url') || '';
+      const customApiKey = localStorage.getItem(`jivanos_custom_${aiProvider}_api_key`) || '';
 
       const todayDate = new Date().toISOString().split('T')[0];
       const liveUserContext = {
@@ -5983,37 +5923,37 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const data = await res.json();
       const rawReply = data.reply || "I've reviewed your request.";
 
-      // Extract all actionable items: <omni_actions>[...]</omni_actions> or multiple <omni_action>{...}</omni_action>
+      // Extract all actionable items: <jivan_actions>[...]</jivan_actions> or multiple <jivan_action>{...}</jivan_action>
       const collectedActions: ActionableItem[] = [];
       let cleanText = rawReply;
 
       // 1. Array format
-      const arrayMatch = rawReply.match(/<omni_actions>([\s\S]*?)<\/omni_actions>/);
+      const arrayMatch = rawReply.match(/<jivan_actions>([\s\S]*?)<\/jivan_actions>/);
       if (arrayMatch && arrayMatch[1]) {
         try {
           const parsed = JSON.parse(arrayMatch[1].trim());
           if (Array.isArray(parsed)) {
             collectedActions.push(...parsed);
           }
-          cleanText = cleanText.replace(/<omni_actions>[\s\S]*?<\/omni_actions>/g, '').trim();
+          cleanText = cleanText.replace(/<jivan_actions>[\s\S]*?<\/jivan_actions>/g, '').trim();
         } catch (e) {
-          console.warn('Failed to parse <omni_actions> JSON', e);
+          console.warn('Failed to parse <jivan_actions> JSON', e);
         }
       }
 
       // 2. Individual action blocks
-      const singleMatches = [...cleanText.matchAll(/<omni_action>([\s\S]*?)<\/omni_action>/g)];
+      const singleMatches = [...cleanText.matchAll(/<jivan_action>([\s\S]*?)<\/jivan_action>/g)];
       for (const sm of singleMatches) {
         if (sm[1]) {
           try {
             const parsed = JSON.parse(sm[1].trim());
             collectedActions.push(parsed);
           } catch (e) {
-            console.warn('Failed to parse single <omni_action> JSON', e);
+            console.warn('Failed to parse single <jivan_action> JSON', e);
           }
         }
       }
-      cleanText = cleanText.replace(/<omni_action>[\s\S]*?<\/omni_action>/g, '').trim();
+      cleanText = cleanText.replace(/<jivan_action>[\s\S]*?<\/jivan_action>/g, '').trim();
 
       const botMsg: AIMessage = {
         id: `bot_msg_${Date.now()}`,
@@ -6251,6 +6191,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         theme,
         themeStyle,
         accentTone,
+        appLogo,
         favoriteQuoteIds,
         quoteLibraryHash: contentHashSync(canonicalizeQuoteSyncData(buildQuoteSyncData())),
         deletedIds,
@@ -6293,6 +6234,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       theme,
       themeStyle,
       accentTone,
+      appLogo,
       favoriteQuoteIds,
       quoteLibrary,
       deletedIds,
@@ -6309,7 +6251,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const setSyncEmail = (email: string) => {
     const clean = email.trim().toLowerCase();
     if (!clean) return;
-    localStorage.setItem('omniplan_user_explicit_login', 'true');
+    localStorage.setItem('jivanos_user_explicit_login', 'true');
     setSyncEmailState(clean);
     localStorage.setItem(`${LOCAL_STORAGE_KEY}_sync_email`, clean);
     setProfile(prev => ({
@@ -6414,7 +6356,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     driveId: SyncDriveId
   ): Promise<{ success: boolean; message: string }> => {
     const driveCfg = joplinSyncSettings.drives[driveId];
-    const res = await testDriveConnection(driveId, driveCfg, firebaseUser?.uid);
+    const res = await testDriveConnection(driveId, driveCfg);
     updateDriveConfig(driveId, {
       lastStatus: res.success ? 'synced' : 'error',
       lastError: res.success ? undefined : res.message,
@@ -6452,7 +6394,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     try {
       if (driveId === 'gdrive') {
         const overrideClientId = (customClientId !== undefined ? customClientId : joplinSyncSettings.drives.gdrive?.clientId || '').trim();
-        if (overrideClientId) {
+        if (overrideClientId && !isTauriDesktop()) {
           const { accessToken } = await launchDriveOAuthPopup('gdrive', overrideClientId);
           setInMemoryGDriveToken(accessToken);
           setIsGDriveConnected(true);
@@ -6464,7 +6406,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             lastError: undefined,
           });
         } else {
-          const res = await connectGoogleDriveWithFirebase();
+          const res = await connectGoogleDriveWithGIS();
           setIsGDriveConnected(true);
           updateDriveConfig('gdrive', {
             enabled: true,
@@ -6518,8 +6460,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       specificDriveId ||
       (joplinSyncSettings.primaryTarget !== 'none'
         ? joplinSyncSettings.primaryTarget
-        : firebaseUser?.uid
-        ? 'firebase'
         : 'none');
 
     const nowIso = new Date().toISOString();
@@ -6534,7 +6474,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         updateDriveConfig(targetDriveId, { lastStatus: 'syncing', lastError: undefined });
 
         try {
-          const rawRemote = await pullFromDrive(targetDriveId, driveCfg, firebaseUser?.uid);
+          const rawRemote = await pullFromDrive(targetDriveId, driveCfg);
           if (rawRemote && rawRemote.trim().length > 2) {
             const decodedRemote = await decodeSyncEnvelope(rawRemote, joplinSyncSettings.e2eePassphrase);
             const mergedObj = mergeSyncPayloads(
@@ -6565,8 +6505,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
         await pushToDrive(targetDriveId, driveCfg, encodedPayload, {
           isBackupSnapshot: options?.isBackupSnapshot,
-          firebaseUid: firebaseUser?.uid,
-          email: firebaseUser?.email || syncEmail || profile.identifier,
+          email: googleUser?.email || syncEmail || profile.identifier,
         });
 
         updateDriveConfig(targetDriveId, {
@@ -6595,8 +6534,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         try {
           await pushToDrive(dId, dCfg, encodedForBackups, {
             isBackupSnapshot: true,
-            firebaseUid: firebaseUser?.uid,
-            email: firebaseUser?.email || syncEmail || profile.identifier,
+            email: googleUser?.email || syncEmail || profile.identifier,
           });
           updateDriveConfig(dId, {
             lastBackupAt: nowIso,
@@ -6617,7 +6555,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         localStorage.setItem(`${LOCAL_STORAGE_KEY}_last_sync_time`, nowIso);
       } catch {}
 
-      const activeAccount = (firebaseUser?.email || syncEmail || profile.identifier || 'local_vault').trim().toLowerCase();
+      const activeAccount = (googleUser?.email || syncEmail || profile.identifier || 'local_vault').trim().toLowerCase();
       try {
         await fetch('/api/sync', {
           method: 'POST',
@@ -6667,12 +6605,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const createCloudBackup = async (
-    provider: CloudBackupProvider = 'omni_cloud',
+    provider: CloudBackupProvider = 'local',
     source: 'manual' | 'auto' = 'manual'
   ) => {
     try {
       const payload = compilePayload();
-      const targetEmail = (syncEmail || firebaseUser?.email || profile?.identifier || 'local_vault').trim().toLowerCase();
+      const targetEmail = (syncEmail || googleUser?.email || profile?.identifier || 'local_vault').trim().toLowerCase();
 
       if (provider === 'local') {
         downloadLocalBackupFile();
@@ -6688,7 +6626,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         webdav: 'webdav',
         minio_s3: 's3',
         s3: 's3',
-        firebase: 'firebase',
       };
 
       const mappedDrive = driveMap[provider];
@@ -6697,14 +6634,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         const isConfigured =
           mappedDrive === 'local_folder'
             ? Boolean(dCfg?.folderName)
-            : mappedDrive === 'firebase'
-            ? Boolean(firebaseUser?.uid)
             : mappedDrive === 'nextcloud' || mappedDrive === 'webdav'
             ? Boolean(dCfg?.serverUrl)
             : mappedDrive === 's3'
             ? Boolean(dCfg?.s3Endpoint && dCfg?.s3Bucket)
             : mappedDrive === 'gdrive'
-            ? Boolean(dCfg?.accessToken || getInMemoryGDriveToken())
+            ? Boolean(dCfg?.accessToken || getInMemoryGDriveToken() || getConnectedDriveAccount()?.connected)
             : Boolean(dCfg?.accessToken);
 
         if (isConfigured) {
@@ -6780,25 +6715,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (res.success) return true;
       }
 
-      // Check Firebase Firestore if authenticated
-      if (!version && firebaseUser?.uid) {
-        const remoteData = await getUserDataFromFirestore(firebaseUser.uid);
-        if (remoteData && remoteData.payload) {
-          const decoded = await decodeSyncEnvelope(remoteData.payload, joplinSyncSettings.e2eePassphrase);
-          const merged = mergeSyncPayloads(
-            compilePayload(),
-            decoded,
-            joplinSyncSettings.syncPersonalDetails
-          );
-          const success = importBackupJSON(JSON.stringify(merged));
-          if (success) {
-            pushNotification('Cloud Restore', 'Merged latest state & personal profile from Firebase Cloud.', 'system');
-            return true;
-          }
-        }
-      }
-
-      const activeAccount = (syncEmail || firebaseUser?.email || profile?.identifier || 'local_vault').trim().toLowerCase();
+      const activeAccount = (syncEmail || googleUser?.email || profile?.identifier || 'local_vault').trim().toLowerCase();
       const res = await fetch('/api/backup/restore', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -6963,6 +6880,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       if (data.accentTone) {
         setAccentToneState(data.accentTone);
         try { localStorage.setItem(`${LOCAL_STORAGE_KEY}_accent_tone`, data.accentTone); } catch {}
+      }
+      if (isValidAppLogoId(data.appLogo)) {
+        setAppLogoState(data.appLogo);
+        setSavedAppLogo(data.appLogo);
       }
       if (data.quoteLibrary && typeof data.quoteLibrary === 'object') {
         isApplyingRemoteSyncRef.current = true;
@@ -7130,7 +7051,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setWorkflowStages(data.workflowStages);
         try {
           localStorage.setItem(`${LOCAL_STORAGE_KEY}_workflow_stages`, JSON.stringify(data.workflowStages));
-          localStorage.setItem('omnilife_task_workflow_stages', JSON.stringify(data.workflowStages));
+          localStorage.setItem('jivanos_task_workflow_stages', JSON.stringify(data.workflowStages));
         } catch {}
       }
 
@@ -7143,7 +7064,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setThemeState(data.theme);
         try {
           localStorage.setItem(`${LOCAL_STORAGE_KEY}_theme`, data.theme);
-          localStorage.setItem('omniplan_theme', data.theme);
+          localStorage.setItem('jivanos_theme', data.theme);
         } catch {}
       }
 
@@ -7151,7 +7072,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setThemeStyleState(data.themeStyle);
         try {
           localStorage.setItem(`${LOCAL_STORAGE_KEY}_theme_style`, data.themeStyle);
-          localStorage.setItem('omniplan_theme_style', data.themeStyle);
+          localStorage.setItem('jivanos_theme_style', data.themeStyle);
         } catch {}
       }
 
@@ -7159,8 +7080,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setAccentToneState(data.accentTone as AccentTone);
         try {
           localStorage.setItem(`${LOCAL_STORAGE_KEY}_accent_tone`, data.accentTone);
-          localStorage.setItem('omniplan_accent_tone', data.accentTone);
+          localStorage.setItem('jivanos_accent_tone', data.accentTone);
         } catch {}
+      }
+
+      if (isValidAppLogoId(data.appLogo)) {
+        setAppLogoState(data.appLogo);
+        setSavedAppLogo(data.appLogo);
       }
 
       if (data.quoteLibrary && typeof data.quoteLibrary === 'object') {
@@ -7203,18 +7129,30 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     importBackupJSONRef.current = importBackupJSON;
   });
 
-  // Phase 2 Google Drive Silent Re-Auth on Launch
+  // Phase 2 Google Drive & Desktop Profile Silent Re-Auth on Launch
   useEffect(() => {
     let active = true;
     silentReAuthGoogleDrive()
       .then(account => {
         if (!active || !account?.connected) return;
+        setIsGDriveConnected(true);
         try {
           const parsed = JSON.parse(compilePayloadRef.current());
           cachePayloadForBackgroundSync(parsed).catch(() => {});
         } catch {}
       })
       .catch(() => {});
+
+    if (isTauriDesktop() && localStorage.getItem('jivanos_user_explicit_login') === 'true') {
+      silentReAuthGoogleProfileTauri()
+        .then(user => {
+          if (active && user) {
+            setGoogleUser(user);
+          }
+        })
+        .catch(() => {});
+    }
+
     return () => {
       active = false;
     };
@@ -7300,6 +7238,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     theme,
     themeStyle,
     accentTone,
+    appLogo,
     deletedIds,
   ]);
 
@@ -7334,6 +7273,104 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     []
   );
 
+  const [backStack, setBackStack] = useState<BackStackSnapshot>(() => getBackStackSnapshot());
+
+  useEffect(() => {
+    return subscribeBackStack(() => {
+      setBackStack(getBackStackSnapshot());
+    });
+  }, []);
+
+  const hasOpenGlobalOverlay =
+    isInstallModalOpen ||
+    isWidgetModalOpen ||
+    isAuthModalOpen ||
+    isNotificationDrawerOpen ||
+    isAIChatOpen ||
+    !isSidebarCollapsed;
+
+  const canGoBack =
+    backStack.count > 0 ||
+    hasOpenGlobalOverlay ||
+    tabHistory.length > 0 ||
+    activeTab !== 'tasks';
+
+  const showNavbarBackButton =
+    (backStack.count > 0 || tabHistory.length > 0 || activeTab !== 'tasks') &&
+    !backStack.hasInlineBackHeader;
+
+  const goBackStateRef = useRef({
+    isInstallModalOpen,
+    isWidgetModalOpen,
+    isAuthModalOpen,
+    isNotificationDrawerOpen,
+    isAIChatOpen,
+    isSidebarCollapsed,
+  });
+  goBackStateRef.current = {
+    isInstallModalOpen,
+    isWidgetModalOpen,
+    isAuthModalOpen,
+    isNotificationDrawerOpen,
+    isAIChatOpen,
+    isSidebarCollapsed,
+  };
+
+  const goBack = useCallback((): boolean => {
+    // 1. Registered LIFO handlers (sub-modals -> modals -> in-page subviews)
+    if (consumeBackHandler()) {
+      return true;
+    }
+
+    // 2. Global app overlays & drawers in visual z-order
+    const s = goBackStateRef.current;
+    if (s.isInstallModalOpen) {
+      setIsInstallModalOpen(false);
+      return true;
+    }
+    if (s.isWidgetModalOpen) {
+      setIsWidgetModalOpen(false);
+      return true;
+    }
+    if (s.isAuthModalOpen) {
+      setIsAuthModalOpen(false);
+      return true;
+    }
+    if (s.isNotificationDrawerOpen) {
+      setIsNotificationDrawerOpen(false);
+      return true;
+    }
+    if (s.isAIChatOpen) {
+      setIsAIChatOpen(false);
+      return true;
+    }
+    if (!s.isSidebarCollapsed) {
+      setIsSidebarCollapsed(true);
+      return true;
+    }
+
+    // 3. Tab navigation history stack
+    const history = tabHistoryRef.current;
+    if (history.length > 0) {
+      const prevTab = history[history.length - 1];
+      const remaining = prevTab === 'tasks' ? [] : history.slice(0, -1);
+      tabHistoryRef.current = remaining;
+      setTabHistory(remaining);
+      activeTabRef.current = prevTab;
+      setActiveTabState(prevTab);
+      return true;
+    }
+
+    // 4. Fallback to root 'tasks' tab if on any other tab
+    if (activeTabRef.current !== 'tasks') {
+      activeTabRef.current = 'tasks';
+      setActiveTabState('tasks');
+      return true;
+    }
+
+    return false;
+  }, [setIsSidebarCollapsed]);
+
   return (
     <AppContext.Provider
       value={{
@@ -7343,8 +7380,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setThemeStyle,
         accentTone,
         setAccentTone,
+        appLogo,
+        setAppLogo,
         activeTab,
         setActiveTab,
+        tabHistory,
+        canGoBack,
+        showNavbarBackButton,
+        goBack,
         inboxItems,
         addInboxItem,
         updateInboxItem,
@@ -7353,8 +7396,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         convertInboxItemToTask,
         profile,
         setProfile,
-        isLoggedIn: Boolean(firebaseUser || profile.identifier || joplinSyncSettings.primaryTarget !== 'none'),
-        firebaseUser,
+        isLoggedIn: Boolean(googleUser || profile.identifier || joplinSyncSettings.primaryTarget !== 'none'),
+        googleUser,
         authError,
         clearAuthError,
         login,
@@ -7592,7 +7635,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         emptyTrashBin,
       }}
     >
-      {children}
+      <AppLogoProvider logoId={appLogo}>{children}</AppLogoProvider>
     </AppContext.Provider>
   );
 };

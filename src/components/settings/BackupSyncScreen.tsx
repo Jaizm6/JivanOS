@@ -19,10 +19,8 @@ import {
 import { useApp } from '../../context/AppContext';
 import { SyncDriveId } from '../../types';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
-import { JivanOSCloudSection } from '../../sync/ui/JivanOSCloudSection';
 import { GoogleDriveSyncSection } from './GoogleDriveSyncSection';
 import { DropboxSyncSection } from './DropboxSyncSection';
-import { TelegramSyncSection } from '../../sync/ui/TelegramSyncSection';
 import { MEGASyncSection } from '../../sync/ui/MEGASyncSection';
 import { SyncProviderRow, SyncRowStatus } from './SyncProviderRow';
 import {
@@ -36,9 +34,7 @@ import {
   formatRelativeSyncTime,
 } from '../../utils/googleDriveSync';
 import { DROPBOX_SYNC_STATE_EVENT } from '../../utils/dropboxSync';
-import { TELEGRAM_SYNC_STATE_EVENT } from '../../sync/providers/TelegramSyncProvider';
 import { MEGA_SYNC_STATE_EVENT } from '../../sync/providers/MEGASyncProvider';
-import { JIVANOS_CLOUD_STATE_EVENT } from '../../sync/providers/FirestoreSyncProvider';
 import {
   LocalSnapshotMeta,
   exportLocalBackup,
@@ -74,10 +70,8 @@ interface BackupSyncScreenProps {
 }
 
 const PROVIDER_DISPLAY_NAMES: Record<Exclude<ActiveSyncProviderId, 'none'>, string> = {
-  firebase: 'JivanOS Cloud',
   gdrive: 'Google Drive',
   dropbox: 'Dropbox',
-  telegram: 'Telegram',
   webdav: 'WebDAV / Nextcloud',
   local_folder: 'Local / Syncthing',
   mega: 'MEGA',
@@ -86,7 +80,6 @@ const PROVIDER_DISPLAY_NAMES: Record<Exclude<ActiveSyncProviderId, 'none'>, stri
 
 export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) => {
   const {
-    firebaseUser,
     joplinSyncSettings,
     updateDriveConfig,
     checkDriveConfiguration,
@@ -139,9 +132,7 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
     const events = [
       DRIVE_SYNC_STATE_EVENT,
       DROPBOX_SYNC_STATE_EVENT,
-      TELEGRAM_SYNC_STATE_EVENT,
       MEGA_SYNC_STATE_EVENT,
-      JIVANOS_CLOUD_STATE_EVENT,
       UNIFIED_SYNC_STATE_EVENT,
       UNIFIED_BACKUP_STATE_EVENT,
       SYNCTHING_FOLDER_STATE_EVENT,
@@ -153,8 +144,8 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
   }, [refreshAllStates]);
 
   const realOverview = useMemo(
-    () => getRealSyncOverview(firebaseUser, joplinSyncSettings),
-    [firebaseUser, joplinSyncSettings, providerTick]
+    () => getRealSyncOverview(joplinSyncSettings),
+    [joplinSyncSettings, providerTick]
   );
 
   const connectedIdSet = useMemo(() => {
@@ -499,10 +490,8 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
   const connectedSyncProvidersList = useMemo(() => {
     const list: Array<{ id: Exclude<ActiveSyncProviderId, 'none'>; name: string }> = [];
     const order: Array<Exclude<ActiveSyncProviderId, 'none'>> = [
-      'firebase',
       'gdrive',
       'dropbox',
-      'telegram',
       'webdav',
       'local_folder',
       'mega',
@@ -672,32 +661,9 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
           </div>
 
           <div className="rounded-2xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 divide-y divide-slate-100 dark:divide-zinc-800/80">
-            {/* 1. JivanOS Cloud */}
-            <JivanOSCloudSection
-              isFirst
-              isActiveSyncProvider={syncSettings.activeProvider === 'firebase'}
-              isBackupEnabled={Boolean(backupSettings.destinations.firebase)}
-              isBackingUp={backupSettings.destinationStatuses.firebase?.state === 'running'}
-              onBackupNow={() => handleManualProviderBackup('firebase', 'JivanOS Cloud')}
-              onOpenSyncOptions={() =>
-                setPopupTarget({
-                  mode: 'sync',
-                  providerId: 'firebase',
-                  providerName: 'JivanOS Cloud',
-                })
-              }
-              onOpenBackupOptions={(onRestore) =>
-                setPopupTarget({
-                  mode: 'backup',
-                  destinationId: 'firebase',
-                  providerName: 'JivanOS Cloud',
-                  onRestoreFromProvider: onRestore,
-                })
-              }
-            />
-
-            {/* 2. Google Drive */}
+            {/* 1. Google Drive */}
             <GoogleDriveSyncSection
+              isFirst
               isActiveSyncProvider={syncSettings.activeProvider === 'gdrive'}
               isBackupEnabled={Boolean(backupSettings.destinations.gdrive)}
               isBackingUp={backupSettings.destinationStatuses.gdrive?.state === 'running'}
@@ -719,7 +685,7 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
               }
             />
 
-            {/* 3. Dropbox */}
+            {/* 2. Dropbox */}
             <DropboxSyncSection
               isActiveSyncProvider={syncSettings.activeProvider === 'dropbox'}
               isBackupEnabled={Boolean(backupSettings.destinations.dropbox)}
@@ -737,29 +703,6 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
                   mode: 'backup',
                   destinationId: 'dropbox',
                   providerName: 'Dropbox',
-                  onRestoreFromProvider: onRestore,
-                })
-              }
-            />
-
-            {/* 4. Telegram */}
-            <TelegramSyncSection
-              isActiveSyncProvider={syncSettings.activeProvider === 'telegram'}
-              isBackupEnabled={Boolean(backupSettings.destinations.telegram)}
-              isBackingUp={backupSettings.destinationStatuses.telegram?.state === 'running'}
-              onBackupNow={() => handleManualProviderBackup('telegram', 'Telegram')}
-              onOpenSyncOptions={() =>
-                setPopupTarget({
-                  mode: 'sync',
-                  providerId: 'telegram',
-                  providerName: 'Telegram',
-                })
-              }
-              onOpenBackupOptions={(onRestore) =>
-                setPopupTarget({
-                  mode: 'backup',
-                  destinationId: 'telegram',
-                  providerName: 'Telegram',
                   onRestoreFromProvider: onRestore,
                 })
               }

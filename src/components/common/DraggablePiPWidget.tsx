@@ -116,7 +116,7 @@ export const DraggablePiPWidget: React.FC = () => {
   // PiP Color Theme State
   const [pipTheme, setPipTheme] = useState<PiPTheme>(() => {
     try {
-      const saved = localStorage.getItem('omni_pip_theme') as PiPTheme;
+      const saved = localStorage.getItem('jivanos_pip_theme') as PiPTheme;
       if (ALL_THEMES.some(t => t.id === saved)) {
         return saved;
       }
@@ -127,7 +127,7 @@ export const DraggablePiPWidget: React.FC = () => {
   const handleSetPipTheme = (theme: PiPTheme) => {
     setPipTheme(theme);
     try {
-      localStorage.setItem('omni_pip_theme', theme);
+      localStorage.setItem('jivanos_pip_theme', theme);
     } catch {}
   };
 
@@ -229,10 +229,10 @@ export const DraggablePiPWidget: React.FC = () => {
 
       if (isHabit) {
         setActiveTab('habits');
-        window.dispatchEvent(new CustomEvent('omni-jump-to-habit', { detail: { habitId: resolvedId } }));
+        window.dispatchEvent(new CustomEvent('jivanos-jump-to-habit', { detail: { habitId: resolvedId } }));
       } else {
         setActiveTab('tasks');
-        window.dispatchEvent(new CustomEvent('omni-jump-to-task', { detail: { taskId: resolvedId } }));
+        window.dispatchEvent(new CustomEvent('jivanos-jump-to-task', { detail: { taskId: resolvedId } }));
       }
 
       const triggerBlink = (el: HTMLElement) => {
@@ -386,7 +386,7 @@ export const DraggablePiPWidget: React.FC = () => {
   // Mode state: 'extended' | 'compact' | 'mini'
   const [pipMode, setPipMode] = useState<PiPMode>(() => {
     try {
-      const saved = localStorage.getItem('omni_pip_mode') as PiPMode;
+      const saved = localStorage.getItem('jivanos_pip_mode') as PiPMode;
       if (saved === 'compact' || saved === 'extended' || saved === 'mini') {
         return saved;
       }

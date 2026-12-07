@@ -46,12 +46,13 @@ export const SidebarClockCard: React.FC = () => {
     const displayHours = hours24 % 12 || 12;
 
     return {
-      hours: String(displayHours),
+      hours: String(displayHours).padStart(2, '0'),
       minutes: String(rawMinutes).padStart(2, '0'),
-      seconds: `:${String(rawSeconds).padStart(2, '0')}`,
+      seconds: String(rawSeconds).padStart(2, '0'),
       ampm: hours24 >= 12 ? 'PM' : 'AM',
       day: DAY_NAMES[now.getDay()],
-      dateLabel: `${now.getDate()} ${MONTH_NAMES[now.getMonth()]}`,
+      dateNum: String(now.getDate()).padStart(2, '0'),
+      monthName: MONTH_NAMES[now.getMonth()].toUpperCase(),
       year: String(now.getFullYear()),
       secondAngle: rawSeconds * 6,
       minuteAngle: rawMinutes * 6 + rawSeconds * 0.1,
@@ -62,49 +63,60 @@ export const SidebarClockCard: React.FC = () => {
   return (
     <section
       aria-label="Live digital and analog clock"
-      className="w-full grid grid-cols-[minmax(0,1fr)_1px_auto] items-center gap-x-2 sm:gap-x-2.5 px-2.5 py-2.5 sm:px-3 sm:py-3 overflow-hidden rounded-[24px] bg-gradient-to-br from-white via-white to-[#fbfdff] dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950/95 border border-slate-200/80 dark:border-zinc-800/80 shadow-[0_12px_28px_rgba(15,23,42,0.065),0_2px_6px_rgba(15,23,42,0.03)] dark:shadow-2xs select-none"
+      className="w-full grid grid-cols-[minmax(0,1fr)_1px_auto] items-center gap-x-2 sm:gap-x-2.5 px-2.5 py-1.5 sm:px-3 sm:py-2 overflow-hidden rounded-[22px] bg-gradient-to-br from-white via-white to-[#fbfdff] dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950/95 border border-slate-200/80 dark:border-zinc-800/80 shadow-[0_12px_28px_rgba(15,23,42,0.065),0_2px_6px_rgba(15,23,42,0.03)] dark:shadow-2xs select-none"
     >
-      {/* Left Section: Digital Time + Connected AM/PM & Seconds Capsule + Date Row */}
-      <div className="min-w-0" aria-label="Digital time and date">
-        <div className="flex items-center min-w-0 tabular-nums">
+      {/* Left Section: Full-Width Digital Time (HH:MM:SS + Green-Tinted Squircle AM/PM) + Date Row */}
+      <div className="min-w-0 w-full pr-1" aria-label="Digital time and date">
+        <div className="flex items-center justify-between w-full min-w-0 gap-1 tabular-nums py-1">
           <div
-            className="inline-flex items-center shrink-0 whitespace-nowrap text-[28px] sm:text-[32px] font-black leading-[0.98] tracking-[-0.045em]"
-            aria-label="Hours and minutes"
+            className="inline-flex items-baseline gap-[1.05px] whitespace-nowrap text-[22px] sm:text-[23px] font-black leading-none tracking-[-0.011em] scale-y-[1.35] scale-x-[1.022] origin-left"
+            aria-label="Hours, minutes, and seconds"
           >
-            <span className="text-[#e11d48] dark:text-rose-500">{clock.hours}</span>
+            <span className="text-[#c8102e] dark:text-[#ef233c]">
+              {clock.hours}
+            </span>
             <span
               aria-hidden="true"
-              className="inline-block ml-[0.09em] mr-[0.08em] text-[#0f172a] dark:text-white text-[0.78em] font-extrabold leading-none -translate-y-[0.025em]"
+              className="text-[17px] sm:text-[18px] text-[#0f172a] dark:text-white font-extrabold -translate-y-[1px]"
             >
               :
             </span>
-            <span className="text-[#0f172a] dark:text-white">{clock.minutes}</span>
+            <span className="text-[#0f172a] dark:text-white">
+              {clock.minutes}
+            </span>
+            <span
+              aria-hidden="true"
+              className="text-[17px] sm:text-[18px] text-[#16a34a] dark:text-emerald-400 font-extrabold -translate-y-[1px]"
+            >
+              :
+            </span>
+            <span className="text-[#16a34a] dark:text-emerald-400">
+              {clock.seconds}
+            </span>
           </div>
 
-          {/* Connected Capsule: AM/PM on top, :SS on bottom */}
+          {/* Green-Tinted Squircle AM/PM Badge */}
           <div
-            className="shrink-0 w-[32px] sm:w-[35px] h-[40px] sm:h-[44px] grid grid-rows-2 items-center justify-items-center ml-1.5 sm:ml-2 overflow-hidden rounded-[10px] border border-[#dcefe2] dark:border-emerald-800/60 bg-[#f0fdf4] dark:bg-emerald-950/45 tabular-nums leading-none"
-            aria-label="AM or PM and seconds"
+            className="shrink-0 px-2 h-[27px] sm:h-[28px] inline-flex items-center justify-center rounded-[9px] border border-[#dcefe2] dark:border-emerald-800/60 bg-[#f0fdf4] dark:bg-emerald-950/45 tabular-nums leading-none"
+            aria-label="AM or PM"
           >
-            <span className="w-full h-full flex items-center justify-center text-[#0f172a] dark:text-zinc-100 text-[8.5px] sm:text-[9px] font-black tracking-[0.045em]">
+            <span className="text-[#0f172a] dark:text-zinc-100 text-[11px] sm:text-[11.5px] font-black tracking-[0.06em]">
               {clock.ampm}
-            </span>
-            <span className="w-full h-full flex items-center justify-center border-t border-[#dcefe2] dark:border-emerald-800/60 text-[#16a34a] dark:text-emerald-400 text-[10px] sm:text-[10.5px] font-black tracking-[-0.035em]">
-              {clock.seconds}
             </span>
           </div>
         </div>
 
         {/* Date Row */}
         <div
-          className="flex items-center gap-1.5 sm:gap-2 mt-2.5 pt-2 border-t border-[#e2e8f0] dark:border-zinc-800 whitespace-nowrap leading-[1.1] tabular-nums"
+          className="flex items-baseline gap-[4.2px] mt-2 pt-2 border-t border-[#e2e8f0] dark:border-zinc-800 whitespace-nowrap leading-[1.1] tabular-nums"
           aria-label="Current date"
         >
-          <span className="shrink-0 px-[6px] py-[4px] rounded-[7px] bg-[#fff1f2] dark:bg-rose-950/60 text-[#e11d48] dark:text-rose-400 text-[7.5px] sm:text-[8px] font-black tracking-[0.055em]">
+          <span className="shrink-0 text-[#c8102e] dark:text-[#ef233c] text-[10.5px] sm:text-[11px] font-black tracking-[0.038em] scale-y-[1.12] origin-left">
             {clock.day}
           </span>
-          <span className="inline-flex items-baseline gap-[4px] min-w-0 text-[#0f172a] dark:text-zinc-100 text-[10px] sm:text-[11px] font-extrabold tracking-[-0.025em]">
-            <span>{clock.dateLabel}</span>
+          <span className="inline-flex items-baseline gap-[3.7px] min-w-0 text-[#0f172a] dark:text-zinc-100 text-[10.5px] sm:text-[11px] font-extrabold tracking-[-0.007em] scale-y-[1.12] origin-left">
+            <span>{clock.dateNum}</span>
+            <span className="tracking-[0.3px]">{clock.monthName}</span>
             <span className="text-[#16a34a] dark:text-emerald-400 font-black">
               {clock.year}
             </span>

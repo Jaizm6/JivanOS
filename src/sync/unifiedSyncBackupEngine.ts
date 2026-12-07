@@ -3,11 +3,11 @@
  *
  * SYNC (keeps devices identical) and BACKUP (history copies) are two distinct
  * features with separate settings, schedules, and file paths:
- * - SYNC uses `backup.json` (or `sync-<deviceId>.json` in Local/Syncthing folder,
- *   or one single pinned live message on Telegram updated via `editMessageMedia`).
+ * - SYNC uses `jivanos-sync.enc` on Google Drive, `/backup.json` on Dropbox/MEGA,
+ *   or `sync-<deviceId>.json` in Local/Syncthing folder.
  * - BACKUP writes history snapshots named `Backups/JivanOS-YYYY-MM-DD-HHmm.json`
- *   to all checked destinations, keeping the last 4 backups per destination and
- *   never touching the sync file.
+ *   to all checked destinations, keeping the last 5 backups on Google Drive (last 4 elsewhere) and
+ *   never touching the active sync file.
  */
 
 import {
@@ -15,25 +15,18 @@ import {
   buildDriveBackupEnvelope,
   getConnectedDriveAccount,
   getOrCreateDeviceId,
+  getValidDriveAccessToken,
   mergeDriveData,
   parseDriveBackupEnvelope,
 } from '../utils/googleDriveSync';
-import { getInMemoryGDriveToken } from '../lib/firebase';
 import {
   getConnectedDropboxAccount,
   getValidDropboxAccessToken,
 } from '../utils/dropboxSync';
 import {
-  getStoredTelegramAuth,
-  telegramSyncProvider,
-} from './providers/TelegramSyncProvider';
-import {
   getStoredMegaAuth,
   megaSyncProvider,
 } from './providers/MEGASyncProvider';
-import {
-  firestoreSyncProvider,
-} from './providers/FirestoreSyncProvider';
 import { googleDriveSyncProvider } from './providers/GoogleDriveProvider';
 import { dropboxSyncProvider } from './providers/DropboxProvider';
 import {
@@ -50,11 +43,9 @@ export const SYNCTHING_FOLDER_STATE_EVENT = 'jivanos:syncthing-folder-updated';
 
 export type ActiveSyncProviderId =
   | 'none'
-  | 'firebase'
   | 'gdrive'
   | 'dropbox'
   | 'webdav'
-  | 'telegram'
   | 'local_folder'
   | 'mega'
   | 's3';
@@ -81,10 +72,8 @@ export type BackupDestinationId =
   | 'local'
   | 'gdrive'
   | 'dropbox'
-  | 'telegram'
   | 'webdav'
   | 'local_folder'
-  | 'firebase'
   | 'mega'
   | 's3';
 
@@ -97,7 +86,7 @@ export interface DestinationBackupStatus {
   lastBackupAt: string | null;
   lastFilename: string | null;
   lastError: string | null;
-  keptFiles: string[]; // Up to last 4 backup filenames
+  keptFiles: string[]; // Up to last 5 on Google Drive (last 4 elsewhere)
 }
 
 export interface UnifiedBackupSettings {
@@ -525,9 +514,21 @@ export function getUnifiedSyncSettings(): UnifiedSyncSettings {
         ? parsed.receiveIntervalMinutes
         : 2;
 
+    const rawActiveProvider = parsed.activeProvider;
+    const normalizedActiveProvider: ActiveSyncProviderId =
+      rawActiveProvider === 'gdrive' ||
+      rawActiveProvider === 'dropbox' ||
+      rawActiveProvider === 'webdav' ||
+      rawActiveProvider === 'local_folder' ||
+      rawActiveProvider === 'mega' ||
+      rawActiveProvider === 's3'
+        ? rawActiveProvider
+        : 'none';
+
     return {
       ...defaults,
       ...parsed,
+      activeProvider: normalizedActiveProvider,
       receiveIntervalMinutes: interval,
       wifiOnly: typeof parsed.wifiOnly === 'boolean' ? parsed.wifiOnly : false,
     };
@@ -576,10 +577,8 @@ const ALL_BACKUP_DESTINATIONS: BackupDestinationId[] = [
   'local',
   'gdrive',
   'dropbox',
-  'telegram',
   'webdav',
   'local_folder',
-  'firebase',
   'mega',
   's3',
 ];
@@ -607,10 +606,8 @@ export function getUnifiedBackupSettings(): UnifiedBackupSettings {
       local: true, // Always on and required
       gdrive: false,
       dropbox: false,
-      telegram: false,
       webdav: false,
       local_folder: false,
-      firebase: false,
       mega: false,
       s3: false,
     },
@@ -897,14 +894,18 @@ async function writeGoogleDriveHistoryBackup(
   filename: string,
   fileContent: string
 ): Promise<string[]> {
-  const token = getInMemoryGDriveToken();
+  const token = await getValidDriveAccessToken();
   if (!token) {
-    // Fallback to native Android / Desktop Google Drive provider
-    await googleDriveSyncProvider.backup(JSON.parse(fileContent)?.data || {});
+    // Fallback to native Android Google Drive provider
+    let parsedData: Record<string, unknown> = {};
+    try {
+      parsedData = JSON.parse(fileContent)?.data || {};
+    } catch {}
+    await googleDriveSyncProvider.backup(parsedData);
     return [filename];
   }
 
-  // Upload `Backups/JivanOS-YYYY-MM-DD-HHmm.json` into appDataFolder without touching `backup.json`
+  // Upload `Backups/JivanOS-YYYY-MM-DD-HHmm.json` into appDataFolder without touching `jivanos-sync.enc`
   const historyName = `Backups_${filename}`;
   const metadata = {
     name: historyName,
@@ -936,7 +937,7 @@ async function writeGoogleDriveHistoryBackup(
     throw new Error(`Google Drive backup upload failed (HTTP ${uploadRes.status}).`);
   }
 
-  // List all Backups_JivanOS-*.json files in appDataFolder, keep newest 4, delete older ones
+  // List all Backups_JivanOS-*.json files in appDataFolder, keep newest 5 rolling snapshots, delete older ones
   const q = encodeURIComponent("name contains 'Backups_JivanOS-' and trashed = false");
   const listRes = await fetch(
     `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&orderBy=createdTime%20desc&pageSize=25&fields=files(id,name,createdTime)`,
@@ -949,7 +950,7 @@ async function writeGoogleDriveHistoryBackup(
     const files: Array<{ id: string; name: string }> = Array.isArray(listData?.files)
       ? listData.files
       : [];
-    const toDelete = files.slice(4);
+    const toDelete = files.slice(5);
     for (const oldFile of toDelete) {
       try {
         await fetch(`https://www.googleapis.com/drive/v3/files/${oldFile.id}`, {
@@ -958,7 +959,7 @@ async function writeGoogleDriveHistoryBackup(
         });
       } catch {}
     }
-    return files.slice(0, 4).map((f) => f.name.replace(/^Backups_/, ''));
+    return files.slice(0, 5).map((f) => f.name.replace(/^Backups_/, ''));
   }
 
   return [filename];
@@ -1084,7 +1085,6 @@ export async function executeMultiDestinationBackup(options: {
   password?: string;
   isManual?: boolean;
   targetDestinations?: BackupDestinationId[];
-  firebaseUser?: any;
   joplinSyncSettings?: any;
   syncDriveNow?: (targetId?: any, options?: any) => Promise<any>;
 }): Promise<{
@@ -1187,26 +1187,11 @@ export async function executeMultiDestinationBackup(options: {
           throw new Error('Dropbox is not connected.');
         }
         keptFiles = await writeDropboxHistoryBackup(filename, finalContent);
-      } else if (destId === 'telegram') {
-        const tg = getStoredTelegramAuth();
-        if (!tg?.chatId) {
-          throw new Error('Telegram is not connected.');
-        }
-        await telegramSyncProvider.createHistoryBackup(filename, finalContent);
-        if (!keptFiles.includes(filename)) keptFiles.push(filename);
-        keptFiles = keptFiles.slice(-4);
       } else if (destId === 'local_folder') {
         if (!getSyncthingFolderState().connected) {
           throw new Error('Local / Syncthing folder is not selected.');
         }
         keptFiles = await writeSyncthingFolderHistoryBackup(filename, finalContent);
-      } else if (destId === 'firebase') {
-        if (!options.firebaseUser || options.firebaseUser.isAnonymous) {
-          throw new Error('JivanOS Cloud is not signed in.');
-        }
-        await firestoreSyncProvider.backup(options.rawData);
-        if (!keptFiles.includes(filename)) keptFiles.push(filename);
-        keptFiles = keptFiles.slice(-4);
       } else if (destId === 'webdav') {
         if (!options.joplinSyncSettings?.webdavUrl) {
           throw new Error('WebDAV / Nextcloud is not configured.');
@@ -1241,7 +1226,7 @@ export async function executeMultiDestinationBackup(options: {
         lastBackupAt: nowIso,
         lastFilename: filename,
         lastError: null,
-        keptFiles: keptFiles.slice(-4),
+        keptFiles: destId === 'gdrive' ? keptFiles.slice(-5) : keptFiles.slice(-4),
       };
       saveUnifiedBackupSettings({ destinationStatuses: latestStatuses });
       results[destId] = { ok: true };

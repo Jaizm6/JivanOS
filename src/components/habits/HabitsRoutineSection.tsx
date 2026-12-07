@@ -565,21 +565,12 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
         <div
           data-m3-tonal-card="true"
           data-tonal-tone="archived"
-          className="px-2.5 py-1 rounded-[14px] flex items-center justify-between gap-2 text-xs"
+          className="px-2.5 py-1.5 rounded-[14px] flex items-center justify-between gap-2 text-xs"
         >
           <div className="flex items-center gap-1.5 min-w-0 text-slate-700 dark:text-zinc-200 font-semibold">
             <Archive className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400 shrink-0" />
             <span className="truncate">Viewing Archived Routine Steps</span>
           </div>
-          {onToggleShowArchived && (
-            <button
-              type="button"
-              onClick={onToggleShowArchived}
-              className="px-2 py-0.5 rounded-full bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200/80 dark:border-zinc-700 text-[10.5px] font-bold hover:bg-slate-50 dark:hover:bg-zinc-700 transition cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              Back to Active
-            </button>
-          )}
         </div>
       )}
 

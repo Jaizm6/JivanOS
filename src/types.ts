@@ -1,6 +1,16 @@
 export type AppTheme = 'dark' | 'light';
 export type ThemeStyle = 'bento';
 export type AccentTone = 'indigo' | 'emerald' | 'rose' | 'amber' | 'cyan' | 'violet';
+export type AppLogoId =
+  | 'midnight'
+  | 'saffron'
+  | 'emerald'
+  | 'indigo'
+  | 'crimson'
+  | 'ocean'
+  | 'violet'
+  | 'light'
+  | 'graphite';
 
 export type ActiveTab =
   | 'planner'
@@ -751,7 +761,6 @@ export interface AlarmHistoryItem {
 }
 
 export type CloudBackupProvider =
-  | 'firebase'
   | 'gdrive'
   | 'dropbox'
   | 'mega'
@@ -760,7 +769,6 @@ export type CloudBackupProvider =
   | 'webdav'
   | 'minio_s3'
   | 's3'
-  | 'omni_cloud'
   | 'local'
   | 'local_folder'
   | 'icloud';
@@ -772,8 +780,7 @@ export type SyncDriveId =
   | 'dropbox'
   | 'webdav'
   | 'nextcloud'
-  | 's3'
-  | 'firebase';
+  | 's3';
 
 export interface SyncDriveConfig {
   id: SyncDriveId;

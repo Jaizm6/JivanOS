@@ -34,16 +34,15 @@ import {
 } from '../../sync/syncConnectionState';
 import { DRIVE_SYNC_STATE_EVENT } from '../../utils/googleDriveSync';
 import { DROPBOX_SYNC_STATE_EVENT } from '../../utils/dropboxSync';
-import { TELEGRAM_SYNC_STATE_EVENT } from '../../sync/providers/TelegramSyncProvider';
 import { MEGA_SYNC_STATE_EVENT } from '../../sync/providers/MEGASyncProvider';
-import { JIVANOS_CLOUD_STATE_EVENT } from '../../sync/providers/FirestoreSyncProvider';
 
-import { JivanLogoMark } from '../common/JivanLogo';
+import { JivanLogoMark, useAppLogo } from '../common/JivanLogo';
 import { SidebarClockCard } from './SidebarClockCard';
 import { TrashBinModal } from '../common/TrashBinModal';
-export { JivanLogoMark };
+export { JivanLogoMark, useAppLogo };
 
 export const Sidebar: React.FC = () => {
+  const activeLogo = useAppLogo();
   const {
     activeTab,
     setActiveTab,
@@ -68,7 +67,7 @@ export const Sidebar: React.FC = () => {
     unreadNotificationsCount,
     setIsNotificationDrawerOpen,
     profile,
-    firebaseUser,
+    googleUser,
     joplinSyncSettings,
     setIsAIChatOpen,
     trashBin,
@@ -302,21 +301,17 @@ export const Sidebar: React.FC = () => {
     const bump = () => setSyncStateTick(t => t + 1);
     window.addEventListener(DRIVE_SYNC_STATE_EVENT, bump);
     window.addEventListener(DROPBOX_SYNC_STATE_EVENT, bump);
-    window.addEventListener(TELEGRAM_SYNC_STATE_EVENT, bump);
     window.addEventListener(MEGA_SYNC_STATE_EVENT, bump);
-    window.addEventListener(JIVANOS_CLOUD_STATE_EVENT, bump);
     return () => {
       window.removeEventListener(DRIVE_SYNC_STATE_EVENT, bump);
       window.removeEventListener(DROPBOX_SYNC_STATE_EVENT, bump);
-      window.removeEventListener(TELEGRAM_SYNC_STATE_EVENT, bump);
       window.removeEventListener(MEGA_SYNC_STATE_EVENT, bump);
-      window.removeEventListener(JIVANOS_CLOUD_STATE_EVENT, bump);
     };
   }, []);
 
   const realSyncOverview = useMemo(
-    () => getRealSyncOverview(firebaseUser, joplinSyncSettings),
-    [firebaseUser, joplinSyncSettings, syncStateTick]
+    () => getRealSyncOverview(joplinSyncSettings),
+    [joplinSyncSettings, syncStateTick]
   );
   const hasRealSyncConnection = realSyncOverview.hasAnyConnected;
   const hasRealSyncSuccess =
@@ -336,24 +331,22 @@ export const Sidebar: React.FC = () => {
 
   return (
     <>
-      {/* Dedicated Left-Edge Touch-Drag & Desktop Click Sensor Strip */}
+      {/* 1. Desktop Left-Edge Mouse Drag Strip */}
       <div
         data-drawer-edge-sensor="true"
         aria-hidden="true"
-        onClick={() => {
-          if (!isOpen) setIsSidebarCollapsed(false);
-        }}
-        title="Open Left Panel (Ctrl+B)"
-        className={`fixed top-14 bottom-16 left-0 z-[35] w-3 sm:w-4 touch-pan-y select-none ${
-          isOpen ? 'pointer-events-none' : 'pointer-events-auto cursor-pointer'
+        title="Swipe right to open Left Panel (Ctrl+B)"
+        className={`hidden sm:block fixed top-12 bottom-0 left-0 z-[35] w-2.5 touch-pan-y select-none ${
+          isOpen ? 'pointer-events-none' : 'pointer-events-auto'
         }`}
       />
 
+      {/* 3. Always-Mounted Slide-Over Left Panel */}
       <aside
         data-drawer-sidebar="true"
         data-open={isOpen ? 'true' : 'false'}
         aria-hidden={!isOpen}
-        className="fixed inset-y-0 left-0 z-[80] w-[288px] sm:w-[308px] bg-[#edf2fa] dark:bg-[#090b10] border-r border-slate-200/90 dark:border-zinc-800/90 flex flex-col select-none touch-pan-y overscroll-contain"
+        className="fixed inset-y-0 left-0 z-[80] w-[288px] sm:w-[304px] bg-[#edf2fa] dark:bg-[#090b10] border-r border-slate-200/90 dark:border-zinc-800/90 flex flex-col select-none touch-pan-y overscroll-contain shadow-2xl"
       >
         <div className="flex flex-col h-full min-h-0 p-2.5 sm:p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] gap-2 overflow-hidden">
           {/* 1. CLEAN TOP HEADER CARD WITH JIVANOS EMBLEM & ANIMATED BELL */}
@@ -369,16 +362,7 @@ export const Sidebar: React.FC = () => {
               className="flex items-center gap-2.5 min-w-0 flex-1 text-left group cursor-pointer rounded-xl p-0.5 hover:opacity-95 transition"
             >
               <div className="relative shrink-0">
-                {firebaseUser?.photoURL || profile.avatarPhoto ? (
-                  <img
-                    src={firebaseUser?.photoURL || profile.avatarPhoto}
-                    alt={firebaseUser?.displayName || profile.name || 'Jivan OS'}
-                    referrerPolicy="no-referrer"
-                    className="w-9 h-9 rounded-full object-cover ring-2 ring-indigo-500/35 dark:ring-indigo-400/35"
-                  />
-                ) : (
-                  <JivanLogoMark withFrame className="w-9 h-9 shadow-xs" />
-                )}
+                <JivanLogoMark withFrame className="w-9 h-9 shadow-xs" />
                 <span
                   className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-zinc-900 ${
                     !hasRealSyncConnection
@@ -398,7 +382,13 @@ export const Sidebar: React.FC = () => {
 
               <div className="min-w-0 flex-1">
                 <div className="font-extrabold text-[15px] tracking-tight text-slate-900 dark:text-zinc-100 leading-tight truncate">
-                  Jivan <span className="text-indigo-600 dark:text-indigo-400">OS</span>
+                  Jivan{' '}
+                  <span
+                    className="transition-colors duration-200"
+                    style={{ color: activeLogo.accent }}
+                  >
+                    OS
+                  </span>
                 </div>
               </div>
             </button>
@@ -630,9 +620,18 @@ export const Sidebar: React.FC = () => {
                 onClick={openBackupSyncDirect}
                 className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer hover:opacity-90 transition"
               >
-                <span className="w-7 h-7 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                  <Database className="w-4 h-4" />
-                </span>
+                {googleUser?.photoURL || profile.avatarPhoto ? (
+                  <img
+                    src={googleUser?.photoURL || profile.avatarPhoto}
+                    alt={googleUser?.displayName || profile.name || 'User Profile'}
+                    referrerPolicy="no-referrer"
+                    className="w-7 h-7 rounded-xl object-cover ring-1 ring-indigo-500/30 dark:ring-indigo-400/30 shrink-0"
+                  />
+                ) : (
+                  <span className="w-7 h-7 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <Database className="w-4 h-4" />
+                  </span>
+                )}
                 <div className="min-w-0 flex-1">
                   <div className="text-[12.5px] font-semibold text-slate-800 dark:text-zinc-100 leading-tight truncate">
                     Backup &amp; Sync

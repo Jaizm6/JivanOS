@@ -28,7 +28,7 @@ import { SyncDriveId } from '../../types';
 import { ProviderLogo } from './ProviderLogo';
 import { SnapshotInspectorModal } from './SnapshotInspectorModal';
 import { LocalBackupRestoreSection } from '../settings/LocalBackupRestoreSection';
-import { isRunningInIframe, isCapacitorNative } from '../../lib/firebase';
+import { isRunningInIframe, isCapacitorNative } from '../../lib/googleAuth';
 import {
   DROPBOX_SYNC_STATE_EVENT,
   DropboxAccount,
@@ -67,12 +67,7 @@ const PRIMARY_DRIVES: DriveMeta[] = [
   {
     id: 'gdrive',
     name: 'Google Drive',
-    subtitle: 'Personal Drive folder',
-  },
-  {
-    id: 'firebase',
-    name: 'JivanOS Cloud',
-    subtitle: 'Signed-in account sync',
+    subtitle: 'Private AppData folder',
   },
   {
     id: 'local_folder',
@@ -138,9 +133,7 @@ export const BackupModal: React.FC = () => {
     habits,
     tasks,
     scheduleItems,
-    firebaseUser,
-    authError,
-    loginWithGoogle,
+    googleUser,
     joplinSyncSettings,
     updateJoplinSyncSettings,
     updateDriveConfig,
@@ -153,7 +146,7 @@ export const BackupModal: React.FC = () => {
     disconnectGDrive,
   } = useApp();
 
-  const activeAccountIdentifier = syncEmail || firebaseUser?.email || 'local_vault';
+  const activeAccountIdentifier = syncEmail || googleUser?.email || 'local_vault';
   const inIframe = isRunningInIframe();
   const inNativeApk = isCapacitorNative();
 
@@ -266,8 +259,6 @@ export const BackupModal: React.FC = () => {
     switch (id) {
       case 'gdrive':
         return isGDriveConnected;
-      case 'firebase':
-        return Boolean(firebaseUser?.uid);
       case 'jivanos_vault':
         return Boolean(cfg?.vaultId && cfg.vaultId.trim().length >= 4);
       case 'local_folder':
@@ -676,7 +667,7 @@ export const BackupModal: React.FC = () => {
                 Sync &amp; Backups
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                Cloud, Drive, Dropbox, Telegram &amp; local backups
+                Drive, Dropbox, WebDAV, S3 &amp; local backups
               </p>
             </div>
           </div>
@@ -814,7 +805,7 @@ export const BackupModal: React.FC = () => {
 
         {/* Scrollable Content */}
         <div className="px-3.5 py-4 sm:p-5 overflow-y-auto overflow-x-hidden overscroll-contain flex-1 min-h-0 space-y-4 sm:space-y-5 bg-slate-50/40 dark:bg-slate-950/30">
-          {/* TAB 1 (DEFAULT): UNIFIED 5-PROVIDER BACKUP & SYNC (Cloud, Drive, Dropbox, Telegram, Local) */}
+          {/* TAB 1 (DEFAULT): UNIFIED MULTI-DRIVE BACKUP & SYNC (Drive, Dropbox, Local) */}
           {activeTab === 'backup' && (
             <div className="space-y-4 sm:space-y-5 pb-2">
               <LocalBackupRestoreSection />
@@ -1274,34 +1265,6 @@ export const BackupModal: React.FC = () => {
                           </span>
                         )}
                       </div>
-                    )}
-                  </div>
-                )}
-
-                {/* JivanOS Cloud (Firebase) */}
-                {selectedDriveId === 'firebase' && (
-                  <div className="space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <p className="text-xs text-slate-600 dark:text-slate-300">
-                        {firebaseUser
-                          ? `Signed in as ${firebaseUser.email || firebaseUser.displayName}`
-                          : 'Sign in with Google to sync directly with JivanOS Cloud.'}
-                      </p>
-                      {!firebaseUser && (
-                        <button
-                          type="button"
-                          onClick={loginWithGoogle}
-                          className="inline-flex items-center gap-2.5 px-4 py-2 rounded-lg bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-600 text-xs font-semibold shadow-2xs transition cursor-pointer shrink-0 whitespace-nowrap"
-                        >
-                          <GoogleGIcon />
-                          <span>Sign in with Google</span>
-                        </button>
-                      )}
-                    </div>
-                    {authError && (
-                      <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
-                        {authError}
-                      </p>
                     )}
                   </div>
                 )}

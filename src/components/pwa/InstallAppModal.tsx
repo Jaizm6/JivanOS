@@ -399,7 +399,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
         <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>100% Offline-Capable &bull; Firebase Cloud Sync</span>
+            <span>100% Offline-Capable &bull; Encrypted Multi-Drive Sync</span>
           </div>
           <button
             type="button"
