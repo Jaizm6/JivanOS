@@ -866,7 +866,7 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = ({
                           if (dndProps.wasDraggingRef.current) return;
                           onOpenDetailTask(task);
                         }}
-                        className={`group relative flex items-center gap-2.5 py-1 rounded-md hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-all duration-200 cursor-pointer select-none ${
+                        className={`group relative flex items-center gap-2.5 py-1 rounded-md hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-[transform,opacity,background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer select-none ${
                           isFading ? 'opacity-0 translate-x-4 pointer-events-none' : ''
                         } ${
                           isBeingDragged ? 'opacity-40 scale-[0.98]' : ''
@@ -914,7 +914,7 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = ({
                             <span
                               className={`${
                                 layoutMode === 'grid2x2' && !isFocused ? 'w-[22px] h-[22px] rounded-[6px]' : 'w-[25px] h-[25px] rounded-[7px]'
-                              } flex items-center justify-center shrink-0 transition-all ${
+                              } flex items-center justify-center shrink-0 transition-[transform,background-color,border-color,color] duration-150 ${
                                 isVisuallyDone
                                   ? `${quad.badgeBg} border-[2px] ${quad.borderColor} text-white scale-105`
                                   : `${quad.borderColor} border-[2px] bg-transparent`

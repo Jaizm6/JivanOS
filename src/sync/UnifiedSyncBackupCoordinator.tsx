@@ -23,6 +23,8 @@ import {
   DRIVE_SYNC_STATE_EVENT,
   DriveBackupEnvelope,
   getStoredDriveSyncMeta,
+  getValidDriveAccessToken,
+  isNativeAndroidDriveAvailable,
   mergeDriveData,
   updateStoredDriveSyncMeta,
 } from '../utils/googleDriveSync';
@@ -209,6 +211,16 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
           });
           return;
         }
+        if (providerId === 'gdrive' && !isNativeAndroidDriveAvailable()) {
+          const validToken = await getValidDriveAccessToken();
+          if (!validToken) {
+            saveUnifiedSyncSettings({
+              status: hasUnsyncedChangesRef.current ? 'waiting' : settings.status,
+              lastError: 'Reconnect Google Drive in Sync & Backup to resume',
+            });
+            return;
+          }
+        }
       }
 
       if (isUploadingRef.current) {
@@ -297,6 +309,18 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
       if (!options?.manual) {
         const net = isNetworkAllowed(settings.wifiOnly);
         if (!net.allowed) return;
+        if (providerId === 'gdrive' && !isNativeAndroidDriveAvailable()) {
+          const validToken = await getValidDriveAccessToken();
+          if (!validToken) {
+            if (hasUnsyncedChangesRef.current) {
+              saveUnifiedSyncSettings({
+                status: 'waiting',
+                lastError: 'Reconnect Google Drive in Sync & Backup to resume',
+              });
+            }
+            return;
+          }
+        }
       }
 
       isPullingRef.current = true;
@@ -676,11 +700,29 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
       }
     };
 
+    const onRemoteDataApplied = () => {
+      applyingRemoteDataRef.current = true;
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      if (remoteApplyTimerRef.current !== null) {
+        window.clearTimeout(remoteApplyTimerRef.current);
+      }
+      remoteApplyTimerRef.current = window.setTimeout(() => {
+        lastObservedHashRef.current = computeBackupContentHash(getLocalDataObject());
+        applyingRemoteDataRef.current = false;
+        remoteApplyTimerRef.current = null;
+      }, 900);
+    };
+
     window.addEventListener(TRIGGER_UNIFIED_SYNC_NOW_EVENT, onTriggerSyncNow);
     window.addEventListener(TRIGGER_UNIFIED_BACKUP_NOW_EVENT, onTriggerBackupNow);
+    window.addEventListener('jivanos:remote-data-applied', onRemoteDataApplied);
     return () => {
       window.removeEventListener(TRIGGER_UNIFIED_SYNC_NOW_EVENT, onTriggerSyncNow);
       window.removeEventListener(TRIGGER_UNIFIED_BACKUP_NOW_EVENT, onTriggerBackupNow);
+      window.removeEventListener('jivanos:remote-data-applied', onRemoteDataApplied);
     };
   }, [getLocalDataObject, runSyncPull]);
 

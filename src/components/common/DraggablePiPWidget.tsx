@@ -413,6 +413,7 @@ export const DraggablePiPWidget: React.FC = () => {
   posRef.current = position;
   const isDraggingRef = useRef(false);
   const dragOffsetRef = useRef({ x: 0, y: 0 });
+  const dragRafRef = useRef<number | null>(null);
   const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Monitor visibility and mount lifecycle of PiP widget
@@ -455,7 +456,7 @@ export const DraggablePiPWidget: React.FC = () => {
     };
   }, []);
 
-  // Universal pointer-based drag handler (mouse, touch, stylus)
+  // Universal 120fps pointer-based drag handler (mouse, touch, stylus) using rAF + GPU translate3d
   const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
@@ -480,6 +481,13 @@ export const DraggablePiPWidget: React.FC = () => {
       y: e.clientY - currentY,
     };
 
+    const flushTransform = () => {
+      dragRafRef.current = null;
+      if (widgetRef.current) {
+        widgetRef.current.style.transform = `translate3d(${posRef.current.x}px, ${posRef.current.y}px, 0)`;
+      }
+    };
+
     const handlePointerMove = (moveEv: PointerEvent) => {
       if (!isDraggingRef.current) return;
       moveEv.preventDefault();
@@ -499,12 +507,19 @@ export const DraggablePiPWidget: React.FC = () => {
       const clampedY = Math.min(maxY, Math.max(minY, nextY));
 
       posRef.current = { x: clampedX, y: clampedY };
-      setPosition({ x: clampedX, y: clampedY });
+      if (dragRafRef.current === null) {
+        dragRafRef.current = window.requestAnimationFrame(flushTransform);
+      }
     };
 
     const handlePointerUp = (upEv: PointerEvent) => {
       if (!isDraggingRef.current) return;
       isDraggingRef.current = false;
+      if (dragRafRef.current !== null) {
+        window.cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = null;
+      }
+      setPosition(posRef.current);
       setIsDragging(false);
 
       try {
@@ -795,8 +810,10 @@ export const DraggablePiPWidget: React.FC = () => {
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
           style={{
-            left: `${position.x}px`,
-            top: `${position.y}px`,
+            left: 0,
+            top: 0,
+            transform: `translate3d(${position.x}px, ${position.y}px, 0)`,
+            willChange: isDragging ? 'transform' : 'auto',
             height: '34px',
             maxHeight: '34px',
             minHeight: '34px',
@@ -879,8 +896,10 @@ export const DraggablePiPWidget: React.FC = () => {
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
           style={{
-            left: `${position.x}px`,
-            top: `${position.y}px`,
+            left: 0,
+            top: 0,
+            transform: `translate3d(${position.x}px, ${position.y}px, 0)`,
+            willChange: isDragging ? 'transform' : 'auto',
             height: '68px',
             maxHeight: '68px',
             minHeight: '68px',
@@ -1020,8 +1039,10 @@ export const DraggablePiPWidget: React.FC = () => {
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
         style={{
-          left: `${position.x}px`,
-          top: `${position.y}px`,
+          left: 0,
+          top: 0,
+          transform: `translate3d(${position.x}px, ${position.y}px, 0)`,
+          willChange: isDragging ? 'transform' : 'auto',
           height: '42px',
           maxHeight: '42px',
           minHeight: '42px',

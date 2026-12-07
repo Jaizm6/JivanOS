@@ -1406,16 +1406,17 @@ textarea:not(.bg-transparent):focus {
   -webkit-backdrop-filter: none !important;
 }
 
-/* Compositor-Only 60fps Slide-Over Left Drawer & Scrim */
+/* Compositor-Only 120fps Slide-Over Left Drawer & Scrim */
 [data-drawer-sidebar="true"] {
   contain: layout style paint;
   will-change: transform;
+  backface-visibility: hidden;
 }
 
 [data-drawer-sidebar="true"][data-open="true"] {
   transform: translate3d(0, 0, 0);
   pointer-events: auto;
-  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-drawer-sidebar="true"][data-open="false"] {
@@ -1443,6 +1444,19 @@ textarea:not(.bg-transparent):focus {
   transition: opacity 150ms cubic-bezier(0.3, 0, 0.8, 0.15), visibility 0ms linear 150ms;
 }
 
+/* Adaptive 90Hz / 120Hz / 144Hz Display Tuning */
+html[data-high-refresh="true"] main,
+html[data-high-refresh="true"] [class*="overflow-y-auto"],
+html[data-high-refresh="true"] [class*="overflow-x-auto"] {
+  -webkit-overflow-scrolling: touch;
+}
+
+html[data-high-refresh="true"] .animate-page-enter,
+html[data-high-refresh="true"] .animate-view-enter,
+html[data-high-refresh="true"] .animate-nav-pill {
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-drawer-sidebar="true"][data-open="true"],
   [data-drawer-sidebar="true"][data-open="false"],
@@ -1451,6 +1465,7 @@ textarea:not(.bg-transparent):focus {
     transition-duration: 1ms !important;
   }
 }
+
 
 
 

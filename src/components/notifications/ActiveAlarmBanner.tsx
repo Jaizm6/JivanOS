@@ -80,7 +80,10 @@ export const ActiveAlarmBanner: React.FC = () => {
     return { x: 20, y: 76 };
   });
   const [isDraggingPip, setIsDraggingPip] = useState(false);
+  const pipPositionRef = useRef(pipPosition);
+  pipPositionRef.current = pipPosition;
   const pipDragStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const pipDragRafRef = useRef<number | null>(null);
   const pipCardRef = useRef<HTMLDivElement>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
@@ -152,22 +155,30 @@ export const ActiveAlarmBanner: React.FC = () => {
     }
   }, [activeAlerts.length, activePipIndex]);
 
-  // Draggable PiP Pointer / Touch Handlers
+  // Draggable PiP Pointer / Touch Handlers (120fps rAF + GPU translate3d)
   const handlePipPointerDown = (e: React.MouseEvent | React.TouchEvent) => {
     if ((e.target as HTMLElement).closest('button')) return;
     setIsDraggingPip(true);
     const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
     const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
     pipDragStartRef.current = {
-      x: clientX - pipPosition.x,
-      y: clientY - pipPosition.y,
+      x: clientX - pipPositionRef.current.x,
+      y: clientY - pipPositionRef.current.y,
     };
   };
 
   useEffect(() => {
     if (!isDraggingPip) return;
 
+    const flushPipTransform = () => {
+      pipDragRafRef.current = null;
+      if (pipCardRef.current) {
+        pipCardRef.current.style.transform = `translate3d(${pipPositionRef.current.x}px, ${pipPositionRef.current.y}px, 0) scale(1.02)`;
+      }
+    };
+
     const handleMove = (e: MouseEvent | TouchEvent) => {
+      if ('touches' in e && e.cancelable) e.preventDefault();
       const clientX = 'touches' in e ? (e as TouchEvent).touches[0].clientX : (e as MouseEvent).clientX;
       const clientY = 'touches' in e ? (e as TouchEvent).touches[0].clientY : (e as MouseEvent).clientY;
       const cardWidth = pipCardRef.current?.offsetWidth || 320;
@@ -176,13 +187,22 @@ export const ActiveAlarmBanner: React.FC = () => {
       const maxX = Math.max(12, window.innerWidth - cardWidth - 12);
       const maxY = Math.max(12, window.innerHeight - cardHeight - 12);
 
-      setPipPosition({
+      pipPositionRef.current = {
         x: Math.max(12, Math.min(maxX, clientX - pipDragStartRef.current.x)),
         y: Math.max(12, Math.min(maxY, clientY - pipDragStartRef.current.y)),
-      });
+      };
+
+      if (pipDragRafRef.current === null) {
+        pipDragRafRef.current = window.requestAnimationFrame(flushPipTransform);
+      }
     };
 
     const handleUp = () => {
+      if (pipDragRafRef.current !== null) {
+        window.cancelAnimationFrame(pipDragRafRef.current);
+        pipDragRafRef.current = null;
+      }
+      setPipPosition(pipPositionRef.current);
       setIsDraggingPip(false);
     };
 
@@ -192,6 +212,10 @@ export const ActiveAlarmBanner: React.FC = () => {
     window.addEventListener('touchend', handleUp);
 
     return () => {
+      if (pipDragRafRef.current !== null) {
+        window.cancelAnimationFrame(pipDragRafRef.current);
+        pipDragRafRef.current = null;
+      }
       window.removeEventListener('mousemove', handleMove);
       window.removeEventListener('mouseup', handleUp);
       window.removeEventListener('touchmove', handleMove);
@@ -651,12 +675,14 @@ export const ActiveAlarmBanner: React.FC = () => {
         onMouseDown={handlePipPointerDown}
         onTouchStart={handlePipPointerDown}
         style={{
-          left: `${pipPosition.x}px`,
-          top: `${pipPosition.y}px`,
+          left: 0,
+          top: 0,
+          transform: `translate3d(${pipPosition.x}px, ${pipPosition.y}px, 0)${isDraggingPip ? ' scale(1.02)' : ''}`,
+          willChange: isDraggingPip ? 'transform' : 'auto',
           touchAction: 'none',
         }}
         className={`fixed z-[99999] select-none transition-shadow duration-200 ${
-          isDraggingPip ? 'cursor-grabbing scale-[1.02]' : 'cursor-grab'
+          isDraggingPip ? 'cursor-grabbing' : 'cursor-grab'
         }`}
       >
         {/* 1A. MINI FLOATING ORB / PILL MODE */}

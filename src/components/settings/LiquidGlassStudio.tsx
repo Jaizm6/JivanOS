@@ -124,14 +124,14 @@ export const LiquidGlassStudio: React.FC = () => {
       title: 'Bottom Navigation Dock',
       desc: 'Frosted floating glass dock with live background refraction',
       icon: <Navigation className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />,
-      shape: 'scallop' as const,
+      shape: 'sunny' as const,
     },
     {
       key: 'applyToHeader' as const,
       title: 'Top App Bar & Header',
       desc: 'Translucent header chrome with subtle bottom specular border',
       icon: <PanelTop className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
-      shape: 'clover' as const,
+      shape: 'clover8Leaf' as const,
     },
   ];
 
@@ -498,7 +498,7 @@ export const LiquidGlassStudio: React.FC = () => {
           <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-zinc-800 min-w-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <PetalShapeBadge
-                shape="scallop"
+                shape="softBurst"
                 fillClass="text-purple-100 dark:text-purple-950/80"
                 strokeClass="text-purple-300 dark:text-purple-800"
                 sizeClass="w-9 h-9"

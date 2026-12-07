@@ -164,3 +164,59 @@ export function applyLiquidGlassAndMotionToCSS(_glass: LiquidGlassConfig, motion
     // ignore storage errors
   }
 }
+
+/**
+ * Samples a brief 12-frame burst of requestAnimationFrame timestamps on startup
+ * to detect high-refresh-rate displays (90Hz / 120Hz / 144Hz+) and exposes
+ * `--jivan-refresh-hz` and `data-high-refresh` on <html> with zero ongoing overhead.
+ */
+export function detectDisplayRefreshHz(onDetected?: (hz: number) => void): () => void {
+  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+    return () => {};
+  }
+
+  let rafId = 0;
+  let cancelled = false;
+  const deltas: number[] = [];
+  let prevTs = 0;
+  const TARGET_SAMPLES = 12;
+
+  const step = (ts: number) => {
+    if (cancelled) return;
+    if (prevTs > 0) {
+      const dt = ts - prevTs;
+      if (dt >= 3 && dt <= 40) {
+        deltas.push(dt);
+      }
+    }
+    prevTs = ts;
+
+    if (deltas.length < TARGET_SAMPLES) {
+      rafId = window.requestAnimationFrame(step);
+      return;
+    }
+
+    // Use median delta to filter out single-frame GC spikes
+    const sorted = [...deltas].sort((a, b) => a - b);
+    const medianMs = sorted[Math.floor(sorted.length / 2)] || 16.67;
+    const rawHz = 1000 / medianMs;
+
+    let normalizedHz = 60;
+    if (rawHz >= 132) normalizedHz = 144;
+    else if (rawHz >= 105) normalizedHz = 120;
+    else if (rawHz >= 80) normalizedHz = 90;
+
+    const root = document.documentElement;
+    root.style.setProperty('--jivan-refresh-hz', String(normalizedHz));
+    root.setAttribute('data-refresh-hz', String(normalizedHz));
+    root.setAttribute('data-high-refresh', normalizedHz >= 90 ? 'true' : 'false');
+    onDetected?.(normalizedHz);
+  };
+
+  rafId = window.requestAnimationFrame(step);
+  return () => {
+    cancelled = true;
+    if (rafId) window.cancelAnimationFrame(rafId);
+  };
+}
+

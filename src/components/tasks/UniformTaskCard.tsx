@@ -229,7 +229,7 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
       onDragEnter={(e: any) => onDragEnter?.(e)}
       onDragLeave={(e: any) => onDragLeave?.(e)}
       onDrop={(e: any) => onDrop?.(e)}
-      className={`relative group select-none transition-all duration-200 w-full min-w-0 ${
+      className={`relative group select-none transition-[transform,opacity,background-color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] w-full min-w-0 ${
         isFading ? 'opacity-0 translate-x-4 scale-[0.98] pointer-events-none' : ''
       } ${
         isCompact
@@ -274,7 +274,7 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
             className="absolute -inset-2.5 flex items-center justify-center rounded-full cursor-pointer touch-manipulation z-10 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition-colors"
             aria-label={isDone ? 'Mark task incomplete' : 'Mark task complete'}
           >
-            <span className={`w-[25px] h-[25px] rounded-full flex items-center justify-center transition-all ${checkboxClasses}`}>
+            <span className={`w-[25px] h-[25px] rounded-full flex items-center justify-center transition-[transform,background-color,border-color] duration-150 ${checkboxClasses}`}>
               {(task.completed || isAnimating) && (
                 <AnimatedCheckIcon className="w-3.5 h-3.5 text-white" strokeWidth={3} animate={isAnimating} />
               )}

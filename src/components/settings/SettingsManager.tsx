@@ -38,9 +38,11 @@ import { DRIVE_SYNC_STATE_EVENT } from '../../utils/googleDriveSync';
 import { DROPBOX_SYNC_STATE_EVENT } from '../../utils/dropboxSync';
 import { MEGA_SYNC_STATE_EVENT } from '../../sync/providers/MEGASyncProvider';
 import {
+  M3ExpressiveShapeMode,
+  M3SettingsIconShape,
   M3Switch,
-  PetalExpressiveShape,
   PetalShapeBadge,
+  getSavedExpressiveShapeMode,
   getSavedExpressiveShapes,
 } from '../common/PetalExpressive';
 import { showAndroidToast } from '../common/AndroidToast';
@@ -68,7 +70,7 @@ interface SettingsRowItem {
   circleBg: string;
   fillClass: string;
   strokeClass: string;
-  shape: PetalExpressiveShape;
+  shape: M3SettingsIconShape;
 }
 
 export const SettingsManager: React.FC = () => {
@@ -77,6 +79,9 @@ export const SettingsManager: React.FC = () => {
 
   const [expressiveShapes, setExpressiveShapes] = useState<boolean>(() =>
     getSavedExpressiveShapes()
+  );
+  const [expressiveShapeMode, setExpressiveShapeMode] = useState<M3ExpressiveShapeMode>(() =>
+    getSavedExpressiveShapeMode()
   );
   const [isNotifSettingsOpen, setIsNotifSettingsOpen] = useState(false);
   const desktopRuntime = isDesktop();
@@ -148,15 +153,21 @@ export const SettingsManager: React.FC = () => {
       }
     };
     const bump = () => setSyncStateTick((t) => t + 1);
+    const handleShapeModeChange = (e: Event) => {
+      const detail = (e as CustomEvent<M3ExpressiveShapeMode>)?.detail;
+      setExpressiveShapeMode(detail || getSavedExpressiveShapeMode());
+    };
     window.addEventListener(NAVIGATE_SETTINGS_SECTION_EVENT, handleNavigateEvent);
     window.addEventListener(DRIVE_SYNC_STATE_EVENT, bump);
     window.addEventListener(DROPBOX_SYNC_STATE_EVENT, bump);
     window.addEventListener(MEGA_SYNC_STATE_EVENT, bump);
+    window.addEventListener('jivanos-expressive-shape-mode-change', handleShapeModeChange);
     return () => {
       window.removeEventListener(NAVIGATE_SETTINGS_SECTION_EVENT, handleNavigateEvent);
       window.removeEventListener(DRIVE_SYNC_STATE_EVENT, bump);
       window.removeEventListener(DROPBOX_SYNC_STATE_EVENT, bump);
       window.removeEventListener(MEGA_SYNC_STATE_EVENT, bump);
+      window.removeEventListener('jivanos-expressive-shape-mode-change', handleShapeModeChange);
     };
   }, []);
 
@@ -213,7 +224,7 @@ export const SettingsManager: React.FC = () => {
       circleBg: 'bg-amber-500',
       fillClass: 'text-amber-500',
       strokeClass: 'text-amber-500',
-      shape: 'cookie12',
+      shape: 'flower',
     },
     {
       id: 'sound',
@@ -225,7 +236,7 @@ export const SettingsManager: React.FC = () => {
       circleBg: 'bg-emerald-500',
       fillClass: 'text-emerald-500',
       strokeClass: 'text-emerald-500',
-      shape: 'clover',
+      shape: 'sunny',
     },
     {
       id: 'notifications',
@@ -237,7 +248,7 @@ export const SettingsManager: React.FC = () => {
       circleBg: 'bg-blue-500',
       fillClass: 'text-blue-500',
       strokeClass: 'text-blue-500',
-      shape: 'cookie9',
+      shape: 'verySunny',
     },
 
     // Group 2: Data & Privacy
@@ -253,7 +264,7 @@ export const SettingsManager: React.FC = () => {
       circleBg: 'bg-sky-500',
       fillClass: 'text-sky-500',
       strokeClass: 'text-sky-500',
-      shape: 'cookie12',
+      shape: 'clover8Leaf',
     },
     {
       id: 'security',
@@ -265,7 +276,7 @@ export const SettingsManager: React.FC = () => {
       circleBg: 'bg-indigo-600',
       fillClass: 'text-indigo-600',
       strokeClass: 'text-indigo-600',
-      shape: 'scallop',
+      shape: 'softBurst',
     },
 
     // Group 3: Preferences
@@ -279,7 +290,7 @@ export const SettingsManager: React.FC = () => {
       circleBg: 'bg-violet-500',
       fillClass: 'text-violet-500',
       strokeClass: 'text-violet-500',
-      shape: 'cookie9',
+      shape: 'cookie6',
     },
     {
       id: 'system',
@@ -291,7 +302,7 @@ export const SettingsManager: React.FC = () => {
       circleBg: 'bg-slate-600 dark:bg-zinc-600',
       fillClass: 'text-slate-600 dark:text-zinc-600',
       strokeClass: 'text-slate-600 dark:text-zinc-600',
-      shape: 'cookie12',
+      shape: 'pixelCircle',
     },
   ];
 
@@ -329,14 +340,17 @@ export const SettingsManager: React.FC = () => {
         ? userProfile.name
         : 'Personal Profile';
 
+  const resolveRowShape = (defaultShape: M3SettingsIconShape): M3SettingsIconShape =>
+    expressiveShapeMode === 'mixed' ? defaultShape : expressiveShapeMode;
+
   const renderIcon = (item: SettingsRowItem) => {
     if (expressiveShapes) {
       return (
         <PetalShapeBadge
-          shape={item.shape}
+          shape={resolveRowShape(item.shape)}
           fillClass={item.fillClass}
           strokeClass={item.strokeClass}
-          sizeClass="w-8 h-8"
+          sizeClass="w-9 h-9"
         >
           {item.icon}
         </PetalShapeBadge>
@@ -344,7 +358,7 @@ export const SettingsManager: React.FC = () => {
     }
     return (
       <span
-        className={`w-8 h-8 rounded-full ${item.circleBg} flex items-center justify-center shrink-0`}
+        className={`w-9 h-9 rounded-full ${item.circleBg} flex items-center justify-center shrink-0`}
       >
         {item.icon}
       </span>
@@ -356,7 +370,7 @@ export const SettingsManager: React.FC = () => {
       {items.map((item, idx) => (
         <div key={item.id} className="relative">
           {idx > 0 && (
-            <div className="ml-[56px] mr-4 border-t border-slate-100 dark:border-zinc-800/80" />
+            <div className="ml-[64px] mr-4 border-t border-slate-100 dark:border-zinc-800/80" />
           )}
           <button
             type="button"
@@ -481,9 +495,20 @@ export const SettingsManager: React.FC = () => {
               {desktopRuntime && (
                 <div className="w-full min-h-[54px] rounded-[22px] px-4 py-2.5 bg-white dark:bg-zinc-900 border border-[#E5E7EB]/80 dark:border-zinc-800/90 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <span className="w-8 h-8 rounded-full bg-indigo-500 text-white flex items-center justify-center shrink-0">
-                      <Monitor className="w-4 h-4" />
-                    </span>
+                    {expressiveShapes ? (
+                      <PetalShapeBadge
+                        shape={resolveRowShape('cookie12')}
+                        fillClass="text-indigo-500"
+                        strokeClass="text-indigo-500"
+                        sizeClass="w-9 h-9"
+                      >
+                        <Monitor className="w-4 h-4 text-white" />
+                      </PetalShapeBadge>
+                    ) : (
+                      <span className="w-9 h-9 rounded-full bg-indigo-500 text-white flex items-center justify-center shrink-0">
+                        <Monitor className="w-4 h-4" />
+                      </span>
+                    )}
                     <div className="min-w-0">
                       <div className="text-[15px] font-medium text-slate-900 dark:text-zinc-100 truncate">
                         Launch on startup
@@ -513,7 +538,7 @@ export const SettingsManager: React.FC = () => {
                 className="w-full min-h-[54px] rounded-[22px] px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-zinc-800/60 transition flex items-center justify-between gap-3 group"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <JivanLogoMark withFrame className="w-8 h-8 shrink-0" />
+                  <JivanLogoMark withFrame className="w-9 h-9 shrink-0" />
                   <span className="text-[15px] font-medium text-slate-900 dark:text-zinc-100 truncate">
                     About Jivan
                     <span

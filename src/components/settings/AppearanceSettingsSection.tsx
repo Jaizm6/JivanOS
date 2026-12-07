@@ -9,15 +9,20 @@ import {
   VisualPaletteMode,
 } from '../../utils/activityStyles';
 import {
+  M3_SETTINGS_SHAPE_OPTIONS,
+  M3ExpressiveShapeMode,
   M3Switch,
   PETAL_COLOR_STYLES,
   PETAL_PALETTE_OPTIONS,
   PetalColorStyleId,
   PetalFourQuadrantSwatch,
+  PetalShapeBadge,
   getSavedAmoledBlack,
+  getSavedExpressiveShapeMode,
   getSavedExpressiveShapes,
   getSavedPetalColorStyle,
   setSavedAmoledBlack,
+  setSavedExpressiveShapeMode,
   setSavedExpressiveShapes,
   setSavedPetalColorStyle,
 } from '../common/PetalExpressive';
@@ -43,6 +48,9 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
   const [amoledBlack, setAmoledBlackState] = useState<boolean>(() => getSavedAmoledBlack());
   const [expressiveShapes, setExpressiveShapesState] = useState<boolean>(() =>
     getSavedExpressiveShapes()
+  );
+  const [expressiveShapeMode, setExpressiveShapeModeState] = useState<M3ExpressiveShapeMode>(() =>
+    getSavedExpressiveShapeMode()
   );
 
   const [isHarmonyExpanded, setIsHarmonyExpanded] = useState(false);
@@ -80,6 +88,23 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
     try {
       soundEngine.playClick?.();
     } catch {}
+  };
+
+  const handleSelectExpressiveShapeMode = (mode: M3ExpressiveShapeMode) => {
+    const nextMode: M3ExpressiveShapeMode =
+      mode !== 'mixed' && expressiveShapeMode === mode ? 'mixed' : mode;
+    setExpressiveShapeModeState(nextMode);
+    setSavedExpressiveShapeMode(nextMode);
+    try {
+      soundEngine.playClick?.();
+    } catch {}
+    if (nextMode === 'mixed') {
+      showAndroidToast('Icon shapes: Mixed (all 10)');
+    } else {
+      const label =
+        M3_SETTINGS_SHAPE_OPTIONS.find((opt) => opt.id === nextMode)?.label || nextMode;
+      showAndroidToast(`Icon shape: ${label}`);
+    }
   };
 
   const handleSelectAppLogo = (logoId: AppLogoId, label: string) => {
@@ -240,13 +265,91 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
               Expressive icon shapes
             </div>
             <p className="text-xs text-slate-500 dark:text-zinc-400">
-              Material 3 cookie, clover &amp; scallop containers
+              Material 3 flower, sunny, clover, burst, cookie &amp; pixel shapes
             </p>
           </div>
           <div onClick={(e) => e.stopPropagation()} className="shrink-0">
             <M3Switch checked={expressiveShapes} onChange={handleToggleExpressiveShapes} />
           </div>
         </div>
+
+        {/* Material 3 Expressive Shapes Picker (10 uniform-size shapes only) */}
+        {expressiveShapes && (
+          <div className="px-4 pb-4 pt-1 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-500 dark:text-zinc-400">
+                {expressiveShapeMode === 'mixed'
+                  ? 'Mixed across all 10 shapes'
+                  : M3_SETTINGS_SHAPE_OPTIONS.find((o) => o.id === expressiveShapeMode)?.label}
+              </span>
+              {expressiveShapeMode !== 'mixed' && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectExpressiveShapeMode('mixed')}
+                  className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                >
+                  Mix all 10
+                </button>
+              )}
+            </div>
+
+            <div
+              role="radiogroup"
+              aria-label="Material 3 icon shapes"
+              className="grid grid-cols-5 gap-2"
+            >
+              {M3_SETTINGS_SHAPE_OPTIONS.map((opt) => {
+                const isSelected = expressiveShapeMode === opt.id;
+                const isMixed = expressiveShapeMode === 'mixed';
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    title={opt.label}
+                    onClick={() => handleSelectExpressiveShapeMode(opt.id)}
+                    className={`group flex flex-col items-center justify-center gap-1.5 py-2 px-1 rounded-2xl border transition cursor-pointer active:scale-[0.96] ${
+                      isSelected
+                        ? 'bg-indigo-50/90 dark:bg-indigo-950/40 border-indigo-500 ring-1 ring-indigo-500/30'
+                        : isMixed
+                          ? 'bg-slate-50/75 dark:bg-zinc-800/50 border-slate-200/70 dark:border-zinc-800 hover:bg-slate-100/80 dark:hover:bg-zinc-800'
+                          : 'bg-slate-50/40 dark:bg-zinc-800/30 border-transparent hover:bg-slate-100/80 dark:hover:bg-zinc-800/70 opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    <PetalShapeBadge
+                      shape={opt.id}
+                      fillClass={
+                        isSelected
+                          ? 'text-indigo-600 dark:text-indigo-500'
+                          : 'text-indigo-500/85 dark:text-indigo-400/85'
+                      }
+                      strokeClass={
+                        isSelected
+                          ? 'text-indigo-600 dark:text-indigo-400'
+                          : 'text-indigo-500/85 dark:text-indigo-400/85'
+                      }
+                      sizeClass="w-9 h-9"
+                    >
+                      {isSelected ? (
+                        <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
+                      ) : null}
+                    </PetalShapeBadge>
+                    <span
+                      className={`text-[10px] leading-tight text-center truncate w-full ${
+                        isSelected
+                          ? 'font-semibold text-indigo-700 dark:text-indigo-300'
+                          : 'font-medium text-slate-600 dark:text-zinc-400'
+                      }`}
+                    >
+                      {opt.shortLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Group 2: Color & Style */}

@@ -142,7 +142,19 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
       return { sidebar, backdrop };
     };
 
+    let dragRafId: number | null = null;
+    let pendingDragOffset = 0;
+    let pendingDragWidth = 296;
+
+    const cancelPendingDragFrame = () => {
+      if (dragRafId !== null) {
+        window.cancelAnimationFrame(dragRafId);
+        dragRafId = null;
+      }
+    };
+
     const clearInlineStyles = () => {
+      cancelPendingDragFrame();
       document.body.style.userSelect = '';
       const { sidebar, backdrop } = getElements();
       if (sidebar) {
@@ -158,7 +170,7 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
       }
     };
 
-    const applyDragFrame = (offsetPx: number, drawerWidth: number) => {
+    const flushDragFrame = (offsetPx: number, drawerWidth: number) => {
       const { sidebar, backdrop } = getElements();
       const clamped = Math.max(0, Math.min(drawerWidth, offsetPx));
       const progress = clamped / drawerWidth;
@@ -176,7 +188,19 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
       }
     };
 
+    const scheduleDragFrame = (offsetPx: number, drawerWidth: number) => {
+      pendingDragOffset = offsetPx;
+      pendingDragWidth = drawerWidth;
+      if (dragRafId !== null) return;
+      dragRafId = window.requestAnimationFrame(() => {
+        dragRafId = null;
+        if (!drag.active) return;
+        flushDragFrame(pendingDragOffset, pendingDragWidth);
+      });
+    };
+
     const settleDrawer = (targetOpen: boolean) => {
+      cancelPendingDragFrame();
       document.body.style.userSelect = '';
       const { sidebar, backdrop } = getElements();
       if (settleTimerRef.current !== null) {
@@ -335,7 +359,7 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
         drag.lastX = clientX;
         drag.lastTime = now;
 
-        applyDragFrame(drag.startOffsetPx + dx, drag.drawerWidth);
+        scheduleDragFrame(drag.startOffsetPx + dx, drag.drawerWidth);
       }
     };
 

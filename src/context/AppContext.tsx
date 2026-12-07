@@ -137,7 +137,6 @@ import {
   pullFromDrive,
   pushToDrive,
   pickLocalSyncDirectory,
-  launchDriveOAuthPopup,
   testDriveConnection,
   fetchServerOAuthDefaults,
 } from '../utils/joplinSyncEngine';
@@ -6394,29 +6393,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     try {
       if (driveId === 'gdrive') {
         const overrideClientId = (customClientId !== undefined ? customClientId : joplinSyncSettings.drives.gdrive?.clientId || '').trim();
-        if (overrideClientId && !isTauriDesktop()) {
-          const { accessToken } = await launchDriveOAuthPopup('gdrive', overrideClientId);
-          setInMemoryGDriveToken(accessToken);
-          setIsGDriveConnected(true);
-          updateDriveConfig('gdrive', {
-            enabled: true,
-            clientId: overrideClientId,
-            accessToken: '',
-            lastStatus: 'synced',
-            lastError: undefined,
-          });
-        } else {
-          const res = await connectGoogleDriveWithGIS();
-          setIsGDriveConnected(true);
-          updateDriveConfig('gdrive', {
-            enabled: true,
-            clientId: '',
-            accessToken: '',
-            accountEmail: res.email || undefined,
-            lastStatus: 'synced',
-            lastError: undefined,
-          });
-        }
+        const res = await connectGoogleDriveWithGIS(overrideClientId || undefined);
+        setIsGDriveConnected(true);
+        updateDriveConfig('gdrive', {
+          enabled: true,
+          clientId: overrideClientId,
+          accessToken: '',
+          accountEmail: res.email || undefined,
+          lastStatus: 'synced',
+          lastError: undefined,
+        });
         if (joplinSyncSettings.primaryTarget === 'none') {
           updateJoplinSyncSettings({ primaryTarget: 'gdrive' });
         }

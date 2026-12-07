@@ -896,12 +896,22 @@ async function writeGoogleDriveHistoryBackup(
 ): Promise<string[]> {
   const token = await getValidDriveAccessToken();
   if (!token) {
-    // Fallback to native Android Google Drive provider
-    let parsedData: Record<string, unknown> = {};
+    // Only native Android plugin can handle token acquisition outside Web/Desktop REST
+    const { isNativeAndroidDriveAvailable } = await import('../utils/googleDriveSync');
+    if (!isNativeAndroidDriveAvailable()) {
+      throw new Error('Google Drive session expired. Please reconnect Google Drive.');
+    }
+    let parsedEnvelope: any = null;
     try {
-      parsedData = JSON.parse(fileContent)?.data || {};
+      parsedEnvelope = JSON.parse(fileContent);
     } catch {}
-    await googleDriveSyncProvider.backup(parsedData);
+    if (parsedEnvelope?.encrypted) {
+      throw new Error('Password-protected Drive history snapshots require Web or Desktop Drive session.');
+    }
+    if (!parsedEnvelope?.data || typeof parsedEnvelope.data !== 'object') {
+      throw new Error('Backup payload could not be prepared for Google Drive.');
+    }
+    await googleDriveSyncProvider.backup(parsedEnvelope.data);
     return [filename];
   }
 

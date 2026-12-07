@@ -33,7 +33,11 @@ import {
 import { googleDriveSyncProvider } from '../../sync/providers/GoogleDriveProvider';
 import { getCachedDesktopOAuthAccount } from '../../sync/desktop/DesktopSyncTransport';
 import { isDesktop } from '../../desktop/KeychainService';
-import { activateSyncProviderIfNone } from '../../sync/unifiedSyncBackupEngine';
+import {
+  activateSyncProviderIfNone,
+  getUnifiedSyncSettings,
+  saveUnifiedSyncSettings,
+} from '../../sync/unifiedSyncBackupEngine';
 
 import { SyncProviderRow } from './SyncProviderRow';
 
@@ -212,6 +216,7 @@ export const GoogleDriveSyncSection: React.FC<GoogleDriveSyncSectionProps> = ({
         let localData = getLocalAppDataObject();
         if (remote.found && remote.envelope && remote.envelope.data) {
           localData = mergeDriveData(localData, remote.envelope.data);
+          window.dispatchEvent(new CustomEvent('jivanos:remote-data-applied'));
           replaceAllAppDataFromBackup(JSON.stringify(localData));
         }
 
@@ -219,6 +224,13 @@ export const GoogleDriveSyncSection: React.FC<GoogleDriveSyncSectionProps> = ({
         const latestMeta = getStoredDriveSyncMeta();
         setMeta(latestMeta);
         setSyncStatus('synced');
+        if (getUnifiedSyncSettings().activeProvider === 'gdrive') {
+          saveUnifiedSyncSettings({
+            status: 'synced',
+            lastSyncedAt: latestMeta.lastSyncedAt || new Date().toISOString(),
+            lastError: null,
+          });
+        }
 
         if (mode === 'sync-now') {
           showAndroidToast('Synced with Google Drive (items merged)', 2400, 'success');
@@ -264,8 +276,16 @@ export const GoogleDriveSyncSection: React.FC<GoogleDriveSyncSectionProps> = ({
     try {
       const localData = getLocalAppDataObject();
       await googleDriveSyncProvider.backup(localData);
-      setMeta(getStoredDriveSyncMeta());
+      const latestMeta = getStoredDriveSyncMeta();
+      setMeta(latestMeta);
       setSyncStatus('synced');
+      if (getUnifiedSyncSettings().activeProvider === 'gdrive') {
+        saveUnifiedSyncSettings({
+          status: 'synced',
+          lastSyncedAt: latestMeta.lastSyncedAt || new Date().toISOString(),
+          lastError: null,
+        });
+      }
       showAndroidToast('Synced to Google Drive', 2600, 'success');
     } catch (err: any) {
       const msg = err?.message || 'Failed to upload backup to Google Drive.';
@@ -284,15 +304,24 @@ export const GoogleDriveSyncSection: React.FC<GoogleDriveSyncSectionProps> = ({
     setErrorMessage(null);
     try {
       if (choice === 'restore_cloud') {
+        window.dispatchEvent(new CustomEvent('jivanos:remote-data-applied'));
         const ok = replaceAllAppDataFromBackup(JSON.stringify(conflictState.remoteEnvelope.data));
         if (!ok) {
           throw new Error('Cloud backup payload could not be restored.');
         }
+        const resolvedAt = conflictState.remoteUpdatedAt || new Date().toISOString();
         updateStoredDriveSyncMeta({
-          lastSyncedAt: conflictState.remoteUpdatedAt || new Date().toISOString(),
+          lastSyncedAt: resolvedAt,
           lastFileSizeBytes: conflictState.remoteSizeBytes,
           lastError: null,
         });
+        if (getUnifiedSyncSettings().activeProvider === 'gdrive') {
+          saveUnifiedSyncSettings({
+            status: 'synced',
+            lastSyncedAt: resolvedAt,
+            lastError: null,
+          });
+        }
         setMeta(getStoredDriveSyncMeta());
         setSyncStatus('synced');
         setConflictState(null);
@@ -300,19 +329,36 @@ export const GoogleDriveSyncSection: React.FC<GoogleDriveSyncSectionProps> = ({
       } else if (choice === 'keep_device') {
         const localData = getLocalAppDataObject();
         await googleDriveSyncProvider.backup(localData);
-        setMeta(getStoredDriveSyncMeta());
+        const latestMeta = getStoredDriveSyncMeta();
+        if (getUnifiedSyncSettings().activeProvider === 'gdrive') {
+          saveUnifiedSyncSettings({
+            status: 'synced',
+            lastSyncedAt: latestMeta.lastSyncedAt || new Date().toISOString(),
+            lastError: null,
+          });
+        }
+        setMeta(latestMeta);
         setSyncStatus('synced');
         setConflictState(null);
         showAndroidToast('Kept this device and updated Drive backup', 2800, 'success');
       } else {
         const localData = getLocalAppDataObject();
         const merged = mergeDriveData(localData, conflictState.remoteEnvelope.data);
+        window.dispatchEvent(new CustomEvent('jivanos:remote-data-applied'));
         const ok = replaceAllAppDataFromBackup(JSON.stringify(merged));
         if (!ok) {
           throw new Error('Failed to apply merged backup locally.');
         }
         await googleDriveSyncProvider.backup(merged);
-        setMeta(getStoredDriveSyncMeta());
+        const latestMeta = getStoredDriveSyncMeta();
+        if (getUnifiedSyncSettings().activeProvider === 'gdrive') {
+          saveUnifiedSyncSettings({
+            status: 'synced',
+            lastSyncedAt: latestMeta.lastSyncedAt || new Date().toISOString(),
+            lastError: null,
+          });
+        }
+        setMeta(latestMeta);
         setSyncStatus('synced');
         setConflictState(null);
         showAndroidToast('Merged cloud & local data and synced', 3000, 'success');
@@ -432,7 +478,7 @@ export const GoogleDriveSyncSection: React.FC<GoogleDriveSyncSectionProps> = ({
           aria-modal="true"
           aria-labelledby="m3-drive-conflict-title"
           aria-describedby="m3-drive-conflict-desc"
-          className="fixed inset-0 z-[100002] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[100002] bg-black/50 flex items-center justify-center p-4"
           onClick={() => !isResolvingConflict && setConflictState(null)}
         >
           <div
@@ -528,7 +574,7 @@ export const GoogleDriveSyncSection: React.FC<GoogleDriveSyncSectionProps> = ({
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="m3-drive-upload-title"
-          className="fixed inset-0 z-[100002] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[100002] bg-black/50 flex items-center justify-center p-4"
           onClick={() => setShowUploadConfirm(false)}
         >
           <div
@@ -576,7 +622,7 @@ export const GoogleDriveSyncSection: React.FC<GoogleDriveSyncSectionProps> = ({
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="m3-drive-disconnect-title"
-          className="fixed inset-0 z-[100002] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[100002] bg-black/50 flex items-center justify-center p-4"
           onClick={() => setShowDisconnectConfirm(false)}
         >
           <div

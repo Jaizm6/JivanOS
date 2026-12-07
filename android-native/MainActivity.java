@@ -5,6 +5,10 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Display;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
 import java.io.File;
@@ -26,8 +30,11 @@ public class MainActivity extends BridgeActivity {
 
         super.onCreate(savedInstanceState);
 
+        enableHighRefreshRateDisplayMode();
+
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView webView = this.bridge.getWebView();
+            webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
             JivanLocalBackupBridge backupBridge = new JivanLocalBackupBridge(this);
             webView.addJavascriptInterface(backupBridge, "JivanAndroidBackup");
             webView.addJavascriptInterface(backupBridge, "JivanLocalBackup");
@@ -38,6 +45,59 @@ public class MainActivity extends BridgeActivity {
                 } catch (Throwable ignored) {
                 }
             }
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        enableHighRefreshRateDisplayMode();
+    }
+
+    /**
+     * Selects the highest supported refresh rate display mode (e.g. 90Hz/120Hz/144Hz)
+     * matching the active display resolution so Capacitor WebView animations and scrolling
+     * run natively at 120fps on supported Android devices, while gracefully falling back on 60Hz panels.
+     */
+    private void enableHighRefreshRateDisplayMode() {
+        try {
+            Window window = getWindow();
+            if (window == null) return;
+            window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Display display = null;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    display = getDisplay();
+                }
+                if (display == null) {
+                    WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+                    if (wm != null) {
+                        display = wm.getDefaultDisplay();
+                    }
+                }
+                if (display == null) return;
+
+                Display.Mode activeMode = display.getMode();
+                Display.Mode[] modes = display.getSupportedModes();
+                if (activeMode == null || modes == null) return;
+
+                Display.Mode bestMode = activeMode;
+                for (Display.Mode mode : modes) {
+                    if (mode.getPhysicalWidth() == activeMode.getPhysicalWidth()
+                            && mode.getPhysicalHeight() == activeMode.getPhysicalHeight()
+                            && mode.getRefreshRate() > bestMode.getRefreshRate()) {
+                        bestMode = mode;
+                    }
+                }
+
+                if (bestMode.getModeId() != activeMode.getModeId()) {
+                    WindowManager.LayoutParams params = window.getAttributes();
+                    params.preferredDisplayModeId = bestMode.getModeId();
+                    window.setAttributes(params);
+                }
+            }
+        } catch (Throwable ignored) {
         }
     }
 

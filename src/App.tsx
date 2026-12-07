@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
+import { MotionConfig } from 'framer-motion';
 import { AppProvider, useApp } from './context/AppContext';
 import { ActiveSessionProvider } from './context/ActiveSessionContext';
 import { Navbar } from './components/layout/Navbar';
@@ -22,7 +23,12 @@ import {
   getSavedExpressiveShapes,
 } from './components/common/PetalExpressive';
 import { getVisualPaletteMode } from './utils/activityStyles';
-import { getInitialLiquidGlassConfig, getInitialMotionConfig, applyLiquidGlassAndMotionToCSS } from './utils/liquidGlass';
+import {
+  getInitialLiquidGlassConfig,
+  getInitialMotionConfig,
+  applyLiquidGlassAndMotionToCSS,
+  detectDisplayRefreshHz,
+} from './utils/liquidGlass';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import {
   getRealSyncOverview,
@@ -259,8 +265,9 @@ const AppContent: React.FC = () => {
     };
   }, []);
 
-  // Initialize saved Petal Material You color style, visual palette mode, AMOLED Pure Black mode, and Motion config
+  // Initialize saved Petal Material You color style, visual palette mode, AMOLED Pure Black mode, Motion config, and 120Hz detection
   useEffect(() => {
+    let cancelRefreshProbe: (() => void) | undefined;
     try {
       const root = document.documentElement;
       const savedPalette = getVisualPaletteMode();
@@ -271,9 +278,13 @@ const AppContent: React.FC = () => {
       root.setAttribute('data-amoled', String(getSavedAmoledBlack()));
       root.setAttribute('data-expressive-shapes', String(getSavedExpressiveShapes()));
       applyLiquidGlassAndMotionToCSS(getInitialLiquidGlassConfig(), getInitialMotionConfig());
+      cancelRefreshProbe = detectDisplayRefreshHz();
     } catch {
       // Ignore initialization errors
     }
+    return () => {
+      cancelRefreshProbe?.();
+    };
   }, []);
 
   // Bind horizontal wheel scrolling directly to hovered overflow-x containers so window has zero scroll-blocking wheel listeners
@@ -573,13 +584,15 @@ const AppContent: React.FC = () => {
 export default function App() {
   return (
     <ErrorBoundary fallbackTitle="JivanOS Recovery">
-      <AppProvider>
-        <ActiveSessionProvider>
-          <ErrorBoundary fallbackTitle="JivanOS Workspace Recovery">
-            <AppContent />
-          </ErrorBoundary>
-        </ActiveSessionProvider>
-      </AppProvider>
+      <MotionConfig reducedMotion="user">
+        <AppProvider>
+          <ActiveSessionProvider>
+            <ErrorBoundary fallbackTitle="JivanOS Workspace Recovery">
+              <AppContent />
+            </ErrorBoundary>
+          </ActiveSessionProvider>
+        </AppProvider>
+      </MotionConfig>
     </ErrorBoundary>
   );
 }

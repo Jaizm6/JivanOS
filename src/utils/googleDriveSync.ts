@@ -244,26 +244,18 @@ export function computeInitials(name?: string | null, email?: string | null): st
 }
 
 export function getConnectedDriveAccount(): DriveAccountInfo | null {
-  if (currentConnectedAccount?.connected) {
-    return currentConnectedAccount;
+  if (isNativeAndroidDriveAvailable()) {
+    if (currentConnectedAccount?.connected) {
+      return currentConnectedAccount;
+    }
+    return null;
   }
-  // Check in-memory web/desktop token cache
-  const webToken = getInMemoryGDriveToken();
-  if (webToken) {
-    const email = getInMemoryGDriveEmail() || '';
-    const name =
-      getInMemoryGDriveDisplayName() ||
-      (email ? email.split('@')[0] : 'Google User');
-    currentConnectedAccount = {
-      connected: true,
-      name,
-      email,
-      initials: computeInitials(name, email),
-    };
-    return currentConnectedAccount;
-  }
+
   // Check Tauri desktop OS keychain mirror
   if (isTauriDesktop()) {
+    if (currentConnectedAccount?.connected) {
+      return currentConnectedAccount;
+    }
     const cachedRaw = KeychainService.getCachedTokenSync('gdrive');
     if (cachedRaw) {
       try {
@@ -281,8 +273,31 @@ export function getConnectedDriveAccount(): DriveAccountInfo | null {
         }
       } catch {}
     }
+    return null;
   }
-  return null;
+
+  // Web: OAuth access token is strictly in-memory with expiry check; never keep stale connected state
+  const webToken = getInMemoryGDriveToken();
+  if (!webToken) {
+    currentConnectedAccount = null;
+    return null;
+  }
+
+  if (currentConnectedAccount?.connected) {
+    return currentConnectedAccount;
+  }
+
+  const email = getInMemoryGDriveEmail() || '';
+  const name =
+    getInMemoryGDriveDisplayName() ||
+    (email ? email.split('@')[0] : 'Google User');
+  currentConnectedAccount = {
+    connected: true,
+    name,
+    email,
+    initials: computeInitials(name, email),
+  };
+  return currentConnectedAccount;
 }
 
 export function buildDriveBackupEnvelope(data: Record<string, any>): DriveBackupEnvelope {
@@ -574,6 +589,8 @@ async function webFindAppDataFileByName(
     }
   );
   if (res.status === 401 || res.status === 403) {
+    clearInMemoryGDriveToken();
+    currentConnectedAccount = null;
     throw new Error('Google Drive session expired. Please reconnect Google Drive.');
   }
   if (!res.ok) {
@@ -682,6 +699,8 @@ export async function backupToDrive(data: Record<string, any>): Promise<DriveSyn
   }
 
   if (response.status === 401 || response.status === 403) {
+    clearInMemoryGDriveToken();
+    currentConnectedAccount = null;
     throw new Error('Google Drive session expired. Please reconnect Google Drive.');
   }
   if (!response.ok) {
@@ -727,6 +746,8 @@ export async function restoreFromDrive(): Promise<DriveRestoreResponse> {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (res.status === 401 || res.status === 403) {
+    clearInMemoryGDriveToken();
+    currentConnectedAccount = null;
     throw new Error('Google Drive session expired. Please reconnect Google Drive.');
   }
   if (!res.ok) {
@@ -768,6 +789,9 @@ export async function getLastSyncInfo(): Promise<DriveSyncInfo | null> {
     lastModified: existing.modifiedTime,
     fileSizeBytes: existing.size,
   };
+  updateStoredDriveSyncMeta({
+    lastFileSizeBytes: info.fileSizeBytes,
+  });
   return info;
 }
 

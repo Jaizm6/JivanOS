@@ -123,88 +123,199 @@ export function distributeIntoTwoColumns<T>(
  * - Motion: Spatial spring cubic-bezier(0.34, 1.56, 0.64, 1) for shape/container
  *   transitions; Effects curve cubic-bezier(0.2, 0, 0, 1) for color/opacity.
  */
+export type M3SettingsIconShape =
+  | 'flower'
+  | 'sunny'
+  | 'verySunny'
+  | 'clover8Leaf'
+  | 'softBurst'
+  | 'cookie6'
+  | 'cookie7'
+  | 'cookie9'
+  | 'cookie12'
+  | 'pixelCircle';
+
+export type M3ExpressiveShapeMode = 'mixed' | M3SettingsIconShape;
+
 export type PetalExpressiveShape =
-  | 'circle'   // M3 Circle
-  | 'squircle' // M3 Rounded Square / Squircle
-  | 'cookie9'  // M3 Cookie9Sided
-  | 'cookie12' // M3 Cookie12Sided
-  | 'flower'   // M3 Flower (6 plump petals)
-  | 'scallop'  // M3 Sunny / 8-lobe Scallop
-  | 'clover'   // M3 Clover4Leaf
-  | 'arch'     // M3 Arch
-  | 'pill';    // M3 Pill
+  | M3SettingsIconShape
+  | 'circle'   // Legacy M3 Circle (non-settings components)
+  | 'squircle' // Fallback Rounded Square / Squircle when expressive shapes are off
+  | 'scallop'  // Legacy alias -> maps to Sunny
+  | 'clover'   // Legacy alias -> maps to Clover8Leaf
+  | 'arch'     // Legacy M3 Arch (non-settings components)
+  | 'pill';    // Legacy M3 Pill (non-settings components)
+
+export interface M3SettingsShapeOption {
+  id: M3SettingsIconShape;
+  label: string;
+  shortLabel: string;
+}
+
+export const M3_SETTINGS_SHAPE_OPTIONS: M3SettingsShapeOption[] = [
+  { id: 'flower', label: 'Flower', shortLabel: 'Flower' },
+  { id: 'sunny', label: 'Sunny', shortLabel: 'Sunny' },
+  { id: 'verySunny', label: 'Very Sunny', shortLabel: 'Very Sunny' },
+  { id: 'clover8Leaf', label: 'Clover 8-Leaf', shortLabel: 'Clover 8' },
+  { id: 'softBurst', label: 'Soft Burst', shortLabel: 'Soft Burst' },
+  { id: 'cookie6', label: 'Cookie 6-Sided', shortLabel: 'Cookie 6' },
+  { id: 'cookie7', label: 'Cookie 7-Sided', shortLabel: 'Cookie 7' },
+  { id: 'cookie9', label: 'Cookie 9-Sided', shortLabel: 'Cookie 9' },
+  { id: 'cookie12', label: 'Cookie 12-Sided', shortLabel: 'Cookie 12' },
+  { id: 'pixelCircle', label: 'Pixel Circle', shortLabel: 'Pixel' },
+];
+
+export const M3_EXPRESSIVE_ICON_SHAPES: M3SettingsIconShape[] =
+  M3_SETTINGS_SHAPE_OPTIONS.map((opt) => opt.id);
 
 /**
  * Generates an SVG path equivalent to Jetpack Compose's
- * `RoundedPolygon.star(...)` used by `MaterialShapes` on m3.material.io.
- * Smooth quadratic Bezier corners link rounded outer lobes and soft valleys.
+ * `RoundedPolygon.star(...)` used by `MaterialShapes` on m3.material.io,
+ * mathematically normalized so every shape renders at the exact same outer
+ * diameter (`targetRadius * 2`) inside the 100x100 viewBox with balanced optical centering.
  */
-function buildRoundedStarPath(
+function buildNormalizedRoundedStarPath(
   numLobes: number,
-  outerRadius: number,
-  innerRadius: number,
+  innerRatio: number,
   outerRounding: number = 0.46,
   innerRounding: number = 0.36,
   rotationOffsetRad: number = -Math.PI / 2,
+  targetRadius: number = 46.5,
   cx: number = 50,
   cy: number = 50
 ): string {
   const totalVerts = numLobes * 2;
-  const pts: { x: number; y: number; isOuter: boolean }[] = [];
+  const rawPts: { x: number; y: number; isOuter: boolean }[] = [];
 
   for (let i = 0; i < totalVerts; i++) {
     const theta = rotationOffsetRad + (i * Math.PI) / numLobes;
     const isOuter = i % 2 === 0;
-    const r = isOuter ? outerRadius : innerRadius;
-    pts.push({
-      x: cx + r * Math.cos(theta),
-      y: cy + r * Math.sin(theta),
+    const r = isOuter ? 1 : innerRatio;
+    rawPts.push({
+      x: r * Math.cos(theta),
+      y: r * Math.sin(theta),
       isOuter,
     });
   }
 
-  const commands: string[] = [];
+  const segs: { ex: number; ey: number; cx: number; cy: number; xx: number; xy: number }[] = [];
+  let maxRenderedR = 0;
+
   for (let i = 0; i < totalVerts; i++) {
-    const prev = pts[(i - 1 + totalVerts) % totalVerts];
-    const curr = pts[i];
-    const next = pts[(i + 1) % totalVerts];
+    const prev = rawPts[(i - 1 + totalVerts) % totalVerts];
+    const curr = rawPts[i];
+    const next = rawPts[(i + 1) % totalVerts];
     const cut = curr.isOuter ? outerRounding : innerRounding;
 
     const ex = curr.x + (prev.x - curr.x) * cut;
     const ey = curr.y + (prev.y - curr.y) * cut;
     const xx = curr.x + (next.x - curr.x) * cut;
     const xy = curr.y + (next.y - curr.y) * cut;
+    segs.push({ ex, ey, cx: curr.x, cy: curr.y, xx, xy });
+
+    for (let s = 0; s <= 16; s++) {
+      const t = s / 16;
+      const mt = 1 - t;
+      const bx = mt * mt * ex + 2 * mt * t * curr.x + t * t * xx;
+      const by = mt * mt * ey + 2 * mt * t * curr.y + t * t * xy;
+      const dist = Math.hypot(bx, by);
+      if (dist > maxRenderedR) maxRenderedR = dist;
+    }
+  }
+
+  const scale = targetRadius / (maxRenderedR || 1);
+
+  // Compute rendered vertical/horizontal bounds so odd-sided shapes (Cookie7, Cookie9)
+  // sit optically centered in the 100x100 frame without looking shifted.
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const seg of segs) {
+    for (let s = 0; s <= 12; s++) {
+      const t = s / 12;
+      const mt = 1 - t;
+      const bx = scale * (mt * mt * seg.ex + 2 * mt * t * seg.cx + t * t * seg.xx);
+      const by = scale * (mt * mt * seg.ey + 2 * mt * t * seg.cy + t * t * seg.xy);
+      if (bx < minX) minX = bx;
+      if (bx > maxX) maxX = bx;
+      if (by < minY) minY = by;
+      if (by > maxY) maxY = by;
+    }
+  }
+  const offsetX = cx - (minX + maxX) / 2;
+  const offsetY = cy - (minY + maxY) / 2;
+
+  const commands: string[] = [];
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i];
+    const ex = offsetX + scale * seg.ex;
+    const ey = offsetY + scale * seg.ey;
+    const ctrlX = offsetX + scale * seg.cx;
+    const ctrlY = offsetY + scale * seg.cy;
+    const xx = offsetX + scale * seg.xx;
+    const xy = offsetY + scale * seg.xy;
 
     if (i === 0) {
       commands.push(`M ${ex.toFixed(2)} ${ey.toFixed(2)}`);
     } else {
       commands.push(`L ${ex.toFixed(2)} ${ey.toFixed(2)}`);
     }
-    commands.push(`Q ${curr.x.toFixed(2)} ${curr.y.toFixed(2)} ${xx.toFixed(2)} ${xy.toFixed(2)}`);
+    commands.push(`Q ${ctrlX.toFixed(2)} ${ctrlY.toFixed(2)} ${xx.toFixed(2)} ${xy.toFixed(2)}`);
   }
   commands.push('Z');
   return commands.join(' ');
 }
 
-const COOKIE_12_PATH = buildRoundedStarPath(12, 47.5, 38.5, 0.46, 0.42);
-const COOKIE_9_PATH = buildRoundedStarPath(9, 47.5, 36.5, 0.46, 0.42);
-const SCALLOP_8_PATH = buildRoundedStarPath(8, 47.5, 34.5, 0.46, 0.34);
-const FLOWER_6_PATH = buildRoundedStarPath(6, 48, 30.5, 0.48, 0.24);
-const CLOVER_4_PATH = buildRoundedStarPath(4, 48.5, 28, 0.48, 0.18, -Math.PI / 4);
+/**
+ * Generates Material 3 Expressive `PixelCircle` (12x12 symmetric stepped grid)
+ * scaled cleanly into the exact same visual footprint as the normalized M3 star shapes.
+ */
+function buildPixelCirclePath(minCoord: number = 5, maxCoord: number = 95): string {
+  const step = (maxCoord - minCoord) / 12;
+  const gridVerts: [number, number][] = [
+    [4, 0], [8, 0],
+    [8, 1], [10, 1],
+    [10, 2], [11, 2],
+    [11, 4], [12, 4],
+    [12, 8], [11, 8],
+    [11, 10], [10, 10],
+    [10, 11], [8, 11],
+    [8, 12], [4, 12],
+    [4, 11], [2, 11],
+    [2, 10], [1, 10],
+    [1, 8], [0, 8],
+    [0, 4], [1, 4],
+    [1, 2], [2, 2],
+    [2, 1], [4, 1],
+  ];
+  return (
+    gridVerts
+      .map(([gx, gy], idx) => {
+        const x = (minCoord + gx * step).toFixed(2);
+        const y = (minCoord + gy * step).toFixed(2);
+        return `${idx === 0 ? 'M' : 'L'} ${x} ${y}`;
+      })
+      .join(' ') + ' Z'
+  );
+}
 
-export const M3_EXPRESSIVE_ICON_SHAPES: PetalExpressiveShape[] = [
-  'squircle',
-  'cookie9',
-  'flower',
-  'circle',
-  'cookie12',
-  'clover',
-];
+// All 10 canonical Material 3 Expressive Settings Shapes — normalized to identical size
+const FLOWER_PATH = buildNormalizedRoundedStarPath(8, 0.70, 0.48, 0.26, -Math.PI / 2, 46.5);
+const SUNNY_PATH = buildNormalizedRoundedStarPath(8, 0.80, 0.22, 0.16, -Math.PI / 2, 46.5);
+const VERY_SUNNY_PATH = buildNormalizedRoundedStarPath(8, 0.68, 0.16, 0.12, -Math.PI / 2, 46.5);
+const CLOVER_8_LEAF_PATH = buildNormalizedRoundedStarPath(8, 0.65, 0.50, 0.03, -Math.PI / 2, 46.5);
+const SOFT_BURST_PATH = buildNormalizedRoundedStarPath(10, 0.72, 0.28, 0.28, -Math.PI / 2, 46.5);
+const COOKIE_6_PATH = buildNormalizedRoundedStarPath(6, 0.78, 0.48, 0.46, -Math.PI / 2, 46.5);
+const COOKIE_7_PATH = buildNormalizedRoundedStarPath(7, 0.79, 0.48, 0.46, -Math.PI / 2, 46.5);
+const COOKIE_9_PATH = buildNormalizedRoundedStarPath(9, 0.81, 0.48, 0.46, -Math.PI / 2, 46.5);
+const COOKIE_12_PATH = buildNormalizedRoundedStarPath(12, 0.83, 0.48, 0.46, -Math.PI / 2, 46.5);
+const PIXEL_CIRCLE_PATH = buildPixelCirclePath(5, 95);
 
 export function getHabitExpressiveShape(
   habitIdOrKey: string,
   index?: number
-): PetalExpressiveShape {
+): M3SettingsIconShape {
   if (typeof index === 'number' && index >= 0) {
     return M3_EXPRESSIVE_ICON_SHAPES[index % M3_EXPRESSIVE_ICON_SHAPES.length];
   }
@@ -217,25 +328,37 @@ export function getHabitExpressiveShape(
 
 export function getPetalShapeSvgPath(shape: PetalExpressiveShape): string {
   switch (shape) {
-    case 'circle':
-      return 'M 50 4 A 46 46 0 1 0 50 96 A 46 46 0 1 0 50 4 Z';
-    case 'cookie12':
-      return COOKIE_12_PATH;
+    case 'flower':
+      return FLOWER_PATH;
+    case 'sunny':
+    case 'scallop':
+      return SUNNY_PATH;
+    case 'verySunny':
+      return VERY_SUNNY_PATH;
+    case 'clover8Leaf':
+    case 'clover':
+      return CLOVER_8_LEAF_PATH;
+    case 'softBurst':
+      return SOFT_BURST_PATH;
+    case 'cookie6':
+      return COOKIE_6_PATH;
+    case 'cookie7':
+      return COOKIE_7_PATH;
     case 'cookie9':
       return COOKIE_9_PATH;
-    case 'flower':
-      return FLOWER_6_PATH;
-    case 'scallop':
-      return SCALLOP_8_PATH;
-    case 'clover':
-      return CLOVER_4_PATH;
+    case 'cookie12':
+      return COOKIE_12_PATH;
+    case 'pixelCircle':
+      return PIXEL_CIRCLE_PATH;
+    case 'circle':
+      return 'M 50 3.5 A 46.5 46.5 0 1 0 50 96.5 A 46.5 46.5 0 1 0 50 3.5 Z';
     case 'arch':
       return 'M 10 50 A 40 40 0 0 1 90 50 L 90 84 Q 90 92 82 92 L 18 92 Q 10 92 10 84 Z';
     case 'pill':
       return 'M 22 14 L 78 14 A 36 36 0 0 1 78 86 L 22 86 A 36 36 0 0 1 22 14 Z';
     case 'squircle':
     default:
-      return 'M 50 5 C 83 5 95 17 95 50 C 95 83 83 95 50 95 C 17 95 5 83 5 50 C 5 17 17 5 50 5 Z';
+      return 'M 50 4 C 83.5 4 96 16.5 96 50 C 96 83.5 83.5 96 50 96 C 16.5 96 4 83.5 4 50 C 4 16.5 16.5 4 50 4 Z';
   }
 }
 
@@ -246,7 +369,7 @@ export const MaterialGearIcon: React.FC<{
   className?: string;
   spinning?: boolean;
 }> = ({ className = 'w-4 h-4', spinning = false }) => {
-  const gearOuterPath = buildRoundedStarPath(8, 45.5, 33.5, 0.42, 0.32);
+  const gearOuterPath = buildNormalizedRoundedStarPath(8, 0.74, 0.42, 0.32, -Math.PI / 2, 43.5);
   return (
     <svg
       viewBox="0 0 100 100"
@@ -513,6 +636,7 @@ export const PETAL_COLOR_STYLES: PetalColorStyleSpec[] = [
 const COLOR_STYLE_STORAGE_KEY = 'jivan_petal_color_style_v1';
 const AMOLED_BLACK_STORAGE_KEY = 'jivan_petal_amoled_black_v1';
 const EXPRESSIVE_SHAPES_STORAGE_KEY = 'jivan_petal_expressive_shapes_v1';
+const EXPRESSIVE_SHAPE_MODE_STORAGE_KEY = 'jivan_petal_expressive_shape_mode_v1';
 
 export function getSavedPetalColorStyle(): PetalColorStyleId {
   try {
@@ -578,6 +702,26 @@ export function setSavedExpressiveShapes(enabled: boolean) {
       document.documentElement.setAttribute('data-expressive-shapes', enabled ? 'true' : 'false');
     }
     window.dispatchEvent(new CustomEvent('jivanos-expressive-shapes-change', { detail: enabled }));
+  } catch {}
+}
+
+export function getSavedExpressiveShapeMode(): M3ExpressiveShapeMode {
+  try {
+    const val = localStorage.getItem(EXPRESSIVE_SHAPE_MODE_STORAGE_KEY);
+    if (val === 'mixed') return 'mixed';
+    if (val && M3_EXPRESSIVE_ICON_SHAPES.includes(val as M3SettingsIconShape)) {
+      return val as M3SettingsIconShape;
+    }
+    return 'mixed';
+  } catch {
+    return 'mixed';
+  }
+}
+
+export function setSavedExpressiveShapeMode(mode: M3ExpressiveShapeMode) {
+  try {
+    localStorage.setItem(EXPRESSIVE_SHAPE_MODE_STORAGE_KEY, mode);
+    window.dispatchEvent(new CustomEvent('jivanos-expressive-shape-mode-change', { detail: mode }));
   } catch {}
 }
 

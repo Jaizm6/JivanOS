@@ -27,7 +27,7 @@ export function base64ToBuffer(base64: string): ArrayBuffer {
 // Derive a 256-bit AES-GCM CryptoKey from a user passphrase and salt using PBKDF2
 async function deriveKey(passphrase: string, salt: Uint8Array): Promise<CryptoKey> {
   const encoder = new TextEncoder();
-  const keyMaterial = await window.crypto.subtle.importKey(
+  const keyMaterial = await globalThis.crypto.subtle.importKey(
     'raw',
     encoder.encode(passphrase),
     { name: 'PBKDF2' },
@@ -35,7 +35,7 @@ async function deriveKey(passphrase: string, salt: Uint8Array): Promise<CryptoKe
     ['deriveKey']
   );
 
-  return window.crypto.subtle.deriveKey(
+  return globalThis.crypto.subtle.deriveKey(
     {
       name: 'PBKDF2',
       salt: salt as BufferSource,
@@ -59,14 +59,14 @@ export interface EncryptedDataPayload {
  * Encrypt a text string with a user master passphrase
  */
 export async function encryptText(text: string, passphrase: string): Promise<EncryptedDataPayload> {
-  const salt = window.crypto.getRandomValues(new Uint8Array(16));
-  const iv = window.crypto.getRandomValues(new Uint8Array(12));
+  const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveKey(passphrase, salt);
 
   const encoder = new TextEncoder();
   const encodedData = encoder.encode(text);
 
-  const encryptedBuffer = await window.crypto.subtle.encrypt(
+  const encryptedBuffer = await globalThis.crypto.subtle.encrypt(
     {
       name: 'AES-GCM',
       iv: iv as BufferSource,
@@ -96,7 +96,7 @@ export async function decryptText(
   const key = await deriveKey(passphrase, salt);
 
   try {
-    const decryptedBuffer = await window.crypto.subtle.decrypt(
+    const decryptedBuffer = await globalThis.crypto.subtle.decrypt(
       {
         name: 'AES-GCM',
         iv: iv as BufferSource,
@@ -118,6 +118,6 @@ export async function decryptText(
 export async function hashPasscode(passcode: string): Promise<string> {
   const encoder = new TextEncoder();
   const data = encoder.encode(passcode + '_jivanos_salt_secure');
-  const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
+  const hashBuffer = await globalThis.crypto.subtle.digest('SHA-256', data);
   return bufferToBase64(hashBuffer);
 }

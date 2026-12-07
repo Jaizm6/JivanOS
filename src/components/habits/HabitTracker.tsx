@@ -1239,7 +1239,7 @@ export const HabitTracker: React.FC = () => {
                                                 }
                                               : undefined
                                           }
-                                          className={`relative w-[52px] h-[52px] sm:w-[56px] sm:h-[56px] rounded-[16px] sm:rounded-[18px] flex items-center justify-center transition-all duration-200 cursor-pointer ${
+                                          className={`relative w-[52px] h-[52px] sm:w-[56px] sm:h-[56px] rounded-[16px] sm:rounded-[18px] flex items-center justify-center transition-[transform,background-color,border-color,color] duration-150 cursor-pointer ${
                                             isCheckedToday
                                               ? ''
                                               : 'bg-slate-100/95 dark:bg-zinc-800/90 hover:bg-slate-200/80 dark:hover:bg-zinc-700/80 text-slate-500 dark:text-zinc-300 border border-slate-200/90 dark:border-zinc-700/90'
@@ -1447,7 +1447,7 @@ export const HabitTracker: React.FC = () => {
 
                           <div className="flex-1 min-w-[56px] max-w-[180px] h-1.5 rounded-full bg-white/80 dark:bg-black/35 overflow-hidden">
                             <div
-                              className="h-full rounded-full transition-all duration-300 ease-out"
+                              className="h-full rounded-full transition-[width] duration-250 ease-out"
                               style={{ width: `${groupProgressPct}%`, backgroundColor: tagColor }}
                             />
                           </div>
@@ -1476,7 +1476,7 @@ export const HabitTracker: React.FC = () => {
                             style={{
                               borderColor: `${tagColor}${isDarkMode ? '60' : '55'}`,
                             }}
-                            className={`relative z-10 w-full rounded-[14px] px-2.5 py-1.5 flex items-center justify-between gap-2 transition-all duration-200 cursor-pointer border border-dashed ${
+                            className={`relative z-10 w-full rounded-[14px] px-2.5 py-1.5 flex items-center justify-between gap-2 transition-[transform,background-color,border-color] duration-150 cursor-pointer border border-dashed ${
                               isRestExpanded
                                 ? 'bg-white dark:bg-[#161a24]'
                                 : 'bg-white dark:bg-[#161a24] hover:bg-slate-50 dark:hover:bg-zinc-900'

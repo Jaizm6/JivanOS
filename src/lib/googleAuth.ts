@@ -11,6 +11,16 @@
  *   so connecting Google Drive never auto-signs-in Profile or vice versa.
  */
 
+import { getApp, getApps, initializeApp } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type Auth,
+} from 'firebase/auth';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { KeychainService } from '../desktop/KeychainService';
 import {
   DesktopOAuthTokenBundle,
@@ -32,6 +42,9 @@ const PROFILE_SCOPE = 'openid email profile';
 
 let cachedServerClientId: string | null = null;
 let gisLoadPromise: Promise<any> | null = null;
+let cachedFirebaseAuth: Auth | null = null;
+let firebaseAuthListenerRegistered = false;
+let isFirebaseSigningIn = false;
 
 // Strictly in-memory OAuth state (cleared on page unload/disconnect)
 let inMemoryGDriveToken: string | null = null;
@@ -41,6 +54,54 @@ let inMemoryGDriveDisplayName: string | null = null;
 
 let inMemoryProfileToken: string | null = null;
 let inMemoryProfileUser: GoogleProfileUser | null = null;
+
+function getFirebaseAuthInstance(): Auth | null {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return null;
+  const cfg = firebaseConfig as Record<string, any> | undefined;
+  if (!cfg?.apiKey || !cfg?.authDomain) return null;
+
+  if (!cachedFirebaseAuth) {
+    const app = getApps().length > 0 ? getApp() : initializeApp(cfg);
+    cachedFirebaseAuth = getAuth(app);
+  }
+
+  if (!firebaseAuthListenerRegistered && cachedFirebaseAuth) {
+    firebaseAuthListenerRegistered = true;
+    onAuthStateChanged(cachedFirebaseAuth, (user) => {
+      if (!user && !isFirebaseSigningIn) {
+        inMemoryGDriveToken = null;
+        inMemoryGDriveTokenExpiresAt = 0;
+        inMemoryGDriveEmail = null;
+        inMemoryGDriveDisplayName = null;
+        inMemoryProfileToken = null;
+        inMemoryProfileUser = null;
+      }
+    });
+  }
+
+  return cachedFirebaseAuth;
+}
+
+function mapFirebaseAuthError(error: any): Error {
+  const code = String(error?.code || '');
+  if (
+    code === 'auth/popup-closed-by-user' ||
+    code === 'auth/cancelled-popup-request' ||
+    code === 'auth/user-cancelled'
+  ) {
+    return new Error('Google sign-in was cancelled.');
+  }
+  if (code === 'auth/popup-blocked') {
+    return new Error('Popup blocked by browser. Please allow popups for this site and retry.');
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return new Error('This web domain is not authorized for Google Sign-In yet.');
+  }
+  if (code === 'auth/network-request-failed') {
+    return new Error('Network error while contacting Google Sign-In. Please check your connection and try again.');
+  }
+  return new Error(error?.message || 'Google sign-in could not be completed.');
+}
 
 export function isTauriDesktop(): boolean {
   if (typeof window === 'undefined') return false;
@@ -80,7 +141,9 @@ export function getGoogleDesktopClientSecret(): string {
 export function getGoogleWebClientId(): string {
   const envId = String((import.meta as any).env?.VITE_GOOGLE_WEB_CLIENT_ID || '').trim();
   if (envId && !envId.includes('PASTE_YOUR')) return envId;
-  return cachedServerClientId || '';
+  if (cachedServerClientId) return cachedServerClientId;
+  const firebaseClientId = String((firebaseConfig as Record<string, any>)?.oAuthClientId || '').trim();
+  return firebaseClientId || '';
 }
 
 export async function resolveGoogleWebClientId(): Promise<string> {
@@ -133,6 +196,12 @@ export function clearInMemoryGDriveToken(): void {
     try {
       (window as any).google?.accounts?.oauth2?.revoke?.(tokenToRevoke, () => {});
     } catch {}
+  }
+  if (!inMemoryProfileUser) {
+    const auth = getFirebaseAuthInstance();
+    if (auth?.currentUser) {
+      signOut(auth).catch(() => {});
+    }
   }
 }
 
@@ -404,7 +473,8 @@ export async function silentReAuthGoogleProfileTauri(): Promise<GoogleProfileUse
 /**
  * Connect Google Drive AppData (`drive.appdata` scope).
  * - On Tauri Desktop: runs Installed App Authorization Code + PKCE loopback via system browser.
- * - On Web: uses Google Identity Services (GIS) popup (`VITE_GOOGLE_WEB_CLIENT_ID`).
+ * - On Web: uses Firebase Authentication GoogleAuthProvider popup (`firebase-applet-config.json`),
+ *   falling back to GIS only when a distinct custom overrideClientId is explicitly requested.
  */
 export async function connectGoogleDriveWithGIS(overrideClientId?: string): Promise<{
   accessToken: string;
@@ -415,7 +485,66 @@ export async function connectGoogleDriveWithGIS(overrideClientId?: string): Prom
     return connectGoogleDriveTauri();
   }
 
-  const clientId = (overrideClientId || '').trim() || (await resolveGoogleWebClientId());
+  const customClientId = (overrideClientId || '').trim();
+  const configuredClientId = String((firebaseConfig as Record<string, any>)?.oAuthClientId || '').trim();
+
+  if (!customClientId || customClientId === configuredClientId) {
+    const auth = getFirebaseAuthInstance();
+    if (auth) {
+      const provider = new GoogleAuthProvider();
+      provider.addScope(GDRIVE_SCOPE);
+      provider.addScope('https://www.googleapis.com/auth/userinfo.email');
+      provider.addScope('https://www.googleapis.com/auth/userinfo.profile');
+      provider.setCustomParameters({ prompt: 'select_account' });
+
+      isFirebaseSigningIn = true;
+      try {
+        const result = await signInWithPopup(auth, provider);
+        const credential = GoogleAuthProvider.credentialFromResult(result);
+        const accessToken = credential?.accessToken;
+        if (!accessToken) {
+          throw new Error(
+            'Google sign-in did not return a Drive access token. Please allow Google Drive access and try again.'
+          );
+        }
+
+        setInMemoryGDriveToken(accessToken, 3500);
+        let email: string | null = result.user?.email || null;
+        let displayName: string | null = result.user?.displayName || null;
+        setInMemoryGDriveProfile(email, displayName);
+
+        if (!email || !displayName) {
+          try {
+            const aboutRes = await fetch(
+              'https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)',
+              {
+                headers: { Authorization: `Bearer ${accessToken}` },
+              }
+            );
+            if (aboutRes.ok) {
+              const aboutData = await aboutRes.json();
+              email = aboutData?.user?.emailAddress || email;
+              displayName = aboutData?.user?.displayName || displayName;
+              setInMemoryGDriveProfile(email, displayName);
+            }
+          } catch {
+            // Drive badge lookup is optional; token itself is already ready
+          }
+        }
+
+        return { accessToken, email, displayName };
+      } catch (err: any) {
+        if (err instanceof Error && !('code' in err)) {
+          throw err;
+        }
+        throw mapFirebaseAuthError(err);
+      } finally {
+        isFirebaseSigningIn = false;
+      }
+    }
+  }
+
+  const clientId = customClientId || (await resolveGoogleWebClientId());
   if (!clientId) {
     throw new Error(
       'Google OAuth Web Client ID is not configured. Add VITE_GOOGLE_WEB_CLIENT_ID in environment settings.'
@@ -448,11 +577,11 @@ export async function connectGoogleDriveWithGIS(overrideClientId?: string): Prom
 }
 
 /**
- * Explicit Google Sign-In for Profile (`openid email profile` ONLY).
+ * Explicit Google Sign-In for Profile (`userinfo.email` / `userinfo.profile` ONLY).
  * Populates local user profile without touching Google Drive sync state.
  */
 export async function signInWithGoogleProfileGIS(): Promise<GoogleProfileUser> {
-  // On Tauri v2 Desktop, bypass GIS popups and run Installed App Authorization Code + PKCE loopback
+  // On Tauri v2 Desktop, bypass browser popups and run Installed App Authorization Code + PKCE loopback
   if (isTauriDesktop()) {
     const bundle = await runDesktopOAuthLoopback('gdrive_profile');
     inMemoryProfileToken = bundle.accessToken;
@@ -474,8 +603,7 @@ export async function signInWithGoogleProfileGIS(): Promise<GoogleProfileUser> {
     return user;
   }
 
-  // On Android APK, native Google Sign-In can be delegated if GoogleAuth plugin exists;
-  // otherwise use GIS OAuth directly in WebView/browser.
+  // On Android APK, native Google Sign-In can be delegated if GoogleAuth plugin exists
   if (isCapacitorNative()) {
     const capPlugins = (window as any).Capacitor?.Plugins;
     if (capPlugins?.GoogleAuth?.signIn) {
@@ -488,6 +616,36 @@ export async function signInWithGoogleProfileGIS(): Promise<GoogleProfileUser> {
       };
       inMemoryProfileUser = user;
       return user;
+    }
+  }
+
+  const auth = getFirebaseAuthInstance();
+  if (auth) {
+    const provider = new GoogleAuthProvider();
+    provider.addScope('https://www.googleapis.com/auth/userinfo.email');
+    provider.addScope('https://www.googleapis.com/auth/userinfo.profile');
+    provider.setCustomParameters({ prompt: 'select_account' });
+
+    isFirebaseSigningIn = true;
+    try {
+      const result = await signInWithPopup(auth, provider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      inMemoryProfileToken = credential?.accessToken || null;
+      const user: GoogleProfileUser = {
+        uid: String(result.user?.uid || result.user?.email || `google_${Date.now()}`),
+        email: result.user?.email || null,
+        displayName: result.user?.displayName || null,
+        photoURL: result.user?.photoURL || null,
+      };
+      inMemoryProfileUser = user;
+      return user;
+    } catch (err: any) {
+      if (err instanceof Error && !('code' in err)) {
+        throw err;
+      }
+      throw mapFirebaseAuthError(err);
+    } finally {
+      isFirebaseSigningIn = false;
     }
   }
 
@@ -538,6 +696,13 @@ export async function signOutGoogleProfileGIS(): Promise<void> {
     try {
       (window as any).google?.accounts?.oauth2?.revoke?.(tokenToRevoke, () => {});
     } catch {}
+  }
+
+  if (!getInMemoryGDriveToken()) {
+    const auth = getFirebaseAuthInstance();
+    if (auth?.currentUser) {
+      await signOut(auth).catch(() => {});
+    }
   }
 
   if (isCapacitorNative()) {
