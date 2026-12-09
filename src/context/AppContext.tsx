@@ -2049,6 +2049,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         vibrate?: boolean;
         silent?: boolean;
         skipSound?: boolean;
+        notificationStyle?: import('../types').NotificationDisplayStyle;
       }
     ) => {
       // Rapid deduplication check: ignore duplicate toast within 2 seconds
@@ -2092,6 +2093,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         tag: resolvedEntityId ? `${options?.source || category}_${resolvedEntityId}` : undefined,
         vibrate: options?.vibrate,
         skipSound: options?.skipSound,
+        notificationStyle: options?.notificationStyle,
       });
     },
     []
@@ -2286,6 +2288,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               remindedScheduleKeysRef.current.add(medReminderKey);
 
               const subtitle = `Scheduled for ${sched.label || sched.time} (${med.dosage})${med.instructions ? `. ${med.instructions}` : ''}`;
+              const medNotifStyle = sched.notificationStyle || med.notificationStyle;
               window.dispatchEvent(
                 new CustomEvent('jivanos_trigger_alarm', {
                   detail: {
@@ -2298,6 +2301,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                     listIcon: '💊',
                     listLabel: 'Medications',
                     reminderType: medMode,
+                    notificationStyle: medNotifStyle,
                     rawId: med.id,
                   },
                 })
@@ -2312,6 +2316,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   scheduledTime: sched.time,
                   tag: `alarm_med_${med.id}_${sched.time}`,
                   isAlarm: true,
+                  notificationStyle: medNotifStyle,
                   skipSound: true,
                 });
               } else {
@@ -2319,7 +2324,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   `💊 Medication Due: ${med.name}`,
                   subtitle,
                   'medication',
-                  { sound: 'pill', entityId: med.id, scheduledTime: sched.time, source: 'medication', skipSound: true }
+                  {
+                    sound: 'pill',
+                    entityId: med.id,
+                    scheduledTime: sched.time,
+                    source: 'medication',
+                    notificationStyle: medNotifStyle,
+                    skipSound: true,
+                  }
                 );
               }
             }
@@ -2349,6 +2361,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                     listIcon: '💊',
                     listLabel: 'Medications',
                     reminderType: medMode,
+                    notificationStyle: med.notificationStyle,
                     rawId: med.id,
                   },
                 })
@@ -2363,6 +2376,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   scheduledTime: cdt.time,
                   tag: `alarm_med_custom_${med.id}_${cdt.id}`,
                   isAlarm: true,
+                  notificationStyle: med.notificationStyle,
                   skipSound: true,
                 });
               } else {
@@ -2370,7 +2384,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   `💊 Scheduled Medication: ${med.name}`,
                   subtitle,
                   'medication',
-                  { sound: 'pill', entityId: med.id, scheduledTime: cdt.time, source: 'medication', skipSound: true }
+                  {
+                    sound: 'pill',
+                    entityId: med.id,
+                    scheduledTime: cdt.time,
+                    source: 'medication',
+                    notificationStyle: med.notificationStyle,
+                    skipSound: true,
+                  }
                 );
               }
             }
@@ -2435,6 +2456,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                     listLabel: task.project || task.category || 'Tasks',
                     isRecurring: taskIsRecurring,
                     reminderType: effectiveReminderType,
+                    notificationStyle: task.notificationStyle,
                     rawId: task.id,
                   },
                 })
@@ -2449,6 +2471,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   entityId: task.id,
                   tag: `alarm_task_${task.id}`,
                   isAlarm: true,
+                  notificationStyle: task.notificationStyle,
                   skipSound: true,
                 });
               } else {
@@ -2456,7 +2479,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   `⏰ Task Due: ${task.title}`,
                   subtitle,
                   'task',
-                  { sound: 'drop', taskId: task.id, entityId: task.id, scheduledTime: task.dueTime, source: 'task', skipSound: true }
+                  {
+                    sound: 'drop',
+                    taskId: task.id,
+                    entityId: task.id,
+                    scheduledTime: task.dueTime,
+                    source: 'task',
+                    notificationStyle: task.notificationStyle,
+                    skipSound: true,
+                  }
                 );
               }
             }
@@ -2492,6 +2523,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 remindedTaskKeysRef.current.add(alertKey);
 
                 const finalReminderType = (alert as any).reminderType || effectiveReminderType || 'notification';
+                const finalNotifStyle = alert.notificationStyle || task.notificationStyle;
                 const subtitle = `${alert.label || 'Task reminder'} • Due at ${alert.time || task.dueTime || 'today'}${task.location ? ` @ ${task.location}` : ''}`;
 
                 if (finalReminderType === 'alarm' || finalReminderType === 'notification') {
@@ -2506,6 +2538,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                         listLabel: task.project || task.category || 'Tasks',
                         isRecurring: taskIsRecurring,
                         reminderType: finalReminderType,
+                        notificationStyle: finalNotifStyle,
                         rawId: task.id,
                       },
                     })
@@ -2521,6 +2554,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                     entityId: task.id,
                     tag: `alarm_task_alert_${task.id}_${alert.id || alert.type}`,
                     isAlarm: true,
+                    notificationStyle: finalNotifStyle,
                     skipSound: true,
                   });
                 } else if (finalReminderType === 'notification') {
@@ -2528,7 +2562,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                     `🔔 Reminder: ${task.title}`,
                     subtitle,
                     'task',
-                    { sound: 'drop', taskId: task.id, entityId: task.id, scheduledTime: alert.time || task.dueTime, source: 'task', skipSound: true }
+                    {
+                      sound: 'drop',
+                      taskId: task.id,
+                      entityId: task.id,
+                      scheduledTime: alert.time || task.dueTime,
+                      source: 'task',
+                      notificationStyle: finalNotifStyle,
+                      skipSound: true,
+                    }
                   );
                 } else if (finalReminderType === 'silent') {
                   pushNotification(
@@ -2561,6 +2603,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   if (alertDiffMs >= 0 && alertDiffMs <= 30 * 60 * 1000) {
                     remindedTaskKeysRef.current.add(alertKey);
                     const finalReminderType = (alert as any).reminderType || effectiveReminderType || 'notification';
+                    const finalNotifStyle = alert.notificationStyle || task.notificationStyle;
                     const subtitle = `${alert.label || 'Task reminder'} • Scheduled for ${ds.date} at ${alertTime}`;
 
                     window.dispatchEvent(
@@ -2574,6 +2617,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                           listLabel: task.project || task.category || 'Tasks',
                           isRecurring: taskIsRecurring,
                           reminderType: finalReminderType === 'alarm' ? 'alarm' : 'notification',
+                          notificationStyle: finalNotifStyle,
                           rawId: task.id,
                         },
                       })
@@ -2588,6 +2632,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                         entityId: task.id,
                         tag: `alarm_task_ds_${task.id}_${ds.date}`,
                         isAlarm: true,
+                        notificationStyle: finalNotifStyle,
                         skipSound: true,
                       });
                     } else {
@@ -2595,7 +2640,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                         `🔔 Reminder: ${task.title}`,
                         subtitle,
                         'task',
-                        { sound: 'drop', taskId: task.id, entityId: task.id, scheduledTime: alertTime, source: 'task', skipSound: true }
+                        {
+                          sound: 'drop',
+                          taskId: task.id,
+                          entityId: task.id,
+                          scheduledTime: alertTime,
+                          source: 'task',
+                          notificationStyle: finalNotifStyle,
+                          skipSound: true,
+                        }
                       );
                     }
                   }
@@ -2640,6 +2693,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 listLabel: item.category || 'Timeline',
                 isRecurring: Boolean(item.repeatType && item.repeatType !== 'none'),
                 reminderType: schedMode,
+                notificationStyle: item.notificationStyle,
                 rawId: item.id,
               },
             })
@@ -2653,6 +2707,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               entityId: item.id,
               tag: `alarm_sched_${item.id}`,
               isAlarm: true,
+              notificationStyle: item.notificationStyle,
               skipSound: true,
             });
           } else {
@@ -2660,7 +2715,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               `🔔 Task Reminder: ${item.title}`,
               subtitle,
               'task',
-              { sound: 'task', entityId: item.id, scheduledTime: item.startTime, source: 'schedule', skipSound: true }
+              {
+                sound: 'task',
+                entityId: item.id,
+                scheduledTime: item.startTime,
+                source: 'schedule',
+                notificationStyle: item.notificationStyle,
+                skipSound: true,
+              }
             );
           }
         }
@@ -2693,6 +2755,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 listLabel: 'Habits',
                 isRecurring: true,
                 reminderType: habitMode,
+                notificationStyle: habit.notificationStyle,
                 rawId: habit.id,
               },
             })
@@ -2706,6 +2769,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               entityId: habit.id,
               tag: `alarm_habit_${habit.id}`,
               isAlarm: true,
+              notificationStyle: habit.notificationStyle,
               skipSound: true,
             });
           } else {
@@ -2713,7 +2777,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               `🔔 Habit Reminder: ${habit.name}`,
               subtitle,
               'habit',
-              { sound: 'water', entityId: habit.id, scheduledTime: habit.reminderTime, source: 'habit', skipSound: true }
+              {
+                sound: 'water',
+                entityId: habit.id,
+                scheduledTime: habit.reminderTime,
+                source: 'habit',
+                notificationStyle: habit.notificationStyle,
+                skipSound: true,
+              }
             );
           }
         }
@@ -2752,6 +2823,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   listLabel: 'Bills',
                   isRecurring: bill.recurring !== 'one_time',
                   reminderType: billMode,
+                  notificationStyle: bill.notificationStyle,
                   rawId: bill.id,
                 },
               })
@@ -2765,6 +2837,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 entityId: bill.id,
                 tag: `alarm_bill_${bill.id}`,
                 isAlarm: true,
+                notificationStyle: bill.notificationStyle,
                 skipSound: true,
               });
             } else {
@@ -2772,7 +2845,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 `🔔 Bill Reminder: ${bill.title}`,
                 subtitle,
                 'bill',
-                { sound: 'task', entityId: bill.id, scheduledTime: '09:00', source: 'bill', skipSound: true }
+                {
+                  sound: 'task',
+                  entityId: bill.id,
+                  scheduledTime: '09:00',
+                  source: 'bill',
+                  notificationStyle: bill.notificationStyle,
+                  skipSound: true,
+                }
               );
             }
           }
@@ -3099,6 +3179,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         targetTs: number;
         category: 'task' | 'medication' | 'habit' | 'bill' | 'schedule';
         isAlarm?: boolean;
+        notificationStyle?: import('../types').NotificationDisplayStyle;
         sound?: 'pill' | 'water' | 'task' | 'alarm' | 'drop' | 'drip';
       }> = [];
 
@@ -3162,6 +3243,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               targetTs: ts,
               category: 'task',
               isAlarm: effectiveType === 'alarm',
+              notificationStyle: task.notificationStyle,
               sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
             });
           }
@@ -3179,6 +3261,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   targetTs: alertTs,
                   category: 'task',
                   isAlarm: effectiveType === 'alarm',
+                  notificationStyle: alert.notificationStyle || task.notificationStyle,
                   sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
                 });
               }
@@ -3201,6 +3284,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               targetTs: ts,
               category: 'medication',
               isAlarm: med.reminderType === 'alarm',
+              notificationStyle: sched.notificationStyle || med.notificationStyle,
               sound: 'pill',
             });
           }
@@ -3220,6 +3304,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             targetTs: ts,
             category: 'habit',
             isAlarm: habit.reminderType === 'alarm',
+            notificationStyle: habit.notificationStyle,
             sound: 'water',
           });
         }
@@ -3240,6 +3325,32 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             targetTs: ts,
             category: 'schedule',
             isAlarm: item.reminderType === 'alarm',
+            notificationStyle: item.notificationStyle,
+            sound: 'task',
+          });
+        }
+      });
+
+      bills.forEach(bill => {
+        if (bill.status === 'paid' || bill.isPaid || bill.archived) return;
+        if (!bill.reminderType || bill.reminderType === 'none') return;
+        const dueDateObj = new Date(bill.dueDate);
+        if (isNaN(dueDateObj.getTime())) return;
+        const reminderDateObj = new Date(dueDateObj);
+        reminderDateObj.setDate(dueDateObj.getDate() - (bill.reminderDaysBefore || 0));
+        const reminderDateStr = `${reminderDateObj.getFullYear()}-${String(reminderDateObj.getMonth() + 1).padStart(2, '0')}-${String(reminderDateObj.getDate()).padStart(2, '0')}`;
+        const ts = parseDateTimeToTimestamp(reminderDateStr, '09:00');
+        if (ts && ts > nowTs) {
+          upcoming.push({
+            id: `bill_${bill.id}_${reminderDateStr}`,
+            entityId: bill.id,
+            scheduledTime: '09:00',
+            title: `💳 Bill Due: ${bill.title}`,
+            body: `Due on ${bill.dueDate} • ₹${bill.amount}`,
+            targetTs: ts,
+            category: 'bill',
+            isAlarm: bill.reminderType === 'alarm',
+            notificationStyle: bill.notificationStyle,
             sound: 'task',
           });
         }

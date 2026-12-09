@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(JivanGoogleDrivePlugin.class);
         registerPlugin(JivanDropboxPlugin.class);
+        registerPlugin(JivanSystemNotificationsPlugin.class);
 
         // Clean stale WebView Service Worker & HTTP cache files BEFORE WebView loads if upgraded in-place
         boolean upgradedInPlace = purgeStaleWebViewCachesOnUpgrade();

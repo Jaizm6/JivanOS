@@ -39,11 +39,13 @@ import {
   ScheduleItem,
   ScheduleCategory,
   ReminderType,
+  NotificationDisplayStyle,
 } from '../../types';
 import { useApp } from '../../context/AppContext';
 import {
   UnifiedSubModal,
   FormHeroTitleCard,
+  NotificationStyleSelector,
 } from '../common/FormPrimitives';
 import { PetalShapeBadge } from '../common/PetalExpressive';
 import { IconRenderer } from '../common/IconRenderer';
@@ -406,6 +408,9 @@ export const TaskForm: React.FC<TaskFormProps> = ({
   );
   const [eventReminderType, setEventReminderType] = useState<ReminderType>(
     initialEvent?.reminderType || initialTask?.reminderType || 'notification'
+  );
+  const [eventNotificationStyle, setEventNotificationStyle] = useState<NotificationDisplayStyle>(
+    initialEvent?.notificationStyle || initialTask?.notificationStyle || 'normal_panel'
   );
   const [eventRepeatType, setEventRepeatType] = useState<string>(
     initialEvent?.repeatType || 'none'
@@ -1032,6 +1037,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
         goalId: goalId || undefined,
         isAllDay: eventIsAllDay,
         reminderType: eventReminderType,
+        notificationStyle: eventNotificationStyle,
         reminderTiming: eventReminderTiming,
         repeatType: eventRepeatType,
         repeatUntil: initialEvent?.repeatUntil || 'forever',
@@ -1067,7 +1073,10 @@ export const TaskForm: React.FC<TaskFormProps> = ({
     const primaryDueTime = eventStartTime || dateTimesMap[primaryDueDate] || initialTask?.dueTime;
 
     const finalDateSchedules = selectedDates.map(d => {
-      const alertsForDate = dateAlertsMap[d] || [];
+      const alertsForDate = (dateAlertsMap[d] || []).map(a => ({
+        ...a,
+        notificationStyle: a.notificationStyle || eventNotificationStyle,
+      }));
       const dateDueTime = eventStartTime || dateTimesMap[d] || initialTask?.dueTime;
       const firstCustomTime = alertsForDate.find(a => a.type === 'custom')?.time;
       return {
@@ -1080,7 +1089,10 @@ export const TaskForm: React.FC<TaskFormProps> = ({
 
     const allAlerts: TaskAlert[] = [];
     selectedDates.forEach(d => {
-      const alertsForDate = dateAlertsMap[d] || [];
+      const alertsForDate = (dateAlertsMap[d] || []).map(a => ({
+        ...a,
+        notificationStyle: a.notificationStyle || eventNotificationStyle,
+      }));
       allAlerts.push(...alertsForDate);
     });
 
@@ -1105,6 +1117,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
       dueTime: primaryDueTime,
       isAllDay: !primaryDueTime,
       reminderType: resolvedReminderType,
+      notificationStyle: eventNotificationStyle,
       alerts: allAlerts,
       subtasks,
       checklist: subtasks,
@@ -1718,6 +1731,38 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                             : 'Off'}
                       </span>
                     </button>
+                    {eventReminderType !== 'none' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEventNotificationStyle(prev =>
+                            prev === 'normal_panel'
+                              ? 'popup_card'
+                              : prev === 'popup_card'
+                                ? 'notification_alert'
+                                : prev === 'notification_alert'
+                                  ? 'dynamic_island'
+                                  : 'normal_panel'
+                          )
+                        }
+                        title="Phone notification style: Phone Panel (Default), Pop-Up Card, Notification Alert, or Camera i-Land"
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0 ${
+                          eventNotificationStyle === 'normal_panel'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/30'
+                            : 'bg-purple-600 text-white shadow-2xs'
+                        }`}
+                      >
+                        <span>
+                          {eventNotificationStyle === 'normal_panel'
+                            ? 'Panel'
+                            : eventNotificationStyle === 'popup_card'
+                              ? 'Pop-Up'
+                              : eventNotificationStyle === 'notification_alert'
+                                ? 'Alert'
+                                : 'i-Land'}
+                        </span>
+                      </button>
+                    )}
                     {(
                       [
                         { type: 'on_time' as TaskAlertType, label: 'At time', icon: <Bell size={10} /> },
@@ -2642,6 +2687,12 @@ export const TaskForm: React.FC<TaskFormProps> = ({
               />
             </div>
 
+            <NotificationStyleSelector
+              value={eventNotificationStyle}
+              onChange={setEventNotificationStyle}
+              compact
+            />
+
             {selectedDates.length > 1 && (
               <div className="flex items-center gap-1 overflow-x-auto py-0.5">
                 {selectedDates.map(d => (
@@ -3175,30 +3226,37 @@ export const TaskForm: React.FC<TaskFormProps> = ({
           </div>
 
           {eventReminderTiming !== 'none' && (
-            <div>
-              <label className="block text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-1.5">
-                Alert Delivery Style
-              </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                {[
-                  { id: 'notification' as ReminderType, label: 'Chime Banner' },
-                  { id: 'alarm' as ReminderType, label: 'Persistent Alarm' },
-                ].map(opt => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setEventReminderType(opt.id)}
-                    className={`py-2 px-3 text-xs font-bold transition-all cursor-pointer ${
-                      eventReminderType === opt.id
-                        ? 'rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 ring-1 ring-indigo-500/40'
-                        : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-600 dark:text-zinc-400'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+            <>
+              <div>
+                <label className="block text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-1.5">
+                  Alert Delivery Style
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {[
+                    { id: 'notification' as ReminderType, label: 'Chime Notification' },
+                    { id: 'alarm' as ReminderType, label: 'Persistent Alarm' },
+                  ].map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setEventReminderType(opt.id)}
+                      className={`py-2 px-3 text-xs font-bold transition-all cursor-pointer ${
+                        eventReminderType === opt.id
+                          ? 'rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 ring-1 ring-indigo-500/40'
+                          : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-600 dark:text-zinc-400'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+
+              <NotificationStyleSelector
+                value={eventNotificationStyle}
+                onChange={setEventNotificationStyle}
+              />
+            </>
           )}
 
           <div>

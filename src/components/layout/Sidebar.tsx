@@ -434,7 +434,6 @@ export const Sidebar: React.FC = () => {
             {/* SECONDARY STACKABLE SWIPE-UP / SWIPE-DOWN NOTIFICATION & ALERT STACK CARD */}
             {currentAlertCard && (
               <div
-                data-no-drawer-swipe="true"
                 onTouchStart={e => {
                   if (e.touches.length === 1) {
                     stackTouchStartYRef.current = e.touches[0].clientY;
@@ -714,10 +713,7 @@ export const Sidebar: React.FC = () => {
             </div>
 
             {/* DE-BLOATED INTERACTIVE FOCUS CLOCK WIDGET */}
-            <div
-              data-no-drawer-swipe="true"
-              className="relative p-3 rounded-[22px] bg-white dark:bg-zinc-900/95 border border-slate-200/80 dark:border-zinc-800/80 shadow-2xs space-y-2"
-            >
+            <div className="relative p-3 rounded-[22px] bg-white dark:bg-zinc-900/95 border border-slate-200/80 dark:border-zinc-800/80 shadow-2xs space-y-2">
               {/* Clock Header: Full Title + Focus/Break Switcher */}
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-200 whitespace-nowrap">
@@ -755,6 +751,7 @@ export const Sidebar: React.FC = () => {
                 <div className="relative shrink-0 flex items-center justify-center">
                   <svg
                     ref={dialRef}
+                    data-no-drawer-swipe={pomodoro.isRunning ? undefined : 'true'}
                     width={dialSize}
                     height={dialSize}
                     viewBox={`0 0 ${dialSize} ${dialSize}`}

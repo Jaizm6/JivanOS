@@ -36,12 +36,14 @@ import {
   HabitFrequency,
   HabitType,
   ReminderType,
+  NotificationDisplayStyle,
   HabitStep,
 } from '../../types';
 import { useApp } from '../../context/AppContext';
 import {
   FormHeroTitleCard,
   UnifiedSubModal,
+  NotificationStyleSelector,
 } from '../common/FormPrimitives';
 import { PetalShapeBadge } from '../common/PetalExpressive';
 import { IconRenderer } from '../common/IconRenderer';
@@ -248,6 +250,9 @@ export const HabitForm: React.FC<HabitFormProps> = ({
   const [reminderType, setReminderType] = useState<ReminderType>(
     initialHabit?.reminderType || 'notification'
   );
+  const [notificationStyle, setNotificationStyle] = useState<NotificationDisplayStyle>(
+    initialHabit?.notificationStyle || 'normal_panel'
+  );
   const [newReminderTimeInput, setNewReminderTimeInput] = useState<string>('10:00');
 
   // Sub-steps
@@ -410,6 +415,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
       reminderTime: primaryReminderTime,
       reminderTimes: reminderTimes.length > 0 ? reminderTimes : [primaryReminderTime],
       reminderType,
+      notificationStyle,
       subSteps,
       goalId: goalId || undefined,
       tags: selectedTags,
@@ -1090,6 +1096,11 @@ export const HabitForm: React.FC<HabitFormProps> = ({
 
                 {reminderType !== 'none' && (
                   <>
+                    <NotificationStyleSelector
+                      value={notificationStyle}
+                      onChange={setNotificationStyle}
+                      compact
+                    />
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {[
                         { label: '8:00 AM', times: ['08:00'] },
@@ -1592,6 +1603,13 @@ export const HabitForm: React.FC<HabitFormProps> = ({
               })}
             </div>
           </div>
+
+          {reminderType !== 'none' && (
+            <NotificationStyleSelector
+              value={notificationStyle}
+              onChange={setNotificationStyle}
+            />
+          )}
 
           {/* Quick Preset Generator */}
           <div>

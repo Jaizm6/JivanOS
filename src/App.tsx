@@ -490,7 +490,7 @@ const AppContent: React.FC = () => {
       {/* Main Viewport Container (Stationary, zero blur, crisp native rendering) */}
       <div
         data-drawer-viewport="true"
-        className="relative min-h-[var(--app-height)] w-full max-w-full flex flex-col flex-1"
+        className="relative min-h-[var(--app-height)] w-full max-w-full flex flex-col flex-1 touch-pan-y"
       >
         {/* Top Navigation */}
         <Navbar />

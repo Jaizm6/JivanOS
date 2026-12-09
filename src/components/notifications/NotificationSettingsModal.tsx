@@ -19,6 +19,8 @@ import {
   NotificationSoundType,
   EventSoundCategory,
   AlarmPopupStyle,
+  NotificationDisplayStyle,
+  PopupCardLayout,
   NOTIFICATION_SOUND_OPTIONS,
   ALARM_TONE_OPTIONS,
   EVENT_SOUND_ITEMS,
@@ -38,7 +40,13 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
   const [selectedTone, setSelectedTone] = useState<AlarmToneType>('classic_phone');
   const [selectedNotificationSound, setSelectedNotificationSound] = useState<NotificationSoundType>('tick');
   const [eventSounds, setEventSounds] = useState<Record<EventSoundCategory, string>>(() => soundEngine.getAllEventSounds());
-  const [alarmPopupStyle, setAlarmPopupStyle] = useState<AlarmPopupStyle>(() => soundEngine.getAlarmPopupStyle());
+  const [alarmPopupStyle, setAlarmPopupStyle] = useState<NotificationDisplayStyle>(() =>
+    soundEngine.getNotificationDisplayStyle()
+  );
+  const [popupCardLayout, setPopupCardLayout] = useState<PopupCardLayout>(() =>
+    soundEngine.getPopupCardLayout()
+  );
+  const [overlayGranted, setOverlayGranted] = useState<boolean>(false);
   const [hapticsActive, setHapticsActive] = useState<boolean>(() => haptics.getEnabled());
   const [volume, setVolume] = useState<number>(0.8);
   const [soundToggles, setSoundToggles] = useState<Record<string, boolean>>(soundEngine.getAllSoundToggles());
@@ -54,7 +62,9 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
       setSelectedTone(soundEngine.getTone());
       setSelectedNotificationSound(soundEngine.getNotificationSound());
       setEventSounds(soundEngine.getAllEventSounds());
-      setAlarmPopupStyle(soundEngine.getAlarmPopupStyle());
+      setAlarmPopupStyle(soundEngine.getNotificationDisplayStyle());
+      setPopupCardLayout(soundEngine.getPopupCardLayout());
+      notificationService.hasPhoneOverlayPermission().then(setOverlayGranted).catch(() => {});
       setHapticsActive(haptics.getEnabled());
       setVolume(soundEngine.getVolume());
       setSoundToggles(soundEngine.getAllSoundToggles());
@@ -99,12 +109,38 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
   };
 
   const handleAlarmPopupStyleChange = (style: AlarmPopupStyle) => {
-    setAlarmPopupStyle(style);
-    soundEngine.setAlarmPopupStyle(style);
+    const normalized = soundEngine.normalizeDisplayStyle(style);
+    setAlarmPopupStyle(normalized);
+    soundEngine.setNotificationDisplayStyle(normalized);
     haptics.toggle();
   };
 
-  const handlePreviewAlarmPip = () => {
+  const handlePopupCardLayoutChange = (layout: PopupCardLayout) => {
+    setPopupCardLayout(layout);
+    soundEngine.setPopupCardLayout(layout);
+    haptics.toggle();
+  };
+
+  const handlePreviewAlarmPip = async () => {
+    if (alarmPopupStyle === 'normal_panel') {
+      await notificationService.notify('🔔 Normal Panel Notification', {
+        body: 'Delivered cleanly to your phone notification panel without an in-app pop-up card.',
+        category: 'task',
+        notificationStyle: 'normal_panel',
+      });
+      setTestStatus('📲 Sent to phone notification panel (no in-app pop-up card).');
+      return;
+    }
+
+    // Trigger both phone-wide native notification/overlay AND live visual preview
+    notificationService.notify('⏰ Reminder Preview: YouTube Task', {
+      body: 'Search about what value I can provide on YouTube',
+      category: 'task',
+      scheduledTime: '09:00',
+      notificationStyle: alarmPopupStyle,
+      skipSound: true,
+    });
+
     window.dispatchEvent(
       new CustomEvent('jivanos_trigger_alarm', {
         detail: {
@@ -112,21 +148,23 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
           source: 'task',
           title: 'YouTube Task',
           subtitle: 'Search about what value I can provide on YouTube',
-          dueDateLabel: 'Yesterday, 9:00am - 9:20am',
+          dueDateLabel: 'Today, 9:00am - 9:20am',
           listIcon: '👋',
           listLabel: 'Welcome',
           dueTime: '09:00',
-          reminderType: 'alarm',
+          reminderType: 'notification',
+          notificationStyle: alarmPopupStyle,
+          forcePreview: true,
         },
       })
     );
     setTestStatus(
       `⏰ Triggered ${
-        alarmPopupStyle === 'ticktick_card'
-          ? 'TickTick Bottom Task Pop-Up Card'
-          : alarmPopupStyle === 'pip_card'
-            ? 'Floating PiP Alarm Card'
-            : 'Classic Top Alarm Banner'
+        alarmPopupStyle === 'dynamic_island'
+          ? 'Camera i-Land (Dynamic Pill)'
+          : alarmPopupStyle === 'notification_alert'
+            ? 'Notification Alert Banner'
+            : 'Pop-Up Card Notification'
       } preview!`
     );
   };
@@ -262,47 +300,53 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
             </div>
           </div>
 
-          {/* Active Alarm Floating PiP Card Option */}
+          {/* Phone Notification & Reminder Style Option */}
           <div className="space-y-3.5 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
-                    <PictureInPicture2 className="w-3.5 h-3.5 text-rose-500" />
-                    <span>Active Alarm Display Style</span>
+                    <PictureInPicture2 className="w-3.5 h-3.5 text-indigo-500" />
+                    <span>Phone Notification Display Type</span>
                   </label>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Choose TickTick Task Pop-Up Card, Draggable Floating PiP Card, or Top Banner
+                    Default is Normal Notification in your phone panel. Choose Pop-Up Card, Notification Alert, or Camera i-Land Pill when you want on-screen popups.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={handlePreviewAlarmPip}
-                  className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold transition cursor-pointer shrink-0"
+                  className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold transition cursor-pointer shrink-0"
                 >
-                  Preview Task Pop-Up
+                  Preview Style
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {[
                   {
-                    id: 'ticktick_card' as AlarmPopupStyle,
-                    name: 'TickTick Task Pop-Up',
-                    desc: 'Bottom-sheet task reminder card with schedule time, ◉ Focus, Snooze & Complete',
-                    badge: 'TickTick Card',
+                    id: 'normal_panel' as NotificationDisplayStyle,
+                    name: 'Normal Notification (Default)',
+                    desc: 'Appears quietly in your phone notification panel only — no in-app pop-up card',
+                    badge: 'Phone Panel • Default',
                   },
                   {
-                    id: 'pip_card' as AlarmPopupStyle,
-                    name: 'Floating PiP Alarm Card',
-                    desc: 'Draggable PiP monitor card with live active timer & minimize to pill',
-                    badge: 'PiP Active Card',
+                    id: 'popup_card' as NotificationDisplayStyle,
+                    name: 'Pop-Up Card Notification',
+                    desc: 'Interactive reminder card with Done, Skip & Snooze (works on phone & in-app)',
+                    badge: 'Pop-Up Card',
                   },
                   {
-                    id: 'classic_banner' as AlarmPopupStyle,
-                    name: 'Classic Top Banner',
-                    desc: 'Fixed top-center grouped alarm stack banner',
-                    badge: 'Top Banner',
+                    id: 'notification_alert' as NotificationDisplayStyle,
+                    name: 'Notification Alert',
+                    desc: 'Top heads-up notification alert banner with quick 1-tap actions',
+                    badge: 'Heads-Up Alert',
+                  },
+                  {
+                    id: 'dynamic_island' as NotificationDisplayStyle,
+                    name: 'Camera i-Land (Dynamic Pill)',
+                    desc: 'Expandable black pill around the top camera cutout with waveform & actions',
+                    badge: 'Camera i-Land Pill',
                   },
                 ].map(style => {
                   const isSelected = alarmPopupStyle === style.id;
@@ -313,15 +357,15 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
                       onClick={() => handleAlarmPopupStyleChange(style.id)}
                       className={`p-2.5 rounded-xl border text-left transition flex flex-col justify-between gap-1 cursor-pointer ${
                         isSelected
-                          ? 'border-rose-500 bg-rose-50/70 dark:bg-rose-950/40 ring-2 ring-rose-500/30'
+                          ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-2 ring-indigo-500/30'
                           : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60 hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">
+                        <span className="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">
                           {style.badge}
                         </span>
-                        {isSelected && <span className="w-2 h-2 rounded-full bg-rose-500" />}
+                        {isSelected && <span className="w-2 h-2 rounded-full bg-indigo-500" />}
                       </div>
                       <div>
                         <div className="text-xs font-bold text-slate-900 dark:text-white">
@@ -335,6 +379,62 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
                   );
                 })}
               </div>
+
+              {/* Optional sub-selector when Pop-Up Card is active: Bottom Sheet vs Draggable Floating PiP */}
+              {alarmPopupStyle === 'popup_card' && (
+                <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    Pop-Up Card Layout
+                  </span>
+                  <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-200/80 dark:bg-slate-900">
+                    {[
+                      { id: 'ticktick_card' as PopupCardLayout, label: 'Bottom Card' },
+                      { id: 'pip_card' as PopupCardLayout, label: 'Draggable PiP' },
+                    ].map(opt => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handlePopupCardLayoutChange(opt.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold transition cursor-pointer ${
+                          popupCardLayout === opt.id
+                            ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-2xs'
+                            : 'text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Phone-Wide Overlay Permission helper on Android APK */}
+              {notificationService.isNativePlatform() && alarmPopupStyle !== 'normal_panel' && (
+                <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
+                      Pop Over Other Phone Apps
+                    </div>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Allows Pop-Up Cards &amp; Camera i-Land Pill to appear on your phone even when JivanOS is closed.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await notificationService.requestPhoneOverlayPermission();
+                      setOverlayGranted(ok);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-xl text-[10.5px] font-bold shrink-0 transition cursor-pointer ${
+                      overlayGranted
+                        ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                    }`}
+                  >
+                    {overlayGranted ? 'Phone Overlay Active' : 'Allow Phone Overlay'}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 

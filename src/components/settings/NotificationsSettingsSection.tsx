@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
-  AlarmPopupStyle,
+  NotificationDisplayStyle,
   soundEngine,
 } from '../../utils/audio';
 import { haptics } from '../../utils/haptics';
@@ -24,8 +24,8 @@ export const NotificationsSettingsSection: React.FC<NotificationsSettingsSection
     pushNotification,
   } = useApp();
 
-  const [alarmPopupStyle, setAlarmPopupStyle] = useState<AlarmPopupStyle>(() =>
-    soundEngine.getAlarmPopupStyle()
+  const [alarmPopupStyle, setAlarmPopupStyle] = useState<NotificationDisplayStyle>(() =>
+    soundEngine.getNotificationDisplayStyle()
   );
   const [notifPermission, setNotifPermission] = useState<string>(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'default'
@@ -40,54 +40,84 @@ export const NotificationsSettingsSection: React.FC<NotificationsSettingsSection
 
   return (
     <div className="space-y-4 w-full min-w-0">
-      {/* Group 1: Alarm Overlay & Permissions */}
+      {/* Group 1: Phone Notification Style & Permissions */}
       <div className="rounded-[22px] bg-white dark:bg-zinc-900 border border-[#E5E7EB]/80 dark:border-zinc-800/90 overflow-hidden">
-        {/* Active Alarm Overlay Segmented Row */}
+        {/* Default Notification Delivery Style */}
         <div className="p-4 space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-[15px] font-medium text-slate-900 dark:text-zinc-100">
-              Active alarm display
-            </span>
+            <div>
+              <span className="text-[15px] font-medium text-slate-900 dark:text-zinc-100 block">
+                Notification display type
+              </span>
+              <span className="text-[11.5px] text-slate-500 dark:text-zinc-400">
+                {alarmPopupStyle === 'normal_panel'
+                  ? 'Normal Notification in phone panel (no in-app pop-up card)'
+                  : alarmPopupStyle === 'dynamic_island'
+                    ? 'Camera i-Land (Dynamic Pill) around top camera cutout'
+                    : alarmPopupStyle === 'notification_alert'
+                      ? 'Top heads-up Notification Alert banner'
+                      : 'Interactive Pop-Up Reminder Card'}
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => {
+                if (alarmPopupStyle === 'normal_panel') {
+                  notificationService.notify('🔔 Normal Phone Panel Notification', {
+                    body: 'Delivered to your phone notification panel without an in-app pop-up card.',
+                    category: 'task',
+                    notificationStyle: 'normal_panel',
+                  });
+                  return;
+                }
+                notificationService.notify('⏰ Sample Scheduled Reminder', {
+                  body: 'Tap Snooze, Skip, or Done directly from the notification',
+                  category: 'task',
+                  scheduledTime: '09:00',
+                  notificationStyle: alarmPopupStyle,
+                  skipSound: true,
+                });
                 window.dispatchEvent(
                   new CustomEvent('jivanos_trigger_alarm', {
                     detail: {
                       id: `settings_pip_alarm_${Date.now()}`,
                       source: 'task',
-                      title: 'Sample Scheduled Alarm',
-                      subtitle: 'Tap Snooze or Complete to dismiss',
+                      title: 'Sample Scheduled Reminder',
+                      subtitle: 'Tap Snooze, Skip, or Done to dismiss',
                       dueDateLabel: 'Today, 9:00 AM',
                       listIcon: '⏰',
                       listLabel: 'Reminders',
                       dueTime: '09:00',
-                      reminderType: 'alarm',
+                      reminderType: 'notification',
+                      notificationStyle: alarmPopupStyle,
+                      forcePreview: true,
                     },
                   })
                 );
               }}
-              className="text-xs font-semibold text-[#4F46E5] dark:text-indigo-400 hover:underline cursor-pointer"
+              className="text-xs font-semibold text-[#4F46E5] dark:text-indigo-400 hover:underline cursor-pointer shrink-0"
             >
-              Test alarm
+              Test style
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-slate-100 dark:bg-zinc-800">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-zinc-800">
             {[
-              { id: 'ticktick_card' as AlarmPopupStyle, label: 'Action Sheet' },
-              { id: 'pip_card' as AlarmPopupStyle, label: 'Floating PiP' },
-              { id: 'classic_banner' as AlarmPopupStyle, label: 'Top Banner' },
+              { id: 'normal_panel' as NotificationDisplayStyle, label: 'Phone Panel' },
+              { id: 'popup_card' as NotificationDisplayStyle, label: 'Pop-Up Card' },
+              { id: 'notification_alert' as NotificationDisplayStyle, label: 'Alert Banner' },
+              { id: 'dynamic_island' as NotificationDisplayStyle, label: 'Camera i-Land' },
             ].map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 onClick={() => {
-                  setAlarmPopupStyle(opt.id);
-                  soundEngine.setAlarmPopupStyle(opt.id);
+                  const normalized = soundEngine.normalizeDisplayStyle(opt.id);
+                  setAlarmPopupStyle(normalized);
+                  soundEngine.setNotificationDisplayStyle(normalized);
                   haptics.toggle();
                 }}
-                className={`min-h-[36px] px-2 rounded-full text-xs font-semibold transition cursor-pointer truncate ${
+                className={`min-h-[36px] px-2.5 rounded-xl text-xs font-semibold transition cursor-pointer truncate ${
                   alarmPopupStyle === opt.id
                     ? 'bg-white dark:bg-[#4F46E5] text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-600 dark:text-zinc-400'

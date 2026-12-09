@@ -26,7 +26,12 @@ import {
   Pill,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { soundEngine, AlarmPopupStyle } from '../../utils/audio';
+import {
+  soundEngine,
+  AlarmPopupStyle,
+  NotificationDisplayStyle,
+  PopupCardLayout,
+} from '../../utils/audio';
 import { formatLocalDate } from '../../utils/date';
 import { showAndroidToast } from '../common/AndroidToast';
 
@@ -42,6 +47,8 @@ export interface ActiveAlarmData {
   listIcon?: string;
   isRecurring?: boolean;
   reminderType: 'notification' | 'alarm';
+  notificationStyle?: NotificationDisplayStyle;
+  forcePreview?: boolean;
   rawId?: string;
   triggeredAtMs?: number;
 }
@@ -147,8 +154,12 @@ export const ActiveAlarmBanner: React.FC = () => {
   const [copiedQuoteId, setCopiedQuoteId] = useState<string | null>(null);
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
   const [alarmPopupStyle, setAlarmPopupStyle] = useState<AlarmPopupStyle>(() =>
-    soundEngine.getAlarmPopupStyle()
+    soundEngine.getNotificationDisplayStyle()
   );
+  const [popupCardLayout, setPopupCardLayout] = useState<PopupCardLayout>(() =>
+    soundEngine.getPopupCardLayout()
+  );
+  const [isIslandExpanded, setIsIslandExpanded] = useState<boolean>(true);
 
   // Floating PiP Alarm Card State
   const [pipMode, setPipMode] = useState<AlarmPiPSizeMode>('extended');
@@ -175,7 +186,8 @@ export const ActiveAlarmBanner: React.FC = () => {
   // Sync popup style preference
   useEffect(() => {
     const syncStyle = () => {
-      setAlarmPopupStyle(soundEngine.getAlarmPopupStyle());
+      setAlarmPopupStyle(soundEngine.getNotificationDisplayStyle());
+      setPopupCardLayout(soundEngine.getPopupCardLayout());
     };
     window.addEventListener('jivanos_popup_style_changed', syncStyle);
     return () => window.removeEventListener('jivanos_popup_style_changed', syncStyle);
@@ -187,11 +199,37 @@ export const ActiveAlarmBanner: React.FC = () => {
       const data = e.detail;
       if (!data || (data.reminderType !== 'alarm' && data.reminderType !== 'notification')) return;
 
+      const resolvedStyle = soundEngine.resolveEffectiveDisplayStyle(
+        data.notificationStyle,
+        data.reminderType
+      );
+
+      // Play chime regardless of whether it's normal phone panel or popup
+      soundEngine.resume();
+      if (data.reminderType === 'alarm') {
+        soundEngine.playAlarmChime();
+      } else if (data.source === 'medication') {
+        soundEngine.playPillChime();
+      } else if (data.source === 'water' || data.source === 'habit') {
+        soundEngine.playWaterChime();
+      } else {
+        soundEngine.playWaterDropNotification();
+      }
+
+      // CRITICAL: By default ('normal_panel'), normal notifications appear ONLY in the phone's notification panel
+      // and Notification Drawer — NEVER forcing an in-app pop-up card unless the user chose a pop-up style!
+      if (resolvedStyle === 'normal_panel' && data.reminderType !== 'alarm' && !data.forcePreview) {
+        return;
+      }
+
       const enriched: ActiveAlarmData = {
         ...data,
+        notificationStyle:
+          resolvedStyle === 'normal_panel' ? 'popup_card' : resolvedStyle,
         triggeredAtMs: data.triggeredAtMs || Date.now(),
       };
 
+      setIsIslandExpanded(true);
       setActiveAlerts(prev => {
         if (prev.some(alert => alert.id === enriched.id)) return prev;
         if (
@@ -208,17 +246,6 @@ export const ActiveAlarmBanner: React.FC = () => {
         if (prev.some(alert => alert.title === enriched.title && alert.dueTime === enriched.dueTime)) return prev;
         return [...prev, enriched];
       });
-
-      soundEngine.resume();
-      if (enriched.reminderType === 'alarm') {
-        soundEngine.playAlarmChime();
-      } else if (enriched.source === 'medication') {
-        soundEngine.playPillChime();
-      } else if (enriched.source === 'water' || enriched.source === 'habit') {
-        soundEngine.playWaterChime();
-      } else {
-        soundEngine.playWaterDropNotification();
-      }
     };
 
     window.addEventListener('jivanos_trigger_alarm' as any, handleTrigger);
@@ -609,10 +636,209 @@ export const ActiveAlarmBanner: React.FC = () => {
     return `${dayPrefix}, ${rawTime}`;
   };
 
+  const activeFocusAlert =
+    activeAlerts[Math.min(activePipIndex, activeAlerts.length - 1)] || activeAlerts[0];
+  const effectiveRenderStyle: NotificationDisplayStyle =
+    activeFocusAlert?.notificationStyle && activeFocusAlert.notificationStyle !== 'normal_panel'
+      ? activeFocusAlert.notificationStyle
+      : alarmPopupStyle === 'dynamic_island'
+        ? 'dynamic_island'
+        : alarmPopupStyle === 'notification_alert' || alarmPopupStyle === 'classic_banner'
+          ? 'notification_alert'
+          : 'popup_card';
+
   // ============================================================================
-  // MODE 0: TICKTICK BOTTOM-SHEET TASK REMINDER / ALARM POP-UP CARD (ticktick_card)
+  // MODE A: CAMERA i-LAND (DYNAMIC PILL) NOTIFICATION (dynamic_island)
+  // Top-center pitch-black hardware camera island capsule that expands smoothly
   // ============================================================================
-  if (alarmPopupStyle === 'ticktick_card') {
+  if (effectiveRenderStyle === 'dynamic_island') {
+    const currentAlert = activeFocusAlert;
+    const cfg = sourceConfig[currentAlert.source] || sourceConfig.task;
+    const catActions = getCategoryActions(currentAlert.source);
+    const isAlarmAlert = currentAlert.reminderType === 'alarm';
+    const elapsedStr = formatElapsedActive(currentAlert.triggeredAtMs);
+    const scheduleLabel = formatTickTickScheduleLabel(currentAlert);
+
+    return (
+      <div
+        data-no-drawer-swipe="true"
+        className="fixed top-2 left-1/2 -translate-x-1/2 z-[99999] pointer-events-auto select-none animate-in slide-in-from-top-4 fade-in duration-200"
+      >
+        {!isIslandExpanded ? (
+          /* Compact Camera Cutout Dynamic Pill */
+          <div
+            onClick={() => setIsIslandExpanded(true)}
+            className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-full bg-[#050507] text-white border border-white/15 shadow-[0_14px_36px_rgba(0,0,0,0.85)] ring-1 ring-indigo-500/35 cursor-pointer hover:scale-[1.02] transition-transform min-w-[230px] max-w-[92vw]"
+            title="Camera i-Land Dynamic Pill • Tap to expand actions"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${cfg.color}`}>
+                {isAlarmAlert ? <AlarmClock className="w-3.5 h-3.5 animate-bounce" /> : cfg.icon}
+              </span>
+              <span className="text-xs font-bold text-white truncate max-w-[155px]">
+                {currentAlert.title}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {/* Simulated Animated Waveform & Camera Cutout Dot */}
+              <span className="inline-flex items-end gap-0.5 h-3">
+                <span className="w-0.5 h-2 bg-indigo-400 rounded-full animate-pulse" />
+                <span className="w-0.5 h-3 bg-emerald-400 rounded-full animate-pulse" />
+                <span className="w-0.5 h-1.5 bg-sky-400 rounded-full animate-pulse" />
+              </span>
+              <span className="text-[10px] font-mono font-bold text-indigo-300 tabular-nums">
+                {currentAlert.dueTime || elapsedStr}
+              </span>
+            </div>
+          </div>
+        ) : (
+          /* Expanded Camera i-Land (Dynamic Pill) Capsule */
+          <div className="w-[93vw] max-w-[385px] rounded-[34px] bg-[#050507]/98 text-white border border-white/[0.12] shadow-[0_24px_65px_rgba(0,0,0,0.9)] ring-1 ring-indigo-500/30 backdrop-blur-2xl px-4.5 pt-3 pb-4 flex flex-col gap-2.5">
+            {/* Top Camera Cutout Pill Header */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${cfg.color} shadow-sm`}>
+                  {isAlarmAlert ? <AlarmClock className="w-3.5 h-3.5 animate-bounce" /> : cfg.icon}
+                </span>
+                <div className="flex flex-col min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-400">
+                      i-Land • {cfg.label}
+                    </span>
+                    <span className="text-[10px] font-mono text-zinc-400 truncate">
+                      {scheduleLabel}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Camera lens cutout indicator + Controls */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {activeAlerts.length > 1 && (
+                  <div className="flex items-center gap-0.5 bg-white/10 rounded-full px-1.5 py-0.5 text-[9.5px] font-bold text-zinc-300">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActivePipIndex(prev => (prev - 1 + activeAlerts.length) % activeAlerts.length)
+                      }
+                      className="hover:text-white cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3 h-3" />
+                    </button>
+                    <span>
+                      {activePipIndex + 1}/{activeAlerts.length}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActivePipIndex(prev => (prev + 1) % activeAlerts.length)}
+                      className="hover:text-white cursor-pointer"
+                    >
+                      <ChevronRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
+
+                {isAlarmAlert && (
+                  <button
+                    type="button"
+                    onClick={() => setIsMuted(!isMuted)}
+                    className="p-1 rounded-full bg-white/10 hover:bg-white/15 text-zinc-300 hover:text-white transition cursor-pointer"
+                    title={isMuted ? 'Unmute alarm' : 'Mute alarm'}
+                  >
+                    {isMuted ? (
+                      <VolumeX className="w-3.5 h-3.5 text-rose-400" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                    )}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsIslandExpanded(false)}
+                  className="p-1 rounded-full bg-white/10 hover:bg-white/15 text-zinc-400 hover:text-white transition cursor-pointer"
+                  title="Collapse to compact Camera Pill"
+                >
+                  <Minimize2 className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleDismiss(currentAlert.id)}
+                  className="p-1 rounded-full bg-white/10 hover:bg-rose-500/25 text-zinc-400 hover:text-rose-300 transition cursor-pointer"
+                  title="Dismiss"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Title & Subtitle */}
+            <div className="px-1">
+              <h3 className="text-[16px] sm:text-[17px] font-extrabold text-white tracking-tight leading-snug">
+                {currentAlert.title}
+              </h3>
+              {currentAlert.subtitle && (
+                <p className="text-[12.5px] text-zinc-400 leading-snug mt-0.5 line-clamp-2">
+                  {currentAlert.subtitle}
+                </p>
+              )}
+            </div>
+
+            {/* Quick Snooze Chips Row */}
+            <div className="flex items-center gap-1.5 px-0.5">
+              <span className="text-[10.5px] font-bold text-zinc-400 flex items-center gap-1 shrink-0">
+                <Clock className="w-3 h-3 text-indigo-400" />
+                Snooze
+              </span>
+              <div className="flex items-center gap-1 flex-1">
+                {catActions.snoozeMins.slice(0, 4).map(mins => (
+                  <button
+                    key={mins}
+                    type="button"
+                    onClick={() => handleSnooze(currentAlert.id, mins)}
+                    className="flex-1 py-1 px-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[11px] font-bold text-zinc-200 hover:text-indigo-300 transition cursor-pointer tabular-nums"
+                  >
+                    {mins === 60 ? '1h' : `${mins}m`}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Category-Aware Pill Action Buttons */}
+            <div className="grid grid-cols-2 gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => handleSkip(currentAlert)}
+                className="py-2 px-3 rounded-full bg-white/[0.09] hover:bg-white/[0.15] active:scale-[0.98] text-zinc-200 font-bold text-[12.5px] flex items-center justify-center gap-1.5 transition cursor-pointer"
+              >
+                <SkipForward className="w-3.5 h-3.5 text-zinc-400" />
+                <span>{catActions.skipLabel}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleMarkAsDone(currentAlert)}
+                className="py-2 px-3 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white font-bold text-[12.5px] flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/30 transition cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5 stroke-[2.6]" />
+                <span>{catActions.primaryLabel}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // MODE B: POP-UP REMINDER CARD (popup_card -> ticktick_card or pip_card)
+  // ============================================================================
+  if (
+    effectiveRenderStyle === 'popup_card' &&
+    popupCardLayout !== 'pip_card' &&
+    alarmPopupStyle !== 'pip_card'
+  ) {
     const currentAlert = activeAlerts[Math.min(activePipIndex, activeAlerts.length - 1)] || activeAlerts[0];
     const matchedTask =
       currentAlert.source === 'task' && currentAlert.rawId
@@ -870,9 +1096,12 @@ export const ActiveAlarmBanner: React.FC = () => {
   }
 
   // ============================================================================
-  // MODE 1: DRAGGABLE FLOATING PiP ALARM CARD (pip_card)
+  // MODE 1: DRAGGABLE FLOATING PiP ALARM CARD (pip_card variant of popup_card)
   // ============================================================================
-  if (alarmPopupStyle === 'pip_card') {
+  if (
+    effectiveRenderStyle === 'popup_card' &&
+    (popupCardLayout === 'pip_card' || alarmPopupStyle === 'pip_card')
+  ) {
     const currentAlert = activeAlerts[Math.min(activePipIndex, activeAlerts.length - 1)] || activeAlerts[0];
     const cfg = sourceConfig[currentAlert.source] || sourceConfig.task;
     const catActions = getCategoryActions(currentAlert.source);

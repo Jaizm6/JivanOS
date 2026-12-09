@@ -1,4 +1,4 @@
-import { soundEngine, AlarmToneType } from './audio';
+import { soundEngine, AlarmToneType, NotificationDisplayStyle } from './audio';
 
 export type NotificationPermissionStatus = 'default' | 'granted' | 'denied' | 'unsupported';
 
@@ -22,7 +22,46 @@ export interface ScheduledSystemReminder {
   targetTs: number;
   category: 'task' | 'medication' | 'habit' | 'bill' | 'schedule' | 'water';
   isAlarm?: boolean;
+  notificationStyle?: NotificationDisplayStyle;
   sound?: 'pill' | 'water' | 'task' | 'alarm' | 'drop' | 'drip';
+}
+
+interface JivanSystemNotificationsBridge {
+  checkOverlayPermission?: () => Promise<{ granted: boolean }>;
+  requestOverlayPermission?: () => Promise<{ granted: boolean }>;
+  syncReminders?: (options: {
+    notifications: Array<{
+      id: number;
+      title: string;
+      body: string;
+      category: string;
+      entityId?: string;
+      scheduledTime?: string;
+      notificationStyle: NotificationDisplayStyle;
+      isAlarm: boolean;
+      targetTs: number;
+    }>;
+  }) => Promise<{ scheduledCount: number }>;
+  showNow?: (options: {
+    id: number;
+    title: string;
+    body: string;
+    category: string;
+    entityId?: string;
+    scheduledTime?: string;
+    notificationStyle: NotificationDisplayStyle;
+    isAlarm: boolean;
+  }) => Promise<{ delivered: boolean }>;
+  consumePendingActions?: () => Promise<{
+    actions: Array<{
+      action: string;
+      entityId?: string;
+      taskId?: string;
+      category?: string;
+      scheduledTime?: string;
+    }>;
+  }>;
+  addListener?: (eventName: string, listenerFunc: (event: any) => void) => Promise<{ remove: () => void }>;
 }
 
 interface CapacitorLocalNotificationsPlugin {
@@ -58,6 +97,7 @@ interface CapacitorLocalNotificationsPlugin {
   addListener?: (eventName: string, listenerFunc: (event: any) => void) => Promise<{ remove: () => void }>;
 }
 
+const NORMAL_PANEL_CHANNEL_ID = 'jivanos_channel_normal_panel';
 const REMINDER_CHANNEL_ID = 'jivanos_reminders';
 const ALARM_CHANNEL_ID = 'jivanos_alarms';
 const TASK_ACTION_TYPE_ID = 'JIVAN_TASK_ACTIONS';
@@ -154,6 +194,7 @@ export class NotificationService {
 
       const handleWake = () => {
         soundEngine.resume();
+        this.flushPendingNativeActions();
         this.triggerCallbacks();
       };
       window.addEventListener('visibilitychange', handleWake);
@@ -195,21 +236,110 @@ export class NotificationService {
     return cap.Plugins?.LocalNotifications || null;
   }
 
+  private getSystemOverlayPlugin(): JivanSystemNotificationsBridge | null {
+    if (typeof window === 'undefined') return null;
+    const cap = (window as any).Capacitor;
+    if (!cap) return null;
+    const isNative = typeof cap.isNativePlatform === 'function' ? cap.isNativePlatform() : Boolean(cap.isNative);
+    if (!isNative) return null;
+    return cap.Plugins?.JivanSystemNotifications || null;
+  }
+
   isNativePlatform(): boolean {
-    return this.getNativePlugin() !== null;
+    return this.getNativePlugin() !== null || this.getSystemOverlayPlugin() !== null;
+  }
+
+  async hasPhoneOverlayPermission(): Promise<boolean> {
+    const sysPlugin = this.getSystemOverlayPlugin();
+    if (!sysPlugin || !sysPlugin.checkOverlayPermission) return false;
+    try {
+      const res = await sysPlugin.checkOverlayPermission();
+      return Boolean(res?.granted);
+    } catch {
+      return false;
+    }
+  }
+
+  async requestPhoneOverlayPermission(): Promise<boolean> {
+    const sysPlugin = this.getSystemOverlayPlugin();
+    if (!sysPlugin || !sysPlugin.requestOverlayPermission) return false;
+    try {
+      const res = await sysPlugin.requestOverlayPermission();
+      return Boolean(res?.granted);
+    } catch {
+      return false;
+    }
+  }
+
+  async flushPendingNativeActions() {
+    const sysPlugin = this.getSystemOverlayPlugin();
+    if (!sysPlugin || !sysPlugin.consumePendingActions) return;
+    try {
+      const res = await sysPlugin.consumePendingActions();
+      const list = res?.actions || [];
+      if (Array.isArray(list)) {
+        list.forEach(item => {
+          if (item && item.action) {
+            window.dispatchEvent(
+              new CustomEvent('jivanos_notification_action', {
+                detail: {
+                  action: item.action,
+                  entityId: item.entityId || item.taskId,
+                  taskId: item.taskId || item.entityId,
+                  category: item.category || 'task',
+                  scheduledTime: item.scheduledTime,
+                },
+              })
+            );
+          }
+        });
+      }
+    } catch {
+      // Ignore if not running inside native APK
+    }
   }
 
   private async initNativeCapacitorNotifications() {
     const plugin = this.getNativePlugin();
-    if (!plugin || this.nativeInitialized) return;
+    const sysPlugin = this.getSystemOverlayPlugin();
+    if ((!plugin && !sysPlugin) || this.nativeInitialized) return;
     this.nativeInitialized = true;
 
     try {
-      if (plugin.createChannel) {
+      if (sysPlugin) {
+        if (sysPlugin.addListener) {
+          await sysPlugin.addListener('reminderActionPerformed', (event: any) => {
+            if (!event?.action) return;
+            window.dispatchEvent(
+              new CustomEvent('jivanos_notification_action', {
+                detail: {
+                  action: event.action,
+                  entityId: event.entityId || event.taskId,
+                  taskId: event.taskId || event.entityId,
+                  category: event.category || 'task',
+                  scheduledTime: event.scheduledTime,
+                },
+              })
+            );
+          });
+        }
+        await this.flushPendingNativeActions();
+      }
+
+      if (plugin?.createChannel) {
+        await plugin.createChannel({
+          id: NORMAL_PANEL_CHANNEL_ID,
+          name: 'Normal Phone Panel Notifications',
+          description: 'Standard reminders delivered quietly to your phone notification panel',
+          importance: 3, // IMPORTANCE_DEFAULT (stays in phone notification panel without forced popup card)
+          visibility: 1,
+          vibration: true,
+          lights: true,
+        });
         await plugin.createChannel({
           id: REMINDER_CHANNEL_ID,
-          name: 'Task & Habit Reminders',
-          description: 'Scheduled task reminders, habits, hydration & bills',
+          name: 'Heads-Up & Pop-Up Reminder Alerts',
+          description: 'Heads-up banner and pop-up reminder alerts for tasks, habits, hydration & bills',
           importance: 5,
           visibility: 1,
           vibration: true,
@@ -502,6 +632,10 @@ export class NotificationService {
     this.syncedWebTimers.forEach(t => clearTimeout(t));
     this.syncedWebTimers.clear();
     upcoming.forEach(item => {
+      const effectiveStyle = soundEngine.resolveEffectiveDisplayStyle(
+        item.notificationStyle,
+        item.isAlarm ? 'alarm' : 'notification'
+      );
       const delayMs = item.targetTs - Date.now();
       if (delayMs > 0 && delayMs <= 24 * 60 * 60 * 1000) {
         const timer = setTimeout(() => {
@@ -516,6 +650,7 @@ export class NotificationService {
             category: item.category,
             sound: item.sound || (item.isAlarm ? 'alarm' : 'task'),
             isAlarm: item.isAlarm,
+            notificationStyle: effectiveStyle,
             skipSound: true,
           });
         }, delayMs);
@@ -523,7 +658,42 @@ export class NotificationService {
       }
     });
 
-    // 2. Sync native Android AlarmManager / LocalNotifications when running in Capacitor APK
+    // 2. Prefer JivanSystemNotificationsPlugin (phone-wide AlarmManager + Pop-Up Card / Dynamic Pill / Normal Panel)
+    const sysPlugin = this.getSystemOverlayPlugin();
+    if (sysPlugin && sysPlugin.syncReminders) {
+      try {
+        const plugin = this.getNativePlugin();
+        if (this.nativePermission !== 'granted' && plugin?.checkPermissions) {
+          const p = await plugin.checkPermissions();
+          if (p?.display === 'granted') {
+            this.nativePermission = 'granted';
+          }
+        }
+        const nativeItems = upcoming.map(item => {
+          const resolvedStyle = soundEngine.resolveEffectiveDisplayStyle(
+            item.notificationStyle,
+            item.isAlarm ? 'alarm' : 'notification'
+          );
+          return {
+            id: hashToInt32(item.id),
+            title: item.title,
+            body: item.body,
+            category: item.category,
+            entityId: item.entityId,
+            scheduledTime: item.scheduledTime,
+            notificationStyle: resolvedStyle,
+            isAlarm: Boolean(item.isAlarm),
+            targetTs: item.targetTs,
+          };
+        });
+        await sysPlugin.syncReminders({ notifications: nativeItems });
+        return;
+      } catch {
+        // Fall through to standard Capacitor LocalNotifications fallback
+      }
+    }
+
+    // 3. Fallback: Sync standard Capacitor LocalNotifications when running in Capacitor APK
     const plugin = this.getNativePlugin();
     if (!plugin || !plugin.schedule) return;
 
@@ -554,11 +724,20 @@ export class NotificationService {
 
       const mapped = upcoming.map(item => {
         const numId = hashToInt32(item.id);
+        const resolvedStyle = soundEngine.resolveEffectiveDisplayStyle(
+          item.notificationStyle,
+          item.isAlarm ? 'alarm' : 'notification'
+        );
+        const channelId = item.isAlarm
+          ? ALARM_CHANNEL_ID
+          : resolvedStyle === 'normal_panel'
+            ? NORMAL_PANEL_CHANNEL_ID
+            : REMINDER_CHANNEL_ID;
         return {
           id: numId,
           title: item.title,
           body: item.body,
-          channelId: item.isAlarm ? ALARM_CHANNEL_ID : REMINDER_CHANNEL_ID,
+          channelId,
           actionTypeId:
             item.entityId || item.category === 'water'
               ? getActionTypeIdForCategory(item.category)
@@ -568,6 +747,7 @@ export class NotificationService {
             entityId: item.entityId,
             scheduledTime: item.scheduledTime,
             category: item.category,
+            notificationStyle: resolvedStyle,
             isAlarm: Boolean(item.isAlarm),
           },
           schedule: {
@@ -599,12 +779,17 @@ export class NotificationService {
       vibrate?: boolean;
       category?: string;
       isAlarm?: boolean;
+      notificationStyle?: NotificationDisplayStyle;
       skipSound?: boolean;
     }
   ) {
     const category = options?.category || 'task';
     const resolvedEntityId = options?.entityId || options?.taskId;
     const soundAllowed = soundEngine.isSoundEnabled(category);
+    const resolvedStyle = soundEngine.resolveEffectiveDisplayStyle(
+      options?.notificationStyle,
+      options?.isAlarm ? 'alarm' : 'notification'
+    );
 
     // 1. Play synthetic audible alarm chime if enabled for this type
     if (soundAllowed && !options?.skipSound) {
@@ -624,7 +809,27 @@ export class NotificationService {
     const bodyText = options?.body || 'JivanOS Reminder';
     const tagStr = options?.tag || `alert_${Date.now()}`;
 
-    // 2. Native Android Capacitor System Notification (status bar + lock screen + heads-up banner)
+    // 2A. Native Android Phone-Wide Notification & System Overlay Bridge (JivanSystemNotificationsPlugin)
+    const sysPlugin = this.getSystemOverlayPlugin();
+    if (sysPlugin && sysPlugin.showNow) {
+      try {
+        await sysPlugin.showNow({
+          id: hashToInt32(tagStr),
+          title,
+          body: bodyText,
+          category,
+          entityId: resolvedEntityId,
+          scheduledTime: options?.scheduledTime,
+          notificationStyle: resolvedStyle,
+          isAlarm: Boolean(options?.isAlarm),
+        });
+        return;
+      } catch {
+        // Fall through to standard LocalNotifications plugin
+      }
+    }
+
+    // 2B. Native Android Capacitor System Notification (status bar + lock screen + heads-up banner)
     const plugin = this.getNativePlugin();
     if (plugin && plugin.schedule) {
       try {
@@ -633,13 +838,18 @@ export class NotificationService {
           this.nativePermission = perm?.display === 'granted' ? 'granted' : this.nativePermission;
         }
         if (this.nativePermission === 'granted') {
+          const channelId = options?.isAlarm
+            ? ALARM_CHANNEL_ID
+            : resolvedStyle === 'normal_panel'
+              ? NORMAL_PANEL_CHANNEL_ID
+              : REMINDER_CHANNEL_ID;
           await plugin.schedule({
             notifications: [
               {
                 id: hashToInt32(tagStr),
                 title,
                 body: bodyText,
-                channelId: options?.isAlarm ? ALARM_CHANNEL_ID : REMINDER_CHANNEL_ID,
+                channelId,
                 actionTypeId:
                   resolvedEntityId || category === 'water'
                     ? getActionTypeIdForCategory(category)
@@ -649,6 +859,7 @@ export class NotificationService {
                   entityId: resolvedEntityId,
                   scheduledTime: options?.scheduledTime,
                   category,
+                  notificationStyle: resolvedStyle,
                   isAlarm: Boolean(options?.isAlarm),
                 },
                 schedule: {
@@ -665,14 +876,15 @@ export class NotificationService {
       }
     }
 
-    // 3. Web / Android Chrome PWA System Notification via Service Worker (works outside the app!)
+    // 3. Web / Android Chrome PWA System Notification via Service Worker (works outside the app in phone notification panel!)
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      const isInteractiveBanner = resolvedStyle !== 'normal_panel' || Boolean(options?.isAlarm);
       const notifOptions: any = {
         body: bodyText,
         icon: options?.icon || '/pwa-192x192.png',
         badge: '/pwa-192x192.png',
         tag: tagStr,
-        requireInteraction: true,
+        requireInteraction: isInteractiveBanner,
         renotify: true,
         silent: false,
         // Strict zero-vibration rule for alarms
@@ -682,6 +894,7 @@ export class NotificationService {
           entityId: resolvedEntityId,
           scheduledTime: options?.scheduledTime,
           category,
+          notificationStyle: resolvedStyle,
           isAlarm: Boolean(options?.isAlarm),
           timestamp: Date.now(),
         },

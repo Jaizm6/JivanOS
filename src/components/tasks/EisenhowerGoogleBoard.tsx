@@ -392,7 +392,6 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = ({
 
   return (
     <div
-      data-no-drawer-swipe="true"
       className="flex flex-col flex-1 min-h-0 h-full w-full select-none relative space-y-1 overflow-hidden"
     >
       {/* Top Header: Ultra-compact, single-line (Layout Switch + Tasks Count + New Task) */}
@@ -672,7 +671,6 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = ({
       <div
         ref={carouselRef}
         onScroll={handleScroll}
-        data-no-drawer-swipe="true"
         className={
           focusedQuadId
             ? 'flex-1 min-h-0 flex flex-col w-full h-full overflow-hidden'

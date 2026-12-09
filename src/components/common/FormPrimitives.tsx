@@ -14,7 +14,7 @@ import {
   Trash2,
   Clock,
 } from 'lucide-react';
-import { ReminderType } from '../../types';
+import { ReminderType, NotificationDisplayStyle } from '../../types';
 import { getAvailableAccentColors } from '../../utils/activityStyles';
 import { useApp } from '../../context/AppContext';
 import { PetalShapeBadge, PetalExpressiveShape } from './PetalExpressive';
@@ -839,9 +839,91 @@ export const FormStylePopoverContent: React.FC<FormStylePopoverContentProps> = (
   );
 };
 
+export const NOTIFICATION_STYLE_OPTIONS: Array<{
+  id: NotificationDisplayStyle;
+  label: string;
+  shortLabel: string;
+  desc: string;
+}> = [
+  {
+    id: 'normal_panel',
+    label: 'Phone Panel (Default)',
+    shortLabel: 'Phone Panel',
+    desc: 'Standard phone shade only',
+  },
+  {
+    id: 'popup_card',
+    label: 'Pop-Up Card',
+    shortLabel: 'Pop-Up Card',
+    desc: 'Interactive card with actions',
+  },
+  {
+    id: 'notification_alert',
+    label: 'Notification Alert',
+    shortLabel: 'Alert Banner',
+    desc: 'Top heads-up alert banner',
+  },
+  {
+    id: 'dynamic_island',
+    label: 'Camera i-Land',
+    shortLabel: 'Camera i-Land',
+    desc: 'Dynamic pill at top cutout',
+  },
+];
+
+export const NotificationStyleSelector: React.FC<{
+  value: NotificationDisplayStyle;
+  onChange: (style: NotificationDisplayStyle) => void;
+  compact?: boolean;
+}> = ({ value, onChange, compact = false }) => {
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-1.5">
+        <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-400">
+          Phone Notification Type
+        </label>
+        <span className="text-[9.5px] font-semibold text-indigo-600 dark:text-indigo-400">
+          {NOTIFICATION_STYLE_OPTIONS.find(o => o.id === value)?.label || 'Phone Panel (Default)'}
+        </span>
+      </div>
+      <div className="grid grid-cols-2 gap-1.5">
+        {NOTIFICATION_STYLE_OPTIONS.map(opt => {
+          const isSelected = value === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              data-no-press-scale="true"
+              onClick={() => onChange(opt.id)}
+              className={`text-left px-2.5 ${compact ? 'py-1.5' : 'py-2'} rounded-[14px] transition-all cursor-pointer flex flex-col ${
+                isSelected
+                  ? 'bg-indigo-600 text-white shadow-xs ring-1 ring-indigo-500'
+                  : 'bg-[#f3f5fa] dark:bg-[#111116] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80'
+              }`}
+            >
+              <span className="text-[11px] font-bold leading-tight">
+                {compact ? opt.shortLabel : opt.label}
+              </span>
+              <span
+                className={`text-[9.5px] leading-tight mt-0.5 ${
+                  isSelected ? 'text-indigo-100' : 'text-zinc-400 dark:text-zinc-500'
+                }`}
+              >
+                {opt.desc}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 export interface CentralizedReminderPickerProps {
   reminderType: ReminderType;
   onChangeReminderType: (type: ReminderType) => void;
+  notificationStyle?: NotificationDisplayStyle;
+  onChangeNotificationStyle?: (style: NotificationDisplayStyle) => void;
   /** Mode 1: Relative offset ('none' | 'on_time' | '5m' | '15m' | '30m' | '1h' | '1d') */
   timingMode?: 'offset' | 'days_before' | 'daily_times' | 'none';
   reminderTiming?: string;
@@ -860,6 +942,8 @@ export interface CentralizedReminderPickerProps {
 export const CentralizedReminderPicker: React.FC<CentralizedReminderPickerProps> = ({
   reminderType,
   onChangeReminderType,
+  notificationStyle,
+  onChangeNotificationStyle,
   timingMode = 'offset',
   reminderTiming = '15m',
   onChangeReminderTiming,
@@ -872,6 +956,8 @@ export const CentralizedReminderPicker: React.FC<CentralizedReminderPickerProps>
 }) => {
   const { soundEngine } = useApp();
   const [newTimeSlot, setNewTimeSlot] = React.useState('09:00');
+  const effectiveStyle: NotificationDisplayStyle =
+    notificationStyle || soundEngine.getNotificationDisplayStyle();
 
   const handleTestAlert = () => {
     const activeType = reminderType === 'none' ? 'notification' : reminderType;
@@ -879,6 +965,19 @@ export const CentralizedReminderPicker: React.FC<CentralizedReminderPickerProps>
       soundEngine.playAlarmChime('urgent');
     } else {
       soundEngine.playSuccessChime();
+    }
+    if (effectiveStyle === 'normal_panel' && activeType !== 'alarm') {
+      window.dispatchEvent(
+        new CustomEvent('jivanos_push_toast', {
+          detail: {
+            title: `🔔 Phone Panel Preview: ${testTitle || 'Sample Reminder'}`,
+            body: 'Delivered to your phone notification panel without an in-app pop-up card.',
+            category: testCategory,
+            sound: 'task',
+          },
+        })
+      );
+      return;
     }
     window.dispatchEvent(
       new CustomEvent('jivanos_trigger_alarm', {
@@ -891,6 +990,8 @@ export const CentralizedReminderPicker: React.FC<CentralizedReminderPickerProps>
               ? 'Persistent Alarm Ringing (Test)'
               : 'Standard Notification Chime (Test)',
           reminderType: activeType,
+          notificationStyle: effectiveStyle,
+          forcePreview: true,
         },
       })
     );
@@ -927,7 +1028,7 @@ export const CentralizedReminderPicker: React.FC<CentralizedReminderPickerProps>
             {
               id: 'notification' as ReminderType,
               label: 'Chime',
-              desc: 'Banner + beep',
+              desc: 'Phone notify',
               icon: <Bell size={15} />,
               activeClass:
                 'bg-indigo-600 text-white shadow-xs',
@@ -971,6 +1072,13 @@ export const CentralizedReminderPicker: React.FC<CentralizedReminderPickerProps>
           })}
         </div>
       </div>
+
+      {reminderType !== 'none' && onChangeNotificationStyle && (
+        <NotificationStyleSelector
+          value={effectiveStyle}
+          onChange={onChangeNotificationStyle}
+        />
+      )}
 
       {/* 2. Timing Configuration based on Domain Mode (Stable container prevents jump when Silent is toggled) */}
       {(timingMode === 'offset' || timingMode === 'daily_times') && reminderType === 'none' && (

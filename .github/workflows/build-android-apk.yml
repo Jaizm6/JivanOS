@@ -199,6 +199,8 @@ jobs:
           cp "$GITHUB_WORKSPACE/android-native/DropboxAuth.kt" "$JAVA_PKG_DIR/DropboxAuth.kt"
           cp "$GITHUB_WORKSPACE/android-native/DropboxSyncProvider.kt" "$JAVA_PKG_DIR/DropboxSyncProvider.kt"
           cp "$GITHUB_WORKSPACE/android-native/SyncProvider.kt" "$JAVA_PKG_DIR/SyncProvider.kt"
+          cp "$GITHUB_WORKSPACE/android-native/JivanNotificationReceiver.java" "$JAVA_PKG_DIR/JivanNotificationReceiver.java"
+          cp "$GITHUB_WORKSPACE/android-native/JivanSystemNotificationsPlugin.java" "$JAVA_PKG_DIR/JivanSystemNotificationsPlugin.java"
           cp "$GITHUB_WORKSPACE/android-native/MainActivity.java" "$JAVA_PKG_DIR/MainActivity.java"
           mkdir -p "/tmp/cap-project/android/app/src/main/res/xml"
           cp "$GITHUB_WORKSPACE/android-native/file_paths.xml" "/tmp/cap-project/android/app/src/main/res/xml/file_paths.xml"
@@ -294,9 +296,9 @@ jobs:
 
           MANIFEST="/tmp/cap-project/android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
-            sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n    <application|g' "$MANIFEST"
+            sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n    <application|g' "$MANIFEST"
 
-            # Enforce allowBackup="false" and register Dropbox OAuth2 PKCE Redirect Activity (db-7vi2yjqec4ezw1q://2/token)
+            # Enforce allowBackup="false", register Dropbox OAuth2 PKCE Redirect Activity, and register JivanNotificationReceiver for phone-wide reminders
             node -e '
               const fs = require("fs");
               const manifestPath = "/tmp/cap-project/android/app/src/main/AndroidManifest.xml";
@@ -328,8 +330,22 @@ jobs:
                 ].join("\n");
                 xml = xml.replace("</application>", dropboxActivity + "\n    </application>");
               }
+              if (!xml.includes("com.jaiz.jivanos.JivanNotificationReceiver")) {
+                const notifReceiver = [
+                  "        <receiver",
+                  "            android:name=\"com.jaiz.jivanos.JivanNotificationReceiver\"",
+                  "            android:enabled=\"true\"",
+                  "            android:exported=\"false\">",
+                  "            <intent-filter>",
+                  "                <action android:name=\"com.jaiz.jivanos.ACTION_TRIGGER_REMINDER\" />",
+                  "                <action android:name=\"com.jaiz.jivanos.ACTION_PERFORM_REMINDER_CTA\" />",
+                  "            </intent-filter>",
+                  "        </receiver>"
+                ].join("\n");
+                xml = xml.replace("</application>", notifReceiver + "\n    </application>");
+              }
               fs.writeFileSync(manifestPath, xml, "utf8");
-              console.log("Enforced allowBackup=false and registered Dropbox AuthActivity in AndroidManifest.xml");
+              console.log("Enforced allowBackup=false, registered Dropbox AuthActivity and JivanNotificationReceiver in AndroidManifest.xml");
             '
           fi
 

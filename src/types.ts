@@ -30,6 +30,11 @@ export type ActiveTab =
   | 'dashboard';
 
 export type ReminderType = 'none' | 'notification' | 'alarm';
+export type NotificationDisplayStyle =
+  | 'normal_panel'
+  | 'popup_card'
+  | 'notification_alert'
+  | 'dynamic_island';
 
 export type NotificationSoundType =
   | 'tick'
@@ -144,6 +149,7 @@ export interface ScheduleItem {
   location?: string;
   isAllDay?: boolean;
   reminderType?: ReminderType;
+  notificationStyle?: NotificationDisplayStyle;
   reminderTiming?: string;
   repeatType?: string; // 'none' | 'daily' | 'weekdays' | 'weekly' | 'biweekly' | 'monthly' | 'yearly'
   repeatUntil?: string; // 'forever' | '1_month' | '3_months' | '6_months' | '1_year'
@@ -189,6 +195,7 @@ export interface DoseSchedule {
   time: string; // "08:00"
   label: string; // "Morning Dose"
   reminderType?: ReminderType;
+  notificationStyle?: NotificationDisplayStyle;
 }
 
 export interface DoseLog {
@@ -228,6 +235,7 @@ export interface Medication {
   archived?: boolean;
   archivedAt?: string;
   reminderType?: ReminderType;
+  notificationStyle?: NotificationDisplayStyle;
   customDateTimes?: MedicationCustomDateTime[];
   updatedAt?: string;
 }
@@ -271,6 +279,7 @@ export interface TaskAlert {
   label?: string;
   triggered?: boolean;
   reminderType?: ReminderType;
+  notificationStyle?: NotificationDisplayStyle;
 }
 
 export interface ListGroup {
@@ -384,6 +393,7 @@ export interface TaskItem {
   endDate?: string; // Optional specific recurrence end date
   recurringReminder?: boolean;
   reminderType?: ReminderType;
+  notificationStyle?: NotificationDisplayStyle;
   reminderTiming?: 'on_time' | '5m' | '10m' | '15m' | '30m' | '1h' | '1d' | 'custom';
   alerts?: TaskAlert[];
   tags?: string[];
@@ -434,6 +444,7 @@ export interface RoutineItem {
   tags?: string[];
   reminderTime?: string;
   reminderType?: ReminderType;
+  notificationStyle?: NotificationDisplayStyle;
   timerMinutes?: number;
   notes?: string;
   subSteps?: HabitStep[];
@@ -476,6 +487,7 @@ export interface Habit {
   reminderTime?: string;
   reminderTimes?: string[];
   reminderType?: ReminderType;
+  notificationStyle?: NotificationDisplayStyle;
   timerMinutes?: number; // Optional duration (e.g. 15m meditation)
   durationMinutes?: number; // e.g. 30 min
   currentStreak: number;
@@ -591,6 +603,7 @@ export interface Bill {
   notes?: string;
   reminderDaysBefore: number;
   reminderType?: ReminderType;
+  notificationStyle?: NotificationDisplayStyle;
   paymentHistory: BillPaymentRecord[];
   color: string;
   fontColor?: string;

@@ -20,6 +20,7 @@ import {
   MedicationFrequency,
   DoseSchedule,
   ReminderType,
+  NotificationDisplayStyle,
 } from '../../types';
 import { useApp } from '../../context/AppContext';
 import {
@@ -29,6 +30,7 @@ import {
   FormSectionGroup,
   FormDisclosureRow,
   FormStylePopoverContent,
+  NotificationStyleSelector,
 } from '../common/FormPrimitives';
 import { getPetalGroupRadiusClass } from '../common/PetalExpressive';
 
@@ -109,6 +111,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   const [startDate, setStartDate] = useState(getTodayStr());
   const [endDate, setEndDate] = useState('');
   const [reminderType, setReminderType] = useState<ReminderType>('notification');
+  const [notificationStyle, setNotificationStyle] = useState<NotificationDisplayStyle>('normal_panel');
 
   const [activePopup, setActivePopup] = useState<
     null | 'styling' | 'dosage' | 'frequency' | 'schedule' | 'inventory'
@@ -136,6 +139,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       setStartDate(editingMed.startDate || getTodayStr());
       setEndDate(editingMed.endDate || '');
       setReminderType(editingMed.reminderType || 'notification');
+      setNotificationStyle(editingMed.notificationStyle || 'normal_panel');
     } else {
       setName('');
       setDosage('1 tablet');
@@ -151,6 +155,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       setStartDate(getTodayStr());
       setEndDate('');
       setReminderType('notification');
+      setNotificationStyle('normal_panel');
     }
     setActivePopup(null);
     setConfirmDelete(false);
@@ -190,6 +195,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
     const normalizedSchedules = schedules.map(s => ({
       ...s,
       reminderType,
+      notificationStyle,
     }));
 
     const payload = {
@@ -208,6 +214,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       endDate: endDate || undefined,
       active: editingMed ? editingMed.active : true,
       reminderType,
+      notificationStyle,
     };
 
     if (editingMed) {
@@ -228,6 +235,19 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
     } else {
       soundEngine.playSuccessChime();
     }
+    if (notificationStyle === 'normal_panel' && activeType !== 'alarm') {
+      window.dispatchEvent(
+        new CustomEvent('jivanos_push_toast', {
+          detail: {
+            title: `💊 Phone Panel Preview: ${name || 'Medication'}`,
+            body: `${dosage} · ${instructions} (Delivered to phone notification panel)`,
+            category: 'medication',
+            sound: 'medication',
+          },
+        })
+      );
+      return;
+    }
     window.dispatchEvent(
       new CustomEvent('jivanos_trigger_alarm', {
         detail: {
@@ -236,6 +256,8 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
           title: `Time for ${name || 'Medication'}`,
           subtitle: `${dosage} · ${instructions}`,
           reminderType: activeType,
+          notificationStyle,
+          forcePreview: true,
         },
       })
     );
@@ -799,6 +821,13 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
               })}
             </div>
           </div>
+
+          {reminderType !== 'none' && (
+            <NotificationStyleSelector
+              value={notificationStyle}
+              onChange={setNotificationStyle}
+            />
+          )}
 
           {/* Dose Time Slots */}
           <div className="space-y-2.5">

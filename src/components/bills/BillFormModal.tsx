@@ -19,7 +19,7 @@ import {
   Globe,
   Clock,
 } from 'lucide-react';
-import { Bill, BillCategory, BillRecurring, ReminderType } from '../../types';
+import { Bill, BillCategory, BillRecurring, ReminderType, NotificationDisplayStyle } from '../../types';
 import { useApp } from '../../context/AppContext';
 import {
   UnifiedFormModal,
@@ -131,6 +131,7 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
   const [notes, setNotes] = useState('');
   const [reminderDaysBefore, setReminderDaysBefore] = useState(3);
   const [reminderType, setReminderType] = useState<ReminderType>('notification');
+  const [notificationStyle, setNotificationStyle] = useState<NotificationDisplayStyle>('normal_panel');
   const [color, setColor] = useState('#2563eb');
   const [fontColor, setFontColor] = useState('');
   const [fontType, setFontType] = useState<'sans' | 'mono' | 'serif' | 'rounded'>('sans');
@@ -157,6 +158,7 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
       setNotes(editingBill.notes || '');
       setReminderDaysBefore(editingBill.reminderDaysBefore ?? 3);
       setReminderType(editingBill.reminderType || 'notification');
+      setNotificationStyle(editingBill.notificationStyle || 'normal_panel');
       setColor(editingBill.color || BILL_CATEGORIES[editingBill.category]?.defaultColor || '#2563eb');
       setFontColor(editingBill.fontColor || '');
       setFontType(editingBill.fontType || 'sans');
@@ -175,6 +177,7 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
       setNotes('');
       setReminderDaysBefore(3);
       setReminderType('notification');
+      setNotificationStyle('normal_panel');
       setColor(BILL_CATEGORIES[initialCategory || 'credit_card']?.defaultColor || '#2563eb');
       setFontColor('');
       setFontType('sans');
@@ -221,6 +224,7 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
       notes: notes.trim() || undefined,
       reminderDaysBefore,
       reminderType,
+      notificationStyle,
       color,
       fontColor: fontColor || undefined,
       fontType,
@@ -664,6 +668,8 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
         <CentralizedReminderPicker
           reminderType={reminderType}
           onChangeReminderType={setReminderType}
+          notificationStyle={notificationStyle}
+          onChangeNotificationStyle={setNotificationStyle}
           timingMode="days_before"
           daysBefore={reminderDaysBefore}
           onChangeDaysBefore={setReminderDaysBefore}

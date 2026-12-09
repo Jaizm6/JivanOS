@@ -7,10 +7,20 @@
  * 100% offline, zero external dependencies, instantaneous Web Audio API synthesis.
  */
 
-import { AlarmToneType, NotificationSoundType, EventSoundCategory } from '../types';
+import {
+  AlarmToneType,
+  NotificationSoundType,
+  EventSoundCategory,
+  NotificationDisplayStyle,
+} from '../types';
 import { haptics } from './haptics';
 
-export type { AlarmToneType, NotificationSoundType, EventSoundCategory };
+export type {
+  AlarmToneType,
+  NotificationSoundType,
+  EventSoundCategory,
+  NotificationDisplayStyle,
+};
 
 export interface SoundOption<T> {
   id: T;
@@ -432,7 +442,13 @@ export const ALARM_TONE_OPTIONS: SoundOption<AlarmToneType>[] = [
   },
 ];
 
-export type AlarmPopupStyle = 'ticktick_card' | 'pip_card' | 'classic_banner';
+export type PopupCardLayout = 'ticktick_card' | 'pip_card';
+
+export type AlarmPopupStyle =
+  | NotificationDisplayStyle
+  | 'ticktick_card'
+  | 'pip_card'
+  | 'classic_banner';
 
 export class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -440,7 +456,9 @@ export class SoundEngine {
   private masterVolume = 0.8;
   private currentAlarmTone: AlarmToneType = 'classic_phone';
   private currentNotificationSound: NotificationSoundType = 'tick';
-  private alarmPopupStyle: AlarmPopupStyle = 'ticktick_card';
+  // Default is 'normal_panel' (phone notification panel only, never blocking the in-app view with a popup card)
+  private notificationDisplayStyle: NotificationDisplayStyle = 'normal_panel';
+  private popupCardLayout: PopupCardLayout = 'ticktick_card';
 
   private eventSounds: Record<EventSoundCategory, string> = {
     task_complete: 'tick',
@@ -498,13 +516,19 @@ export class SoundEngine {
         } catch {}
       }
 
-      const savedAlarmPopup = localStorage.getItem('jivanos_alarm_popup_style_v2') as AlarmPopupStyle | null;
+      const savedStyleV3 = localStorage.getItem('jivanos_notif_display_style_v3');
       if (
-        savedAlarmPopup === 'ticktick_card' ||
-        savedAlarmPopup === 'pip_card' ||
-        savedAlarmPopup === 'classic_banner'
+        savedStyleV3 === 'normal_panel' ||
+        savedStyleV3 === 'popup_card' ||
+        savedStyleV3 === 'notification_alert' ||
+        savedStyleV3 === 'dynamic_island'
       ) {
-        this.alarmPopupStyle = savedAlarmPopup;
+        this.notificationDisplayStyle = savedStyleV3;
+      }
+
+      const savedCardLayout = localStorage.getItem('jivanos_popup_card_layout_v1');
+      if (savedCardLayout === 'ticktick_card' || savedCardLayout === 'pip_card') {
+        this.popupCardLayout = savedCardLayout;
       }
 
       const savedSnooze = localStorage.getItem('jivanos_alarm_snooze_options');
@@ -689,17 +713,76 @@ export class SoundEngine {
     }
   }
 
-  // Alarm Pop-Up Style Controls
-  getAlarmPopupStyle(): AlarmPopupStyle {
-    return this.alarmPopupStyle;
+  normalizeDisplayStyle(style?: string | null): NotificationDisplayStyle {
+    if (style === 'ticktick_card' || style === 'pip_card' || style === 'popup_card') {
+      return 'popup_card';
+    }
+    if (style === 'classic_banner' || style === 'notification_alert') {
+      return 'notification_alert';
+    }
+    if (style === 'dynamic_island') {
+      return 'dynamic_island';
+    }
+    return 'normal_panel';
+  }
+
+  // Primary Global Notification Delivery Style (default: 'normal_panel')
+  getNotificationDisplayStyle(): NotificationDisplayStyle {
+    return this.notificationDisplayStyle;
+  }
+
+  setNotificationDisplayStyle(style: AlarmPopupStyle) {
+    const normalized = this.normalizeDisplayStyle(style);
+    if (style === 'ticktick_card' || style === 'pip_card') {
+      this.setPopupCardLayout(style);
+    }
+    this.notificationDisplayStyle = normalized;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('jivanos_notif_display_style_v3', normalized);
+      window.dispatchEvent(new CustomEvent('jivanos_popup_style_changed'));
+    }
+  }
+
+  getPopupCardLayout(): PopupCardLayout {
+    return this.popupCardLayout;
+  }
+
+  setPopupCardLayout(layout: PopupCardLayout) {
+    this.popupCardLayout = layout;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('jivanos_popup_card_layout_v1', layout);
+      window.dispatchEvent(new CustomEvent('jivanos_popup_style_changed'));
+    }
+  }
+
+  /**
+   * Resolves how a reminder should be presented:
+   * - Normal notifications default to 'normal_panel' (phone notification panel only, no in-app popup card)
+   *   unless user selected a popup style globally or on this specific item.
+   * - Explicit 'alarm' reminders use item style if set, else global style (upgraded to 'popup_card' if global is 'normal_panel'
+   *   so explicit alarms still surface controls to mute/dismiss/snooze).
+   */
+  resolveEffectiveDisplayStyle(
+    itemStyle?: NotificationDisplayStyle | null,
+    reminderType: 'notification' | 'alarm' | 'none' = 'notification'
+  ): NotificationDisplayStyle {
+    if (itemStyle) {
+      return this.normalizeDisplayStyle(itemStyle);
+    }
+    const globalStyle = this.notificationDisplayStyle;
+    if (reminderType === 'alarm' && globalStyle === 'normal_panel') {
+      return 'popup_card';
+    }
+    return globalStyle;
+  }
+
+  // Backward-compatible aliases
+  getAlarmPopupStyle(): NotificationDisplayStyle {
+    return this.getNotificationDisplayStyle();
   }
 
   setAlarmPopupStyle(style: AlarmPopupStyle) {
-    this.alarmPopupStyle = style;
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('jivanos_alarm_popup_style_v2', style);
-      window.dispatchEvent(new CustomEvent('jivanos_popup_style_changed'));
-    }
+    this.setNotificationDisplayStyle(style);
   }
 
   /* ========================================================================
