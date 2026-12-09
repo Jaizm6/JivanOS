@@ -20,19 +20,23 @@ import {
   Maximize2,
   ExternalLink,
   PictureInPicture2,
-  RefreshCw,
   Repeat,
+  Droplets,
+  SkipForward,
+  Pill,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { soundEngine, AlarmPopupStyle } from '../../utils/audio';
 import { formatLocalDate } from '../../utils/date';
+import { showAndroidToast } from '../common/AndroidToast';
 
 export interface ActiveAlarmData {
   id: string;
-  source: 'task' | 'medication' | 'bill' | 'habit' | 'schedule' | 'quote';
+  source: 'task' | 'medication' | 'bill' | 'habit' | 'schedule' | 'water' | 'quote';
   title: string;
   subtitle?: string;
   dueTime?: string;
+  scheduledTime?: string;
   dueDateLabel?: string;
   listLabel?: string;
   listIcon?: string;
@@ -41,6 +45,84 @@ export interface ActiveAlarmData {
   rawId?: string;
   triggeredAtMs?: number;
 }
+
+interface CategoryActionProfile {
+  primaryLabel: string;
+  primaryShortLabel: string;
+  skipLabel: string;
+  snoozeMins: number[];
+  doneToast: string;
+  skipToast: string;
+}
+
+const getCategoryActions = (source: ActiveAlarmData['source']): CategoryActionProfile => {
+  switch (source) {
+    case 'medication':
+      return {
+        primaryLabel: 'Taken',
+        primaryShortLabel: 'Taken',
+        skipLabel: 'Skip Dose',
+        snoozeMins: [5, 10, 15, 30],
+        doneToast: 'Medication logged as taken',
+        skipToast: 'Medication dose skipped',
+      };
+    case 'habit':
+      return {
+        primaryLabel: 'Done',
+        primaryShortLabel: 'Done',
+        skipLabel: 'Skip Today',
+        snoozeMins: [5, 10, 15, 30, 60],
+        doneToast: 'Habit completed for today',
+        skipToast: 'Habit skipped for today',
+      };
+    case 'bill':
+      return {
+        primaryLabel: 'Mark Paid',
+        primaryShortLabel: 'Paid',
+        skipLabel: 'Skip',
+        snoozeMins: [10, 30, 60],
+        doneToast: 'Bill marked as paid',
+        skipToast: 'Bill reminder skipped',
+      };
+    case 'water':
+      return {
+        primaryLabel: '+250 ml',
+        primaryShortLabel: '+250ml',
+        skipLabel: 'Skip',
+        snoozeMins: [10, 15, 30, 60],
+        doneToast: '+250 ml water logged',
+        skipToast: 'Hydration reminder skipped',
+      };
+    case 'schedule':
+      return {
+        primaryLabel: 'Done',
+        primaryShortLabel: 'Done',
+        skipLabel: 'Skip',
+        snoozeMins: [5, 10, 15, 30],
+        doneToast: 'Timeline item completed',
+        skipToast: 'Timeline item skipped',
+      };
+    case 'quote':
+      return {
+        primaryLabel: 'Got it',
+        primaryShortLabel: 'Got it',
+        skipLabel: 'Dismiss',
+        snoozeMins: [10, 30, 60],
+        doneToast: 'Saved for today',
+        skipToast: 'Dismissed',
+      };
+    case 'task':
+    default:
+      return {
+        primaryLabel: 'Done',
+        primaryShortLabel: 'Done',
+        skipLabel: 'Skip',
+        snoozeMins: [5, 10, 15, 30, 60],
+        doneToast: 'Task marked done',
+        skipToast: 'Task moved to tomorrow',
+      };
+  }
+};
 
 type AlarmPiPSizeMode = 'extended' | 'compact' | 'mini';
 
@@ -53,6 +135,8 @@ export const ActiveAlarmBanner: React.FC = () => {
     toggleHabitDay,
     markBillPaid,
     toggleScheduleItem,
+    logDose,
+    addWater,
     recordAlarmHistory,
     setActiveTab,
     startPomodoro,
@@ -65,7 +149,6 @@ export const ActiveAlarmBanner: React.FC = () => {
   const [alarmPopupStyle, setAlarmPopupStyle] = useState<AlarmPopupStyle>(() =>
     soundEngine.getAlarmPopupStyle()
   );
-  const [showSnoozePicker, setShowSnoozePicker] = useState(false);
 
   // Floating PiP Alarm Card State
   const [pipMode, setPipMode] = useState<AlarmPiPSizeMode>('extended');
@@ -98,11 +181,11 @@ export const ActiveAlarmBanner: React.FC = () => {
     return () => window.removeEventListener('jivanos_popup_style_changed', syncStyle);
   }, []);
 
-  // Listen for custom trigger events across the entire application
+  // Listen for custom trigger events across the entire application (both Alarms and Scheduled Notifications)
   useEffect(() => {
     const handleTrigger = (e: CustomEvent<ActiveAlarmData>) => {
       const data = e.detail;
-      if (!data || data.reminderType !== 'alarm') return;
+      if (!data || (data.reminderType !== 'alarm' && data.reminderType !== 'notification')) return;
 
       const enriched: ActiveAlarmData = {
         ...data,
@@ -111,13 +194,31 @@ export const ActiveAlarmBanner: React.FC = () => {
 
       setActiveAlerts(prev => {
         if (prev.some(alert => alert.id === enriched.id)) return prev;
-        if (enriched.rawId && prev.some(alert => alert.rawId === enriched.rawId)) return prev;
+        if (
+          enriched.rawId &&
+          prev.some(
+            alert =>
+              alert.rawId === enriched.rawId &&
+              alert.source === enriched.source &&
+              alert.dueTime === enriched.dueTime
+          )
+        ) {
+          return prev;
+        }
         if (prev.some(alert => alert.title === enriched.title && alert.dueTime === enriched.dueTime)) return prev;
         return [...prev, enriched];
       });
 
       soundEngine.resume();
-      soundEngine.playAlarmChime();
+      if (enriched.reminderType === 'alarm') {
+        soundEngine.playAlarmChime();
+      } else if (enriched.source === 'medication') {
+        soundEngine.playPillChime();
+      } else if (enriched.source === 'water' || enriched.source === 'habit') {
+        soundEngine.playWaterChime();
+      } else {
+        soundEngine.playWaterDropNotification();
+      }
     };
 
     window.addEventListener('jivanos_trigger_alarm' as any, handleTrigger);
@@ -135,10 +236,12 @@ export const ActiveAlarmBanner: React.FC = () => {
     return () => clearInterval(t);
   }, [activeAlerts.length]);
 
-  // Manage continuous audio ticker if there are active alarms and not muted (NO vibration)
+  const hasLoopingAlarm = activeAlerts.some(a => a.reminderType === 'alarm');
+
+  // Manage continuous audio ticker ONLY when there is at least one active alarm and not muted (STRICT ZERO VIBRATION)
   useEffect(() => {
     clearInterval(audioIntervalRef.current);
-    if (activeAlerts.length > 0 && !isMuted) {
+    if (hasLoopingAlarm && !isMuted) {
       audioIntervalRef.current = setInterval(() => {
         soundEngine.playAlarmChime();
       }, 4000);
@@ -146,7 +249,7 @@ export const ActiveAlarmBanner: React.FC = () => {
     return () => {
       clearInterval(audioIntervalRef.current);
     };
-  }, [activeAlerts.length, isMuted]);
+  }, [hasLoopingAlarm, isMuted]);
 
   // Keep PiP index in bounds when alerts change
   useEffect(() => {
@@ -224,12 +327,15 @@ export const ActiveAlarmBanner: React.FC = () => {
   }, [isDraggingPip]);
 
   const stopAudioIfEmpty = (remainingAlerts: ActiveAlarmData[]) => {
-    if (remainingAlerts.length === 0) {
+    if (!remainingAlerts.some(a => a.reminderType === 'alarm')) {
       clearInterval(audioIntervalRef.current);
     }
   };
 
-  const handleDismiss = (id: string, status: 'dismissed' | 'completed' | 'snoozed' = 'dismissed') => {
+  const handleDismiss = (
+    id: string,
+    status: 'dismissed' | 'completed' | 'snoozed' | 'skipped' = 'dismissed'
+  ) => {
     const alert = activeAlerts.find(a => a.id === id);
     if (alert) {
       recordAlarmHistory({
@@ -264,30 +370,96 @@ export const ActiveAlarmBanner: React.FC = () => {
     });
   };
 
+  const getCurrentHHmm = () => {
+    const now = new Date();
+    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  };
+
   const handleSnooze = (id: string, minutes = 5) => {
     const alertToSnooze = activeAlerts.find(a => a.id === id);
-    if (alertToSnooze) {
-      handleDismiss(id, 'snoozed');
-      setTimeout(() => {
-        window.dispatchEvent(
-          new CustomEvent('jivanos_trigger_alarm', { detail: alertToSnooze })
-        );
-      }, minutes * 60 * 1000);
+    if (!alertToSnooze) return;
+
+    handleDismiss(id, 'snoozed');
+    const minsLabel = minutes === 60 ? '1h' : `${minutes}m`;
+
+    if (alertToSnooze.source === 'task' && alertToSnooze.rawId) {
+      window.dispatchEvent(
+        new CustomEvent('jivanos_snooze_task', {
+          detail: { taskId: alertToSnooze.rawId, minutes },
+        })
+      );
+      return;
     }
+
+    if (alertToSnooze.source === 'medication' && alertToSnooze.rawId) {
+      logDose(
+        alertToSnooze.rawId,
+        alertToSnooze.scheduledTime || alertToSnooze.dueTime || getCurrentHHmm(),
+        'snoozed'
+      );
+    }
+
+    showAndroidToast(`Snoozed for ${minsLabel}`, 2200, 'default');
+    const snoozedAlert: ActiveAlarmData = {
+      ...alertToSnooze,
+      id: `${alertToSnooze.id}_snz_${Date.now()}`,
+      triggeredAtMs: Date.now() + minutes * 60 * 1000,
+    };
+    setTimeout(() => {
+      window.dispatchEvent(
+        new CustomEvent('jivanos_trigger_alarm', {
+          detail: { ...snoozedAlert, triggeredAtMs: Date.now() },
+        })
+      );
+    }, minutes * 60 * 1000);
   };
 
   const handleMarkAsDone = (alert: ActiveAlarmData) => {
+    const actions = getCategoryActions(alert.source);
     if (alert.source === 'task' && alert.rawId) {
       toggleTask(alert.rawId);
+    } else if (alert.source === 'medication' && alert.rawId) {
+      logDose(
+        alert.rawId,
+        alert.scheduledTime || alert.dueTime || getCurrentHHmm(),
+        'taken'
+      );
     } else if (alert.source === 'habit' && alert.rawId) {
       toggleHabitDay(alert.rawId, formatLocalDate(new Date()));
     } else if (alert.source === 'bill' && alert.rawId) {
       markBillPaid(alert.rawId);
     } else if (alert.source === 'schedule' && alert.rawId) {
       toggleScheduleItem(alert.rawId);
+    } else if (alert.source === 'water') {
+      addWater(250, 'ml');
     }
     soundEngine.playWaterDropNotification();
+    showAndroidToast(actions.doneToast, 2200, 'success');
     handleDismiss(alert.id, 'completed');
+  };
+
+  const handleSkip = (alert: ActiveAlarmData) => {
+    const actions = getCategoryActions(alert.source);
+    if (alert.source === 'medication' && alert.rawId) {
+      logDose(
+        alert.rawId,
+        alert.scheduledTime || alert.dueTime || getCurrentHHmm(),
+        'skipped'
+      );
+    } else if (alert.source === 'task' && alert.rawId) {
+      const matchedTask = tasks.find(t => t.id === alert.rawId);
+      if (matchedTask && !matchedTask.completed) {
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        updateTask({
+          ...matchedTask,
+          dueDate: formatLocalDate(tomorrow),
+          lastDueRemindedAt: undefined,
+        });
+      }
+    }
+    showAndroidToast(actions.skipToast, 2200, 'default');
+    handleDismiss(alert.id, 'skipped');
   };
 
   const handleJumpToItem = (alert: ActiveAlarmData) => {
@@ -301,6 +473,8 @@ export const ActiveAlarmBanner: React.FC = () => {
       setActiveTab('bills');
     } else if (alert.source === 'schedule') {
       setActiveTab('planner');
+    } else if (alert.source === 'water') {
+      setActiveTab('medications');
     } else if (alert.source === 'quote') {
       setActiveTab('quotes');
     }
@@ -318,10 +492,11 @@ export const ActiveAlarmBanner: React.FC = () => {
 
   if (activeAlerts.length === 0) return null;
 
-  const sourceConfig: Record<string, { label: string; badge: string; icon: React.ReactNode; color: string; accent: string }> = {
+  const sourceConfig: Record<string, { label: string; badge: string; reminderBadge: string; icon: React.ReactNode; color: string; accent: string }> = {
     task: {
       label: 'Tasks',
       badge: 'TASK ALARM',
+      reminderBadge: 'TASK REMINDER',
       icon: <Check className="w-3.5 h-3.5" />,
       color: 'bg-indigo-600 text-white',
       accent: 'from-indigo-500/25 via-violet-500/15 to-transparent border-indigo-500/50',
@@ -329,13 +504,15 @@ export const ActiveAlarmBanner: React.FC = () => {
     medication: {
       label: 'Medications',
       badge: 'MEDICATION ALARM',
-      icon: <Bell className="w-3.5 h-3.5" />,
+      reminderBadge: 'MED REMINDER',
+      icon: <Pill className="w-3.5 h-3.5" />,
       color: 'bg-emerald-600 text-white',
       accent: 'from-emerald-500/25 via-teal-500/15 to-transparent border-emerald-500/50',
     },
     bill: {
       label: 'Bills & Finance',
       badge: 'BILL ALARM',
+      reminderBadge: 'BILL REMINDER',
       icon: <Clock className="w-3.5 h-3.5" />,
       color: 'bg-amber-600 text-white',
       accent: 'from-amber-500/25 via-orange-500/15 to-transparent border-amber-500/50',
@@ -343,20 +520,31 @@ export const ActiveAlarmBanner: React.FC = () => {
     habit: {
       label: 'Daily Habits',
       badge: 'HABIT ALARM',
+      reminderBadge: 'HABIT REMINDER',
       icon: <RotateCcw className="w-3.5 h-3.5" />,
       color: 'bg-purple-600 text-white',
       accent: 'from-purple-500/25 via-fuchsia-500/15 to-transparent border-purple-500/50',
     },
     schedule: {
-      label: 'Schedule',
-      badge: 'SCHEDULE ALARM',
+      label: 'Timeline',
+      badge: 'TIMELINE ALARM',
+      reminderBadge: 'TIMELINE REMINDER',
       icon: <AlarmClock className="w-3.5 h-3.5" />,
       color: 'bg-blue-600 text-white',
       accent: 'from-blue-500/25 via-sky-500/15 to-transparent border-blue-500/50',
     },
+    water: {
+      label: 'Hydration',
+      badge: 'HYDRATION ALARM',
+      reminderBadge: 'HYDRATION REMINDER',
+      icon: <Droplets className="w-3.5 h-3.5" />,
+      color: 'bg-cyan-600 text-white',
+      accent: 'from-cyan-500/25 via-sky-500/15 to-transparent border-cyan-500/50',
+    },
     quote: {
       label: 'Daily Wisdom',
       badge: 'WISDOM ALARM',
+      reminderBadge: 'DAILY WISDOM',
       icon: <Quote className="w-3.5 h-3.5" />,
       color: 'bg-amber-600 text-white',
       accent: 'from-amber-500/25 via-yellow-500/15 to-transparent border-amber-500/50',
@@ -439,27 +627,31 @@ export const ActiveAlarmBanner: React.FC = () => {
     const listIcon =
       currentAlert.listIcon ||
       (currentAlert.source === 'task'
-        ? '👋'
+        ? '✅'
         : currentAlert.source === 'habit'
           ? matchedHabit?.icon || '🔥'
           : currentAlert.source === 'medication'
             ? '💊'
             : currentAlert.source === 'bill'
               ? '💳'
-              : '📅');
+              : currentAlert.source === 'water'
+                ? '💧'
+                : '📅');
     const listLabel =
       currentAlert.listLabel ||
       matchedTask?.project ||
       matchedTask?.category ||
       (currentAlert.source === 'task'
-        ? 'Welcome'
+        ? 'Tasks'
         : currentAlert.source === 'habit'
           ? 'Habits'
           : currentAlert.source === 'medication'
             ? 'Medications'
             : currentAlert.source === 'bill'
               ? 'Bills'
-              : 'Schedule');
+              : currentAlert.source === 'water'
+                ? 'Hydration'
+                : 'Timeline');
 
     const bodyDescription =
       currentAlert.subtitle ||
@@ -468,6 +660,8 @@ export const ActiveAlarmBanner: React.FC = () => {
       '';
 
     const taskSubtasks = matchedTask?.subtasks || matchedTask?.checklist || [];
+    const catActions = getCategoryActions(currentAlert.source);
+    const isAlarmAlert = currentAlert.reminderType === 'alarm';
 
     return (
       <div
@@ -477,20 +671,42 @@ export const ActiveAlarmBanner: React.FC = () => {
         <div className="rounded-[28px] bg-[#1c1c1e]/98 text-white border border-white/[0.08] shadow-[0_24px_70px_rgba(0,0,0,0.85)] backdrop-blur-2xl px-5 pt-4.5 pb-5 flex flex-col justify-between min-h-[250px]">
           {/* TOP HEADER ROW: Schedule Date/Time + Repeat Icon | List Badge + Concentric Focus Circle + Close X */}
           <div className="flex items-center justify-between gap-2">
-            {/* Left: Date & Time Range + Repeat Icon */}
+            {/* Left: Date & Time Range + Repeat Icon + Alarm indicator */}
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="text-[13.5px] sm:text-[14px] font-medium text-[#4c8df6] tracking-tight truncate">
                 {scheduleLabel}
               </span>
-              <Repeat className="w-3.5 h-3.5 text-[#4c8df6] stroke-[2.2] shrink-0" />
+              {(currentAlert.isRecurring || matchedTask?.recurring !== 'none') && (
+                <Repeat className="w-3.5 h-3.5 text-[#4c8df6] stroke-[2.2] shrink-0" />
+              )}
+              {isAlarmAlert && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[9.5px] font-extrabold uppercase tracking-wider shrink-0">
+                  <AlarmClock className="w-2.5 h-2.5" /> Alarm
+                </span>
+              )}
             </div>
 
-            {/* Right: Category/List + Concentric Target Icon + Multi-Alert Switcher + Close X */}
-            <div className="flex items-center gap-2.5 shrink-0">
-              <div className="flex items-center gap-1.5 text-[13.5px] sm:text-[14px] font-medium text-[#98989f]">
+            {/* Right: Category/List + Mute (for alarms) + Concentric Target Icon + Multi-Alert Switcher + Close X */}
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 text-[13px] sm:text-[13.5px] font-medium text-[#98989f]">
                 <span className="text-sm leading-none">{listIcon}</span>
-                <span className="truncate max-w-[95px] capitalize">{listLabel}</span>
+                <span className="truncate max-w-[90px] capitalize">{listLabel}</span>
               </div>
+
+              {isAlarmAlert && (
+                <button
+                  type="button"
+                  onClick={() => setIsMuted(!isMuted)}
+                  className="text-[#a1a1aa] hover:text-white transition-colors cursor-pointer p-0.5"
+                  title={isMuted ? 'Unmute alarm chime' : 'Mute alarm chime'}
+                >
+                  {isMuted ? (
+                    <VolumeX className="w-4 h-4 text-rose-400" />
+                  ) : (
+                    <Volume2 className="w-4 h-4 text-emerald-400" />
+                  )}
+                </button>
+              )}
 
               {activeAlerts.length > 1 && (
                 <div className="flex items-center gap-0.5 bg-white/10 rounded-full px-1.5 py-0.5 text-[10px] font-bold text-zinc-300">
@@ -518,7 +734,7 @@ export const ActiveAlarmBanner: React.FC = () => {
                 </div>
               )}
 
-              {/* Concentric Circle Target / Focus Button (Exact TickTick Icon) */}
+              {/* Concentric Circle Target / Focus Button */}
               <button
                 type="button"
                 onClick={() => {
@@ -554,13 +770,13 @@ export const ActiveAlarmBanner: React.FC = () => {
           </div>
 
           {/* MAIN CONTENT BODY: Title, Description, and Optional Subtasks */}
-          <div className="pt-3.5 pb-6 flex-1 flex flex-col justify-start">
+          <div className="pt-3.5 pb-4 flex-1 flex flex-col justify-start">
             <h3 className="text-[20px] sm:text-[22px] font-bold text-white tracking-tight leading-snug">
               {currentAlert.title}
             </h3>
 
             {bodyDescription ? (
-              <p className="text-[14.5px] sm:text-[15px] text-[#98989f] font-normal leading-relaxed mt-1.5">
+              <p className="text-[14px] sm:text-[14.5px] text-[#98989f] font-normal leading-relaxed mt-1.5">
                 {bodyDescription}
               </p>
             ) : null}
@@ -607,52 +823,45 @@ export const ActiveAlarmBanner: React.FC = () => {
             )}
           </div>
 
-          {/* OPTIONAL SNOOZE DURATION PILL BAR (Revealed when Snooze is toggled) */}
-          {showSnoozePicker && (
-            <div className="flex items-center justify-between gap-1.5 pb-2.5 animate-in fade-in duration-150">
-              {[5, 10, 15, 30, 60].map(mins => (
+          {/* 1-TAP CATEGORY-AWARE SNOOZE DURATION ROW */}
+          <div className="flex items-center gap-1.5 pb-2.5">
+            <span className="text-[11px] font-semibold text-[#8e8e93] flex items-center gap-1 pr-0.5 shrink-0">
+              <Clock className="w-3 h-3 text-[#4c8df6]" />
+              Snooze
+            </span>
+            <div className="flex items-center gap-1.5 flex-1">
+              {catActions.snoozeMins.map(mins => (
                 <button
                   key={mins}
                   type="button"
-                  onClick={() => {
-                    setShowSnoozePicker(false);
-                    handleSnooze(currentAlert.id, mins);
-                  }}
-                  className="flex-1 py-1.5 rounded-xl bg-[#2c2c2e] hover:bg-[#3a3a3c] text-xs font-semibold text-[#4c8df6] transition cursor-pointer"
+                  onClick={() => handleSnooze(currentAlert.id, mins)}
+                  className="flex-1 py-1.5 px-1 rounded-xl bg-[#2c2c2e] hover:bg-[#3a3a3c] active:scale-[0.97] text-[12px] font-semibold text-[#e5e5ea] hover:text-[#4c8df6] transition cursor-pointer tabular-nums"
+                  title={`Snooze for ${mins === 60 ? '1 hour' : `${mins} minutes`}`}
                 >
                   {mins === 60 ? '1h' : `${mins}m`}
                 </button>
               ))}
             </div>
-          )}
+          </div>
 
-          {/* BOTTOM DUAL-BUTTON ACTION BAR: Snooze & Complete */}
-          <div className="grid grid-cols-2 gap-3 pt-1">
+          {/* BOTTOM CATEGORY-AWARE ACTION BAR: Skip + Primary CTA (Done / Taken / Mark Paid / +250 ml) */}
+          <div className="grid grid-cols-2 gap-2.5 pt-0.5">
             <button
               type="button"
-              onClick={() => {
-                if (!showSnoozePicker) {
-                  handleSnooze(currentAlert.id, snoozeOptions[0] || 5);
-                } else {
-                  setShowSnoozePicker(false);
-                }
-              }}
-              onContextMenu={e => {
-                e.preventDefault();
-                setShowSnoozePicker(prev => !prev);
-              }}
-              className="py-3 px-4 rounded-[14px] bg-[#2c2c2e] hover:bg-[#363638] active:scale-[0.98] text-[#d1d1d6] font-semibold text-[15px] text-center transition cursor-pointer"
-              title="Tap to Snooze • Right-click for custom snooze durations"
+              onClick={() => handleSkip(currentAlert)}
+              className="py-3 px-4 rounded-[14px] bg-[#2c2c2e] hover:bg-[#363638] active:scale-[0.98] text-[#d1d1d6] font-semibold text-[14.5px] flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
-              Snooze
+              <SkipForward className="w-4 h-4 text-[#a1a1aa]" />
+              <span>{catActions.skipLabel}</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleMarkAsDone(currentAlert)}
-              className="py-3 px-4 rounded-[14px] bg-[#2c2c2e] hover:bg-[#363638] active:scale-[0.98] text-[#4c8df6] font-semibold text-[15px] text-center transition cursor-pointer"
+              className="py-3 px-4 rounded-[14px] bg-[#2c2c2e] hover:bg-[#363638] active:scale-[0.98] text-[#4c8df6] font-semibold text-[14.5px] flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
-              Complete
+              <Check className="w-4 h-4 stroke-[2.6]" />
+              <span>{catActions.primaryLabel}</span>
             </button>
           </div>
         </div>
@@ -666,6 +875,9 @@ export const ActiveAlarmBanner: React.FC = () => {
   if (alarmPopupStyle === 'pip_card') {
     const currentAlert = activeAlerts[Math.min(activePipIndex, activeAlerts.length - 1)] || activeAlerts[0];
     const cfg = sourceConfig[currentAlert.source] || sourceConfig.task;
+    const catActions = getCategoryActions(currentAlert.source);
+    const isAlarmAlert = currentAlert.reminderType === 'alarm';
+    const activeBadgeLabel = isAlarmAlert ? cfg.badge : cfg.reminderBadge;
     const elapsedStr = formatElapsedActive(currentAlert.triggeredAtMs);
 
     return (
@@ -692,18 +904,18 @@ export const ActiveAlarmBanner: React.FC = () => {
               if (!isDraggingPip) setPipMode('extended');
             }}
             className="flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-zinc-950/95 text-white border border-rose-500/60 shadow-[0_14px_35px_rgba(244,63,94,0.35)] ring-2 ring-rose-500/30 backdrop-blur-2xl cursor-pointer hover:scale-105 transition-transform"
-            title="Active Alarm PiP • Tap to expand"
+            title="Active Reminder PiP • Tap to expand"
           >
             <span className="relative flex items-center justify-center w-6 h-6 rounded-full bg-rose-500 text-white">
-              <AlarmClock className="w-3.5 h-3.5 animate-bounce" />
-              <span className="absolute inset-0 rounded-full bg-rose-500 animate-ping opacity-40" />
+              {isAlarmAlert ? <AlarmClock className="w-3.5 h-3.5 animate-bounce" /> : <Bell className="w-3.5 h-3.5" />}
+              {isAlarmAlert && <span className="absolute inset-0 rounded-full bg-rose-500 animate-ping opacity-40" />}
             </span>
             <div className="flex flex-col min-w-0 max-w-[140px]">
               <span className="text-[10px] font-extrabold text-white truncate leading-tight">
                 {currentAlert.title}
               </span>
               <span className="text-[8.5px] font-mono font-bold text-rose-300">
-                ACTIVE • {elapsedStr}
+                {isAlarmAlert ? 'ALARM' : 'REMINDER'} • {elapsedStr}
               </span>
             </div>
             <Maximize2 className="w-3.5 h-3.5 text-zinc-400 hover:text-white shrink-0" />
@@ -712,15 +924,15 @@ export const ActiveAlarmBanner: React.FC = () => {
 
         {/* 1B. COMPACT FLOATING PiP BAR MODE */}
         {pipMode === 'compact' && (
-          <div className="w-[300px] sm:w-[325px] rounded-2xl bg-zinc-950/95 text-white border border-indigo-500/50 shadow-[0_18px_45px_rgba(0,0,0,0.65)] ring-2 ring-indigo-500/25 backdrop-blur-2xl p-2.5 flex items-center justify-between gap-2">
+          <div className="w-[310px] sm:w-[340px] rounded-2xl bg-zinc-950/95 text-white border border-indigo-500/50 shadow-[0_18px_45px_rgba(0,0,0,0.65)] ring-2 ring-indigo-500/25 backdrop-blur-2xl p-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${cfg.color} shadow-sm`}>
-                <AlarmClock className="w-4 h-4 animate-bounce" />
+                {isAlarmAlert ? <AlarmClock className="w-4 h-4 animate-bounce" /> : cfg.icon}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[8.5px] font-black uppercase tracking-wider text-rose-400">
-                    {cfg.badge}
+                  <span className="text-[8.5px] font-black uppercase tracking-wider text-indigo-300">
+                    {activeBadgeLabel}
                   </span>
                   <span className="text-[8.5px] font-mono text-zinc-400">
                     {elapsedStr}
@@ -736,18 +948,26 @@ export const ActiveAlarmBanner: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleMarkAsDone(currentAlert)}
-                className="p-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold transition active:scale-90 cursor-pointer"
-                title="Mark as Done"
+                className="px-2 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-[10px] font-extrabold transition active:scale-90 cursor-pointer"
+                title={catActions.primaryLabel}
               >
-                <Check className="w-3.5 h-3.5 stroke-[3]" />
+                {catActions.primaryShortLabel}
               </button>
               <button
                 type="button"
-                onClick={() => handleSnooze(currentAlert.id, snoozeOptions[0] || 5)}
+                onClick={() => handleSkip(currentAlert)}
+                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-zinc-300 hover:text-white transition cursor-pointer"
+                title={catActions.skipLabel}
+              >
+                <SkipForward className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSnooze(currentAlert.id, catActions.snoozeMins[0] || snoozeOptions[0] || 5)}
                 className="px-2 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[10px] font-bold text-white transition cursor-pointer"
                 title="Snooze"
               >
-                {snoozeOptions[0] || 5}m
+                {catActions.snoozeMins[0] || 5}m
               </button>
               <button
                 type="button"
@@ -761,7 +981,7 @@ export const ActiveAlarmBanner: React.FC = () => {
                 type="button"
                 onClick={() => handleDismiss(currentAlert.id)}
                 className="p-1.5 rounded-xl hover:bg-rose-500/20 text-zinc-400 hover:text-rose-300 transition cursor-pointer"
-                title="Dismiss Alarm"
+                title="Dismiss"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -782,7 +1002,7 @@ export const ActiveAlarmBanner: React.FC = () => {
                   {cfg.icon}
                 </span>
                 <span className="text-[9.5px] font-black uppercase tracking-wider text-white truncate">
-                  {cfg.badge}
+                  {activeBadgeLabel}
                 </span>
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[8.5px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 shrink-0">
                   <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-ping" />
@@ -800,7 +1020,7 @@ export const ActiveAlarmBanner: React.FC = () => {
                         setActivePipIndex(prev => (prev - 1 + activeAlerts.length) % activeAlerts.length)
                       }
                       className="p-0.5 hover:text-indigo-300 cursor-pointer"
-                      title="Previous active alarm"
+                      title="Previous active alert"
                     >
                       <ChevronLeft className="w-3 h-3" />
                     </button>
@@ -811,25 +1031,27 @@ export const ActiveAlarmBanner: React.FC = () => {
                       type="button"
                       onClick={() => setActivePipIndex(prev => (prev + 1) % activeAlerts.length)}
                       className="p-0.5 hover:text-indigo-300 cursor-pointer"
-                      title="Next active alarm"
+                      title="Next active alert"
                     >
                       <ChevronRight className="w-3 h-3" />
                     </button>
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => setIsMuted(!isMuted)}
-                  className="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition cursor-pointer"
-                  title={isMuted ? 'Unmute alarm ringtone' : 'Mute alarm ringtone'}
-                >
-                  {isMuted ? (
-                    <VolumeX className="w-3.5 h-3.5 text-rose-400" />
-                  ) : (
-                    <Volume2 className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-                  )}
-                </button>
+                {isAlarmAlert && (
+                  <button
+                    type="button"
+                    onClick={() => setIsMuted(!isMuted)}
+                    className="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition cursor-pointer"
+                    title={isMuted ? 'Unmute alarm ringtone' : 'Mute alarm ringtone'}
+                  >
+                    {isMuted ? (
+                      <VolumeX className="w-3.5 h-3.5 text-rose-400" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
+                    )}
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -844,7 +1066,7 @@ export const ActiveAlarmBanner: React.FC = () => {
                   type="button"
                   onClick={() => setPipMode('mini')}
                   className="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition cursor-pointer"
-                  title="Minimize to Floating Alarm Pill"
+                  title="Minimize to Floating Pill"
                 >
                   <PictureInPicture2 className="w-3.5 h-3.5" />
                 </button>
@@ -853,7 +1075,7 @@ export const ActiveAlarmBanner: React.FC = () => {
                   type="button"
                   onClick={() => handleDismiss(currentAlert.id)}
                   className="p-1.5 rounded-lg hover:bg-rose-500/20 text-zinc-400 hover:text-rose-300 transition cursor-pointer"
-                  title="Dismiss Alarm"
+                  title="Dismiss"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -866,9 +1088,9 @@ export const ActiveAlarmBanner: React.FC = () => {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 mb-1">
                     <span className="text-[9px] font-bold uppercase tracking-widest text-indigo-300">
-                      Active Now • PiP Monitor
+                      {isAlarmAlert ? 'Active Alarm • PiP Monitor' : 'Scheduled Reminder • PiP'}
                     </span>
-                    {!isMuted && (
+                    {isAlarmAlert && !isMuted && (
                       <span className="inline-flex items-end gap-0.5 h-2.5 px-1">
                         <span className="w-0.5 h-2 bg-emerald-400 rounded-full animate-pulse" />
                         <span className="w-0.5 h-2.5 bg-indigo-400 rounded-full animate-pulse" />
@@ -902,44 +1124,47 @@ export const ActiveAlarmBanner: React.FC = () => {
                 <div className="flex items-center gap-1.5">
                   <Clock className="w-3 h-3 text-indigo-400" />
                   <span>
-                    {currentAlert.dueTime ? `Scheduled: ${currentAlert.dueTime}` : 'Scheduled Alarm Active'}
+                    {currentAlert.dueTime ? `Scheduled: ${currentAlert.dueTime}` : 'Reminder Active'}
                   </span>
                 </div>
                 <span className="font-mono text-[9.5px] text-emerald-400 font-semibold">
-                  No Vibration • Audio Chime
+                  {isAlarmAlert ? 'No Vibration • Audio Chime' : '1-Tap Actions'}
                 </span>
               </div>
 
-              {/* Primary Complete & Snooze Controls */}
+              {/* Primary Complete, Skip & Category Snooze Controls */}
               <div className="flex flex-col gap-2 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => handleMarkAsDone(currentAlert)}
-                  className="w-full py-2.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-zinc-950 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/20 transition cursor-pointer"
-                >
-                  <Check className="w-4 h-4 stroke-[3]" />
-                  <span>Mark {cfg.label.replace(/s$/, '')} Done</span>
-                </button>
+                <div className="grid grid-cols-[1fr_1.4fr] gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleSkip(currentAlert)}
+                    className="py-2.5 px-3 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/10 active:scale-[0.98] text-zinc-200 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1 transition cursor-pointer"
+                  >
+                    <SkipForward className="w-3.5 h-3.5" />
+                    <span>{catActions.skipLabel}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleMarkAsDone(currentAlert)}
+                    className="py-2.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-zinc-950 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/20 transition cursor-pointer"
+                  >
+                    <Check className="w-4 h-4 stroke-[3]" />
+                    <span>{catActions.primaryLabel}</span>
+                  </button>
+                </div>
 
-                <div className="flex items-center gap-1.5">
-                  {snoozeOptions.map(mins => (
+                <div className="flex items-center gap-1">
+                  {catActions.snoozeMins.map(mins => (
                     <button
                       key={mins}
                       type="button"
                       onClick={() => handleSnooze(currentAlert.id, mins)}
-                      className="flex-1 py-1.5 px-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-200 hover:text-white font-bold text-[10px] uppercase tracking-wider flex items-center justify-center gap-1 transition active:scale-95 cursor-pointer"
+                      className="flex-1 py-1.5 px-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-200 hover:text-white font-bold text-[10px] tracking-wider flex items-center justify-center gap-0.5 transition active:scale-95 cursor-pointer tabular-nums"
                     >
-                      <Clock className="w-3 h-3 text-amber-400" />
-                      <span>Snooze {mins}m</span>
+                      <Clock className="w-2.5 h-2.5 text-amber-400 shrink-0" />
+                      <span>{mins === 60 ? '1h' : `${mins}m`}</span>
                     </button>
                   ))}
-                  <button
-                    type="button"
-                    onClick={() => handleDismiss(currentAlert.id)}
-                    className="py-1.5 px-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 font-bold text-[10px] uppercase tracking-wider transition active:scale-95 cursor-pointer"
-                  >
-                    Dismiss
-                  </button>
                 </div>
               </div>
             </div>
@@ -1028,6 +1253,8 @@ export const ActiveAlarmBanner: React.FC = () => {
         // If single item in category, render standard card
         if (alerts.length === 1) {
           const alert = alerts[0];
+          const catActions = getCategoryActions(alert.source);
+          const isAlarmAlert = alert.reminderType === 'alarm';
           return (
             <div
               key={alert.id}
@@ -1041,20 +1268,28 @@ export const ActiveAlarmBanner: React.FC = () => {
                   <span className="tracking-wide uppercase text-[10px] font-bold text-slate-700 dark:text-slate-300">
                     {config.label} • now
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded-full bg-rose-500 text-white animate-pulse">
-                    <AlarmClock className="w-2.5 h-2.5" /> ALARM
-                  </span>
+                  {isAlarmAlert ? (
+                    <span className="inline-flex items-center gap-1 text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded-full bg-rose-500 text-white animate-pulse">
+                      <AlarmClock className="w-2.5 h-2.5" /> ALARM
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
+                      <Bell className="w-2.5 h-2.5" /> REMINDER
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setIsMuted(!isMuted)}
-                    className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
-                    title={isMuted ? 'Unmute alarm' : 'Mute alarm tone'}
-                  >
-                    {isMuted ? <VolumeX className="w-3.5 h-3.5 text-rose-500" /> : <Volume2 className="w-3.5 h-3.5 text-indigo-500 animate-bounce" />}
-                  </button>
+                  {isAlarmAlert && (
+                    <button
+                      type="button"
+                      onClick={() => setIsMuted(!isMuted)}
+                      className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
+                      title={isMuted ? 'Unmute alarm' : 'Mute alarm tone'}
+                    >
+                      {isMuted ? <VolumeX className="w-3.5 h-3.5 text-rose-500" /> : <Volume2 className="w-3.5 h-3.5 text-indigo-500 animate-bounce" />}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => handleDismiss(alert.id)}
@@ -1083,25 +1318,38 @@ export const ActiveAlarmBanner: React.FC = () => {
                 )}
               </div>
 
-              <div className="flex items-center justify-between gap-1.5 pt-1 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => handleMarkAsDone(alert)}
-                  className="flex-1 min-w-[100px] flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-[10px] uppercase tracking-wider transition shadow-2xs cursor-pointer"
-                >
-                  <Check className="w-3 h-3 stroke-[2.5]" />
-                  <span>Mark as Done</span>
-                </button>
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleMarkAsDone(alert)}
+                    className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-[10.5px] uppercase tracking-wider transition shadow-2xs cursor-pointer"
+                  >
+                    <Check className="w-3 h-3 stroke-[2.5]" />
+                    <span>{catActions.primaryLabel}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSkip(alert)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[10.5px] uppercase tracking-wider transition cursor-pointer"
+                  >
+                    {catActions.skipLabel}
+                  </button>
+                </div>
 
                 <div className="flex items-center gap-1">
-                  {snoozeOptions.slice(0, 2).map(mins => (
+                  <span className="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mr-0.5">
+                    Snooze:
+                  </span>
+                  {catActions.snoozeMins.slice(0, 4).map(mins => (
                     <button
                       key={mins}
                       type="button"
                       onClick={() => handleSnooze(alert.id, mins)}
-                      className="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[10px] uppercase tracking-wider transition cursor-pointer"
+                      className="flex-1 px-1.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[10px] transition cursor-pointer tabular-nums"
                     >
-                      {mins}m
+                      {mins === 60 ? '1h' : `${mins}m`}
                     </button>
                   ))}
                 </div>
@@ -1153,57 +1401,67 @@ export const ActiveAlarmBanner: React.FC = () => {
             {/* Stack Preview / Expanded List */}
             {isExpanded ? (
               <div className="space-y-2 pt-0.5 max-h-60 overflow-y-auto pr-1">
-                {alerts.map(alert => (
-                  <div
-                    key={alert.id}
-                    className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1"
-                  >
-                    <div className="flex items-start justify-between gap-1">
-                      <h4 className="text-[12px] font-bold text-slate-900 dark:text-white leading-snug">
-                        {alert.title}
-                      </h4>
-                      <button
-                        type="button"
-                        onClick={() => handleDismiss(alert.id)}
-                        className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                        title="Dismiss"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                    {alert.subtitle && (
-                      <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-tight">
-                        {alert.subtitle}
-                      </p>
-                    )}
-                    <div className="flex items-center justify-between pt-1 gap-1 flex-wrap">
-                      {alert.dueTime && (
-                        <span className="text-[9.5px] font-semibold text-indigo-600 dark:text-indigo-400">
-                          Due: {alert.dueTime}
-                        </span>
-                      )}
-                      <div className="flex items-center gap-1 ml-auto">
-                        {snoozeOptions.slice(0, 1).map(mins => (
-                          <button
-                            key={mins}
-                            type="button"
-                            onClick={() => handleSnooze(alert.id, mins)}
-                            className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 text-[9.5px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
-                          >
-                            {mins}m
-                          </button>
-                        ))}
+                {alerts.map(alert => {
+                  const catActions = getCategoryActions(alert.source);
+                  return (
+                    <div
+                      key={alert.id}
+                      className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1.5"
+                    >
+                      <div className="flex items-start justify-between gap-1">
+                        <h4 className="text-[12px] font-bold text-slate-900 dark:text-white leading-snug">
+                          {alert.title}
+                        </h4>
                         <button
                           type="button"
-                          onClick={() => handleMarkAsDone(alert)}
-                          className="px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-[9.5px] font-bold text-white cursor-pointer"
+                          onClick={() => handleDismiss(alert.id)}
+                          className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                          title="Dismiss"
                         >
-                          Done
+                          <X className="w-3 h-3" />
                         </button>
                       </div>
+                      {alert.subtitle && (
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-tight">
+                          {alert.subtitle}
+                        </p>
+                      )}
+                      <div className="flex items-center justify-between pt-1 gap-1 flex-wrap">
+                        {alert.dueTime && (
+                          <span className="text-[9.5px] font-semibold text-indigo-600 dark:text-indigo-400">
+                            Due: {alert.dueTime}
+                          </span>
+                        )}
+                        <div className="flex items-center gap-1 ml-auto flex-wrap">
+                          {catActions.snoozeMins.slice(0, 2).map(mins => (
+                            <button
+                              key={mins}
+                              type="button"
+                              onClick={() => handleSnooze(alert.id, mins)}
+                              className="px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 text-[9.5px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                            >
+                              {mins === 60 ? '1h' : `${mins}m`}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() => handleSkip(alert)}
+                            className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 text-[9.5px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                          >
+                            {catActions.skipLabel}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMarkAsDone(alert)}
+                            className="px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-[9.5px] font-bold text-white cursor-pointer"
+                          >
+                            {catActions.primaryShortLabel}
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div className="flex items-center justify-between text-xs py-1 px-0.5">

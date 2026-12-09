@@ -53,7 +53,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, 
 
   const [activeSubTab, setActiveSubTab] = useState<'reminders' | 'history' | 'alarm_history'>('reminders');
   const [historyFilter, setHistoryFilter] = useState<'all' | 'quote' | 'task' | 'medication'>('all');
-  const [alarmHistoryFilter, setAlarmHistoryFilter] = useState<'all' | 'completed' | 'snoozed' | 'dismissed'>('all');
+  const [alarmHistoryFilter, setAlarmHistoryFilter] = useState<'all' | 'completed' | 'snoozed' | 'skipped' | 'dismissed'>('all');
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [sysPerm, setSysPerm] = useState<NotificationPermissionStatus>(() => notificationService.getPermission());
 
@@ -303,45 +303,105 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, 
                   <div className="space-y-[3px]">
                     {unreadNotifications.map((notif, idx) => {
                       const meta = getCategoryMeta(notif.category);
+                      const resolvedSource = notif.source || notif.category;
+                      const resolvedEntityId = notif.entityId || notif.taskId;
+                      const isActionable = Boolean(resolvedEntityId || resolvedSource === 'water');
+                      const actionConfig =
+                        resolvedSource === 'medication'
+                          ? { primaryAction: 'taken', primaryLabel: 'Taken', skipLabel: 'Skip Dose', snoozes: [5, 10] }
+                          : resolvedSource === 'bill' || resolvedSource === 'bills'
+                            ? { primaryAction: 'paid', primaryLabel: 'Mark Paid', skipLabel: 'Skip', snoozes: [10, 30] }
+                            : resolvedSource === 'water'
+                              ? { primaryAction: 'drink', primaryLabel: '+250 ml', skipLabel: 'Skip', snoozes: [15, 30] }
+                              : resolvedSource === 'habit'
+                                ? { primaryAction: 'done', primaryLabel: 'Done', skipLabel: 'Skip Today', snoozes: [5, 10] }
+                                : { primaryAction: 'done', primaryLabel: 'Done', skipLabel: 'Skip', snoozes: [5, 10] };
+
+                      const triggerDrawerAction = (action: string) => {
+                        window.dispatchEvent(
+                          new CustomEvent('jivanos_notification_action', {
+                            detail: {
+                              action,
+                              entityId: resolvedEntityId,
+                              taskId: notif.taskId || resolvedEntityId,
+                              category: resolvedSource,
+                            },
+                          })
+                        );
+                        markNotificationRead(notif.id);
+                        dismissNotification(notif.id);
+                      };
+
                       return (
                         <div
                           key={notif.id}
-                          className={`${getPetalGroupRadiusClass(idx, unreadNotifications.length, true)} px-3 py-2.5 bg-white/95 dark:bg-zinc-900/95 border border-indigo-200/80 dark:border-indigo-900/50 flex items-center gap-2.5`}
+                          className={`${getPetalGroupRadiusClass(idx, unreadNotifications.length, true)} px-3 py-2.5 bg-white/95 dark:bg-zinc-900/95 border border-indigo-200/80 dark:border-indigo-900/50 space-y-2`}
                         >
-                          <PetalShapeBadge
-                            shape={meta.shape}
-                            sizeClass="w-7 h-7"
-                            fillClass={meta.fillClass}
-                            strokeClass={meta.strokeClass}
-                          >
-                            {meta.icon}
-                          </PetalShapeBadge>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[12px] font-extrabold text-slate-900 dark:text-white truncate">
-                                {notif.title}
-                              </span>
-                              <span className="text-[9.5px] text-slate-400 dark:text-zinc-500 shrink-0 tabular-nums">
-                                {formatTimestamp(notif.timestamp)}
-                              </span>
+                          <div className="flex items-center gap-2.5">
+                            <PetalShapeBadge
+                              shape={meta.shape}
+                              sizeClass="w-7 h-7"
+                              fillClass={meta.fillClass}
+                              strokeClass={meta.strokeClass}
+                            >
+                              {meta.icon}
+                            </PetalShapeBadge>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[12px] font-extrabold text-slate-900 dark:text-white truncate">
+                                  {notif.title}
+                                </span>
+                                <span className="text-[9.5px] text-slate-400 dark:text-zinc-500 shrink-0 tabular-nums">
+                                  {formatTimestamp(notif.timestamp)}
+                                </span>
+                              </div>
+                              {notif.body && (
+                                <p className="text-[11px] text-slate-600 dark:text-zinc-400 truncate mt-0.5">
+                                  {notif.body}
+                                </p>
+                              )}
                             </div>
-                            {notif.body && (
-                              <p className="text-[11px] text-slate-600 dark:text-zinc-400 truncate mt-0.5">
-                                {notif.body}
-                              </p>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                markNotificationRead(notif.id);
+                                dismissNotification(notif.id);
+                              }}
+                              className="w-7 h-7 rounded-full bg-slate-100 dark:bg-zinc-800 hover:bg-indigo-100 dark:hover:bg-indigo-950 text-slate-500 hover:text-indigo-600 dark:text-zinc-400 dark:hover:text-indigo-300 flex items-center justify-center shrink-0 transition cursor-pointer"
+                              title="Mark read"
+                            >
+                              <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              markNotificationRead(notif.id);
-                              dismissNotification(notif.id);
-                            }}
-                            className="w-7 h-7 rounded-full bg-slate-100 dark:bg-zinc-800 hover:bg-indigo-100 dark:hover:bg-indigo-950 text-slate-500 hover:text-indigo-600 dark:text-zinc-400 dark:hover:text-indigo-300 flex items-center justify-center shrink-0 transition cursor-pointer"
-                            title="Mark read"
-                          >
-                            <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                          </button>
+
+                          {isActionable && (
+                            <div className="flex items-center gap-1.5 pl-9 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => triggerDrawerAction(actionConfig.primaryAction)}
+                                className="px-2.5 py-1 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold transition active:scale-95 cursor-pointer"
+                              >
+                                {actionConfig.primaryLabel}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => triggerDrawerAction('skip')}
+                                className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 text-[10px] font-bold transition active:scale-95 cursor-pointer"
+                              >
+                                {actionConfig.skipLabel}
+                              </button>
+                              {actionConfig.snoozes.map(mins => (
+                                <button
+                                  key={mins}
+                                  type="button"
+                                  onClick={() => triggerDrawerAction(`snooze_${mins}`)}
+                                  className="px-2 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/50 text-[10px] font-bold transition active:scale-95 cursor-pointer tabular-nums"
+                                >
+                                  ⏱ {mins}m
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -558,7 +618,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, 
                 </div>
 
                 <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-                  {(['all', 'completed', 'snoozed', 'dismissed'] as const).map(f => (
+                  {(['all', 'completed', 'snoozed', 'skipped', 'dismissed'] as const).map(f => (
                     <button
                       key={f}
                       type="button"
@@ -588,7 +648,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, 
                       No Alarm History
                     </h4>
                     <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1">
-                      Completed, snoozed, and dismissed alarms appear here.
+                      Completed, snoozed, skipped, and dismissed alerts appear here.
                     </p>
                   </div>
                 ) : (
@@ -599,8 +659,10 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, 
                         item.status === 'completed'
                           ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
                           : item.status === 'snoozed'
-                          ? 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300'
-                          : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400';
+                            ? 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300'
+                            : item.status === 'skipped'
+                              ? 'bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300'
+                              : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400';
 
                       return (
                         <div

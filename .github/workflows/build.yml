@@ -58,32 +58,6 @@ jobs:
             src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
 
-      - name: Publish Windows installers (.msi & .exe) to GitHub Releases
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          shopt -s nullglob
-          FILES=(src-tauri/target/release/bundle/msi/*.msi src-tauri/target/release/bundle/nsis/*.exe)
-          if [ ${#FILES[@]} -eq 0 ]; then
-            echo "No Windows installer files found to publish."
-            exit 0
-          fi
-
-          TAG="latest-apk"
-          if [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
-            TAG="${GITHUB_REF#refs/tags/}"
-          fi
-
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" "${FILES[@]}" \
-              --title "JivanOS Multi-Platform Release (Android, Windows, Linux)" \
-              --notes "Official JivanOS builds for Android (.apk / .aab), Windows (.msi / .exe), and Linux (.AppImage / .deb)."
-          else
-            gh release upload "$TAG" "${FILES[@]}" --clobber
-          fi
-
   build-linux:
     name: Build Linux (.AppImage + .deb)
     runs-on: ubuntu-22.04
@@ -144,29 +118,97 @@ jobs:
             src-tauri/target/release/bundle/deb/*.deb
           if-no-files-found: error
 
-      - name: Publish Linux bundles (.AppImage & .deb) to GitHub Releases
-        continue-on-error: true
+  publish-desktop-release:
+    name: Publish Desktop Installers to GitHub Releases
+    needs: [build-windows, build-linux]
+    if: ${{ always() && github.event_name != 'pull_request' && (needs.build-windows.result == 'success' || needs.build-linux.result == 'success') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Desktop Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: /tmp/desktop-artifacts
+
+      - name: Republish Release with Fresh Timestamp & Preserved Android Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          shopt -s nullglob
-          FILES=(src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb)
-          if [ ${#FILES[@]} -eq 0 ]; then
-            echo "No Linux bundle files found to publish."
-            exit 0
-          fi
-
           TAG="latest-apk"
           if [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF#refs/tags/}"
           fi
 
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" "${FILES[@]}" \
-              --title "JivanOS Multi-Platform Release (Android, Windows, Linux)" \
-              --notes "Official JivanOS builds for Android (.apk / .aab), Windows (.msi / .exe), and Linux (.AppImage / .deb)."
-          else
-            gh release upload "$TAG" "${FILES[@]}" --clobber
+          STAGE_DIR="/tmp/release-assets"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR"
+
+          find /tmp/desktop-artifacts -type f \( -name "*.msi" -o -name "*.exe" -o -name "*.AppImage" -o -name "*.deb" \) -exec cp -f {} "$STAGE_DIR"/ \;
+
+          if [ -z "$(ls -A "$STAGE_DIR" 2>/dev/null)" ]; then
+            echo "No desktop installer artifacts found to publish."
+            exit 0
           fi
+
+          if [ "$TAG" != "latest-apk" ]; then
+            if ! gh release view "$TAG" >/dev/null 2>&1; then
+              gh release create "$TAG" "$STAGE_DIR"/* \
+                --target "$GITHUB_SHA" \
+                --latest \
+                --title "JivanOS Multi-Platform Release (${TAG})" \
+                --notes "Official JivanOS builds for Android (.apk / .aab), Windows (.msi / .exe), and Linux (.AppImage / .deb)."
+            else
+              gh release upload "$TAG" "$STAGE_DIR"/* --clobber
+            fi
+            exit 0
+          fi
+
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          BUILD_DATE_UTC=$(date -u +"%Y-%m-%d %H:%M UTC")
+          RELEASE_TITLE="JivanOS Multi-Platform Release (Android, Windows, Linux)"
+
+          # Preserve existing Android APK/AAB and current release title before recreating latest-apk
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            EXISTING_TITLE=$(gh release view "$TAG" --json name -q '.name' 2>/dev/null || true)
+            if [ -n "$EXISTING_TITLE" ]; then
+              RELEASE_TITLE="$EXISTING_TITLE"
+            fi
+            gh release download "$TAG" \
+              --dir "$STAGE_DIR" \
+              --pattern "*.apk" \
+              --pattern "*.aab" \
+              --clobber || true
+          fi
+
+          printf '%s\n' \
+            "## ${RELEASE_TITLE}" \
+            "" \
+            "- **Updated**: ${BUILD_DATE_UTC} (\`${SHORT_SHA}\`)" \
+            "- **Android**: \`JivanOS.apk\` (Direct install) & \`JivanOS.aab\` (Play Store bundle)" \
+            "- **Windows**: \`.msi\` & NSIS \`.exe\` desktop installers" \
+            "- **Linux**: \`.AppImage\` & \`.deb\` desktop packages" \
+            "- **Package ID**: \`com.jaiz.jivanos\`" \
+            "- **In-Place Updates**: Signed with your release keystore (\`v1/v2\` verified) so future updates install smoothly without uninstalling." \
+            > /tmp/release-notes.md
+
+          for attempt in 1 2 3; do
+            gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || gh release delete "$TAG" --yes >/dev/null 2>&1 || true
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" >/dev/null 2>&1 || true
+
+            if gh release create "$TAG" "$STAGE_DIR"/* \
+              --target "$GITHUB_SHA" \
+              --latest \
+              --title "$RELEASE_TITLE" \
+              --notes-file /tmp/release-notes.md; then
+              echo "Published $TAG on $GITHUB_SHA ($BUILD_DATE_UTC)"
+              exit 0
+            fi
+
+            echo "Publish attempt $attempt failed; retrying shortly..."
+            sleep $((attempt * 4))
+          done
+
+          echo "ERROR: Failed to publish $TAG release after 3 attempts."
+          exit 1
 
 

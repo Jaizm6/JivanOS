@@ -16,10 +16,11 @@ export interface ScheduledReminder {
 export interface ScheduledSystemReminder {
   id: string;
   entityId?: string;
+  scheduledTime?: string;
   title: string;
   body: string;
   targetTs: number;
-  category: 'task' | 'medication' | 'habit' | 'bill' | 'schedule';
+  category: 'task' | 'medication' | 'habit' | 'bill' | 'schedule' | 'water';
   isAlarm?: boolean;
   sound?: 'pill' | 'water' | 'task' | 'alarm' | 'drop' | 'drip';
 }
@@ -60,7 +61,63 @@ interface CapacitorLocalNotificationsPlugin {
 const REMINDER_CHANNEL_ID = 'jivanos_reminders';
 const ALARM_CHANNEL_ID = 'jivanos_alarms';
 const TASK_ACTION_TYPE_ID = 'JIVAN_TASK_ACTIONS';
+const MED_ACTION_TYPE_ID = 'JIVAN_MED_ACTIONS';
+const BILL_ACTION_TYPE_ID = 'JIVAN_BILL_ACTIONS';
+const HABIT_ACTION_TYPE_ID = 'JIVAN_HABIT_ACTIONS';
+const WATER_ACTION_TYPE_ID = 'JIVAN_WATER_ACTIONS';
 const SYNCED_IDS_STORAGE_KEY = 'jivanos_native_scheduled_ids';
+
+function getActionTypeIdForCategory(category?: string): string {
+  const cat = (category || 'task').toLowerCase();
+  if (cat === 'medication') return MED_ACTION_TYPE_ID;
+  if (cat === 'bill' || cat === 'bills') return BILL_ACTION_TYPE_ID;
+  if (cat === 'habit') return HABIT_ACTION_TYPE_ID;
+  if (cat === 'water') return WATER_ACTION_TYPE_ID;
+  return TASK_ACTION_TYPE_ID;
+}
+
+function getCategoryWebActions(
+  category?: string,
+  hasEntity = true
+): Array<{ action: string; title: string }> {
+  const cat = (category || 'task').toLowerCase();
+  if (cat === 'water') {
+    return [
+      { action: 'drink', title: '💧 +250 ml' },
+      { action: 'snooze_15', title: '⏱ Snooze 15m' },
+      { action: 'skip', title: 'Skip' },
+    ];
+  }
+  if (!hasEntity) {
+    return [{ action: 'open', title: 'Open JivanOS' }];
+  }
+  if (cat === 'medication') {
+    return [
+      { action: 'taken', title: '✓ Taken' },
+      { action: 'snooze_10', title: '⏱ Snooze 10m' },
+      { action: 'skip', title: 'Skip Dose' },
+    ];
+  }
+  if (cat === 'bill' || cat === 'bills') {
+    return [
+      { action: 'paid', title: '✓ Mark Paid' },
+      { action: 'snooze_30', title: '⏱ Snooze 30m' },
+      { action: 'skip', title: 'Skip' },
+    ];
+  }
+  if (cat === 'habit') {
+    return [
+      { action: 'done', title: '✓ Done' },
+      { action: 'snooze_10', title: '⏱ Snooze 10m' },
+      { action: 'skip', title: 'Skip Today' },
+    ];
+  }
+  return [
+    { action: 'done', title: '✓ Done' },
+    { action: 'snooze_5', title: '⏱ Snooze 5m' },
+    { action: 'skip', title: 'Skip' },
+  ];
+}
 
 function hashToInt32(input: string): number {
   let hash = 0;
@@ -104,11 +161,25 @@ export class NotificationService {
 
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.addEventListener('message', event => {
-          const { type, taskId } = event.data || {};
-          if (type === 'NOTIFICATION_ACTION_SNOOZE' && taskId) {
-            window.dispatchEvent(new CustomEvent('jivanos_snooze_task', { detail: { taskId } }));
-          } else if (type === 'NOTIFICATION_ACTION_COMPLETE' && taskId) {
-            window.dispatchEvent(new CustomEvent('jivanos_complete_task', { detail: { taskId } }));
+          const { type, action, entityId, taskId, category, scheduledTime } = event.data || {};
+          if (type === 'NOTIFICATION_ACTION' && action) {
+            window.dispatchEvent(
+              new CustomEvent('jivanos_notification_action', {
+                detail: { action, entityId: entityId || taskId, taskId: taskId || entityId, category, scheduledTime },
+              })
+            );
+          } else if (type === 'NOTIFICATION_ACTION_SNOOZE' && (entityId || taskId)) {
+            window.dispatchEvent(
+              new CustomEvent('jivanos_notification_action', {
+                detail: { action: 'snooze_5', entityId: entityId || taskId, taskId: taskId || entityId, category: category || 'task', scheduledTime },
+              })
+            );
+          } else if (type === 'NOTIFICATION_ACTION_COMPLETE' && (entityId || taskId)) {
+            window.dispatchEvent(
+              new CustomEvent('jivanos_notification_action', {
+                detail: { action: 'complete', entityId: entityId || taskId, taskId: taskId || entityId, category: category || 'task', scheduledTime },
+              })
+            );
           }
         });
       }
@@ -147,10 +218,10 @@ export class NotificationService {
         await plugin.createChannel({
           id: ALARM_CHANNEL_ID,
           name: 'Urgent Task & Medication Alarms',
-          description: 'High-priority alarms that break through lock screen & tray',
+          description: 'High-priority alarms that break through lock screen & tray (audio only, zero vibration)',
           importance: 5,
           visibility: 1,
-          vibration: true,
+          vibration: false,
           lights: true,
         });
       }
@@ -161,8 +232,41 @@ export class NotificationService {
             {
               id: TASK_ACTION_TYPE_ID,
               actions: [
-                { id: 'complete', title: 'Complete' },
-                { id: 'snooze', title: 'Snooze 5m' },
+                { id: 'done', title: 'Done' },
+                { id: 'snooze_5', title: 'Snooze 5m' },
+                { id: 'skip', title: 'Skip' },
+              ],
+            },
+            {
+              id: MED_ACTION_TYPE_ID,
+              actions: [
+                { id: 'taken', title: 'Taken' },
+                { id: 'snooze_10', title: 'Snooze 10m' },
+                { id: 'skip', title: 'Skip Dose' },
+              ],
+            },
+            {
+              id: BILL_ACTION_TYPE_ID,
+              actions: [
+                { id: 'paid', title: 'Mark Paid' },
+                { id: 'snooze_30', title: 'Snooze 30m' },
+                { id: 'skip', title: 'Skip' },
+              ],
+            },
+            {
+              id: HABIT_ACTION_TYPE_ID,
+              actions: [
+                { id: 'done', title: 'Done' },
+                { id: 'snooze_10', title: 'Snooze 10m' },
+                { id: 'skip', title: 'Skip Today' },
+              ],
+            },
+            {
+              id: WATER_ACTION_TYPE_ID,
+              actions: [
+                { id: 'drink', title: '+250 ml' },
+                { id: 'snooze_15', title: 'Snooze 15m' },
+                { id: 'skip', title: 'Skip' },
               ],
             },
           ],
@@ -172,13 +276,22 @@ export class NotificationService {
       if (plugin.addListener) {
         await plugin.addListener('localNotificationActionPerformed', (event: any) => {
           const actionId = event?.actionId;
-          const taskId = event?.notification?.extra?.taskId;
-          if (!taskId) return;
-          if (actionId === 'complete') {
-            window.dispatchEvent(new CustomEvent('jivanos_complete_task', { detail: { taskId } }));
-          } else if (actionId === 'snooze') {
-            window.dispatchEvent(new CustomEvent('jivanos_snooze_task', { detail: { taskId } }));
-          }
+          const extra = event?.notification?.extra || {};
+          const entityId = extra.entityId || extra.taskId;
+          const category = extra.category || 'task';
+          const scheduledTime = extra.scheduledTime;
+          if (!actionId || actionId === 'tap') return;
+          window.dispatchEvent(
+            new CustomEvent('jivanos_notification_action', {
+              detail: {
+                action: actionId,
+                entityId,
+                taskId: extra.taskId || entityId,
+                category,
+                scheduledTime,
+              },
+            })
+          );
         });
       }
 
@@ -398,6 +511,8 @@ export class NotificationService {
             body: item.body,
             tag: item.id,
             taskId: item.entityId,
+            entityId: item.entityId,
+            scheduledTime: item.scheduledTime,
             category: item.category,
             sound: item.sound || (item.isAlarm ? 'alarm' : 'task'),
             isAlarm: item.isAlarm,
@@ -444,9 +559,14 @@ export class NotificationService {
           title: item.title,
           body: item.body,
           channelId: item.isAlarm ? ALARM_CHANNEL_ID : REMINDER_CHANNEL_ID,
-          actionTypeId: item.entityId ? TASK_ACTION_TYPE_ID : undefined,
+          actionTypeId:
+            item.entityId || item.category === 'water'
+              ? getActionTypeIdForCategory(item.category)
+              : undefined,
           extra: {
             taskId: item.entityId,
+            entityId: item.entityId,
+            scheduledTime: item.scheduledTime,
             category: item.category,
             isAlarm: Boolean(item.isAlarm),
           },
@@ -474,6 +594,8 @@ export class NotificationService {
       sound?: 'pill' | 'water' | 'task' | 'alarm' | 'drop' | 'drip';
       tone?: AlarmToneType;
       taskId?: string;
+      entityId?: string;
+      scheduledTime?: string;
       vibrate?: boolean;
       category?: string;
       isAlarm?: boolean;
@@ -481,6 +603,7 @@ export class NotificationService {
     }
   ) {
     const category = options?.category || 'task';
+    const resolvedEntityId = options?.entityId || options?.taskId;
     const soundAllowed = soundEngine.isSoundEnabled(category);
 
     // 1. Play synthetic audible alarm chime if enabled for this type
@@ -517,10 +640,16 @@ export class NotificationService {
                 title,
                 body: bodyText,
                 channelId: options?.isAlarm ? ALARM_CHANNEL_ID : REMINDER_CHANNEL_ID,
-                actionTypeId: options?.taskId ? TASK_ACTION_TYPE_ID : undefined,
+                actionTypeId:
+                  resolvedEntityId || category === 'water'
+                    ? getActionTypeIdForCategory(category)
+                    : undefined,
                 extra: {
-                  taskId: options?.taskId,
+                  taskId: resolvedEntityId,
+                  entityId: resolvedEntityId,
+                  scheduledTime: options?.scheduledTime,
                   category,
+                  isAlarm: Boolean(options?.isAlarm),
                 },
                 schedule: {
                   at: new Date(Date.now() + 120),
@@ -546,23 +675,21 @@ export class NotificationService {
         requireInteraction: true,
         renotify: true,
         silent: false,
-        vibrate: options?.vibrate === false ? undefined : [220, 100, 220],
+        // Strict zero-vibration rule for alarms
+        vibrate: options?.isAlarm || options?.vibrate === false ? undefined : [220, 100, 220],
         data: {
-          taskId: options?.taskId,
+          taskId: resolvedEntityId,
+          entityId: resolvedEntityId,
+          scheduledTime: options?.scheduledTime,
           category,
+          isAlarm: Boolean(options?.isAlarm),
           timestamp: Date.now(),
         },
       };
 
       const swOptions = {
         ...notifOptions,
-        actions: options?.taskId
-          ? [
-              { action: 'complete', title: '✓ Complete' },
-              { action: 'snooze', title: '⏱ Snooze 5m' },
-              { action: 'open', title: '👀 Open' },
-            ]
-          : [{ action: 'open', title: '👀 Open JivanOS' }],
+        actions: getCategoryWebActions(category, Boolean(resolvedEntityId)),
       };
 
       try {

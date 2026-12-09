@@ -370,13 +370,18 @@ jobs:
           if-no-files-found: warn
 
       - name: Publish JivanOS.apk & JivanOS.aab to GitHub Releases
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          TAG="latest-apk"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          BUILD_DATE_UTC=$(date -u +"%Y-%m-%d %H:%M UTC")
+
           printf '%s\n' \
             "## JivanOS v${JIVANOS_VER_NAME:-3.0.1} (Build ${JIVANOS_VER_CODE:-30001})" \
             "" \
+            "- **Updated**: ${BUILD_DATE_UTC} (\`${SHORT_SHA}\`)" \
             "- **Android**: \`JivanOS.apk\` (Direct install) & \`JivanOS.aab\` (Play Store bundle)" \
             "- **Windows**: \`.msi\` & NSIS \`.exe\` desktop installers" \
             "- **Linux**: \`.AppImage\` & \`.deb\` desktop packages" \
@@ -384,18 +389,44 @@ jobs:
             "- **In-Place Updates**: Signed with your release keystore (\`v1/v2\` verified) so future updates install smoothly without uninstalling." \
             > /tmp/release-notes.md
 
-          ASSETS=(JivanOS.apk)
-          if [ -f "JivanOS.aab" ]; then
-            ASSETS+=(JivanOS.aab)
+          STAGE_DIR="/tmp/release-assets"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR"
+
+          # Preserve existing desktop installers if already attached to latest-apk
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release download "$TAG" \
+              --dir "$STAGE_DIR" \
+              --pattern "*.msi" \
+              --pattern "*.exe" \
+              --pattern "*.AppImage" \
+              --pattern "*.deb" \
+              --clobber || true
           fi
 
-          if ! gh release view latest-apk >/dev/null 2>&1; then
-            gh release create latest-apk "${ASSETS[@]}" \
-              --title "JivanOS Multi-Platform Release (v${JIVANOS_VER_NAME:-3.0.1})" \
-              --notes-file /tmp/release-notes.md
-          else
-            gh release upload latest-apk "${ASSETS[@]}" --clobber
-            gh release edit latest-apk \
-              --title "JivanOS Multi-Platform Release (v${JIVANOS_VER_NAME:-3.0.1})" \
-              --notes-file /tmp/release-notes.md
+          # Add freshly built Android artifacts (overwriting any stale Android files)
+          cp "$GITHUB_WORKSPACE/JivanOS.apk" "$STAGE_DIR/JivanOS.apk"
+          if [ -f "$GITHUB_WORKSPACE/JivanOS.aab" ]; then
+            cp "$GITHUB_WORKSPACE/JivanOS.aab" "$STAGE_DIR/JivanOS.aab"
           fi
+
+          # Recreate release & move tag to GITHUB_SHA so GitHub's published_at and tag date update to today
+          for attempt in 1 2 3; do
+            gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || gh release delete "$TAG" --yes >/dev/null 2>&1 || true
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" >/dev/null 2>&1 || true
+
+            if gh release create "$TAG" "$STAGE_DIR"/* \
+              --target "$GITHUB_SHA" \
+              --latest \
+              --title "JivanOS Multi-Platform Release (v${JIVANOS_VER_NAME:-3.0.1})" \
+              --notes-file /tmp/release-notes.md; then
+              echo "Published $TAG on $GITHUB_SHA ($BUILD_DATE_UTC)"
+              exit 0
+            fi
+
+            echo "Publish attempt $attempt failed; retrying shortly..."
+            sleep $((attempt * 4))
+          done
+
+          echo "ERROR: Failed to publish $TAG release after 3 attempts."
+          exit 1

@@ -137,6 +137,41 @@ self.addEventListener('push', event => {
     }
   }
 
+  const payloadData = data.data || {};
+  const isAlarm = Boolean(data.isAlarm || payloadData.isAlarm);
+  const category = String(payloadData.category || data.category || 'task').toLowerCase();
+
+  const defaultActions =
+    category === 'medication'
+      ? [
+          { action: 'taken', title: '✓ Taken' },
+          { action: 'snooze_10', title: '⏱ Snooze 10m' },
+          { action: 'skip', title: 'Skip Dose' },
+        ]
+      : category === 'bill' || category === 'bills'
+        ? [
+            { action: 'paid', title: '✓ Mark Paid' },
+            { action: 'snooze_30', title: '⏱ Snooze 30m' },
+            { action: 'skip', title: 'Skip' },
+          ]
+        : category === 'water'
+          ? [
+              { action: 'drink', title: '💧 +250 ml' },
+              { action: 'snooze_15', title: '⏱ Snooze 15m' },
+              { action: 'skip', title: 'Skip' },
+            ]
+          : category === 'habit'
+            ? [
+                { action: 'done', title: '✓ Done' },
+                { action: 'snooze_10', title: '⏱ Snooze 10m' },
+                { action: 'skip', title: 'Skip Today' },
+              ]
+            : [
+                { action: 'done', title: '✓ Done' },
+                { action: 'snooze_5', title: '⏱ Snooze 5m' },
+                { action: 'skip', title: 'Skip' },
+              ];
+
   const options = {
     body: data.body,
     icon: data.icon || '/pwa-192x192.png',
@@ -144,13 +179,9 @@ self.addEventListener('push', event => {
     tag: data.tag || 'jivanos-task-alert',
     renotify: true,
     requireInteraction: true,
-    vibrate: [250, 120, 250, 120, 350],
-    data: data.data || {},
-    actions: [
-      { action: 'complete', title: '✓ Complete' },
-      { action: 'snooze', title: '⏱ Snooze 5m' },
-      { action: 'open', title: '👀 Open' },
-    ],
+    vibrate: isAlarm ? undefined : [220, 100, 220],
+    data: payloadData,
+    actions: Array.isArray(data.actions) && data.actions.length > 0 ? data.actions : defaultActions,
   };
 
   event.waitUntil(self.registration.showNotification(data.title, options));
@@ -166,32 +197,46 @@ self.addEventListener('message', event => {
   }
 });
 
-// Handle Notification Clicks (Focus app or open with action params)
+// Handle Notification Clicks (Focus app or open with category-aware action params)
 self.addEventListener('notificationclick', event => {
   event.notification.close();
 
   const action = event.action || 'open';
-  const taskId = event.notification.data?.taskId || '';
+  const notifData = event.notification.data || {};
+  const entityId = notifData.entityId || notifData.taskId || '';
+  const taskId = notifData.taskId || entityId;
+  const category = notifData.category || 'task';
+  const scheduledTime = notifData.scheduledTime || '';
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
       for (const client of clientList) {
         if ('focus' in client) {
           client.focus();
-          if (action === 'snooze') {
-            client.postMessage({ type: 'NOTIFICATION_ACTION_SNOOZE', taskId });
-          } else if (action === 'complete') {
-            client.postMessage({ type: 'NOTIFICATION_ACTION_COMPLETE', taskId });
+          if (action && action !== 'open') {
+            client.postMessage({
+              type: 'NOTIFICATION_ACTION',
+              action,
+              entityId,
+              taskId,
+              category,
+              scheduledTime,
+            });
           }
           return;
         }
       }
       if (self.clients.openWindow) {
-        const targetUrl =
-          taskId && (action === 'snooze' || action === 'complete')
-            ? `/?notifAction=${encodeURIComponent(action)}&taskId=${encodeURIComponent(taskId)}`
-            : '/';
-        return self.clients.openWindow(targetUrl);
+        if (action && action !== 'open') {
+          const params = new URLSearchParams();
+          params.set('notifAction', action);
+          if (entityId) params.set('entityId', entityId);
+          if (taskId) params.set('taskId', taskId);
+          if (category) params.set('category', category);
+          if (scheduledTime) params.set('scheduledTime', scheduledTime);
+          return self.clients.openWindow(`/?${params.toString()}`);
+        }
+        return self.clients.openWindow('/');
       }
     })
   );

@@ -746,6 +746,8 @@ export interface AppNotification {
   read: boolean;
   actionUrl?: string;
   taskId?: string;
+  entityId?: string;
+  source?: 'task' | 'medication' | 'bill' | 'habit' | 'schedule' | 'water' | 'quote';
   priority?: 'low' | 'medium' | 'high';
 }
 
@@ -754,9 +756,9 @@ export interface AlarmHistoryItem {
   alarmId: string;
   title: string;
   subtitle?: string;
-  category: 'task' | 'medication' | 'bill' | 'habit' | 'schedule' | 'quote';
+  category: 'task' | 'medication' | 'bill' | 'habit' | 'schedule' | 'water' | 'quote';
   triggeredAt: string;
-  status: 'dismissed' | 'completed' | 'snoozed';
+  status: 'dismissed' | 'completed' | 'snoozed' | 'skipped';
   snoozeCount?: number;
 }
 

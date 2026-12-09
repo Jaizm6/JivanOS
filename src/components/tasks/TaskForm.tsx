@@ -56,6 +56,7 @@ import {
   hasTagCaseInsensitive,
   toggleTagCaseInsensitive,
 } from '../common/TagVisuals';
+import { formatLocalDate } from '../../utils/date';
 
 export interface TaskFormProps {
   initialTask?: Partial<TaskItem>;
@@ -327,7 +328,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
   );
 
   // Unified Date & Time States (From & To)
-  const todayDefaultStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayDefaultStr = useMemo(() => formatLocalDate(new Date()), []);
 
   // Selected dates list
   const [selectedDates, setSelectedDates] = useState<string[]>(() => {
@@ -404,7 +405,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
     initialEvent?.reminderTiming || 'on_time'
   );
   const [eventReminderType, setEventReminderType] = useState<ReminderType>(
-    initialEvent?.reminderType || 'notification'
+    initialEvent?.reminderType || initialTask?.reminderType || 'notification'
   );
   const [eventRepeatType, setEventRepeatType] = useState<string>(
     initialEvent?.repeatType || 'none'
@@ -862,6 +863,9 @@ export const TaskForm: React.FC<TaskFormProps> = ({
         ...prev,
         [targetDate]: [...(prev[targetDate] || []), newAlert],
       }));
+      if (eventReminderType === 'none') {
+        setEventReminderType('notification');
+      }
     }
   };
 
@@ -1059,7 +1063,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
       }
     }
 
-    const primaryDueDate = selectedDates[0] || new Date().toISOString().split('T')[0];
+    const primaryDueDate = selectedDates[0] || formatLocalDate(new Date());
     const primaryDueTime = eventStartTime || dateTimesMap[primaryDueDate] || initialTask?.dueTime;
 
     const finalDateSchedules = selectedDates.map(d => {
@@ -1080,6 +1084,13 @@ export const TaskForm: React.FC<TaskFormProps> = ({
       allAlerts.push(...alertsForDate);
     });
 
+    const resolvedReminderType: ReminderType =
+      !primaryDueTime && allAlerts.length === 0
+        ? 'none'
+        : eventReminderType === 'none' && allAlerts.length > 0
+          ? 'notification'
+          : eventReminderType || 'notification';
+
     const taskData: Partial<TaskItem> = {
       title: title.trim(),
       notes: notes.trim(),
@@ -1093,6 +1104,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
       dateSchedules: finalDateSchedules,
       dueTime: primaryDueTime,
       isAllDay: !primaryDueTime,
+      reminderType: resolvedReminderType,
       alerts: allAlerts,
       subtasks,
       checklist: subtasks,
@@ -1681,6 +1693,31 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0 ml-auto">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEventReminderType(prev =>
+                          prev === 'notification' ? 'alarm' : prev === 'alarm' ? 'none' : 'notification'
+                        )
+                      }
+                      title="Alert mode: Notify, Alarm, or Off"
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0 ${
+                        eventReminderType === 'alarm'
+                          ? 'bg-rose-500 text-white shadow-2xs'
+                          : eventReminderType === 'notification'
+                            ? 'bg-indigo-600 text-white shadow-2xs'
+                            : 'bg-[#f1f4fa] dark:bg-[#111116] text-zinc-500 dark:text-zinc-400'
+                      }`}
+                    >
+                      <Bell size={10} />
+                      <span>
+                        {eventReminderType === 'alarm'
+                          ? 'Alarm'
+                          : eventReminderType === 'notification'
+                            ? 'Notify'
+                            : 'Off'}
+                      </span>
+                    </button>
                     {(
                       [
                         { type: 'on_time' as TaskAlertType, label: 'At time', icon: <Bell size={10} /> },
