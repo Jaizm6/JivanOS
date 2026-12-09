@@ -4,30 +4,37 @@ All notable changes to **JivanOS** (`https://github.com/Jaizm6/JivanOS`) are doc
 
 ---
 
-## [3.0.0] — 2026-11-18
+## [4.4.0] — 2026-12-09
 
-### Android APK & Release Pipeline
-- **In-Place APK Upgrades (`com.jaiz.jivanos`)**: Pinned deterministic Android APK signing (`signingConfigs.debug` and `signingConfigs.release` in `.github/workflows/build-android-apk.yml`) using the repository's base64 keystore so every release from `v3.0.0` onward installs cleanly over the previous version without signature conflict errors.
-- **Versioned Release Automation**: Automated `versionCode` (`30000 + GITHUB_RUN_NUMBER`) and `versionName` (`3.0.<run>`) generation with `apksigner` certificate verification during GitHub Actions builds.
-- **One-Time Migration Note**: Users upgrading from legacy `v2.1.x` builds should export a local JSON backup (or sync to a drive), uninstall `v2.1.x` once, and install `v3.0.0`. All future updates from `v3.0.0+` upgrade seamlessly in place.
+### 4 Phone-Wide Notification Delivery Types & Native Android Overlays
+- **Default Normal Phone Panel Notification (`normal_panel`)**: Standard reminders now deliver quietly to the phone's notification panel/shade (`jivanos_channel_normal_panel`, `IMPORTANCE_DEFAULT`) without automatically popping up an intrusive in-app card.
+- **User-Selectable Phone Notification Display Types (Global & Per-Item)**: Added a 4-mode selector in Settings and across every reminder form (**Tasks**, **Timeline**, **Habits**, **Medications**, and **Bills**):
+  1. **Phone Panel (Default — `normal_panel`)**: System notification shade only.
+  2. **Pop-Up Card (`popup_card`)**: Interactive reminder card (Bottom Card or Draggable Floating PiP) that pops up over any phone screen and in-app.
+  3. **Notification Alert (`notification_alert`)**: Top heads-up floating notification banner with 1-tap actions.
+  4. **Camera i-Land (`dynamic_island`)**: Expandable pitch-black Dynamic Pill capsule anchored at the phone's top camera cutout with live animated waveform and quick actions.
+- **Native Android Background Receiver & System Overlay (`JivanNotificationReceiver.java` & `JivanSystemNotificationsPlugin.java`)**: Scheduled via `AlarmManager.setExactAndAllowWhileIdle` and rendered phone-wide via `WindowManager` (`TYPE_APPLICATION_OVERLAY`) even when JivanOS is closed, syncing completed/skipped/snoozed actions back into `AppContext` on resume.
+- **Category-Aware 1-Tap Actions & Missed Reminder Catch-Up**: Added 1-tap `Done` / `Taken` / `Mark Paid` / `+250 ml`, `Skip` (reschedules task to tomorrow or logs skipped dose/habit), and Snooze chips (`5m`, `10m`, `15m`, `30m`, `1h`) across all notification surfaces, with a 30-minute catch-up window and local-date default reminder persistence.
 
-### Joplin-Style Multi-Drive Sync & Local-First Storage
-- **Zero-Login `JivanOS Private Vault`**: Added device-to-device synchronization powered by a generated Pairing Key + optional Vault PIN — works across Android APK, iOS PWA, Windows, macOS, and Linux without requiring Google login or personal account credentials.
-- **Multi-Drive Synchronization Targets**: Support for Microsoft OneDrive, Google Drive (App Data Folder), Dropbox, Nextcloud (WebDAV), generic WebDAV / Koofr / Home NAS, S3-compatible object storage (AWS S3, Cloudflare R2, MinIO, Backblaze B2), Local / Syncthing Folder, and optional JivanOS Cloud (Firebase).
-- **Live Configuration Diagnostics**: Added real **Check Configuration** endpoint and credential verification before syncing, eliminating silent failures and misleading status feedback (`BackupModal.tsx` truthy-object fix).
-- **Automatic Sync & Multi-Drive Auto-Backup Mirrors**: Debounced auto-sync on edits, launch pull checks, configurable background intervals (`5`, `15`, `30`, `60` min), client-side AES-256 E2EE passphrase encryption, and mirrored backups across enabled secondary drives.
-- **Bidirectional Personal Profile Sync**: Optional toggle to sync avatar photo (auto-compressed WebP), full name, nickname, DOB, gender, height/weight metrics, preferred currency, and bio across connected devices.
+### 120Hz Adaptive High-Refresh UI & JivanLekh-Grade Finger-Swipe Drawer
+- **120Hz / 120fps Display Engine**: Added native Android `Display.Mode` high-refresh uncap (`MainActivity.java`), 12-frame `requestAnimationFrame` refresh-rate detection (`--jivan-refresh-hz`), and GPU-composited `translate3d` drag physics.
+- **JivanLekh-Smooth Left Panel Swipe (`useDrawerSwipe.ts`)**: Thumb-arc-forgiving directional hysteresis (`1.55×` edge / `1.2×` body), EMA-smoothed flick velocity, and left-edge capture priority that works reliably over buttons, checkboxes, and cards.
 
-### Settings, Auth UX & Brand Overhaul
-- **Redesigned Settings & Profile Hub**: Rebuilt the Synchronization & Storage section and Account Profile section (`SettingsManager.tsx`) with live drive testing, primary sync target selection, health metrics, currency picker, inline Google Auth error reporting, and full Capacitor WebView guidance.
-- **New JivanOS Identity**: Replaced all legacy hexagonal marks and outdated third-party inspiration tags with the geometric JivanOS `"J"` emblem across web favicons, PWA icons (`192x192`, `512x512`, `maskable`), sidebar, and settings.
-- **Clock & Calendar Layout Polish**: Fixed AM/PM pill alignment on the clock divider line, adjusted month label formatting (preventing `"Novem..."` truncation), and improved responsive spacing across mobile and desktop viewports.
+### Structured 24h Vertical Pill Timeline, Eisenhower Matrix & Streamlined v4.4 Forms
+- **Structured (`structured.app`-Style) 24h Timeline**: Added 7-day week header with mini overlapping colored icon circles, All-Day / Anytime Circular Bubble Tray, proportional duration-scaled vertical stadium pills with live elapsed fill & `"Xm remaining"` countdown, free-time gap slots, and the **9 Primary Structured Colors + 7-Category / 160+ Vector Icon Catalog**.
+- **Full-Height Eisenhower Matrix & Task Cards**: Flex-expanded 4-quadrant matrix (`DO`, `PLAN`, `PASS`, `SKIP`), `#1–#99` Sequence Rank & `Used Ranks` dropdowns, custom pixel-aligned 16×16 `SubtaskBranchIcon` (`ヒ: 1/3`), and 2-arrow `Repeat` (`🔁`) recurring loop icon.
+- **Streamlined v4.4 Entity Forms**: Unified `Edit` / `New` headers with entity badges, shifted `[Full ^]`, `[Color & Icon]`, and `[Templates]` onto a dedicated row directly below the full-width title input, aligned quick date/duration/reminder chips onto single non-wrapping rows, and standardized all bottom primary buttons to `Save`.
+
+### Smart Bills Suite, Unified Goals, Daily Wisdom Banner & 46-Tone Audio Studio
+- **Bills Manager, Splitter & Currency Converter**: Compact 9-category filter ribbon (`All`, `Card`, `Light`, `Water`, `Rent`, `WiFi`, `OTT`, `Insure`, `Other`), centered 3-column metrics (`Unpaid`, `Paid`, `Urgent ≤ 3d`), non-overlapping custom tax (`%`) & tip (`₹`) inputs in Bill Splitter, and Live Multi-Currency Converter with Card Forex Markup + 18% GST and 1-tap `Create Bill`.
+- **10 Canonical Material 3 Expressive Shapes**: Mathematically normalized `Flower`, `Sunny`, `VerySunny`, `Clover8Leaf`, `SoftBurst`, `Cookie6Sided`, `Cookie7Sided`, `Cookie9Sided`, `Cookie12Sided`, and `PixelCircle` shapes (`w-9 h-9`, radius `46.5` in `100×100` viewBox).
+- **46-Tone Web Audio Studio**: 32 synthesized alarm ringtones (including `Classic Phone Ring`) + 14 notification/win chimes, 9 independent per-event sound channels, and **strict zero vibration on all alarms**.
+- **Google Drive (`appDataFolder`) E2EE Sync & GitHub Release Automation**: Hardened AES-256-GCM E2EE sync with Firebase popup OAuth on Web, token-expiry parking, and updated `.github/workflows/build-android-apk.yml` & `.github/workflows/build.yml` so `latest-apk` recreates its GitHub release timestamp and tag pointer on every build.
 
 ---
 
-## [2.1.7] — Legacy Signed Build Lineage
-- Prior Android release build (`com.jaiz.jivanos`) built before deterministic CI signing keystore pinning.
-- Introduced Material 3 Expressive themes, Sound Synthesizer channels, Eisenhower Matrix, Medication dose logs, Hydration adaptive reminders, and Universal Export Hub.
+## [3.0.0] — 2026-11-18
+- Deterministic Android APK keystore signing (`com.jaiz.jivanos`), Multi-Drive Sync foundation, Tauri v2 desktop wrapper (`Windows` & `Linux`), and Personal Profile sync.
 
-## [2.0.0] — Cross-Platform Life OS Foundation
-- Local-first productivity, habits, schedule timeline, Pomodoro focus timer, multi-currency bills, goals, and encrypted client-side vault lock.
+## [2.1.7] — Legacy Signed Build Lineage
+- Material 3 Expressive themes, Sound Synthesizer channels, Eisenhower Matrix, Medication dose logs, Hydration adaptive reminders, and Universal Export Hub.
