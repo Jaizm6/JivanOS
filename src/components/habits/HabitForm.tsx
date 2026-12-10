@@ -196,7 +196,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
   onSwitchToEvent,
   showHeader = true,
 }) => {
-  const { goals, tags: availableTags } = useApp();
+  const { goals, tags: availableTags, soundEngine } = useApp();
 
   // Basic Form States
   const [name, setName] = useState(initialHabit?.name || '');
@@ -251,7 +251,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
     initialHabit?.reminderType || 'notification'
   );
   const [notificationStyle, setNotificationStyle] = useState<NotificationDisplayStyle>(
-    initialHabit?.notificationStyle || 'normal_panel'
+    () => initialHabit?.notificationStyle || soundEngine.getNotificationDisplayStyle()
   );
   const [newReminderTimeInput, setNewReminderTimeInput] = useState<string>('10:00');
 

@@ -766,10 +766,22 @@ export class SoundEngine {
     itemStyle?: NotificationDisplayStyle | null,
     reminderType: 'notification' | 'alarm' | 'none' = 'notification'
   ): NotificationDisplayStyle {
-    if (itemStyle) {
-      return this.normalizeDisplayStyle(itemStyle);
-    }
     const globalStyle = this.notificationDisplayStyle;
+    if (itemStyle) {
+      const normalizedItem = this.normalizeDisplayStyle(itemStyle);
+      // If user selected Camera i-Land (Dynamic Pill), Pop-Up Card, or Alert Banner globally in Settings,
+      // apply that global style unless the item explicitly picked a non-default style of its own.
+      if (normalizedItem !== 'normal_panel') {
+        return normalizedItem;
+      }
+      if (globalStyle !== 'normal_panel') {
+        return globalStyle;
+      }
+      if (reminderType === 'alarm') {
+        return 'popup_card';
+      }
+      return 'normal_panel';
+    }
     if (reminderType === 'alarm' && globalStyle === 'normal_panel') {
       return 'popup_card';
     }

@@ -296,7 +296,7 @@ jobs:
 
           MANIFEST="/tmp/cap-project/android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
-            sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n    <application|g' "$MANIFEST"
+            sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n    <application|g' "$MANIFEST"
 
             # Enforce allowBackup="false", register Dropbox OAuth2 PKCE Redirect Activity, and register JivanNotificationReceiver for phone-wide reminders
             node -e '
@@ -335,7 +335,7 @@ jobs:
                   "        <receiver",
                   "            android:name=\"com.jaiz.jivanos.JivanNotificationReceiver\"",
                   "            android:enabled=\"true\"",
-                  "            android:exported=\"false\">",
+                  "            android:exported=\"true\">",
                   "            <intent-filter>",
                   "                <action android:name=\"com.jaiz.jivanos.ACTION_TRIGGER_REMINDER\" />",
                   "                <action android:name=\"com.jaiz.jivanos.ACTION_PERFORM_REMINDER_CTA\" />",

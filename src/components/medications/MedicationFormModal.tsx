@@ -111,7 +111,9 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   const [startDate, setStartDate] = useState(getTodayStr());
   const [endDate, setEndDate] = useState('');
   const [reminderType, setReminderType] = useState<ReminderType>('notification');
-  const [notificationStyle, setNotificationStyle] = useState<NotificationDisplayStyle>('normal_panel');
+  const [notificationStyle, setNotificationStyle] = useState<NotificationDisplayStyle>(() =>
+    soundEngine.getNotificationDisplayStyle()
+  );
 
   const [activePopup, setActivePopup] = useState<
     null | 'styling' | 'dosage' | 'frequency' | 'schedule' | 'inventory'
@@ -139,7 +141,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       setStartDate(editingMed.startDate || getTodayStr());
       setEndDate(editingMed.endDate || '');
       setReminderType(editingMed.reminderType || 'notification');
-      setNotificationStyle(editingMed.notificationStyle || 'normal_panel');
+      setNotificationStyle(editingMed.notificationStyle || soundEngine.getNotificationDisplayStyle());
     } else {
       setName('');
       setDosage('1 tablet');
@@ -155,7 +157,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       setStartDate(getTodayStr());
       setEndDate('');
       setReminderType('notification');
-      setNotificationStyle('normal_panel');
+      setNotificationStyle(soundEngine.getNotificationDisplayStyle());
     }
     setActivePopup(null);
     setConfirmDelete(false);

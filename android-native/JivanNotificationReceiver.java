@@ -17,6 +17,7 @@ import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
@@ -36,17 +37,16 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Native Android BroadcastReceiver & Phone-Wide System Overlay Manager for JivanOS.
+ * Native Android BroadcastReceiver, OPPO ColorOS 15 Live Alerts (Fluid Cloud) Bridge &
+ * Phone-Wide Cutout Dynamic Pill / Pop-Up Manager for JivanOS.
  *
  * Fires at exact scheduled timestamps via AlarmManager even when JivanOS is closed,
  * in the background, or another app is open, and renders the user's chosen delivery style:
  *   1. "normal_panel"       -> Standard notification inside the phone's notification shade/panel (default)
  *   2. "popup_card"         -> Phone-wide floating Pop-Up Reminder Card (over any app via SYSTEM_ALERT_WINDOW, plus fullScreenIntent fallback)
  *   3. "notification_alert" -> High-priority heads-up Notification Alert banner at the top of the phone screen
- *   4. "dynamic_island"     -> Camera Island (Dynamic Pill) floating capsule around the top camera cutout of the phone
- *
- * Also supports 1-tap category-aware actions (Done/Taken/Mark Paid/+250 ml, Snooze, Skip)
- * directly from the phone overlay or notification shade.
+ *   4. "dynamic_island"     -> Camera i-Land (Dynamic Pill & OPPO ColorOS Live Alerts / Fluid Cloud) capsule
+ *                              wrapping around the top-center punch-hole camera cutout (e.g., OPPO Reno 14)
  */
 public class JivanNotificationReceiver extends BroadcastReceiver {
 
@@ -60,12 +60,14 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
     public static final String CHANNEL_NORMAL_PANEL = "jivanos_channel_normal_panel";
     public static final String CHANNEL_HEADS_UP_ALERT = "jivanos_channel_heads_up_alert";
     public static final String CHANNEL_POPUP_OVERLAY = "jivanos_channel_popup_overlay";
+    public static final String CHANNEL_LIVE_ALERTS_ISLAND = "jivanos_channel_live_alerts_island";
     public static final String CHANNEL_ALARM_AUDIO = "jivanos_channel_alarm_zero_vib";
 
     private static View activeOverlayView = null;
     private static WindowManager activeWindowManager = null;
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static Runnable autoCollapseRunnable = null;
+    private static Runnable autoCompactIslandRunnable = null;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -104,18 +106,30 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
         alertChannel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(alertChannel);
 
-        // 3. Pop-Up Card & Camera Island Overlay Channel
+        // 3. Pop-Up Card Overlay Channel
         NotificationChannel overlayChannel = new NotificationChannel(
                 CHANNEL_POPUP_OVERLAY,
-                "Pop-Up Card & Camera i-Land Reminders",
+                "Pop-Up Card Reminders",
                 NotificationManager.IMPORTANCE_HIGH
         );
-        overlayChannel.setDescription("Phone-wide Pop-Up Reminder Cards and Camera i-Land Dynamic Pill alerts");
+        overlayChannel.setDescription("Phone-wide Pop-Up Reminder Cards");
         overlayChannel.enableVibration(true);
         overlayChannel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(overlayChannel);
 
-        // 4. Urgent Alarm Channel (Strict zero vibration, audio only)
+        // 4. Camera i-Land / OPPO ColorOS Live Alerts (Fluid Cloud) Channel
+        NotificationChannel liveIslandChannel = new NotificationChannel(
+                CHANNEL_LIVE_ALERTS_ISLAND,
+                "Camera i-Land & Live Alerts (Dynamic Pill)",
+                NotificationManager.IMPORTANCE_HIGH
+        );
+        liveIslandChannel.setDescription("Dynamic Pill & ColorOS Live Alerts / Fluid Cloud around the top camera cutout");
+        liveIslandChannel.enableVibration(true);
+        liveIslandChannel.setBypassDnd(true);
+        liveIslandChannel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(liveIslandChannel);
+
+        // 5. Urgent Alarm Channel (Strict zero vibration, audio only)
         NotificationChannel alarmChannel = new NotificationChannel(
                 CHANNEL_ALARM_AUDIO,
                 "Urgent Alarms (Audio Only, Zero Vibration)",
@@ -153,11 +167,11 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
         if (TextUtils.isEmpty(category)) category = "task";
         if (TextUtils.isEmpty(style)) style = isAlarm ? "popup_card" : "normal_panel";
 
-        // Always post the backing system notification so it stays accessible in the phone's notification panel
+        // 1. Always post the system notification (includes ColorOS 15 Live Alerts / Fluid Cloud & Android 15/16 Promoted Ongoing flags when style is dynamic_island)
         postSystemNotification(context, notifId, title, body, category, entityId, scheduledTime, style, isAlarm);
 
-        // If the user selected a phone-wide visual style (Pop-Up Card, Camera i-Land Dynamic Pill, or Heads-Up Alert)
-        // and granted "Display over other apps", render the live phone-wide overlay directly on the phone screen
+        // 2. If user selected Camera i-Land (dynamic_island), Pop-Up Card, or Notification Alert
+        // and granted "Display over other apps", render the cutout-aware phone-wide overlay directly over the screen
         if (!"normal_panel".equals(style) && canDrawOverlays(context)) {
             final String fTitle = title;
             final String fBody = body;
@@ -203,12 +217,16 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
 
+        boolean isDynamicIsland = "dynamic_island".equals(style);
         String channelId = CHANNEL_NORMAL_PANEL;
         int priority = NotificationCompat.PRIORITY_DEFAULT;
         if (isAlarm) {
             channelId = CHANNEL_ALARM_AUDIO;
             priority = NotificationCompat.PRIORITY_MAX;
-        } else if ("popup_card".equals(style) || "dynamic_island".equals(style)) {
+        } else if (isDynamicIsland) {
+            channelId = CHANNEL_LIVE_ALERTS_ISLAND;
+            priority = NotificationCompat.PRIORITY_MAX;
+        } else if ("popup_card".equals(style)) {
             channelId = CHANNEL_POPUP_OVERLAY;
             priority = NotificationCompat.PRIORITY_HIGH;
         } else if ("notification_alert".equals(style)) {
@@ -258,18 +276,57 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(priority)
                 .setContentIntent(contentPi)
-                .setAutoCancel(true)
+                .setAutoCancel(!isDynamicIsland)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .addAction(0, primaryTitle, primaryPi)
                 .addAction(0, "Snooze " + snoozeMins + "m", snoozePi)
                 .addAction(0, skipTitle, skipPi);
 
-        if (isAlarm) {
+        if (isDynamicIsland) {
+            // OPPO Reno 14 (ColorOS 15) Live Alerts / Fluid Cloud + Android 15/16 Promoted Ongoing Notification support:
+            // ColorOS promotes ongoing chronometer/alarm notifications into the top status-bar Live Alert capsule.
+            String chipLabel = TextUtils.isEmpty(scheduledTime) ? "LIVE" : scheduledTime;
+            builder.setOngoing(true)
+                    .setUsesChronometer(true)
+                    .setWhen(System.currentTimeMillis())
+                    .setShowWhen(true)
+                    .setSubText("Live Alert • " + chipLabel)
+                    .setCategory(NotificationCompat.CATEGORY_ALARM)
+                    .setColorized(true)
+                    .setColor(Color.parseColor("#09090B"))
+                    .setFullScreenIntent(contentPi, true);
+
+            Bundle liveExtras = new Bundle();
+            // Android 15/16 Promoted Ongoing Notification / Live Updates standard keys
+            liveExtras.putBoolean("android.requestPromotedOngoing", true);
+            liveExtras.putString("android.shortCriticalText", chipLabel);
+            // OPPO ColorOS 14 / 15 Fluid Cloud & Live Alerts keys
+            liveExtras.putBoolean("oplus.notification.fluid_cloud", true);
+            liveExtras.putInt("oplus.notification.fluid_cloud.type", 1);
+            liveExtras.putInt("oplus.notification.fluid_cloud.state", 1);
+            liveExtras.putString("oplus.notification.fluid_cloud.title", title);
+            liveExtras.putString("oplus.notification.fluid_cloud.content", body);
+            liveExtras.putString("oplus.notification.short_title", chipLabel);
+            liveExtras.putBoolean("com.oplus.notification.live_alert", true);
+            builder.addExtras(liveExtras);
+
+            // Auto-clear the ongoing flag after 45 seconds if untouched so it never gets stuck in the shade forever
+            final NotificationManager fNm = nm;
+            final int fId = notifId;
+            mainHandler.postDelayed(() -> {
+                try {
+                    builder.setOngoing(false).setUsesChronometer(false);
+                    fNm.notify(fId, builder.build());
+                } catch (Throwable ignored) {
+                }
+            }, 45000L);
+        } else if (isAlarm) {
             builder.setVibrate(new long[]{0L});
             builder.setCategory(NotificationCompat.CATEGORY_ALARM);
             builder.setFullScreenIntent(contentPi, true);
-        } else if ("popup_card".equals(style) || "notification_alert".equals(style) || "dynamic_island".equals(style)) {
+        } else if ("popup_card".equals(style) || "notification_alert".equals(style)) {
             builder.setCategory(NotificationCompat.CATEGORY_REMINDER);
+            builder.setFullScreenIntent(contentPi, true);
         }
 
         nm.notify(notifId, builder.build());
@@ -432,9 +489,9 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
     }
 
     // =========================================================================
-    // PHONE-WIDE WINDOWMANAGER OVERLAY:
-    // Renders Camera i-Land (Dynamic Pill), Pop-Up Reminder Card, or Alert Banner
-    // directly on the phone screen over any app!
+    // PHONE-WIDE WINDOWMANAGER OVERLAY (OPPO RENO 14 CUTOUT-AWARE):
+    // Renders Camera i-Land (Dynamic Pill / Live Alert), Pop-Up Reminder Card,
+    // or Alert Banner directly on the phone screen over any app!
     // =========================================================================
 
     public static void dismissActiveOverlay() {
@@ -442,6 +499,10 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
             if (autoCollapseRunnable != null) {
                 mainHandler.removeCallbacks(autoCollapseRunnable);
                 autoCollapseRunnable = null;
+            }
+            if (autoCompactIslandRunnable != null) {
+                mainHandler.removeCallbacks(autoCompactIslandRunnable);
+                autoCompactIslandRunnable = null;
             }
             if (activeOverlayView != null && activeWindowManager != null) {
                 try {
@@ -481,94 +542,166 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
         boolean isDynamicIsland = "dynamic_island".equals(style);
         boolean isPopupCard = "popup_card".equals(style);
 
-        int overlayWidth = isDynamicIsland
-                ? Math.min(dp(context, 360), (int) (screenW * 0.94f))
+        int expandedWidth = isDynamicIsland
+                ? Math.min(dp(context, 368), (int) (screenW * 0.94f))
                 : Math.min(dp(context, 410), (int) (screenW * 0.94f));
 
+        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                | WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR;
+
+        if (isDynamicIsland) {
+            // Allow drawing right inside the top status bar around the OPPO Reno 14 center punch-hole camera cutout
+            flags |= WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+        }
+
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-                overlayWidth,
+                expandedWidth,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 layoutType,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                flags,
                 PixelFormat.TRANSLUCENT
         );
 
+        // CRITICAL for OPPO Reno 14 (ColorOS 15 / Android 15):
+        // Explicitly allow the overlay window into the top punch-hole camera cutout region
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+
         if (isDynamicIsland) {
             params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            params.y = dp(context, 8);
+            params.y = dp(context, 4);
         } else if (isPopupCard) {
             params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
             params.y = dp(context, 18);
         } else {
             // notification_alert (top heads-up alert card)
             params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            params.y = dp(context, 14);
+            params.y = dp(context, 12);
         }
 
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
 
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(isDynamicIsland ? Color.parseColor("#050507") : Color.parseColor("#18181B"));
-        bg.setCornerRadius(dp(context, isDynamicIsland ? 34 : 26));
-        bg.setStroke(dp(context, 1), isDynamicIsland ? Color.parseColor("#336366F1") : Color.parseColor("#26FFFFFF"));
+        bg.setColor(isDynamicIsland ? Color.parseColor("#040406") : Color.parseColor("#18181B"));
+        bg.setCornerRadius(dp(context, isDynamicIsland ? 36 : 26));
+        bg.setStroke(dp(context, isDynamicIsland ? 1.5f : 1f), isDynamicIsland ? Color.parseColor("#666366F1") : Color.parseColor("#26FFFFFF"));
         root.setBackground(bg);
-        int padH = dp(context, isDynamicIsland ? 16 : 18);
-        int padV = dp(context, isDynamicIsland ? 12 : 16);
+        int padH = dp(context, isDynamicIsland ? 14 : 18);
+        int padV = dp(context, isDynamicIsland ? 10 : 16);
         root.setPadding(padH, padV, padH, padV);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            root.setElevation(dp(context, 20));
+            root.setElevation(dp(context, 24));
         }
 
-        // Top Header row: Category Icon + Label + Time/Style Badge + Close X
+        // Top Header / Compact Cutout Pill Bar
         LinearLayout headerRow = new LinearLayout(context);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView badgeTv = new TextView(context);
         String catIcon = getCategoryEmoji(category);
+        String timeTag = TextUtils.isEmpty(scheduledTime) ? "LIVE" : scheduledTime;
         String badgeText = isDynamicIsland
-                ? catIcon + "  i-LAND • " + (TextUtils.isEmpty(scheduledTime) ? "NOW" : scheduledTime)
-                : catIcon + "  " + category.toUpperCase() + (TextUtils.isEmpty(scheduledTime) ? " • NOW" : " • " + scheduledTime);
+                ? catIcon + "  " + title + " • " + timeTag
+                : catIcon + "  " + category.toUpperCase() + " • " + timeTag;
         badgeTv.setText(badgeText);
-        badgeTv.setTextColor(Color.parseColor("#60A5FA"));
-        badgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        badgeTv.setTextColor(isDynamicIsland ? Color.WHITE : Color.parseColor("#60A5FA"));
+        badgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, isDynamicIsland ? 12.5f : 11.5f);
         badgeTv.setTypeface(Typeface.DEFAULT_BOLD);
+        badgeTv.setSingleLine(true);
+        badgeTv.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         headerRow.addView(badgeTv, badgeLp);
+
+        // Quick 1-Tap Primary Action Pill right inside the top bar for instant completion in compact mode
+        if (isDynamicIsland) {
+            TextView quickDoneChip = new TextView(context);
+            quickDoneChip.setText("✓ " + getPrimaryActionTitle(category));
+            quickDoneChip.setTextColor(Color.WHITE);
+            quickDoneChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            quickDoneChip.setTypeface(Typeface.DEFAULT_BOLD);
+            quickDoneChip.setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 4));
+            GradientDrawable qdBg = new GradientDrawable();
+            qdBg.setColor(Color.parseColor("#10B981"));
+            qdBg.setCornerRadius(dp(context, 99));
+            quickDoneChip.setBackground(qdBg);
+            LinearLayout.LayoutParams qdLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            qdLp.leftMargin = dp(context, 6);
+            quickDoneChip.setOnClickListener(v -> triggerOverlayAction(
+                    context, notifId, getPrimaryActionId(category), title, body, category, entityId, scheduledTime, style
+            ));
+            headerRow.addView(quickDoneChip, qdLp);
+        }
+
+        // Expandable Details Container (for two-stage OPPO Reno 14 Live Alert pill collapse/expand)
+        final LinearLayout expandableBody = new LinearLayout(context);
+        expandableBody.setOrientation(LinearLayout.VERTICAL);
+
+        if (isDynamicIsland) {
+            final TextView toggleBtn = new TextView(context);
+            toggleBtn.setText("▴");
+            toggleBtn.setTextColor(Color.parseColor("#A5B4FC"));
+            toggleBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            toggleBtn.setPadding(dp(context, 8), dp(context, 2), dp(context, 4), dp(context, 2));
+            toggleBtn.setOnClickListener(v -> {
+                if (expandableBody.getVisibility() == View.VISIBLE) {
+                    expandableBody.setVisibility(View.GONE);
+                    toggleBtn.setText("▾");
+                } else {
+                    expandableBody.setVisibility(View.VISIBLE);
+                    toggleBtn.setText("▴");
+                }
+            });
+            headerRow.addView(toggleBtn);
+            headerRow.setOnClickListener(v -> toggleBtn.performClick());
+        }
 
         TextView closeBtn = new TextView(context);
         closeBtn.setText("✕");
         closeBtn.setTextColor(Color.parseColor("#A1A1AA"));
-        closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         closeBtn.setPadding(dp(context, 8), dp(context, 2), dp(context, 4), dp(context, 2));
-        closeBtn.setOnClickListener(v -> dismissActiveOverlay());
+        closeBtn.setOnClickListener(v -> {
+            NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null && notifId != 0) nm.cancel(notifId);
+            dismissActiveOverlay();
+        });
         headerRow.addView(closeBtn);
 
         root.addView(headerRow);
 
-        // Title
-        TextView titleTv = new TextView(context);
-        titleTv.setText(title);
-        titleTv.setTextColor(Color.WHITE);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, isDynamicIsland ? 15.5f : 18f);
-        titleTv.setTypeface(Typeface.DEFAULT_BOLD);
-        titleTv.setMaxLines(2);
-        titleTv.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        titleLp.topMargin = dp(context, 4);
-        root.addView(titleTv, titleLp);
+        // Title inside expandable body
+        if (!isDynamicIsland) {
+            TextView titleTv = new TextView(context);
+            titleTv.setText(title);
+            titleTv.setTextColor(Color.WHITE);
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
+            titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+            titleTv.setMaxLines(2);
+            titleTv.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            titleLp.topMargin = dp(context, 4);
+            expandableBody.addView(titleTv, titleLp);
+        }
 
         // Subtitle / Body
         if (!TextUtils.isEmpty(body)) {
             TextView bodyTv = new TextView(context);
             bodyTv.setText(body);
-            bodyTv.setTextColor(Color.parseColor("#A1A1AA"));
+            bodyTv.setTextColor(Color.parseColor("#CBD5E1"));
             bodyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, isDynamicIsland ? 12f : 13.5f);
             bodyTv.setMaxLines(isDynamicIsland ? 2 : 3);
             bodyTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -576,8 +709,8 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
             );
-            bodyLp.topMargin = dp(context, 2);
-            root.addView(bodyTv, bodyLp);
+            bodyLp.topMargin = dp(context, isDynamicIsland ? 6 : 2);
+            expandableBody.addView(bodyTv, bodyLp);
         }
 
         // Snooze Quick Row (5m, 10m, 15m, 30m)
@@ -618,7 +751,7 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
             ));
             snoozeRow.addView(chip, chipLp);
         }
-        root.addView(snoozeRow, snoozeRowLp);
+        expandableBody.addView(snoozeRow, snoozeRowLp);
 
         // Action Row: Skip + Primary CTA (Done / Taken / Mark Paid / +250 ml)
         LinearLayout actionRow = new LinearLayout(context);
@@ -664,7 +797,8 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
         doneLp.leftMargin = dp(context, 8);
         actionRow.addView(doneBtn, doneLp);
 
-        root.addView(actionRow, actionRowLp);
+        expandableBody.addView(actionRow, actionRowLp);
+        root.addView(expandableBody);
 
         // Allow vertical drag adjustment on phone screen
         root.setOnTouchListener(new View.OnTouchListener() {
@@ -684,7 +818,7 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
                             if ((params.gravity & Gravity.BOTTOM) == Gravity.BOTTOM) {
                                 params.y = Math.max(dp(context, 12), initialY - (int) dy);
                             } else {
-                                params.y = Math.max(dp(context, 4), initialY + (int) dy);
+                                params.y = Math.max(dp(context, 2), initialY + (int) dy);
                             }
                             try {
                                 wm.updateViewLayout(root, params);
@@ -702,9 +836,21 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
             wm.addView(root, params);
             activeOverlayView = root;
 
+            if (isDynamicIsland && !isAlarm) {
+                // On OPPO Reno 14, show the expanded Live Alert for 8 seconds, then shrink to the compact cutout capsule
+                // around the camera hole for another 25 seconds so it stays glanceable without blocking the screen!
+                autoCompactIslandRunnable = () -> {
+                    try {
+                        expandableBody.setVisibility(View.GONE);
+                    } catch (Throwable ignored) {
+                    }
+                };
+                mainHandler.postDelayed(autoCompactIslandRunnable, 8000L);
+            }
+
             if (!isAlarm) {
                 autoCollapseRunnable = JivanNotificationReceiver::dismissActiveOverlay;
-                mainHandler.postDelayed(autoCollapseRunnable, 22000L);
+                mainHandler.postDelayed(autoCollapseRunnable, 32000L);
             }
         } catch (Throwable ignored) {
         }
@@ -770,7 +916,7 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
         return 5;
     }
 
-    private static int dp(Context context, int value) {
+    private static int dp(Context context, float value) {
         return (int) TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP,
                 value,

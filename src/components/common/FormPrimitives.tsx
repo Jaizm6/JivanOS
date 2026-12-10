@@ -865,9 +865,9 @@ export const NOTIFICATION_STYLE_OPTIONS: Array<{
   },
   {
     id: 'dynamic_island',
-    label: 'Camera i-Land',
+    label: 'Camera i-Land / Live Alert',
     shortLabel: 'Camera i-Land',
-    desc: 'Dynamic pill at top cutout',
+    desc: 'Dynamic Pill & ColorOS Live Alerts',
   },
 ];
 
@@ -876,6 +876,23 @@ export const NotificationStyleSelector: React.FC<{
   onChange: (style: NotificationDisplayStyle) => void;
   compact?: boolean;
 }> = ({ value, onChange, compact = false }) => {
+  const handleSelectStyle = async (style: NotificationDisplayStyle) => {
+    onChange(style);
+    if (style !== 'normal_panel') {
+      try {
+        const { notificationService } = await import('../../utils/notifications');
+        if (notificationService.isNativePlatform()) {
+          const granted = await notificationService.hasPhoneOverlayPermission();
+          if (!granted) {
+            await notificationService.requestPhoneOverlayPermission();
+          }
+        }
+      } catch {
+        // Ignore on web
+      }
+    }
+  };
+
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
@@ -894,7 +911,7 @@ export const NotificationStyleSelector: React.FC<{
               key={opt.id}
               type="button"
               data-no-press-scale="true"
-              onClick={() => onChange(opt.id)}
+              onClick={() => handleSelectStyle(opt.id)}
               className={`text-left px-2.5 ${compact ? 'py-1.5' : 'py-2'} rounded-[14px] transition-all cursor-pointer flex flex-col ${
                 isSelected
                   ? 'bg-indigo-600 text-white shadow-xs ring-1 ring-indigo-500'

@@ -115,7 +115,7 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
   initialCategory = 'credit_card',
   initialDueDate,
 }) => {
-  const { addBill, updateBill, deleteBill, theme, currencySymbol } = useApp();
+  const { addBill, updateBill, deleteBill, theme, currencySymbol, soundEngine } = useApp();
   const isDarkMode = theme === 'dark';
 
   const [title, setTitle] = useState('');
@@ -131,7 +131,9 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
   const [notes, setNotes] = useState('');
   const [reminderDaysBefore, setReminderDaysBefore] = useState(3);
   const [reminderType, setReminderType] = useState<ReminderType>('notification');
-  const [notificationStyle, setNotificationStyle] = useState<NotificationDisplayStyle>('normal_panel');
+  const [notificationStyle, setNotificationStyle] = useState<NotificationDisplayStyle>(() =>
+    soundEngine.getNotificationDisplayStyle()
+  );
   const [color, setColor] = useState('#2563eb');
   const [fontColor, setFontColor] = useState('');
   const [fontType, setFontType] = useState<'sans' | 'mono' | 'serif' | 'rounded'>('sans');
@@ -158,7 +160,7 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
       setNotes(editingBill.notes || '');
       setReminderDaysBefore(editingBill.reminderDaysBefore ?? 3);
       setReminderType(editingBill.reminderType || 'notification');
-      setNotificationStyle(editingBill.notificationStyle || 'normal_panel');
+      setNotificationStyle(editingBill.notificationStyle || soundEngine.getNotificationDisplayStyle());
       setColor(editingBill.color || BILL_CATEGORIES[editingBill.category]?.defaultColor || '#2563eb');
       setFontColor(editingBill.fontColor || '');
       setFontType(editingBill.fontType || 'sans');
@@ -177,7 +179,7 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
       setNotes('');
       setReminderDaysBefore(3);
       setReminderType('notification');
-      setNotificationStyle('normal_panel');
+      setNotificationStyle(soundEngine.getNotificationDisplayStyle());
       setColor(BILL_CATEGORIES[initialCategory || 'credit_card']?.defaultColor || '#2563eb');
       setFontColor('');
       setFontType('sans');

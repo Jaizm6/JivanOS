@@ -313,6 +313,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
     updateScheduleItem,
     deleteScheduleItem,
     pushNotification,
+    soundEngine,
   } = useApp();
 
   // Inline Option Tab (anti-shrink tabbed inspector)
@@ -410,7 +411,10 @@ export const TaskForm: React.FC<TaskFormProps> = ({
     initialEvent?.reminderType || initialTask?.reminderType || 'notification'
   );
   const [eventNotificationStyle, setEventNotificationStyle] = useState<NotificationDisplayStyle>(
-    initialEvent?.notificationStyle || initialTask?.notificationStyle || 'normal_panel'
+    () =>
+      initialEvent?.notificationStyle ||
+      initialTask?.notificationStyle ||
+      soundEngine.getNotificationDisplayStyle()
   );
   const [eventRepeatType, setEventRepeatType] = useState<string>(
     initialEvent?.repeatType || 'none'

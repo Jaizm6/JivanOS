@@ -111,11 +111,17 @@ export const NotificationsSettingsSection: React.FC<NotificationsSettingsSection
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   const normalized = soundEngine.normalizeDisplayStyle(opt.id);
                   setAlarmPopupStyle(normalized);
                   soundEngine.setNotificationDisplayStyle(normalized);
                   haptics.toggle();
+                  if (normalized !== 'normal_panel' && notificationService.isNativePlatform()) {
+                    const granted = await notificationService.hasPhoneOverlayPermission();
+                    if (!granted) {
+                      await notificationService.requestPhoneOverlayPermission();
+                    }
+                  }
                 }}
                 className={`min-h-[36px] px-2.5 rounded-xl text-xs font-semibold transition cursor-pointer truncate ${
                   alarmPopupStyle === opt.id
@@ -127,6 +133,28 @@ export const NotificationsSettingsSection: React.FC<NotificationsSettingsSection
               </button>
             ))}
           </div>
+
+          {alarmPopupStyle !== 'normal_panel' && (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/35 border border-indigo-200/70 dark:border-indigo-800/50">
+              <div className="min-w-0">
+                <span className="text-[11.5px] font-bold text-indigo-950 dark:text-indigo-200 block">
+                  OPPO Live Alerts &amp; Phone Cutout Pill Permission
+                </span>
+                <span className="text-[10.5px] text-indigo-700/85 dark:text-indigo-300/80 block">
+                  Allow &ldquo;Display over other apps&rdquo; on OPPO Reno / Android so Dynamic Pill &amp; Pop-Up Cards appear over any screen.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await notificationService.requestPhoneOverlayPermission();
+                }}
+                className="px-3 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+              >
+                Allow on Phone
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="mx-4 border-t border-slate-100 dark:border-zinc-800/80" />
