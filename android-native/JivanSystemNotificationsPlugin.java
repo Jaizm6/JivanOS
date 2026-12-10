@@ -122,7 +122,9 @@ public class JivanSystemNotificationsPlugin extends Plugin {
                     boolean isAlarm = item.optBoolean("isAlarm", false);
                     long targetTs = item.optLong("targetTs", 0L);
 
-                    if (targetTs > System.currentTimeMillis() + 500L) {
+                    long nowMs = System.currentTimeMillis();
+                    if (targetTs > nowMs - 1500L) {
+                        long effectiveTriggerTs = Math.max(nowMs + 50L, targetTs);
                         JivanNotificationReceiver.scheduleExactNativeReminder(
                                 ctx,
                                 id,
@@ -133,7 +135,7 @@ public class JivanSystemNotificationsPlugin extends Plugin {
                                 scheduledTime,
                                 style,
                                 isAlarm,
-                                targetTs
+                                effectiveTriggerTs
                         );
                         nextIds.put(id);
                     }

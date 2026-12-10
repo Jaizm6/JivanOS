@@ -14,10 +14,12 @@ import {
   Flame,
   ArrowRight,
 } from 'lucide-react';
-import { TaskItem, Priority, EisenhowerQuadrant, TaskStatus, DEFAULT_TASK_CATEGORIES } from '../../types';
+import { TaskItem, Priority, EisenhowerQuadrant, TaskStatus, DEFAULT_TASK_CATEGORIES, NotificationDisplayStyle } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { EisenhowerIcon } from './TaskManager';
 import { InlineTagMeta } from '../common/TagVisuals';
+import { formatLocalDate } from '../../utils/date';
+import { NotificationStyleSelector } from '../common/FormPrimitives';
 
 interface QuickAddBatchModalProps {
   isOpen: boolean;
@@ -63,8 +65,10 @@ export const QuickAddBatchModal: React.FC<QuickAddBatchModalProps> = ({
     defaultListId !== 'all' ? defaultListId : 'inbox'
   );
   const [selectedDueDate, setSelectedDueDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
+    formatLocalDate(new Date())
   );
+  const [selectedNotificationStyle, setSelectedNotificationStyle] =
+    useState<NotificationDisplayStyle>('normal_panel');
   const [isStarred, setIsStarred] = useState(false);
   const [showSyntaxHelp, setShowSyntaxHelp] = useState(false);
 
@@ -75,8 +79,8 @@ export const QuickAddBatchModal: React.FC<QuickAddBatchModalProps> = ({
       .map(l => l.trim())
       .filter(Boolean);
 
-    const todayStr = new Date().toISOString().split('T')[0];
-    const tomorrowStr = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+    const todayStr = formatLocalDate(new Date());
+    const tomorrowStr = formatLocalDate(new Date(Date.now() + 86400000));
 
     return lines.map(rawLine => {
       let line = rawLine;
@@ -198,6 +202,7 @@ export const QuickAddBatchModal: React.FC<QuickAddBatchModalProps> = ({
         tags: pt.tags,
         status: 'todo' as TaskStatus,
         recurring: 'none' as const,
+        notificationStyle: selectedNotificationStyle,
       })
     );
 
@@ -419,6 +424,14 @@ Call dentist for cleaning appointment !p3`}
                   className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-hidden"
                 />
               </div>
+            </div>
+
+            <div className="pt-2 border-t border-slate-200/80 dark:border-slate-700/70">
+              <NotificationStyleSelector
+                value={selectedNotificationStyle}
+                onChange={setSelectedNotificationStyle}
+                compact
+              />
             </div>
           </div>
 

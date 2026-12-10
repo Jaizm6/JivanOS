@@ -475,17 +475,32 @@ export class NotificationService {
     try {
       const workerCode = `
         let timer = null;
+        let boundaryTimer = null;
+        function scheduleNextMinuteBoundary() {
+          if (boundaryTimer) clearTimeout(boundaryTimer);
+          const now = Date.now();
+          const msToNextMinute = 60000 - (now % 60000) + 15;
+          boundaryTimer = setTimeout(function() {
+            self.postMessage('tick');
+            scheduleNextMinuteBoundary();
+          }, msToNextMinute);
+        }
         self.onmessage = function(e) {
           if (e.data === 'start') {
             if (!timer) {
               timer = setInterval(function() {
                 self.postMessage('tick');
-              }, 10000);
+              }, 1500);
             }
+            scheduleNextMinuteBoundary();
           } else if (e.data === 'stop') {
             if (timer) {
               clearInterval(timer);
               timer = null;
+            }
+            if (boundaryTimer) {
+              clearTimeout(boundaryTimer);
+              boundaryTimer = null;
             }
           }
         };
@@ -505,7 +520,7 @@ export class NotificationService {
     } catch {
       setInterval(() => {
         this.triggerCallbacks();
-      }, 10000);
+      }, 1500);
     }
   }
 
@@ -588,11 +603,11 @@ export class NotificationService {
     const now = Date.now();
     const delayMs = reminder.targetTs - now;
 
-    if (delayMs > 0 && delayMs <= 24 * 60 * 60 * 1000) {
+    if (delayMs > -1500 && delayMs <= 24 * 60 * 60 * 1000) {
       const timerRef = setTimeout(() => {
         this.scheduledReminders.delete(reminder.id);
         reminder.onTrigger();
-      }, delayMs);
+      }, Math.max(0, delayMs));
 
       this.scheduledReminders.set(reminder.id, {
         id: reminder.id,
@@ -624,9 +639,9 @@ export class NotificationService {
     const now = Date.now();
     const maxWindowMs = 7 * 24 * 60 * 60 * 1000;
     const upcoming = items
-      .filter(i => i.targetTs > now + 2000 && i.targetTs <= now + maxWindowMs)
+      .filter(i => i.targetTs > now - 1500 && i.targetTs <= now + maxWindowMs)
       .sort((a, b) => a.targetTs - b.targetTs)
-      .slice(0, 48);
+      .slice(0, 64);
 
     // 1. Update Web exact timers for upcoming 24h
     this.syncedWebTimers.forEach(t => clearTimeout(t));
@@ -637,10 +652,12 @@ export class NotificationService {
         item.isAlarm ? 'alarm' : 'notification'
       );
       const delayMs = item.targetTs - Date.now();
-      if (delayMs > 0 && delayMs <= 24 * 60 * 60 * 1000) {
+      if (delayMs > -1500 && delayMs <= 24 * 60 * 60 * 1000) {
         const timer = setTimeout(() => {
           this.syncedWebTimers.delete(item.id);
-          // Only trigger OS notification if permission is granted (checkReminders handles in-app banner & audio)
+          // Immediately fire checkReminders callbacks at the exact millisecond so chime & in-app/OS alerts have zero delay
+          this.triggerCallbacks();
+          // Also ensure OS notification fires if not already emitted by checkReminders
           this.notify(item.title, {
             body: item.body,
             tag: item.id,
@@ -653,7 +670,7 @@ export class NotificationService {
             notificationStyle: effectiveStyle,
             skipSound: true,
           });
-        }, delayMs);
+        }, Math.max(0, delayMs));
         this.syncedWebTimers.set(item.id, timer);
       }
     });

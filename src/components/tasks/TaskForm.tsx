@@ -414,7 +414,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
     () =>
       initialEvent?.notificationStyle ||
       initialTask?.notificationStyle ||
-      soundEngine.getNotificationDisplayStyle()
+      'normal_panel'
   );
   const [eventRepeatType, setEventRepeatType] = useState<string>(
     initialEvent?.repeatType || 'none'
@@ -541,13 +541,13 @@ export const TaskForm: React.FC<TaskFormProps> = ({
     } else if (initialTask?.dueDate && initialTask?.dueTime) {
       map[initialTask.dueDate] = initialTask.dueTime;
     }
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = formatLocalDate(new Date());
     const initialList =
       initialTask?.dates && initialTask.dates.length > 0
         ? initialTask.dates
         : [initialTask?.dueDate || todayStr];
     initialList.forEach(d => {
-      if (!map[d]) map[d] = initialTask?.dueTime || '10:30';
+      if (!map[d]) map[d] = initialTask?.dueTime || eventStartTime || '09:00';
     });
     return map;
   });
@@ -830,12 +830,13 @@ export const TaskForm: React.FC<TaskFormProps> = ({
   }, [activeReminderDate, dateAlertsMap]);
 
   const handleAddReminder = () => {
-    const targetDate = activeReminderDate || selectedDates[0] || new Date().toISOString().split('T')[0];
+    const targetDate = activeReminderDate || selectedDates[0] || formatLocalDate(new Date());
+    const defaultTime = dateTimesMap[targetDate] || eventStartTime || '09:00';
     const newAlert: TaskAlert = {
       id: `alert_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       type: 'custom',
-      time: '10:30',
-      label: '10:30 AM (10:30)',
+      time: defaultTime,
+      label: `${formatTime12(defaultTime)} (${defaultTime})`,
       triggered: false,
       date: targetDate,
     };
@@ -847,6 +848,9 @@ export const TaskForm: React.FC<TaskFormProps> = ({
       nextMap[targetDate] = [...(nextMap[targetDate] || []), newAlert];
       return nextMap;
     });
+    if (eventReminderType === 'none') {
+      setEventReminderType('notification');
+    }
   };
 
   const handleQuickPresetAlert = (presetType: TaskAlertType) => {
@@ -860,10 +864,11 @@ export const TaskForm: React.FC<TaskFormProps> = ({
       }));
     } else {
       const label = ALERT_PRESETS.find(p => p.type === presetType)?.label || 'Reminder';
+      const defaultTime = dateTimesMap[targetDate] || eventStartTime || '09:00';
       const newAlert: TaskAlert = {
         id: `alert_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         type: presetType,
-        time: presetType === 'custom' ? '10:30' : undefined,
+        time: presetType === 'custom' ? defaultTime : undefined,
         label,
         triggered: false,
         date: targetDate,
@@ -884,6 +889,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
     }
     setDateAlertsMap(prev => {
       const nextMap = { ...prev };
+      const fallbackTime = (activeReminderDate && dateTimesMap[activeReminderDate]) || eventStartTime || '09:00';
       const updateList = (list: TaskAlert[]) =>
         list.map(a => {
           if (a.id !== alertId) return a;
@@ -892,7 +898,8 @@ export const TaskForm: React.FC<TaskFormProps> = ({
             ...a,
             type: newType,
             label,
-            time: newType === 'custom' ? a.time || '10:30' : undefined,
+            triggered: false,
+            time: newType === 'custom' ? a.time || fallbackTime : undefined,
           };
         });
 
@@ -921,17 +928,23 @@ export const TaskForm: React.FC<TaskFormProps> = ({
   ) => {
     const time24 = to24Hour(hour12, minute, ampm);
     const label = `${formatTime12(time24)} (${time24})`;
+    const targetDate = activeReminderDate || selectedDates[0] || todayDefaultStr;
+
+    setDateTimesMap(prev => ({ ...prev, [targetDate]: time24 }));
+    if (targetDate === (selectedDates[0] || todayDefaultStr)) {
+      setEventStartTime(time24);
+    }
 
     setDateAlertsMap(prev => {
       const nextMap = { ...prev };
       const updateList = (list: TaskAlert[]) =>
         list.map(a => {
           if (a.id !== alertId) return a;
-          return { ...a, time: time24, label };
+          return { ...a, time: time24, label, triggered: false };
         });
 
-      if (activeReminderDate && nextMap[activeReminderDate]) {
-        nextMap[activeReminderDate] = updateList(nextMap[activeReminderDate]);
+      if (targetDate && nextMap[targetDate]) {
+        nextMap[targetDate] = updateList(nextMap[targetDate]);
       }
       return nextMap;
     });
@@ -1077,11 +1090,14 @@ export const TaskForm: React.FC<TaskFormProps> = ({
     const primaryDueTime = eventStartTime || dateTimesMap[primaryDueDate] || initialTask?.dueTime;
 
     const finalDateSchedules = selectedDates.map(d => {
+      const dateDueTime =
+        (d === primaryDueDate ? eventStartTime : dateTimesMap[d] || eventStartTime) ||
+        initialTask?.dueTime;
       const alertsForDate = (dateAlertsMap[d] || []).map(a => ({
         ...a,
+        triggered: false,
         notificationStyle: a.notificationStyle || eventNotificationStyle,
       }));
-      const dateDueTime = eventStartTime || dateTimesMap[d] || initialTask?.dueTime;
       const firstCustomTime = alertsForDate.find(a => a.type === 'custom')?.time;
       return {
         date: d,
@@ -1095,6 +1111,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
     selectedDates.forEach(d => {
       const alertsForDate = (dateAlertsMap[d] || []).map(a => ({
         ...a,
+        triggered: false,
         notificationStyle: a.notificationStyle || eventNotificationStyle,
       }));
       allAlerts.push(...alertsForDate);
@@ -1121,6 +1138,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
       dueTime: primaryDueTime,
       isAllDay: !primaryDueTime,
       reminderType: resolvedReminderType,
+      reminderTiming: eventReminderTiming as any,
       notificationStyle: eventNotificationStyle,
       alerts: allAlerts,
       subtasks,
@@ -1607,7 +1625,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                     ].map(p => {
                       const dObj = new Date();
                       dObj.setDate(dObj.getDate() + p.offset);
-                      const iso = dObj.toISOString().split('T')[0];
+                      const iso = formatLocalDate(dObj);
                       const isSel = selectedDates.length === 1 && selectedDates[0] === iso;
                       return (
                         <button
@@ -1654,9 +1672,31 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                       value={eventStartTime}
                       onChange={e => {
                         const val = e.target.value;
+                        const prevStart = eventStartTime;
                         setEventStartTime(val);
                         const primary = selectedDates[0] || todayDefaultStr;
-                        setDateTimesMap(prev => ({ ...prev, [primary]: val }));
+                        setDateTimesMap(prev => ({
+                          ...prev,
+                          [primary]: val,
+                          ...(activeReminderDate ? { [activeReminderDate]: val } : {}),
+                        }));
+                        setDateAlertsMap(prev => {
+                          const next = { ...prev };
+                          Object.keys(next).forEach(dKey => {
+                            next[dKey] = (next[dKey] || []).map(a => {
+                              if (a.type === 'custom' && (!a.time || a.time === prevStart)) {
+                                return {
+                                  ...a,
+                                  time: val,
+                                  label: `${formatTime12(val)} (${val})`,
+                                  triggered: false,
+                                };
+                              }
+                              return { ...a, triggered: false };
+                            });
+                          });
+                          return next;
+                        });
                       }}
                       className="bg-transparent text-xs font-mono font-bold text-zinc-900 dark:text-zinc-100 outline-none ml-auto tabular-nums"
                     />
@@ -1796,6 +1836,16 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                     })}
                   </div>
                 </div>
+
+                {eventReminderType !== 'none' && (
+                  <div className="pt-1.5 border-t border-zinc-100 dark:border-zinc-800/70">
+                    <NotificationStyleSelector
+                      value={eventNotificationStyle}
+                      onChange={setEventNotificationStyle}
+                      compact
+                    />
+                  </div>
+                )}
               </div>
             )}
 
@@ -2682,10 +2732,31 @@ export const TaskForm: React.FC<TaskFormProps> = ({
               </div>
               <input
                 type="time"
-                value={dateTimesMap[activeReminderDate] || '10:30'}
+                value={dateTimesMap[activeReminderDate] || eventStartTime || '09:00'}
                 onChange={e => {
                   const newT = e.target.value;
+                  const prevT = dateTimesMap[activeReminderDate] || eventStartTime;
                   setDateTimesMap(prev => ({ ...prev, [activeReminderDate]: newT }));
+                  if (activeReminderDate === (selectedDates[0] || todayDefaultStr)) {
+                    setEventStartTime(newT);
+                  }
+                  setDateAlertsMap(prev => {
+                    const next = { ...prev };
+                    if (activeReminderDate && next[activeReminderDate]) {
+                      next[activeReminderDate] = next[activeReminderDate].map(a => {
+                        if (a.type === 'custom' && (!a.time || a.time === prevT)) {
+                          return {
+                            ...a,
+                            time: newT,
+                            label: `${formatTime12(newT)} (${newT})`,
+                            triggered: false,
+                          };
+                        }
+                        return { ...a, triggered: false };
+                      });
+                    }
+                    return next;
+                  });
                 }}
                 className="px-2 py-1 text-xs font-mono font-bold rounded-[10px] bg-white dark:bg-[#18181e] text-zinc-900 dark:text-zinc-100 outline-none cursor-pointer tabular-nums"
               />
@@ -3092,7 +3163,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                     onClick={() => {
                       const d = new Date();
                       d.setDate(d.getDate() + preset.offset);
-                      setEventDate(d.toISOString().split('T')[0]);
+                      setEventDate(formatLocalDate(d));
                     }}
                     className="px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold cursor-pointer"
                   >
@@ -3131,7 +3202,12 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                   <input
                     type="time"
                     value={eventStartTime}
-                    onChange={e => setEventStartTime(e.target.value)}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setEventStartTime(val);
+                      const primary = selectedDates[0] || todayDefaultStr;
+                      setDateTimesMap(prev => ({ ...prev, [primary]: val }));
+                    }}
                     className="w-full px-3 py-2 rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-xs font-mono font-bold text-zinc-900 dark:text-zinc-100 outline-none tabular-nums"
                   />
                 </div>

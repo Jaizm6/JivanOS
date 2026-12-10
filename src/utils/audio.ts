@@ -757,10 +757,11 @@ export class SoundEngine {
 
   /**
    * Resolves how a reminder should be presented:
-   * - Normal notifications default to 'normal_panel' (phone notification panel only, no in-app popup card)
-   *   unless user selected a popup style globally or on this specific item.
-   * - Explicit 'alarm' reminders use item style if set, else global style (upgraded to 'popup_card' if global is 'normal_panel'
-   *   so explicit alarms still surface controls to mute/dismiss/snooze).
+   * - Each created item (Task, Timeline block, Habit, Medication, Bill) specifies its own notificationStyle
+   *   (defaulting to 'normal_panel' — phone notification panel only, no in-app popup card).
+   * - When itemStyle is explicitly provided on the item, honor it directly!
+   *   (If reminderType === 'alarm' and itemStyle is 'normal_panel', upgrade to 'popup_card' so alarms have mute/dismiss controls.)
+   * - Only fall back to the global setting when itemStyle is undefined/null.
    */
   resolveEffectiveDisplayStyle(
     itemStyle?: NotificationDisplayStyle | null,
@@ -769,18 +770,10 @@ export class SoundEngine {
     const globalStyle = this.notificationDisplayStyle;
     if (itemStyle) {
       const normalizedItem = this.normalizeDisplayStyle(itemStyle);
-      // If user selected Camera i-Land (Dynamic Pill), Pop-Up Card, or Alert Banner globally in Settings,
-      // apply that global style unless the item explicitly picked a non-default style of its own.
-      if (normalizedItem !== 'normal_panel') {
-        return normalizedItem;
-      }
-      if (globalStyle !== 'normal_panel') {
-        return globalStyle;
-      }
-      if (reminderType === 'alarm') {
+      if (normalizedItem === 'normal_panel' && reminderType === 'alarm') {
         return 'popup_card';
       }
-      return 'normal_panel';
+      return normalizedItem;
     }
     if (reminderType === 'alarm' && globalStyle === 'normal_panel') {
       return 'popup_card';

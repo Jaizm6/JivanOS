@@ -2447,11 +2447,6 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                               {getEventDateLabel()}
                             </span>
 
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-coral-500 text-rose-400/90 dark:text-rose-300/80 shrink-0">
-                              <CalendarClock className="w-[12px] h-[12px] shrink-0" />
-                              <span>Block · {pDisplay}</span>
-                            </span>
-
                             {(hasEventAlarm || hasEventRepeat) && (
                               <span className="inline-flex items-center gap-1.5 h-[16px] shrink-0 text-slate-500 dark:text-slate-400">
                                 {hasEventAlarm && <Bell className="w-[12px] h-[12px] stroke-[2.2]" />}
@@ -3221,10 +3216,10 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
               </div>
             ) : filter === 'today' ? (
               <div className="space-y-3">
-                {/* 1. Separate, Collapsible Overdue Section with 1-Click Reschedule (TickTick / Todoist standard) */}
+                {/* 1. Unified Overdue Container: Header AND Overdue Items enclosed together inside one card shell */}
                 {overdueListEntries.length > 0 && (
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-2xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-200/80 dark:border-rose-900/60">
+                  <div className="rounded-[24px] bg-rose-50/65 dark:bg-rose-950/25 border border-rose-200/90 dark:border-rose-900/65 overflow-hidden shadow-2xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-rose-100/65 dark:bg-rose-950/45">
                       <button
                         type="button"
                         onClick={toggleOverdueSection}
@@ -3272,45 +3267,55 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                     </div>
 
                     <SmoothCollapse isOpen={isOverdueSectionOpen}>
-                      {renderEntriesGroup(overdueListEntries, `overdue-in-today-${todayStr}`)}
+                      <div className="p-1.5 pt-1 border-t border-rose-200/70 dark:border-rose-900/50">
+                        {renderEntriesGroup(overdueListEntries, `overdue-in-today-${todayStr}`)}
+                      </div>
                     </SmoothCollapse>
                   </div>
                 )}
 
-                {/* 2. Today Section (Strictly Today's Tasks & Time Blocks) */}
-                <div className="space-y-1.5">
+                {/* 2. Unified Today Container: Header AND Today's Tasks enclosed together when Overdue section is present */}
+                <div
+                  className={
+                    overdueListEntries.length > 0
+                      ? 'rounded-[24px] bg-slate-100/75 dark:bg-slate-900/65 border border-slate-200/90 dark:border-slate-800/90 overflow-hidden shadow-2xs'
+                      : 'space-y-1.5'
+                  }
+                >
                   {overdueListEntries.length > 0 && (
-                    <div className="flex items-center justify-between px-2 pt-0.5">
-                      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+                    <div className="flex items-center justify-between px-3 py-2 bg-slate-200/55 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800/80">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
                         <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                         <span>Today</span>
-                        <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                           · {todayDisplayHeader}
                         </span>
                       </div>
-                      <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400">
+                      <span className="px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-mono font-bold leading-none">
                         {displayedListEntries.length}
                       </span>
                     </div>
                   )}
 
-                  {displayedListEntries.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 px-5 py-6 text-center bg-white/80 dark:bg-slate-900/70">
-                      <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                        Nothing else scheduled for today.
-                      </p>
-                      <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-                        Use <span className="font-semibold text-rose-600 dark:text-rose-400">→ Today</span> above to pull overdue items into today’s plan, or tap + to add a task.
-                      </p>
-                    </div>
-                  ) : (
-                    renderEntriesGroup(displayedListEntries, `detailed-today-${todayStr}`)
-                  )}
+                  <div className={overdueListEntries.length > 0 ? 'p-1.5 pt-1' : ''}>
+                    {displayedListEntries.length === 0 ? (
+                      <div className="rounded-[18px] border border-dashed border-slate-200 dark:border-slate-800 px-5 py-6 text-center bg-white/90 dark:bg-slate-900/80">
+                        <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                          Nothing else scheduled for today.
+                        </p>
+                        <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                          Use <span className="font-semibold text-rose-600 dark:text-rose-400">→ Today</span> above to pull overdue items into today’s plan, or tap + to add a task.
+                        </p>
+                      </div>
+                    ) : (
+                      renderEntriesGroup(displayedListEntries, `detailed-today-${todayStr}`)
+                    )}
+                  </div>
                 </div>
               </div>
             ) : filter === 'overdue' ? (
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-200/80 dark:border-rose-900/60">
+              <div className="rounded-[24px] bg-rose-50/65 dark:bg-rose-950/25 border border-rose-200/90 dark:border-rose-900/65 overflow-hidden shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-rose-100/65 dark:bg-rose-950/45 border-b border-rose-200/70 dark:border-rose-900/50">
                   <div className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-700 dark:text-rose-300">
                     <OverdueIcon className="w-4 h-4 text-rose-500 shrink-0" />
                     <span>{displayedListEntries.length} Overdue {displayedListEntries.length === 1 ? 'Item' : 'Items'}</span>
@@ -3339,7 +3344,9 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                     </button>
                   </div>
                 </div>
-                {renderEntriesGroup(displayedListEntries, `detailed-overdue-${todayStr}`)}
+                <div className="p-1.5 pt-1">
+                  {renderEntriesGroup(displayedListEntries, `detailed-overdue-${todayStr}`)}
+                </div>
               </div>
             ) : (
               renderEntriesGroup(displayedListEntries, `detailed-${filter}-${selectedTaskDate}`)

@@ -2501,7 +2501,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
           if (taskDueTs !== null) {
             task.alerts.forEach(alert => {
-              const alertKey = `task_alert_${task.id}_${alert.id || alert.type}_${task.dueDate}_${baseTime}`;
+              const alertKey = `task_alert_${task.id}_${alert.id || alert.type}_${alert.date || task.dueDate}_${alert.time || baseTime}`;
               if (alert.triggered || remindedTaskKeysRef.current.has(alertKey)) return;
 
               let alertTargetTs = taskDueTs;
@@ -3231,42 +3231,119 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   : 'none';
         if (effectiveType === 'none') return;
 
-        if (task.dueDate && task.dueTime) {
-          const ts = parseDateTimeToTimestamp(task.dueDate, task.dueTime);
-          if (ts && ts > nowTs) {
-            upcoming.push({
-              id: `task_due_${task.id}_${task.dueDate}_${task.dueTime}`,
-              entityId: task.id,
-              scheduledTime: task.dueTime,
-              title: `${effectiveType === 'alarm' ? '🚨' : '⏰'} ${task.title}`,
-              body: `Due at ${task.dueTime} • ${task.category || task.project || 'Task'}`,
-              targetTs: ts,
-              category: 'task',
-              isAlarm: effectiveType === 'alarm',
-              notificationStyle: task.notificationStyle,
-              sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
-            });
-          }
-          if (task.alerts && task.alerts.length > 0 && ts) {
-            task.alerts.forEach(alert => {
-              if (alert.triggered || alert.type === 'on_time') return;
-              const alertTs = ts - getOffsetMs(alert.type);
-              if (alertTs > nowTs) {
-                upcoming.push({
-                  id: `task_alert_${task.id}_${alert.id || alert.type}_${task.dueDate}`,
-                  entityId: task.id,
-                  scheduledTime: task.dueTime,
-                  title: `🔔 ${task.title}`,
-                  body: `${alert.label || 'Upcoming task'} • Due at ${task.dueTime}`,
-                  targetTs: alertTs,
-                  category: 'task',
-                  isAlarm: effectiveType === 'alarm',
-                  notificationStyle: alert.notificationStyle || task.notificationStyle,
-                  sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
-                });
+        const pushedAlertTargets = new Set<string>();
+        const ts =
+          task.dueDate && task.dueTime
+            ? parseDateTimeToTimestamp(task.dueDate, task.dueTime)
+            : null;
+
+        if (task.dueDate && task.dueTime && ts && ts > nowTs - 1500) {
+          pushedAlertTargets.add(`${task.dueDate}_${task.dueTime}`);
+          upcoming.push({
+            id: `task_due_${task.id}_${task.dueDate}_${task.dueTime}`,
+            entityId: task.id,
+            scheduledTime: task.dueTime,
+            title: `${effectiveType === 'alarm' ? '🚨' : '⏰'} ${task.title}`,
+            body: `Due at ${task.dueTime} • ${task.category || task.project || 'Task'}`,
+            targetTs: ts,
+            category: 'task',
+            isAlarm: effectiveType === 'alarm',
+            notificationStyle: task.notificationStyle,
+            sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
+          });
+        }
+
+        if (task.alerts && task.alerts.length > 0) {
+          task.alerts.forEach(alert => {
+            if (alert.triggered) return;
+            const targetDate = alert.date || task.dueDate || todayStr;
+            let alertTs: number | null = null;
+            let scheduledTimeLabel = alert.time || task.dueTime || '09:00';
+
+            if (alert.type === 'custom' && alert.time) {
+              alertTs = parseDateTimeToTimestamp(targetDate, alert.time);
+              scheduledTimeLabel = alert.time;
+            } else if (alert.type === 'custom' && alert.customDateTime) {
+              const parsed = new Date(alert.customDateTime).getTime();
+              if (!isNaN(parsed)) alertTs = parsed;
+            } else if (ts) {
+              if (alert.type === 'on_time') {
+                if (pushedAlertTargets.has(`${targetDate}_${task.dueTime}`)) return;
+                alertTs = ts;
+              } else {
+                alertTs = ts - getOffsetMs(alert.type);
               }
-            });
-          }
+            }
+
+            if (alertTs && alertTs > nowTs - 1500) {
+              const dedupKey = `${targetDate}_${alertTs}`;
+              if (pushedAlertTargets.has(dedupKey)) return;
+              pushedAlertTargets.add(dedupKey);
+
+              upcoming.push({
+                id: `task_alert_${task.id}_${alert.id || alert.type}_${targetDate}_${scheduledTimeLabel}`,
+                entityId: task.id,
+                scheduledTime: scheduledTimeLabel,
+                title: `🔔 ${task.title}`,
+                body: `${alert.label || 'Upcoming task'} • Due at ${scheduledTimeLabel}`,
+                targetTs: alertTs,
+                category: 'task',
+                isAlarm: effectiveType === 'alarm',
+                notificationStyle: alert.notificationStyle || task.notificationStyle,
+                sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
+              });
+            }
+          });
+        }
+
+        if (task.dateSchedules && task.dateSchedules.length > 0) {
+          task.dateSchedules.forEach(ds => {
+            if (!ds.date) return;
+            const dsBaseTime = ds.dueTime || task.dueTime;
+            const dsTs = dsBaseTime ? parseDateTimeToTimestamp(ds.date, dsBaseTime) : null;
+            if (dsTs && dsTs > nowTs - 1500 && !pushedAlertTargets.has(`${ds.date}_${dsBaseTime}`)) {
+              pushedAlertTargets.add(`${ds.date}_${dsBaseTime}`);
+              upcoming.push({
+                id: `task_ds_due_${task.id}_${ds.date}_${dsBaseTime}`,
+                entityId: task.id,
+                scheduledTime: dsBaseTime,
+                title: `${effectiveType === 'alarm' ? '🚨' : '⏰'} ${task.title}`,
+                body: `Due at ${dsBaseTime} • ${task.category || task.project || 'Task'}`,
+                targetTs: dsTs,
+                category: 'task',
+                isAlarm: effectiveType === 'alarm',
+                notificationStyle: task.notificationStyle,
+                sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
+              });
+            }
+            if (ds.alerts && ds.alerts.length > 0) {
+              ds.alerts.forEach(alert => {
+                if (alert.triggered) return;
+                const alertTime = alert.time || dsBaseTime || '09:00';
+                let alertTs = parseDateTimeToTimestamp(ds.date, alertTime);
+                if (alertTs && alert.type !== 'custom') {
+                  alertTs -= getOffsetMs(alert.type);
+                }
+                if (alertTs && alertTs > nowTs - 1500) {
+                  const dedupKey = `${ds.date}_${alertTs}`;
+                  if (pushedAlertTargets.has(dedupKey)) return;
+                  pushedAlertTargets.add(dedupKey);
+                  upcoming.push({
+                    id: `task_ds_alert_${task.id}_${alert.id || alert.type}_${ds.date}_${alertTime}`,
+                    entityId: task.id,
+                    scheduledTime: alertTime,
+                    title: `🔔 ${task.title}`,
+                    body: `${alert.label || 'Upcoming task'} • Due at ${alertTime}`,
+                    targetTs: alertTs,
+                    category: 'task',
+                    isAlarm: effectiveType === 'alarm',
+                    notificationStyle: alert.notificationStyle || task.notificationStyle,
+                    sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
+                  });
+                }
+              });
+            }
+          });
         }
       });
 
@@ -3357,7 +3434,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       });
 
       notificationService.syncScheduledReminders(upcoming);
-    }, 800);
+    }, 120);
 
     return () => clearTimeout(syncTimer);
   }, [tasks, medications, habits, scheduleItems, bills]);
@@ -3505,6 +3582,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const updateMedication = (med: Medication) => {
     const nowIso = new Date().toISOString();
+    Array.from(remindedScheduleKeysRef.current).forEach(k => {
+      if (k.includes(med.id)) remindedScheduleKeysRef.current.delete(k);
+    });
     setMedications(prev =>
       prev.map(m => (m.id === med.id ? { ...med, updatedAt: nowIso } : m))
     );
@@ -4186,15 +4266,30 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     Array.from(remindedTaskKeysRef.current).forEach(k => {
       if (k.includes(task.id)) remindedTaskKeysRef.current.delete(k);
     });
+    Array.from(remindedScheduleKeysRef.current).forEach(k => {
+      if (k.includes(task.id)) remindedScheduleKeysRef.current.delete(k);
+    });
     setTasks(prev =>
       prev.map(t => {
         if (t.id !== task.id) return t;
+        const alertsChanged =
+          JSON.stringify((t.alerts || []).map(a => ({ type: a.type, time: a.time, date: a.date }))) !==
+          JSON.stringify((task.alerts || []).map(a => ({ type: a.type, time: a.time, date: a.date })));
+        const dateSchedulesChanged =
+          JSON.stringify(t.dateSchedules || []) !== JSON.stringify(task.dateSchedules || []);
         const timeOrDateChanged =
           t.dueTime !== task.dueTime ||
           t.dueDate !== task.dueDate ||
           t.reminderType !== task.reminderType ||
-          t.reminderTiming !== task.reminderTiming;
-        const hasTimedReminder = Boolean((task.dueTime && !task.isAllDay) || (task.alerts && task.alerts.length > 0));
+          t.reminderTiming !== task.reminderTiming ||
+          t.notificationStyle !== task.notificationStyle ||
+          alertsChanged ||
+          dateSchedulesChanged;
+        const hasTimedReminder = Boolean(
+          (task.dueTime && !task.isAllDay) ||
+          (task.alerts && task.alerts.length > 0) ||
+          (task.dateSchedules && task.dateSchedules.some(ds => ds.dueTime || (ds.alerts && ds.alerts.length > 0)))
+        );
         const resolvedReminderType =
           task.reminderType || (hasTimedReminder ? 'notification' : 'none');
         return {
@@ -4204,6 +4299,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           lastDueRemindedAt: timeOrDateChanged ? undefined : task.lastDueRemindedAt,
           alerts: task.alerts
             ? task.alerts.map(a => (timeOrDateChanged ? { ...a, triggered: false } : a))
+            : undefined,
+          dateSchedules: task.dateSchedules
+            ? task.dateSchedules.map(ds => ({
+                ...ds,
+                alerts: ds.alerts
+                  ? ds.alerts.map(a => (timeOrDateChanged ? { ...a, triggered: false } : a))
+                  : ds.alerts,
+              }))
             : undefined,
         };
       })
@@ -4466,6 +4569,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const updateScheduleItem = (item: ScheduleItem) => {
     const nowIso = new Date().toISOString();
+    Array.from(remindedScheduleKeysRef.current).forEach(k => {
+      if (k.includes(item.id)) remindedScheduleKeysRef.current.delete(k);
+    });
     setScheduleItems(prev =>
       prev.map(s => (s.id === item.id ? { ...item, updatedAt: nowIso } : s)).sort((a, b) => a.startTime.localeCompare(b.startTime))
     );
@@ -4805,6 +4911,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const updateBill = (bill: Bill) => {
     const nowIso = new Date().toISOString();
+    Array.from(remindedScheduleKeysRef.current).forEach(k => {
+      if (k.includes(bill.id)) remindedScheduleKeysRef.current.delete(k);
+    });
     setBills(prev => prev.map(b => (b.id === bill.id ? { ...bill, updatedAt: nowIso } : b)));
   };
 
@@ -5324,6 +5433,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const updateHabit = (habit: Habit) => {
+    Array.from(remindedScheduleKeysRef.current).forEach(k => {
+      if (k.includes(habit.id)) remindedScheduleKeysRef.current.delete(k);
+    });
     const isWater = Boolean(habit.syncHydration) ||
       habit.name.toLowerCase().includes('water') ||
       habit.name.toLowerCase().includes('hydration') ||

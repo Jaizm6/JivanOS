@@ -462,15 +462,34 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
         );
 
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP &&
+                    (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms())) {
+                Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+                PendingIntent showPi = launchIntent != null
+                        ? PendingIntent.getActivity(
+                                context,
+                                notifId,
+                                launchIntent,
+                                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                        )
+                        : pi;
+                AlarmManager.AlarmClockInfo clockInfo = new AlarmManager.AlarmClockInfo(triggerAtMs, showPi);
+                am.setAlarmClock(clockInfo, pi);
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
             } else {
                 am.setExact(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
             }
-        } catch (SecurityException se) {
-            am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+        } catch (Throwable se) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+                } else {
+                    am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+                }
+            } catch (Throwable ignored) {
+                am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+            }
         }
     }
 

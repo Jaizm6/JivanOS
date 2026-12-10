@@ -29,10 +29,14 @@ import {
   FormDisclosureRow,
   FormStylePopoverContent,
   CentralizedReminderPicker,
+  NotificationStyleSelector,
 } from '../common/FormPrimitives';
 import { M3Switch } from '../common/PetalExpressive';
 
-const getTodayStr = () => new Date().toISOString().split('T')[0];
+const getTodayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 export const BILL_CATEGORIES: Record<
   BillCategory,
@@ -131,8 +135,8 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
   const [notes, setNotes] = useState('');
   const [reminderDaysBefore, setReminderDaysBefore] = useState(3);
   const [reminderType, setReminderType] = useState<ReminderType>('notification');
-  const [notificationStyle, setNotificationStyle] = useState<NotificationDisplayStyle>(() =>
-    soundEngine.getNotificationDisplayStyle()
+  const [notificationStyle, setNotificationStyle] = useState<NotificationDisplayStyle>(
+    'normal_panel'
   );
   const [color, setColor] = useState('#2563eb');
   const [fontColor, setFontColor] = useState('');
@@ -160,7 +164,7 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
       setNotes(editingBill.notes || '');
       setReminderDaysBefore(editingBill.reminderDaysBefore ?? 3);
       setReminderType(editingBill.reminderType || 'notification');
-      setNotificationStyle(editingBill.notificationStyle || soundEngine.getNotificationDisplayStyle());
+      setNotificationStyle(editingBill.notificationStyle || 'normal_panel');
       setColor(editingBill.color || BILL_CATEGORIES[editingBill.category]?.defaultColor || '#2563eb');
       setFontColor(editingBill.fontColor || '');
       setFontType(editingBill.fontType || 'sans');
@@ -179,7 +183,7 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
       setNotes('');
       setReminderDaysBefore(3);
       setReminderType('notification');
-      setNotificationStyle(soundEngine.getNotificationDisplayStyle());
+      setNotificationStyle('normal_panel');
       setColor(BILL_CATEGORIES[initialCategory || 'credit_card']?.defaultColor || '#2563eb');
       setFontColor('');
       setFontType('sans');
@@ -486,6 +490,14 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
                 ? 'Silent'
                 : `${reminderDaysBefore === 0 ? 'Due day' : `${reminderDaysBefore}d before`} · ${
                     reminderType === 'alarm' ? 'Alarm' : 'Chime'
+                  } · ${
+                    notificationStyle === 'normal_panel'
+                      ? 'Phone Panel'
+                      : notificationStyle === 'popup_card'
+                        ? 'Pop-Up Card'
+                        : notificationStyle === 'notification_alert'
+                          ? 'Alert Banner'
+                          : 'Camera i-Land'
                   }`
             }
             onClick={() => setActivePopup('reminder')}
@@ -520,6 +532,17 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
             onClick={() => setActivePopup('notes')}
           />
         </FormSectionGroup>
+
+        {/* Direct Per-Create Notification Type Selector (Defaulting to Normal Notification / Phone Panel) */}
+        {reminderType !== 'none' && (
+          <div className="bg-white dark:bg-[#18181e] rounded-[22px] p-3 ring-1 ring-black/[0.045] dark:ring-white/[0.07]">
+            <NotificationStyleSelector
+              value={notificationStyle}
+              onChange={setNotificationStyle}
+              compact
+            />
+          </div>
+        )}
       </UnifiedFormModal>
 
       {/* SUB-MODAL 1: Styling */}

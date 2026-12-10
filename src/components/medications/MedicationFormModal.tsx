@@ -111,8 +111,8 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   const [startDate, setStartDate] = useState(getTodayStr());
   const [endDate, setEndDate] = useState('');
   const [reminderType, setReminderType] = useState<ReminderType>('notification');
-  const [notificationStyle, setNotificationStyle] = useState<NotificationDisplayStyle>(() =>
-    soundEngine.getNotificationDisplayStyle()
+  const [notificationStyle, setNotificationStyle] = useState<NotificationDisplayStyle>(
+    'normal_panel'
   );
 
   const [activePopup, setActivePopup] = useState<
@@ -141,7 +141,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       setStartDate(editingMed.startDate || getTodayStr());
       setEndDate(editingMed.endDate || '');
       setReminderType(editingMed.reminderType || 'notification');
-      setNotificationStyle(editingMed.notificationStyle || soundEngine.getNotificationDisplayStyle());
+      setNotificationStyle(editingMed.notificationStyle || 'normal_panel');
     } else {
       setName('');
       setDosage('1 tablet');
@@ -157,7 +157,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       setStartDate(getTodayStr());
       setEndDate('');
       setReminderType('notification');
-      setNotificationStyle(soundEngine.getNotificationDisplayStyle());
+      setNotificationStyle('normal_panel');
     }
     setActivePopup(null);
     setConfirmDelete(false);
@@ -456,6 +456,18 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                       : reminderType === 'notification'
                       ? 'Chime'
                       : 'Silent'
+                  }${
+                    reminderType !== 'none'
+                      ? ` · ${
+                          notificationStyle === 'normal_panel'
+                            ? 'Phone Panel'
+                            : notificationStyle === 'popup_card'
+                              ? 'Pop-Up Card'
+                              : notificationStyle === 'notification_alert'
+                                ? 'Alert Banner'
+                                : 'Camera i-Land'
+                        }`
+                      : ''
                   }`
             }
             onClick={() => setActivePopup('schedule')}
@@ -478,6 +490,17 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
             />
           )}
         </FormSectionGroup>
+
+        {/* Direct Per-Create Notification Type Selector (Defaulting to Normal Notification / Phone Panel) */}
+        {frequency !== 'as_needed' && reminderType !== 'none' && (
+          <div className="bg-white dark:bg-[#18181e] rounded-[22px] p-3 ring-1 ring-black/[0.045] dark:ring-white/[0.07]">
+            <NotificationStyleSelector
+              value={notificationStyle}
+              onChange={setNotificationStyle}
+              compact
+            />
+          </div>
+        )}
       </UnifiedFormModal>
 
       {/* SUB-MODAL 1: Color Style */}

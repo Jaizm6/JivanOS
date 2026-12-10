@@ -251,7 +251,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
     initialHabit?.reminderType || 'notification'
   );
   const [notificationStyle, setNotificationStyle] = useState<NotificationDisplayStyle>(
-    () => initialHabit?.notificationStyle || soundEngine.getNotificationDisplayStyle()
+    () => initialHabit?.notificationStyle || 'normal_panel'
   );
   const [newReminderTimeInput, setNewReminderTimeInput] = useState<string>('10:00');
 
@@ -894,6 +894,57 @@ export const HabitForm: React.FC<HabitFormProps> = ({
                       </button>
                     );
                   })}
+                </div>
+
+                {/* Quick Reminder Time & Notification Type Selector right on primary Schedule tab */}
+                <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800/70 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Bell size={12} className="text-emerald-600 dark:text-emerald-400" />
+                      <span className="text-[10.5px] font-bold text-zinc-700 dark:text-zinc-300">
+                        Reminder Time
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {reminderType !== 'none' && (
+                        <input
+                          type="time"
+                          value={reminderTime}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setReminderTime(val);
+                            setReminderTimes(prev => (prev.length <= 1 ? [val] : [val, ...prev.slice(1)]));
+                          }}
+                          className="px-2 py-1 rounded-[10px] bg-[#f3f5fa] dark:bg-[#111116] text-[11px] font-mono font-bold text-zinc-900 dark:text-zinc-100 outline-none cursor-pointer tabular-nums"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReminderType(prev =>
+                            prev === 'notification' ? 'alarm' : prev === 'alarm' ? 'none' : 'notification'
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors cursor-pointer ${
+                          reminderType === 'alarm'
+                            ? 'bg-rose-500 text-white'
+                            : reminderType === 'notification'
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-[#f3f5fa] dark:bg-[#111116] text-zinc-500 dark:text-zinc-400'
+                        }`}
+                      >
+                        {reminderType === 'alarm' ? 'Alarm' : reminderType === 'notification' ? 'Notify' : 'Off'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {reminderType !== 'none' && (
+                    <NotificationStyleSelector
+                      value={notificationStyle}
+                      onChange={setNotificationStyle}
+                      compact
+                    />
+                  )}
                 </div>
               </div>
             )}
