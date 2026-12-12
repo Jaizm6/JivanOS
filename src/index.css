@@ -105,6 +105,20 @@ button, a, input, select, textarea {
   border-radius: 9999px;
 }
 
+/* PixiJS-Inspired Glassmorphic Ambient Shader Glow */
+.jivan-glass-glow {
+  position: relative;
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 0 35px rgba(99, 102, 241, 0.22), inset 0 0 15px rgba(255, 255, 255, 0.08);
+}
+
+html.dark .jivan-glass-glow {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 0 40px rgba(99, 102, 241, 0.35), inset 0 0 20px rgba(255, 255, 255, 0.06);
+}
+
 #root {
   overflow-x: clip;
   max-width: 100vw;
@@ -1400,8 +1414,8 @@ textarea:not(.bg-transparent):focus {
   border-bottom-right-radius: 20px !important;
 }
 
-/* Targeted Zero-Blur Guarantee: Disable GPU-heavy backdrop-filter without universal * overhead */
-[class*="backdrop-blur"] {
+/* Targeted Zero-Blur Fallback: Only disable backdrop-filter when Part 3 Glass Shaders are turned off */
+html[data-vfx-glass-glow="false"] [class*="backdrop-blur"] {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
@@ -1457,6 +1471,388 @@ html[data-high-refresh="true"] .animate-nav-pill {
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* ==========================================================================
+   PART 1: GLOBAL MO.JS PARTICLE & RAY BURST CELEBRATIONS
+   (GlobalMojsBurstOverlay.tsx — 100% GPU composited, never clipped by cards)
+   ========================================================================== */
+@keyframes jivanMojsRingExpand {
+  0% {
+    opacity: 0.92;
+    transform: translate3d(-50%, -50%, 0) scale(0.18);
+    border-width: 3.5px;
+  }
+  55% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(1.42);
+    border-width: 0.5px;
+  }
+}
+
+@keyframes jivanMojsRayShoot {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) rotate(var(--ray-angle, 0deg)) translate3d(0, -8px, 0) scaleY(0.25);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0) rotate(var(--ray-angle, 0deg)) translate3d(0, -24px, 0) scaleY(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) rotate(var(--ray-angle, 0deg)) translate3d(0, -52px, 0) scaleY(0.1);
+  }
+}
+
+@keyframes jivanMojsParticleFly {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.2) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(calc(-50% + var(--tx, 0px) * 0.42), calc(-50% + var(--ty, 0px) * 0.42), 0) scale(1.18) rotate(45deg);
+  }
+  72% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(-50% + var(--tx, 0px)), calc(-50% + var(--ty, 0px)), 0) scale(0.15) rotate(140deg);
+  }
+}
+
+.jivan-mojs-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 58px;
+  height: 58px;
+  border-radius: 9999px;
+  border: 3px solid #10b981;
+  box-sizing: border-box;
+  pointer-events: none;
+  animation: jivanMojsRingExpand 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.jivan-mojs-ring-2 {
+  width: 74px;
+  height: 74px;
+  animation-duration: 620ms;
+  animation-delay: 55ms;
+}
+
+.jivan-mojs-ray {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2.5px;
+  height: 15px;
+  border-radius: 9999px;
+  pointer-events: none;
+  transform-origin: center center;
+  animation: jivanMojsRayShoot 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.jivan-mojs-particle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  animation: jivanMojsParticleFly 600ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.jivan-mojs-shape-circle {
+  border-radius: 9999px;
+}
+
+.jivan-mojs-shape-diamond {
+  border-radius: 1.5px;
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+}
+
+.jivan-mojs-shape-star {
+  clip-path: polygon(50% 0%, 64% 34%, 100% 50%, 64% 66%, 50% 100%, 36% 66%, 0% 50%, 36% 34%);
+}
+
+/* ==========================================================================
+   PART 2: POPMOTION SPRING PHYSICS SYSTEM (html[data-vfx-spring="true"])
+   120fps GPU-only tab transitions, drawer slides, and tactile press feedback
+   (Zero will-change layer bloat and instant tab switching with open cards).
+   ========================================================================== */
+@keyframes jivanSpringPageEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+html[data-vfx-spring="true"] .animate-page-enter,
+html[data-vfx-spring="true"] .animate-view-enter {
+  animation: jivanSpringPageEnter 210ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+html[data-vfx-spring="true"] [data-drawer-sidebar="true"][data-open="true"] {
+  transition: transform 280ms cubic-bezier(0.22, 1.12, 0.36, 1) !important;
+}
+
+/* Crisp spring hover lift & tactile press rebound without permanent compositor layer bloat */
+html[data-vfx-spring="true"] main [data-m3-tonal-card="true"],
+html[data-vfx-spring="true"] main .group.border.cursor-pointer,
+html[data-vfx-spring="true"] [data-drawer-sidebar="true"] button {
+  transition:
+    transform 240ms cubic-bezier(0.34, 1.42, 0.64, 1),
+    box-shadow 200ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease !important;
+}
+
+html[data-vfx-spring="true"] main .group.border.cursor-pointer:active {
+  transform: scale(0.988) !important;
+}
+
+@media (hover: hover) {
+  html[data-vfx-spring="true"] main [data-m3-tonal-card="true"]:hover,
+  html[data-vfx-spring="true"] main .group.border.cursor-pointer:hover {
+    transform: translate3d(0, -1px, 0) !important;
+  }
+}
+
+/* ==========================================================================
+   PART 3: PIXIJS / VFX-JS GLASSMORPHIC SHADERS & AMBIENT GLOW SYSTEM
+   (html[data-vfx-glass-glow="true"])
+   Zero-stacked-blur 120fps glass architecture:
+   - True backdrop-filter ONLY on the 3 fixed chrome surfaces:
+     header, nav.fixed, and [data-drawer-sidebar="true"] (Left Panel).
+   - Pre-feathered ambient aurora orbs (ZERO filter: blur(76px) GPU bottleneck).
+   - Luminous translucent crystal/obsidian glass gradients + specular rims +
+     ambient glow across main cards AND scaled 1:1 into the Left Panel.
+   ========================================================================== */
+@keyframes jivanAuroraFloatA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(24px, 14px, 0);
+  }
+}
+
+@keyframes jivanAuroraFloatB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-20px, 18px, 0);
+  }
+}
+
+/* Pre-feathered smooth radial gradients — zero filter: blur() full-screen pass */
+.jivan-shader-orb {
+  will-change: transform;
+  contain: strict;
+}
+
+html:not(.dark) .jivan-shader-orb-1 {
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.22) 0%, rgba(168, 85, 247, 0.1) 36%, rgba(99, 102, 241, 0) 70%);
+  animation: jivanAuroraFloatA 16s ease-in-out infinite;
+}
+
+html:not(.dark) .jivan-shader-orb-2 {
+  background: radial-gradient(circle, rgba(14, 165, 233, 0.18) 0%, rgba(56, 189, 248, 0.08) 38%, rgba(14, 165, 233, 0) 70%);
+  animation: jivanAuroraFloatB 19s ease-in-out infinite;
+}
+
+html:not(.dark) .jivan-shader-orb-3 {
+  background: radial-gradient(circle, rgba(244, 63, 94, 0.14) 0%, rgba(139, 92, 246, 0.08) 40%, rgba(139, 92, 246, 0) 72%);
+  animation: jivanAuroraFloatA 22s ease-in-out infinite reverse;
+}
+
+html.dark .jivan-shader-orb-1 {
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.28) 0%, rgba(168, 85, 247, 0.13) 36%, rgba(99, 102, 241, 0) 70%);
+  animation: jivanAuroraFloatA 16s ease-in-out infinite;
+}
+
+html.dark .jivan-shader-orb-2 {
+  background: radial-gradient(circle, rgba(6, 182, 212, 0.22) 0%, rgba(59, 130, 246, 0.1) 38%, rgba(6, 182, 212, 0) 70%);
+  animation: jivanAuroraFloatB 19s ease-in-out infinite;
+}
+
+html.dark .jivan-shader-orb-3 {
+  background: radial-gradient(circle, rgba(236, 72, 153, 0.18) 0%, rgba(139, 92, 246, 0.11) 40%, rgba(139, 92, 246, 0) 72%);
+  animation: jivanAuroraFloatA 22s ease-in-out infinite reverse;
+}
+
+/* Light Mode Translucent Crystal Glass Cards (Zero stacked backdrop-filter = 120fps) */
+html:not(.dark)[data-vfx-glass-glow="true"] main .bg-white:not(button):not(input):not(span):not([data-dark-card]):not([data-dark-modal]):not([data-habit-card]):not([data-m3-tonal-card]),
+html:not(.dark)[data-vfx-glass-glow="true"] main div[class*="rounded-2xl"]:not([data-dark-card]):not([data-dark-modal]):not([data-habit-card]):not([data-m3-tonal-card]):not([class*="bg-rose-"]),
+html:not(.dark)[data-vfx-glass-glow="true"] main div[class*="rounded-3xl"]:not([data-dark-card]):not([data-dark-modal]):not([data-habit-card]):not([data-m3-tonal-card]):not([class*="bg-rose-"]),
+html:not(.dark)[data-vfx-glass-glow="true"] main div[class*="rounded-[2"]:not([data-dark-card]):not([data-dark-modal]):not([data-habit-card]):not([data-m3-tonal-card]):not([class*="bg-rose-"]),
+html:not(.dark)[data-vfx-glass-glow="true"] [data-m3-tonal-card="true"] {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.9) 0%, rgba(243, 247, 255, 0.82) 100%) !important;
+  border: 1px solid rgba(99, 102, 241, 0.22) !important;
+  box-shadow:
+    0 8px 24px -10px rgba(79, 70, 229, 0.2),
+    0 2px 8px -2px rgba(14, 165, 233, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+}
+
+html:not(.dark)[data-vfx-glass-glow="true"] main div[class*="bg-rose-"][class*="rounded-[2"],
+html:not(.dark)[data-vfx-glass-glow="true"] [data-m3-tonal-card="true"][data-tonal-tone="overdue"],
+html:not(.dark)[data-vfx-glass-glow="true"] [data-m3-tonal-card="true"][data-tonal-tone="rose"] {
+  background: linear-gradient(155deg, rgba(255, 242, 245, 0.92) 0%, rgba(255, 228, 236, 0.84) 100%) !important;
+  border: 1px solid rgba(244, 63, 94, 0.32) !important;
+  box-shadow:
+    0 8px 24px -10px rgba(225, 29, 72, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+}
+
+/* Light Mode Fixed Chrome Bars (Header, Bottom Nav & Left Panel Shell) */
+html:not(.dark)[data-vfx-glass-glow="true"] header,
+html:not(.dark)[data-vfx-glass-glow="true"] nav.fixed {
+  background: rgba(255, 255, 255, 0.78) !important;
+  backdrop-filter: blur(20px) saturate(175%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+  border-color: rgba(99, 102, 241, 0.18) !important;
+  box-shadow: 0 4px 24px -8px rgba(79, 70, 229, 0.16) !important;
+}
+
+/* Light Mode Left Panel ([data-drawer-sidebar="true"]) Scaled Crystal Glass UI */
+html:not(.dark)[data-vfx-glass-glow="true"] [data-drawer-sidebar="true"] {
+  background:
+    radial-gradient(circle at 12% 6%, rgba(99, 102, 241, 0.14) 0%, transparent 46%),
+    radial-gradient(circle at 88% 92%, rgba(14, 165, 233, 0.12) 0%, transparent 48%),
+    linear-gradient(168deg, rgba(242, 246, 255, 0.86) 0%, rgba(235, 242, 253, 0.82) 100%) !important;
+  backdrop-filter: blur(22px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+  border-right: 1px solid rgba(99, 102, 241, 0.24) !important;
+  box-shadow:
+    14px 0 40px -14px rgba(79, 70, 229, 0.24),
+    inset -1px 0 0 rgba(255, 255, 255, 0.85) !important;
+}
+
+html:not(.dark)[data-vfx-glass-glow="true"] [data-drawer-sidebar="true"] section[aria-label="Live digital and analog clock"],
+html:not(.dark)[data-vfx-glass-glow="true"] [data-drawer-sidebar="true"] div.bg-white[class*="rounded-"],
+html:not(.dark)[data-vfx-glass-glow="true"] [data-drawer-sidebar="true"] button.bg-white:not(.bg-indigo-600):not(.bg-amber-500):not(.bg-emerald-600) {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.92) 0%, rgba(244, 247, 255, 0.82) 100%) !important;
+  border-color: rgba(99, 102, 241, 0.22) !important;
+  box-shadow:
+    0 6px 18px -8px rgba(79, 70, 229, 0.18),
+    0 1px 4px -1px rgba(14, 165, 233, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+}
+
+html:not(.dark)[data-vfx-glass-glow="true"] [data-drawer-sidebar="true"] button.bg-indigo-600 {
+  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%) !important;
+  border-color: rgba(129, 140, 248, 0.6) !important;
+  box-shadow:
+    0 8px 20px -6px rgba(79, 70, 229, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+}
+
+/* Dark / AMOLED Mode Deep Obsidian Liquid Glass Cards (Zero stacked backdrop-filter = 120fps) */
+html.dark[data-vfx-glass-glow="true"] main .dark\:bg-slate-900:not(button):not(input):not(span):not([data-m3-tonal-card]),
+html.dark[data-vfx-glass-glow="true"] main div[class*="rounded-2xl"]:not(button):not(input):not(span):not([role="menu"]):not([data-m3-tonal-card]):not([class*="dark:bg-rose-"]),
+html.dark[data-vfx-glass-glow="true"] main div[class*="rounded-3xl"]:not(button):not(input):not(span):not([data-m3-tonal-card]):not([class*="dark:bg-rose-"]),
+html.dark[data-vfx-glass-glow="true"] main div[class*="rounded-[2"]:not(button):not(input):not(span):not([role="menu"]):not([data-m3-tonal-card]):not([class*="dark:bg-rose-"]),
+html.dark[data-vfx-glass-glow="true"] [data-card="elevated"],
+html.dark[data-vfx-glass-glow="true"] [data-m3-tonal-card="true"] {
+  background: linear-gradient(155deg, rgba(22, 27, 46, 0.88) 0%, rgba(13, 16, 28, 0.84) 100%) !important;
+  border: 1px solid rgba(129, 140, 248, 0.26) !important;
+  box-shadow:
+    0 10px 28px -10px rgba(99, 102, 241, 0.3),
+    0 0 16px -6px rgba(56, 189, 248, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+html.dark[data-vfx-glass-glow="true"] main div[class*="dark:bg-rose-"][class*="rounded-[2"],
+html.dark[data-vfx-glass-glow="true"] [data-m3-tonal-card="true"][data-tonal-tone="overdue"],
+html.dark[data-vfx-glass-glow="true"] [data-m3-tonal-card="true"][data-tonal-tone="rose"] {
+  background: linear-gradient(155deg, rgba(46, 16, 28, 0.9) 0%, rgba(28, 10, 19, 0.86) 100%) !important;
+  border: 1px solid rgba(251, 113, 133, 0.36) !important;
+  box-shadow:
+    0 10px 28px -10px rgba(244, 63, 94, 0.32),
+    inset 0 1px 0 rgba(255, 200, 210, 0.15) !important;
+}
+
+/* Dark / AMOLED Mode Fixed Chrome Bars (Header, Bottom Nav & Left Panel Shell) */
+html.dark[data-vfx-glass-glow="true"] header,
+html.dark[data-vfx-glass-glow="true"] nav.fixed {
+  background: rgba(11, 14, 24, 0.78) !important;
+  backdrop-filter: blur(20px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  border-color: rgba(129, 140, 248, 0.22) !important;
+  box-shadow: 0 6px 28px -8px rgba(99, 102, 241, 0.28) !important;
+}
+
+/* Dark / AMOLED Mode Left Panel ([data-drawer-sidebar="true"]) Scaled Obsidian Glass UI */
+html.dark[data-vfx-glass-glow="true"] [data-drawer-sidebar="true"] {
+  background:
+    radial-gradient(circle at 14% 6%, rgba(99, 102, 241, 0.2) 0%, transparent 46%),
+    radial-gradient(circle at 86% 92%, rgba(6, 182, 212, 0.15) 0%, transparent 48%),
+    linear-gradient(168deg, rgba(13, 17, 30, 0.86) 0%, rgba(8, 10, 18, 0.9) 100%) !important;
+  backdrop-filter: blur(22px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(185%) !important;
+  border-right: 1px solid rgba(129, 140, 248, 0.28) !important;
+  box-shadow:
+    16px 0 46px -12px rgba(79, 70, 229, 0.38),
+    inset -1px 0 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+html.dark[data-amoled="true"][data-vfx-glass-glow="true"] [data-drawer-sidebar="true"] {
+  background:
+    radial-gradient(circle at 14% 6%, rgba(99, 102, 241, 0.16) 0%, transparent 44%),
+    radial-gradient(circle at 86% 92%, rgba(6, 182, 212, 0.12) 0%, transparent 46%),
+    linear-gradient(168deg, rgba(5, 7, 14, 0.9) 0%, rgba(0, 0, 0, 0.94) 100%) !important;
+}
+
+html.dark[data-vfx-glass-glow="true"] [data-drawer-sidebar="true"] section[aria-label="Live digital and analog clock"],
+html.dark[data-vfx-glass-glow="true"] [data-drawer-sidebar="true"] div[class*="dark:bg-zinc-900"][class*="rounded-"],
+html.dark[data-vfx-glass-glow="true"] [data-drawer-sidebar="true"] button[class*="dark:bg-zinc-900"]:not(.bg-indigo-600):not(.bg-amber-500):not(.bg-emerald-600) {
+  background: linear-gradient(155deg, rgba(24, 30, 50, 0.86) 0%, rgba(14, 18, 31, 0.82) 100%) !important;
+  border-color: rgba(129, 140, 248, 0.26) !important;
+  box-shadow:
+    0 8px 22px -10px rgba(99, 102, 241, 0.3),
+    0 0 12px -6px rgba(56, 189, 248, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.13) !important;
+}
+
+html.dark[data-vfx-glass-glow="true"] [data-drawer-sidebar="true"] button.bg-indigo-600 {
+  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%) !important;
+  border-color: rgba(165, 180, 252, 0.55) !important;
+  box-shadow:
+    0 8px 22px -6px rgba(99, 102, 241, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+}
+
+/* Hover Specular Chromatic Glow Boost (Main & Left Panel) */
+@media (hover: hover) {
+  html:not(.dark)[data-vfx-glass-glow="true"] main [data-m3-tonal-card="true"]:hover,
+  html:not(.dark)[data-vfx-glass-glow="true"] main .group.border.cursor-pointer:hover,
+  html:not(.dark)[data-vfx-glass-glow="true"] [data-drawer-sidebar="true"] button.bg-white:not(.bg-indigo-600):hover {
+    border-color: rgba(99, 102, 241, 0.44) !important;
+    box-shadow:
+      0 12px 28px -10px rgba(79, 70, 229, 0.28),
+      0 0 14px -4px rgba(14, 165, 233, 0.2),
+      inset 0 1px 0 rgba(255, 255, 255, 0.98) !important;
+  }
+
+  html.dark[data-vfx-glass-glow="true"] main [data-m3-tonal-card="true"]:hover,
+  html.dark[data-vfx-glass-glow="true"] main .group.border.cursor-pointer:hover,
+  html.dark[data-vfx-glass-glow="true"] [data-drawer-sidebar="true"] button[class*="dark:bg-zinc-900"]:not(.bg-indigo-600):hover {
+    border-color: rgba(165, 180, 252, 0.48) !important;
+    box-shadow:
+      0 14px 32px -10px rgba(99, 102, 241, 0.46),
+      0 0 20px -6px rgba(56, 189, 248, 0.3),
+      inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-drawer-sidebar="true"][data-open="true"],
   [data-drawer-sidebar="true"][data-open="false"],
@@ -1464,7 +1860,14 @@ html[data-high-refresh="true"] .animate-nav-pill {
   [data-drawer-backdrop="true"][data-open="false"] {
     transition-duration: 1ms !important;
   }
+  .jivan-shader-orb,
+  .jivan-mojs-ring,
+  .jivan-mojs-ray,
+  .jivan-mojs-particle {
+    animation: none !important;
+  }
 }
+
 
 
 

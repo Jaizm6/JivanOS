@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { triggerMojsBurst, MojsBurstVariant } from '../../utils/visualEffects';
 
 export interface AnimatedCheckIconProps {
   className?: string;
@@ -9,7 +10,6 @@ export interface AnimatedCheckIconProps {
 
 /**
  * Minimalist Animated Checkmark SVG that draws the checkmark stroke with Framer Motion.
- * Matches the clean, minimal aesthetic from modern productivity apps.
  */
 export const AnimatedCheckIcon: React.FC<AnimatedCheckIconProps> = ({
   className = 'w-3.5 h-3.5',
@@ -51,9 +51,9 @@ export interface CheckmarkCelebrationProps {
 }
 
 /**
- * Micro-interaction ring ripple and strictly HORIZONTAL floating completion pill badge.
- * Supports smart alignment ('right', 'left', 'center') to guarantee the badge never
- * overflows past screen or card borders.
+ * Localized micro-pulse ring + horizontal floating completion pill badge,
+ * synced with the global viewport-fixed Mo.js particle burst engine so bursts
+ * are never clipped by card overflow boundaries.
  */
 export const CheckmarkCelebration: React.FC<CheckmarkCelebrationProps> = ({
   activeKey,
@@ -64,12 +64,29 @@ export const CheckmarkCelebration: React.FC<CheckmarkCelebrationProps> = ({
   badgeY = -28,
   align = 'center',
 }) => {
+  const anchorRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!activeKey) return;
+    const rect = anchorRef.current?.getBoundingClientRect();
+    const variant: MojsBurstVariant = badgeText?.includes('🔥')
+      ? 'habit'
+      : badgeText?.includes('✔️')
+      ? 'task'
+      : 'task';
+    if (rect && rect.width > 0 && rect.height > 0) {
+      triggerMojsBurst({
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+        variant,
+      });
+    } else {
+      triggerMojsBurst({ variant });
+    }
+  }, [activeKey, badgeText]);
+
   if (!activeKey) return null;
 
-  // Determine badge styling based on badge content:
-  // Habit: Rich warm vibrant orange pill (e.g. "Done🔥 13D")
-  // Event: Clean electric blue pill (e.g. "Done✔️")
-  // Task: Crisp emerald teal pill (e.g. "Done✅")
   const defaultGradient = badgeText?.includes('🔥')
     ? 'bg-gradient-to-r from-[#ff5e00] via-[#ff7a00] to-[#ff9100] text-white shadow-lg shadow-orange-500/35 border border-white/25'
     : badgeText?.includes('✔️')
@@ -78,7 +95,6 @@ export const CheckmarkCelebration: React.FC<CheckmarkCelebrationProps> = ({
 
   const badgeStyle = gradient || defaultGradient;
 
-  // Alignment positioning
   const alignClass =
     align === 'right'
       ? 'right-0'
@@ -94,19 +110,22 @@ export const CheckmarkCelebration: React.FC<CheckmarkCelebrationProps> = ({
       : '-50%';
 
   return (
-    <div className={`absolute inset-0 pointer-events-none flex items-center justify-center overflow-visible z-50 ${className}`}>
+    <div
+      ref={anchorRef}
+      className={`absolute inset-0 pointer-events-none flex items-center justify-center overflow-visible z-50 ${className}`}
+    >
       <AnimatePresence>
         {/* Localized Micro-Pulse Ring */}
         <motion.div
           key={`pulse-ring-${activeKey}`}
-          initial={{ scale: 0.92, opacity: 0.75 }}
-          animate={{ scale: 1.45, opacity: 0 }}
+          initial={{ scale: 0.92, opacity: 0.85 }}
+          animate={{ scale: 1.6, opacity: 0 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
           className={`absolute inset-0 rounded-[inherit] border-2 ${ringColor} pointer-events-none`}
         />
 
-        {/* Strictly HORIZONTAL Floating Pill Badge ("Done🔥 [N]D", "Done✅", "Done✔️") */}
+        {/* Strictly HORIZONTAL Floating Pill Badge */}
         {badgeText && (
           <motion.div
             key={`badge-${activeKey}`}

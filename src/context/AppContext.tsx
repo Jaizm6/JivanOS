@@ -71,6 +71,7 @@ import {
 } from '../utils/backNavigation';
 import { contentHashSync, loadQuoteWasm } from '../utils/quoteWasm';
 import { isCustomQuote } from '../utils/quoteText';
+import { triggerMojsBurst } from '../utils/visualEffects';
 import { EXTRA_PALETTE_KEYS } from '../components/quotes/quoteColors';
 import {
   SEED_BASELINE_ISO,
@@ -3625,6 +3626,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         )
       );
       soundEngine.playSuccessChime();
+      triggerMojsBurst({ variant: 'med' });
       pushNotification(
         'Dose Logged',
         `Logged ${targetMed.name} as taken. (${Math.max(0, targetMed.remainingPills - 1)} pills remaining)`,
@@ -3748,6 +3750,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
       if (effectiveAmountMl === 0) {
         return prev;
+      }
+
+      if (effectiveAmountMl > 0) {
+        triggerMojsBurst({ variant: 'water' });
       }
 
       const newLog = {
@@ -4272,6 +4278,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setTasks(prev =>
       prev.map(t => {
         if (t.id !== task.id) return t;
+        const prevDoneSubtasks = (t.subtasks || []).filter(st => st.completed).length;
+        const nextDoneSubtasks = (task.subtasks || []).filter(st => st.completed).length;
+        if (nextDoneSubtasks > prevDoneSubtasks) {
+          triggerMojsBurst({ variant: 'subtask' });
+        }
         const alertsChanged =
           JSON.stringify((t.alerts || []).map(a => ({ type: a.type, time: a.time, date: a.date }))) !==
           JSON.stringify((task.alerts || []).map(a => ({ type: a.type, time: a.time, date: a.date })));
@@ -4378,6 +4389,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           }
 
           const willComplete = !t.completed;
+          if (willComplete) {
+            triggerMojsBurst({ variant: 'task' });
+          }
           if (willComplete && !options?.skipSound) {
             soundEngine.playWaterDropNotification();
           }
@@ -4592,7 +4606,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       prev.map(s => {
         if (s.id === id) {
           const willComplete = !s.completed;
-          if (willComplete) soundEngine.playWaterDropNotification();
+          if (willComplete) {
+            soundEngine.playWaterDropNotification();
+            triggerMojsBurst({ variant: 'task' });
+          }
           // If linked to a task, keep task status in sync
           if (s.taskId) {
             setTasks(taskPrev =>
@@ -4869,9 +4886,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           const updatedMilestones = g.milestones.map(m =>
             m.id === milestoneId ? { ...m, completed: !m.completed } : m
           );
+          const prevCompletedCount = g.milestones.filter(m => m.completed).length;
           const completedCount = updatedMilestones.filter(m => m.completed).length;
           const totalCount = updatedMilestones.length;
           const newProgress = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : g.progress;
+          if (completedCount > prevCompletedCount) {
+            triggerMojsBurst({ variant: 'goal' });
+          }
           if (newProgress === 100) {
             soundEngine.playWinStreak();
           } else {
@@ -4939,6 +4960,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             note: 'Paid via JivanOS Bill Tracker',
           };
           soundEngine.playBillPaid();
+          triggerMojsBurst({ variant: 'bill' });
           pushNotification('Bill Paid', `Recorded payment of $${paidAmount.toFixed(2)} for ${b.title}.`, 'bills');
           return {
             ...b,
@@ -5319,6 +5341,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           const streaks = calculateHabitStreak(newHistory);
           updatedHabitHistory = newHistory;
           updatedStreaks = streaks;
+          if (willComplete) {
+            triggerMojsBurst({ variant: isWater ? 'water' : 'habit' });
+          }
           if (willComplete && !options?.skipSound) {
             if (isWater) {
               soundEngine.playWaterDrop();

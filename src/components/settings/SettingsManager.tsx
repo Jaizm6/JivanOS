@@ -19,6 +19,7 @@ import { JivanLogoMark, useAppLogo } from '../layout/Sidebar';
 import { APP_GITHUB_REPO, APP_VERSION } from '../../utils/appVersion';
 import { soundEngine } from '../../utils/audio';
 import { NotificationSettingsModal } from '../notifications/NotificationSettingsModal';
+import { AnimationDemoModal } from '../common/AnimationDemoModal';
 import { BackupSyncScreen } from './BackupSyncScreen';
 import { PersonalProfileScreen } from './PersonalProfileScreen';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
@@ -84,6 +85,7 @@ export const SettingsManager: React.FC = () => {
     getSavedExpressiveShapeMode()
   );
   const [isNotifSettingsOpen, setIsNotifSettingsOpen] = useState(false);
+  const [isDemoModalOpen, setIsDemoModalOpen] = useState(false);
   const desktopRuntime = isDesktop();
   const [autoLaunchEnabled, setAutoLaunchEnabled] = useState(false);
   const [isUpdatingAutoLaunch, setIsUpdatingAutoLaunch] = useState(false);
@@ -529,6 +531,28 @@ export const SettingsManager: React.FC = () => {
                 </div>
               )}
 
+              {/* Animation & Visual Demo Studio Card */}
+              <button
+                type="button"
+                onClick={() => setIsDemoModalOpen(true)}
+                className="w-full min-h-[54px] rounded-[22px] px-4 py-2.5 bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-pink-500/10 hover:from-indigo-500/20 hover:to-pink-500/20 border border-indigo-200/50 dark:border-indigo-800/50 transition flex items-center justify-between gap-3 group cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
+                  <div className="text-left min-w-0">
+                    <h5 className="text-[14px] font-bold text-slate-900 dark:text-white truncate">
+                      Animation & Visual Demo Studio
+                    </h5>
+                    <p className="text-[11.5px] text-slate-500 dark:text-slate-400 truncate">
+                      Preview Before / After of Mo.js, Spring Physics & PixiJS Shaders
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition" />
+              </button>
+
               {/* Compact About Card */}
               <a
                 href={APP_GITHUB_REPO}
@@ -608,6 +632,22 @@ export const SettingsManager: React.FC = () => {
       <NotificationSettingsModal
         isOpen={isNotifSettingsOpen}
         onClose={() => setIsNotifSettingsOpen(false)}
+      />
+
+      <AnimationDemoModal
+        isOpen={isDemoModalOpen}
+        onClose={() => setIsDemoModalOpen(false)}
+        onApplyPart={(partId, enabled) => {
+          const label =
+            partId === 'all'
+              ? 'All visual effects reverted'
+              : partId === 'part1'
+                ? `Mo.js Burst ${enabled ? 'enabled' : 'disabled'}`
+                : partId === 'part2'
+                  ? `Spring Physics ${enabled ? 'enabled' : 'disabled'}`
+                  : `PixiJS Glass & Glow ${enabled ? 'enabled' : 'disabled'}`;
+          showAndroidToast(label, 1800, 'default');
+        }}
       />
     </div>
   );

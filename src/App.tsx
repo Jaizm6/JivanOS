@@ -29,6 +29,12 @@ import {
   applyLiquidGlassAndMotionToCSS,
   detectDisplayRefreshHz,
 } from './utils/liquidGlass';
+import {
+  applyVisualEffectsToDOM,
+  getVisualEffectsState,
+} from './utils/visualEffects';
+import { AmbientShaderCanvas } from './components/common/AmbientShaderCanvas';
+import { GlobalMojsBurstOverlay } from './components/common/GlobalMojsBurstOverlay';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import {
   getRealSyncOverview,
@@ -278,6 +284,7 @@ const AppContent: React.FC = () => {
       root.setAttribute('data-amoled', String(getSavedAmoledBlack()));
       root.setAttribute('data-expressive-shapes', String(getSavedExpressiveShapes()));
       applyLiquidGlassAndMotionToCSS(getInitialLiquidGlassConfig(), getInitialMotionConfig());
+      applyVisualEffectsToDOM(getVisualEffectsState());
       cancelRefreshProbe = detectDisplayRefreshHz();
     } catch {
       // Ignore initialization errors
@@ -470,8 +477,11 @@ const AppContent: React.FC = () => {
 
   return (
     <div
-      className="min-h-[var(--app-height)] w-full max-w-full overflow-x-clip flex flex-col transition-colors selection:bg-indigo-500 selection:text-white bg-slate-50 dark:bg-black"
+      className="relative min-h-[var(--app-height)] w-full max-w-full overflow-x-clip flex flex-col transition-colors selection:bg-indigo-500 selection:text-white bg-slate-50 dark:bg-black"
     >
+      {/* Part 3: PixiJS-Inspired Ambient Aurora Shader Canvas (renders behind frosted glass cards) */}
+      <AmbientShaderCanvas />
+
       {/* Smooth GPU-Composited Left Panel Drawer */}
       <Sidebar />
 
@@ -487,10 +497,10 @@ const AppContent: React.FC = () => {
         className="fixed inset-0 z-[70] bg-slate-950/45 cursor-pointer touch-none overscroll-none"
       />
 
-      {/* Main Viewport Container (Stationary, zero blur, crisp native rendering) */}
+      {/* Main Viewport Container */}
       <div
         data-drawer-viewport="true"
-        className="relative min-h-[var(--app-height)] w-full max-w-full flex flex-col flex-1 touch-pan-y"
+        className="relative z-10 min-h-[var(--app-height)] w-full max-w-full flex flex-col flex-1 touch-pan-y"
       >
         {/* Top Navigation */}
         <Navbar />
@@ -577,6 +587,9 @@ const AppContent: React.FC = () => {
 
       {/* Draggable Floating PiP Stopwatch / Timer Widget */}
       <DraggablePiPWidget />
+
+      {/* Part 1: Global Viewport-Fixed Mo.js Particle & Ray Burst Overlay */}
+      <GlobalMojsBurstOverlay />
     </div>
   );
 };

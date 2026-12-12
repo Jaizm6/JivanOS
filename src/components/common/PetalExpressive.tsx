@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Check } from 'lucide-react';
+import { useVisualEffects } from '../../utils/visualEffects';
 
 /**
  * ============================================================================
- * 1. SMOOTH COLLAPSE (60/120FPS COMPOSITOR-FRIENDLY CSS GRID ACCORDION)
+ * 1. SMOOTH COLLAPSE (ZERO-JITTER 120FPS CSS GRID + POPMOTION SPRING OVERSHOOT)
  * ============================================================================
- * Eliminates Framer Motion height='auto' layout thrashing and mount/unmount stalls
- * by using native CSS Grid 0fr <-> 1fr interpolation and lazy first-open mounting.
+ * Uses native CSS Grid 0fr <-> 1fr interpolation (zero JS height:'auto' layout
+ * thrashing and instant unmount on tab switch) paired with GPU-only Popmotion
+ * spring overshoot on the inner wrapper when Part 2 is active.
  */
 interface SmoothCollapseProps {
   isOpen: boolean;
@@ -25,32 +27,60 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
   onClick,
   eager = false,
 }) => {
+  const { part2SpringPhysics } = useVisualEffects();
   const [hasMounted, setHasMounted] = useState(isOpen || eager);
   const [isSettledOpen, setIsSettledOpen] = useState(isOpen);
 
   useEffect(() => {
-    if (isOpen && !hasMounted) {
-      setHasMounted(true);
-    }
     if (isOpen) {
-      const timer = window.setTimeout(() => setIsSettledOpen(true), 165);
-      return () => window.clearTimeout(timer);
+      if (!hasMounted) setHasMounted(true);
+      const settleTimer = window.setTimeout(
+        () => setIsSettledOpen(true),
+        part2SpringPhysics ? 220 : 155
+      );
+      return () => window.clearTimeout(settleTimer);
     }
+
     setIsSettledOpen(false);
+    if (!eager && hasMounted) {
+      const unmountTimer = window.setTimeout(
+        () => setHasMounted(false),
+        part2SpringPhysics ? 220 : 155
+      );
+      return () => window.clearTimeout(unmountTimer);
+    }
     return undefined;
-  }, [isOpen, hasMounted]);
+  }, [isOpen, eager, hasMounted, part2SpringPhysics]);
 
   return (
     <div
       onClick={onClick}
       aria-hidden={!isOpen}
-      className={`grid grid-cols-[minmax(0,1fr)] w-full min-w-0 transition-[grid-template-rows,opacity] duration-150 ease-[cubic-bezier(0.2,0,0,1)] ${
+      className={`grid grid-cols-[minmax(0,1fr)] w-full min-w-0 ${
+        part2SpringPhysics
+          ? 'transition-[grid-template-rows,opacity] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
+          : 'transition-[grid-template-rows,opacity] duration-150 ease-out'
+      } ${
         isOpen
           ? 'grid-rows-[1fr] opacity-100'
           : 'grid-rows-[0fr] opacity-0 pointer-events-none'
       } ${className}`}
     >
-      <div className={`${isSettledOpen ? 'overflow-visible' : 'overflow-hidden'} min-h-0 min-w-0 w-full ${innerClassName}`}>
+      <div
+        className={`${
+          isSettledOpen ? 'overflow-visible' : 'overflow-hidden'
+        } min-h-0 min-w-0 w-full ${
+          part2SpringPhysics
+            ? 'transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
+            : ''
+        } ${
+          part2SpringPhysics
+            ? isOpen
+              ? 'translate-y-0'
+              : '-translate-y-1.5'
+            : ''
+        } ${innerClassName}`}
+      >
         {hasMounted ? children : null}
       </div>
     </div>

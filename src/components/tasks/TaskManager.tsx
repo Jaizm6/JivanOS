@@ -1907,7 +1907,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                 >
                   <Sun className={`w-3.5 h-3.5 shrink-0 ${filter === 'today' ? 'text-amber-300 dark:text-amber-500' : 'text-amber-500'}`} />
                   <span className={filter === 'today' ? 'inline' : 'hidden sm:inline'}>Today</span>
-                  <span className="opacity-80 font-mono text-[10.5px]">{countForFilter('today')}</span>
+                  <span className="opacity-80 font-sans tabular-nums text-[11px]">{countForFilter('today')}</span>
                 </button>
 
                 {/* Overdue (Dedicated tab whenever overdue items exist) */}
@@ -1924,7 +1924,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                   >
                     <OverdueIcon className={`w-3.5 h-3.5 shrink-0 ${filter === 'overdue' ? 'text-white' : 'text-rose-500'}`} />
                     <span className={filter === 'overdue' ? 'inline' : 'hidden sm:inline'}>Overdue</span>
-                    <span className="font-mono text-[10.5px] font-bold">{countForFilter('overdue')}</span>
+                    <span className="font-sans tabular-nums text-[11px] font-bold">{countForFilter('overdue')}</span>
                   </button>
                 )}
 
@@ -1941,7 +1941,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                 >
                   <CalendarDays className={`w-3.5 h-3.5 shrink-0 ${filter === 'upcoming' ? 'text-blue-300 dark:text-blue-500' : 'text-blue-500'}`} />
                   <span className={filter === 'upcoming' ? 'inline' : 'hidden sm:inline'}>Upcoming</span>
-                  <span className="opacity-80 font-mono text-[10.5px]">{countForFilter('upcoming')}</span>
+                  <span className="opacity-80 font-sans tabular-nums text-[11px]">{countForFilter('upcoming')}</span>
                 </button>
 
                 {/* By Date */}
@@ -1957,7 +1957,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                 >
                   <Calendar className={`w-3.5 h-3.5 shrink-0 ${filter === 'date' ? 'text-white' : 'text-rose-500'}`} />
                   <span className={filter === 'date' ? 'inline' : 'hidden md:inline'}>Date</span>
-                  <span className="opacity-80 font-mono text-[10.5px]">{countForFilter('date')}</span>
+                  <span className="opacity-80 font-sans tabular-nums text-[11px]">{countForFilter('date')}</span>
                 </button>
 
                 {/* All Active */}
@@ -1973,7 +1973,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                 >
                   <Layers className={`w-3.5 h-3.5 shrink-0 ${filter === 'all' ? 'text-indigo-300 dark:text-indigo-500' : 'text-indigo-500'}`} />
                   <span className={filter === 'all' ? 'inline' : 'hidden sm:inline'}>All</span>
-                  <span className="opacity-80 font-mono text-[10.5px]">{countForFilter('all')}</span>
+                  <span className="opacity-80 font-sans tabular-nums text-[11px]">{countForFilter('all')}</span>
                 </button>
 
                 {/* Done */}
@@ -1989,7 +1989,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                 >
                   <Check className={`w-3.5 h-3.5 shrink-0 ${filter === 'completed' ? 'text-white' : 'text-emerald-500'}`} />
                   <span className={filter === 'completed' ? 'inline' : 'hidden sm:inline'}>Done</span>
-                  <span className="opacity-80 font-mono text-[10.5px]">{countForFilter('completed')}</span>
+                  <span className="opacity-80 font-sans tabular-nums text-[11px]">{countForFilter('completed')}</span>
                 </button>
 
                 {/* Archived */}
@@ -2005,7 +2005,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                 >
                   <Archive className={`w-3.5 h-3.5 shrink-0 ${filter === 'archived' ? 'text-white dark:text-zinc-900' : 'text-slate-500 dark:text-zinc-400'}`} />
                   <span className={filter === 'archived' ? 'inline' : 'hidden sm:inline'}>Archived</span>
-                  <span className="opacity-80 font-mono text-[10.5px]">{countForFilter('archived')}</span>
+                  <span className="opacity-80 font-sans tabular-nums text-[11px]">{countForFilter('archived')}</span>
                 </button>
               </div>
 
@@ -2023,7 +2023,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                   title="Search tasks by title or #tag"
                 >
                   <Search className="w-3.5 h-3.5 shrink-0" />
-                  {searchQuery && <span className="font-mono text-[10px]">{filteredTasks.length}</span>}
+                  {searchQuery && <span className="font-sans tabular-nums text-[11px]">{filteredTasks.length}</span>}
                 </button>
 
                 {/* Filter Popover Trigger */}
@@ -2042,7 +2042,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                     <Sliders className="w-3.5 h-3.5 shrink-0" />
                     <span className="hidden sm:inline">Filter</span>
                     {activeFilterCount > 0 && (
-                      <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-indigo-500 text-white">
+                      <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10.5px] font-sans font-bold tabular-nums leading-none bg-indigo-500 text-white">
                         {activeFilterCount}
                       </span>
                     )}
@@ -3230,7 +3230,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                         />
                         <OverdueIcon className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                         <span>Overdue</span>
-                        <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-mono font-bold leading-none">
+                        <span className="inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-sans font-bold tabular-nums leading-none shadow-2xs">
                           {overdueListEntries.length}
                         </span>
                       </button>
@@ -3291,7 +3291,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                           · {todayDisplayHeader}
                         </span>
                       </div>
-                      <span className="px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-mono font-bold leading-none">
+                      <span className="inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-indigo-600 text-white text-[11px] font-sans font-bold tabular-nums leading-none shadow-2xs">
                         {displayedListEntries.length}
                       </span>
                     </div>
