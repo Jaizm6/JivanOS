@@ -1570,6 +1570,27 @@ Your Objective:
       try {
         const { createServer: createViteServer } = await import('vite');
         const vite = await createViteServer({
+          plugins: [
+            {
+              name: 'disable-vite-client-hmr-ws',
+              enforce: 'post',
+              transform(code, id) {
+                const cleanId = id.split('?')[0].replace(/\\/g, '/');
+                if (cleanId.endsWith('vite/dist/client/client.mjs')) {
+                  return code
+                    .replace(
+                      'transport.connect(createHMRHandler(handleMessage));',
+                      '/* HMR WebSocket connection disabled when ws: false */'
+                    )
+                    .replace(
+                      'console.debug("[vite] connecting...");',
+                      '/* HMR disabled */'
+                    );
+                }
+                return null;
+              },
+            },
+          ],
           server: {
             middlewareMode: true,
             hmr: false,
