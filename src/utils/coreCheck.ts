@@ -1,5 +1,6 @@
 import { APP_VERSION } from './appVersion';
 import {
+  APP_BUILD_ID,
   CURRENT_APP_BUILD_VERSION,
   INSTALLED_VERSION_STORAGE_KEY,
   SCHEMA_VERSION_STORAGE_KEY,
@@ -10,6 +11,7 @@ import { notificationService } from './notifications';
 export interface CoreCheckReport {
   schemaVersion: string;
   appVersion: string;
+  buildId: string;
   installedBuildVersion: string;
   stateKeyCount: number;
   totalJivanKeyCount: number;
@@ -139,6 +141,7 @@ export async function runCoreCheck(): Promise<CoreCheckReport> {
   const lines = [
     `JivanOS Core Check (${new Date().toISOString()})`,
     `App Version: v${APP_VERSION} (build ${CURRENT_APP_BUILD_VERSION}, stored: ${installedBuildVersion})`,
+    `Build ID: ${APP_BUILD_ID}`,
     `Schema Version: ${schemaVersion}`,
     `Storage Keys: ${stateKeyCount} jivanos_state_v1_* (${totalJivanKeyCount} total jivanos_*)`,
     `Items: tasks=${itemCounts.tasks}, habits=${itemCounts.habits}, meds=${itemCounts.meds}, bills=${itemCounts.bills}, goals=${itemCounts.goals}`,
@@ -152,6 +155,7 @@ export async function runCoreCheck(): Promise<CoreCheckReport> {
   return {
     schemaVersion,
     appVersion: `${APP_VERSION} (${CURRENT_APP_BUILD_VERSION})`,
+    buildId: APP_BUILD_ID,
     installedBuildVersion,
     stateKeyCount,
     totalJivanKeyCount,

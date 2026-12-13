@@ -344,21 +344,59 @@ export async function exportLocalBackup(jsonContent: string): Promise<LocalExpor
 // Offline IndexedDB storage for Web / Desktop 3-slot rotating snapshots
 // ---------------------------------------------------------------------------
 
-function openSnapshotsDb(): Promise<IDBDatabase> {
+const IDB_OPEN_TIMEOUT_MS = 3000;
+
+function openSnapshotsDb(timeoutMs?: number): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('IndexedDB unavailable'));
       return;
     }
-    const req = indexedDB.open(IDB_NAME, 1);
+
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      fn();
+    };
+
+    if (typeof timeoutMs === 'number' && timeoutMs > 0) {
+      timer = setTimeout(() => {
+        finish(() => reject(new Error(`IndexedDB open timed out after ${timeoutMs}ms`)));
+      }, timeoutMs);
+    }
+
+    let req: IDBOpenDBRequest;
+    try {
+      req = indexedDB.open(IDB_NAME, 1);
+    } catch (err) {
+      finish(() => reject(err instanceof Error ? err : new Error('IndexedDB open failed')));
+      return;
+    }
+
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(IDB_STORE)) {
         db.createObjectStore(IDB_STORE, { keyPath: 'filename' });
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error('IndexedDB open failed'));
+    req.onsuccess = () => {
+      if (settled) {
+        try {
+          req.result.close();
+        } catch {
+          // Ignore late close errors after timeout
+        }
+        return;
+      }
+      finish(() => resolve(req.result));
+    };
+    req.onerror = () => finish(() => reject(req.error || new Error('IndexedDB open failed')));
   });
 }
 
@@ -480,7 +518,7 @@ export async function savePreUpdateSnapshot(label: string): Promise<PreUpdateSna
     content: payload,
   };
 
-  const db = await openSnapshotsDb();
+  const db = await openSnapshotsDb(IDB_OPEN_TIMEOUT_MS);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(IDB_STORE, 'readwrite');
     const store = tx.objectStore(IDB_STORE);
@@ -533,7 +571,7 @@ export async function getAllSnapshotsSummary(): Promise<{
   newestTimestamp: string | null;
 }> {
   try {
-    const db = await openSnapshotsDb();
+    const db = await openSnapshotsDb(IDB_OPEN_TIMEOUT_MS);
     const rows = await new Promise<Array<{ filename?: string; kind?: string; timestamp?: string }>>((resolve, reject) => {
       const tx = db.transaction(IDB_STORE, 'readonly');
       const req = tx.objectStore(IDB_STORE).getAll();

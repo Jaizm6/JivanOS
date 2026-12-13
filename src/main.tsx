@@ -72,13 +72,38 @@ function setupServiceWorker(didUpgradeVersion: boolean) {
   }
 }
 
+const STARTUP_SAFETY_TIMEOUT_MS = 3000;
+
 async function bootApp() {
   let didUpgradeVersion = false;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
   try {
-    const result = await runStartupDataSafety();
-    didUpgradeVersion = result.ok && result.didUpgradeVersion;
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller?.abort();
+        reject(new Error(`Startup data safety timed out after ${STARTUP_SAFETY_TIMEOUT_MS}ms`));
+      }, STARTUP_SAFETY_TIMEOUT_MS);
+    });
+
+    const result = await Promise.race([
+      runStartupDataSafety({ signal: controller?.signal }),
+      timeoutPromise,
+    ]);
+
+    if (result.ok) {
+      didUpgradeVersion = result.didUpgradeVersion;
+    } else {
+      console.warn('[DataSafety] Startup safety skipped; booting without version bump:', result.error || 'unknown error');
+    }
   } catch (err) {
-    console.error('[DataSafety] Startup runner error:', err);
+    controller?.abort();
+    console.warn('[DataSafety] Startup safety timed out or failed; booting without version bump:', err);
+  } finally {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
   }
 
   setupServiceWorker(didUpgradeVersion);

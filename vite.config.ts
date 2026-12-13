@@ -5,7 +5,11 @@ import {defineConfig, loadEnv} from 'vite';
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
+  const appBuildId = process.env.GITHUB_RUN_NUMBER?.trim() || 'dev';
   return {
+    define: {
+      __JIVANOS_BUILD_ID__: JSON.stringify(appBuildId),
+    },
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
