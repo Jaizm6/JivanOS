@@ -20,6 +20,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
@@ -32,9 +33,17 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * Native Android BroadcastReceiver, OPPO ColorOS 15 Live Alerts (Fluid Cloud) Bridge &
@@ -56,6 +65,15 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
     public static final String PREFS_NAME = "jivanos_native_notif_prefs";
     public static final String KEY_PENDING_ACTIONS = "pending_reminder_actions_json";
     public static final String KEY_SCHEDULED_IDS = "scheduled_alarm_ids_json";
+    public static final String KEY_STORED_REMINDERS = "stored_reminders_json";
+    public static final String KEY_DIAG_EVENTS = "reminder_diag_events_json";
+
+    public static final int MAX_REGISTERED_ALARMS = 150;
+    public static final int MAX_DIAG_EVENTS = 200;
+    private static final long TWELVE_HOURS_MS = 12L * 60L * 60L * 1000L;
+    private static final int MISSED_SUMMARY_NOTIF_ID = 9009001;
+    private static final Object DIAG_LOCK = new Object();
+    private static final Object STORE_LOCK = new Object();
 
     public static final String CHANNEL_NORMAL_PANEL = "jivanos_channel_normal_panel";
     public static final String CHANNEL_HEADS_UP_ALERT = "jivanos_channel_heads_up_alert";
@@ -167,6 +185,11 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
         if (TextUtils.isEmpty(category)) category = "task";
         if (TextUtils.isEmpty(style)) style = isAlarm ? "popup_card" : "normal_panel";
 
+        long scheduledTargetTs = intent.getLongExtra("targetTs", 0L);
+        String scheduleMethod = intent.getStringExtra("scheduleMethod");
+        if (TextUtils.isEmpty(scheduleMethod)) scheduleMethod = "direct";
+        long firedAtMs = System.currentTimeMillis();
+
         // 1. Always post the system notification (includes ColorOS 15 Live Alerts / Fluid Cloud & Android 15/16 Promoted Ongoing flags when style is dynamic_island)
         postSystemNotification(context, notifId, title, body, category, entityId, scheduledTime, style, isAlarm);
 
@@ -194,6 +217,10 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
                     fIsAlarm
             ));
         }
+
+        // 3. Passive diagnostics ring buffer + rolling window top-up (never crashes reminder delivery)
+        recordFireDiagEvent(context, notifId, scheduledTargetTs, firedAtMs, scheduleMethod, category, title);
+        topUpFromStoreAfterFire(context, notifId);
     }
 
     public static boolean canDrawOverlays(Context context) {
@@ -428,7 +455,76 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
         JivanSystemNotificationsPlugin.notifyLiveBridgeIfActive(actionId, entityId, category, scheduledTime);
     }
 
-    public static void scheduleExactNativeReminder(
+    public static boolean canScheduleExactAlarms(Context context) {
+        if (context == null) return false;
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                return true;
+            }
+            AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            return am != null && am.canScheduleExactAlarms();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean isIgnoringBatteryOptimizations(Context context) {
+        if (context == null) return false;
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                return true;
+            }
+            PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            return pm != null && pm.isIgnoringBatteryOptimizations(context.getPackageName());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean areSystemNotificationsEnabled(Context context) {
+        if (context == null) return false;
+        try {
+            return NotificationManagerCompat.from(context).areNotificationsEnabled();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static PendingIntent buildTriggerPendingIntent(
+            Context context,
+            int notifId,
+            String title,
+            String body,
+            String category,
+            String entityId,
+            String scheduledTime,
+            String notificationStyle,
+            boolean isAlarm,
+            long triggerAtMs,
+            String scheduleMethod
+    ) {
+        Intent intent = new Intent(context, JivanNotificationReceiver.class);
+        intent.setAction(ACTION_TRIGGER_REMINDER);
+        intent.putExtra("notifId", notifId);
+        intent.putExtra("title", title);
+        intent.putExtra("body", body);
+        intent.putExtra("category", category);
+        intent.putExtra("entityId", entityId);
+        intent.putExtra("scheduledTime", scheduledTime);
+        intent.putExtra("notificationStyle", notificationStyle);
+        intent.putExtra("isAlarm", isAlarm);
+        intent.putExtra("targetTs", triggerAtMs);
+        intent.putExtra("scheduleMethod", scheduleMethod);
+
+        return PendingIntent.getBroadcast(
+                context,
+                notifId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+    }
+
+    public static String scheduleExactNativeReminder(
             Context context,
             int notifId,
             String title,
@@ -440,71 +536,474 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
             boolean isAlarm,
             long triggerAtMs
     ) {
-        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (am == null) return;
-
-        Intent intent = new Intent(context, JivanNotificationReceiver.class);
-        intent.setAction(ACTION_TRIGGER_REMINDER);
-        intent.putExtra("notifId", notifId);
-        intent.putExtra("title", title);
-        intent.putExtra("body", body);
-        intent.putExtra("category", category);
-        intent.putExtra("entityId", entityId);
-        intent.putExtra("scheduledTime", scheduledTime);
-        intent.putExtra("notificationStyle", notificationStyle);
-        intent.putExtra("isAlarm", isAlarm);
-
-        PendingIntent pi = PendingIntent.getBroadcast(
-                context,
-                notifId,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
-
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP &&
-                    (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms())) {
-                Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
-                PendingIntent showPi = launchIntent != null
-                        ? PendingIntent.getActivity(
-                                context,
-                                notifId,
-                                launchIntent,
-                                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-                        )
-                        : pi;
-                AlarmManager.AlarmClockInfo clockInfo = new AlarmManager.AlarmClockInfo(triggerAtMs, showPi);
-                am.setAlarmClock(clockInfo, pi);
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
-            } else {
-                am.setExact(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
-            }
-        } catch (Throwable se) {
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
-                } else {
-                    am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+            AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return "none";
+
+            boolean exactAllowed = canScheduleExactAlarms(context);
+
+            if (exactAllowed) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    try {
+                        PendingIntent pi = buildTriggerPendingIntent(
+                                context, notifId, title, body, category, entityId, scheduledTime,
+                                notificationStyle, isAlarm, triggerAtMs, "alarmClock"
+                        );
+                        Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+                        PendingIntent showPi = launchIntent != null
+                                ? PendingIntent.getActivity(
+                                        context,
+                                        notifId,
+                                        launchIntent,
+                                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                                )
+                                : pi;
+                        AlarmManager.AlarmClockInfo clockInfo = new AlarmManager.AlarmClockInfo(triggerAtMs, showPi);
+                        am.setAlarmClock(clockInfo, pi);
+                        return "alarmClock";
+                    } catch (Throwable ignored) {
+                        // Fall through to exactIdle below
+                    }
                 }
-            } catch (Throwable ignored) {
-                am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+
+                try {
+                    PendingIntent exactPi = buildTriggerPendingIntent(
+                            context, notifId, title, body, category, entityId, scheduledTime,
+                            notificationStyle, isAlarm, triggerAtMs, "exactIdle"
+                    );
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, exactPi);
+                    } else {
+                        am.setExact(AlarmManager.RTC_WAKEUP, triggerAtMs, exactPi);
+                    }
+                    return "exactIdle";
+                } catch (Throwable ignored) {
+                    // Fall through to recorded last-resort inexact fallback below
+                }
             }
+
+            // Last-resort inexact fallback (explicitly recorded in diagnostics ring buffer)
+            PendingIntent inexactPi = buildTriggerPendingIntent(
+                    context, notifId, title, body, category, entityId, scheduledTime,
+                    notificationStyle, isAlarm, triggerAtMs, "inexact"
+            );
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, inexactPi);
+            } else {
+                am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, inexactPi);
+            }
+            recordInexactFallbackEvent(context, notifId, triggerAtMs);
+            return "inexact";
+        } catch (Throwable ignored) {
+            return "failed";
         }
     }
 
     public static void cancelNativeReminder(Context context, int notifId) {
-        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (am == null) return;
-        Intent intent = new Intent(context, JivanNotificationReceiver.class);
-        intent.setAction(ACTION_TRIGGER_REMINDER);
-        PendingIntent pi = PendingIntent.getBroadcast(
+        try {
+            AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return;
+            Intent intent = new Intent(context, JivanNotificationReceiver.class);
+            intent.setAction(ACTION_TRIGGER_REMINDER);
+            PendingIntent pi = PendingIntent.getBroadcast(
+                    context,
+                    notifId,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
+            am.cancel(pi);
+            pi.cancel();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void appendDiagEvent(Context context, JSONObject event) {
+        if (context == null || event == null) return;
+        synchronized (DIAG_LOCK) {
+            try {
+                SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                String raw = prefs.getString(KEY_DIAG_EVENTS, "[]");
+                JSONArray existing;
+                try {
+                    existing = new JSONArray(raw);
+                } catch (Throwable t) {
+                    existing = new JSONArray();
+                }
+                existing.put(event);
+
+                JSONArray trimmed = existing;
+                if (existing.length() > MAX_DIAG_EVENTS) {
+                    trimmed = new JSONArray();
+                    int start = existing.length() - MAX_DIAG_EVENTS;
+                    for (int i = start; i < existing.length(); i++) {
+                        trimmed.put(existing.opt(i));
+                    }
+                }
+                prefs.edit().putString(KEY_DIAG_EVENTS, trimmed.toString()).apply();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void recordFireDiagEvent(
+            Context context,
+            int notifId,
+            long targetTs,
+            long firedAtMs,
+            String method,
+            String category,
+            String title
+    ) {
+        try {
+            JSONObject ev = new JSONObject();
+            ev.put("type", "fire");
+            ev.put("id", notifId);
+            ev.put("targetTs", targetTs);
+            ev.put("firedAt", firedAtMs);
+            double delaySec = targetTs > 0L ? Math.round(((firedAtMs - targetTs) / 1000.0) * 10.0) / 10.0 : 0.0;
+            ev.put("delaySec", delaySec);
+            ev.put("method", method != null ? method : "unknown");
+            ev.put("category", category != null ? category : "task");
+            ev.put("title", title != null ? title : "");
+            appendDiagEvent(context, ev);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void recordInexactFallbackEvent(Context context, int notifId, long targetTs) {
+        try {
+            JSONObject ev = new JSONObject();
+            ev.put("type", "inexact_fallback");
+            ev.put("id", notifId);
+            ev.put("targetTs", targetTs);
+            ev.put("at", System.currentTimeMillis());
+            ev.put("method", "inexact");
+            appendDiagEvent(context, ev);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String scheduleFromJsonRecord(Context context, JSONObject rec, long nowMs) {
+        int id = rec.optInt("id", 0);
+        if (id == 0) return "none";
+        String title = rec.optString("title", "JivanOS Reminder");
+        String body = rec.optString("body", "");
+        String category = rec.optString("category", "task");
+        String entityId = rec.optString("entityId", "");
+        String scheduledTime = rec.optString("scheduledTime", "");
+        String style = rec.optString("notificationStyle", "normal_panel");
+        boolean isAlarm = rec.optBoolean("isAlarm", false);
+        long targetTs = rec.optLong("targetTs", 0L);
+        long effectiveTriggerTs = Math.max(nowMs + 50L, targetTs);
+
+        String method = scheduleExactNativeReminder(
                 context,
-                notifId,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                id,
+                title,
+                body,
+                category,
+                entityId,
+                scheduledTime,
+                style,
+                isAlarm,
+                effectiveTriggerTs
         );
-        am.cancel(pi);
+        try {
+            rec.put("scheduleMethod", method);
+        } catch (Throwable ignored) {
+        }
+        return method;
+    }
+
+    /**
+     * Tops up AlarmManager after a reminder fires so the rolling ~150-alarm window
+     * advances through the persisted store without requiring the app to be opened.
+     */
+    public static void topUpFromStoreAfterFire(Context context, int firedNotifId) {
+        if (context == null) return;
+        synchronized (STORE_LOCK) {
+            try {
+                SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                String storedRaw = prefs.getString(KEY_STORED_REMINDERS, "[]");
+                String idsRaw = prefs.getString(KEY_SCHEDULED_IDS, "[]");
+                JSONArray storedArr = new JSONArray(storedRaw);
+                if (storedArr.length() == 0) return;
+
+                long nowMs = System.currentTimeMillis();
+                List<JSONObject> futureList = new ArrayList<>();
+                Set<Integer> futureIds = new HashSet<>();
+                for (int i = 0; i < storedArr.length(); i++) {
+                    JSONObject obj = storedArr.optJSONObject(i);
+                    if (obj == null) continue;
+                    int id = obj.optInt("id", 0);
+                    long targetTs = obj.optLong("targetTs", 0L);
+                    if (id == 0 || id == firedNotifId) continue;
+                    if (targetTs <= nowMs - 1500L) continue;
+                    futureList.add(obj);
+                    futureIds.add(id);
+                }
+
+                Collections.sort(futureList, new Comparator<JSONObject>() {
+                    @Override
+                    public int compare(JSONObject a, JSONObject b) {
+                        return Long.compare(a.optLong("targetTs", 0L), b.optLong("targetTs", 0L));
+                    }
+                });
+
+                Set<Integer> registeredSet = new HashSet<>();
+                JSONArray prevIds = new JSONArray(idsRaw);
+                for (int i = 0; i < prevIds.length(); i++) {
+                    int existingId = prevIds.optInt(i, 0);
+                    if (existingId != 0 && existingId != firedNotifId && futureIds.contains(existingId)) {
+                        registeredSet.add(existingId);
+                    }
+                }
+
+                for (JSONObject rec : futureList) {
+                    if (registeredSet.size() >= MAX_REGISTERED_ALARMS) break;
+                    int id = rec.optInt("id", 0);
+                    if (id != 0 && !registeredSet.contains(id)) {
+                        scheduleFromJsonRecord(context, rec, nowMs);
+                        registeredSet.add(id);
+                    }
+                }
+
+                JSONArray nextStored = new JSONArray();
+                for (JSONObject rec : futureList) {
+                    nextStored.put(rec);
+                }
+                JSONArray nextRegistered = new JSONArray();
+                for (Integer regId : registeredSet) {
+                    nextRegistered.put(regId);
+                }
+                prefs.edit()
+                        .putString(KEY_STORED_REMINDERS, nextStored.toString())
+                        .putString(KEY_SCHEDULED_IDS, nextRegistered.toString())
+                        .apply();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /**
+     * Reloads persisted reminders on boot, package update, time change, or timezone change:
+     * - Drops expired entries from store
+     * - Re-registers nearest MAX_REGISTERED_ALARMS future reminders via scheduleExactNativeReminder
+     * - Posts ONE grouped missed notification if reminders were missed in the last 12 hours
+     * - Records a reschedule event in the passive diagnostics ring buffer
+     */
+    public static void rescheduleFromStore(Context context, String reason) {
+        if (context == null) return;
+        synchronized (STORE_LOCK) {
+            try {
+                ensureNotificationChannels(context);
+                SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                String storedRaw = prefs.getString(KEY_STORED_REMINDERS, "[]");
+                String prevIdsRaw = prefs.getString(KEY_SCHEDULED_IDS, "[]");
+
+                JSONArray storedArr = new JSONArray(storedRaw);
+                long nowMs = System.currentTimeMillis();
+                long missedCutoffMs = nowMs - TWELVE_HOURS_MS;
+
+                List<JSONObject> futureList = new ArrayList<>();
+                int expiredCount = 0;
+                int missedLast12hCount = 0;
+
+                for (int i = 0; i < storedArr.length(); i++) {
+                    JSONObject rec = storedArr.optJSONObject(i);
+                    if (rec == null) continue;
+                    int id = rec.optInt("id", 0);
+                    long targetTs = rec.optLong("targetTs", 0L);
+                    if (id == 0 || targetTs <= 0L) continue;
+                    if (targetTs > nowMs - 1500L) {
+                        futureList.add(rec);
+                    } else {
+                        expiredCount++;
+                        if (targetTs >= missedCutoffMs) {
+                            missedLast12hCount++;
+                        }
+                    }
+                }
+
+                Collections.sort(futureList, new Comparator<JSONObject>() {
+                    @Override
+                    public int compare(JSONObject a, JSONObject b) {
+                        return Long.compare(a.optLong("targetTs", 0L), b.optLong("targetTs", 0L));
+                    }
+                });
+
+                int regLimit = Math.min(futureList.size(), MAX_REGISTERED_ALARMS);
+                Set<Integer> nextRegisteredSet = new HashSet<>();
+                for (int i = 0; i < regLimit; i++) {
+                    int id = futureList.get(i).optInt("id", 0);
+                    if (id != 0) nextRegisteredSet.add(id);
+                }
+
+                // Cancel previously registered alarms that are no longer in the active window
+                try {
+                    JSONArray prevIds = new JSONArray(prevIdsRaw);
+                    for (int i = 0; i < prevIds.length(); i++) {
+                        int oldId = prevIds.optInt(i, 0);
+                        if (oldId != 0 && !nextRegisteredSet.contains(oldId)) {
+                            cancelNativeReminder(context, oldId);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+
+                JSONArray nextRegisteredIds = new JSONArray();
+                int inexactCount = 0;
+                for (int i = 0; i < regLimit; i++) {
+                    JSONObject rec = futureList.get(i);
+                    int id = rec.optInt("id", 0);
+                    if (id == 0) continue;
+                    String method = scheduleFromJsonRecord(context, rec, nowMs);
+                    if ("inexact".equals(method)) {
+                        inexactCount++;
+                    }
+                    nextRegisteredIds.put(id);
+                }
+
+                JSONArray nextStored = new JSONArray();
+                for (JSONObject rec : futureList) {
+                    nextStored.put(rec);
+                }
+
+                prefs.edit()
+                        .putString(KEY_STORED_REMINDERS, nextStored.toString())
+                        .putString(KEY_SCHEDULED_IDS, nextRegisteredIds.toString())
+                        .apply();
+
+                if (missedLast12hCount > 0) {
+                    postMissedRemindersSummary(context, missedLast12hCount);
+                }
+
+                JSONObject ev = new JSONObject();
+                ev.put("type", "reschedule");
+                ev.put("reason", reason != null ? reason : "unknown");
+                ev.put("at", nowMs);
+                ev.put("registeredCount", nextRegisteredIds.length());
+                ev.put("storedCount", nextStored.length());
+                ev.put("expiredCount", expiredCount);
+                ev.put("missedLast12hCount", missedLast12hCount);
+                ev.put("inexactCount", inexactCount);
+                appendDiagEvent(context, ev);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void postMissedRemindersSummary(Context context, int missedCount) {
+        try {
+            NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+
+            Intent openIntent = new Intent(context, MainActivity.class);
+            openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent contentPi = PendingIntent.getActivity(
+                    context,
+                    MISSED_SUMMARY_NOTIF_ID,
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
+
+            int iconRes = context.getApplicationInfo().icon;
+            if (iconRes == 0) {
+                iconRes = android.R.drawable.ic_popup_reminder;
+            }
+
+            String title = missedCount == 1
+                    ? "1 reminder was missed"
+                    : missedCount + " reminders were missed";
+
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_NORMAL_PANEL)
+                    .setSmallIcon(iconRes)
+                    .setContentTitle(title)
+                    .setContentText("Tap to review missed reminders in JivanOS")
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setContentIntent(contentPi)
+                    .setAutoCancel(true)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+
+            nm.notify(MISSED_SUMMARY_NOTIF_ID, builder.build());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Read-only passive diagnostics snapshot for Core Check.
+     */
+    public static JSONObject buildDiagnosticsSnapshot(Context context) {
+        JSONObject out = new JSONObject();
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            JSONArray storedArr = new JSONArray(prefs.getString(KEY_STORED_REMINDERS, "[]"));
+            JSONArray idsArr = new JSONArray(prefs.getString(KEY_SCHEDULED_IDS, "[]"));
+            JSONArray eventsArr = new JSONArray(prefs.getString(KEY_DIAG_EVENTS, "[]"));
+
+            out.put("exactAlarmGranted", canScheduleExactAlarms(context));
+            out.put("batteryOptimizationExempt", isIgnoringBatteryOptimizations(context));
+            out.put("notificationsEnabled", areSystemNotificationsEnabled(context));
+            out.put("sdkInt", Build.VERSION.SDK_INT);
+            out.put("registeredCount", idsArr.length());
+            out.put("storedCount", storedArr.length());
+
+            long nowMs = System.currentTimeMillis();
+            List<JSONObject> upcoming = new ArrayList<>();
+            for (int i = 0; i < storedArr.length(); i++) {
+                JSONObject rec = storedArr.optJSONObject(i);
+                if (rec != null && rec.optLong("targetTs", 0L) >= nowMs - 1500L) {
+                    upcoming.add(rec);
+                }
+            }
+            Collections.sort(upcoming, new Comparator<JSONObject>() {
+                @Override
+                public int compare(JSONObject a, JSONObject b) {
+                    return Long.compare(a.optLong("targetTs", 0L), b.optLong("targetTs", 0L));
+                }
+            });
+
+            JSONArray nextFive = new JSONArray();
+            for (int i = 0; i < Math.min(5, upcoming.size()); i++) {
+                JSONObject rec = upcoming.get(i);
+                JSONObject brief = new JSONObject();
+                brief.put("id", rec.optInt("id", 0));
+                brief.put("targetTs", rec.optLong("targetTs", 0L));
+                brief.put("title", rec.optString("title", ""));
+                brief.put("category", rec.optString("category", "task"));
+                brief.put("method", rec.optString("scheduleMethod", "stored"));
+                nextFive.put(brief);
+            }
+            out.put("nextReminders", nextFive);
+
+            List<JSONObject> fires = new ArrayList<>();
+            JSONObject lastReschedule = null;
+            int inexactFallbackCount = 0;
+            for (int i = 0; i < eventsArr.length(); i++) {
+                JSONObject ev = eventsArr.optJSONObject(i);
+                if (ev == null) continue;
+                String type = ev.optString("type", "");
+                if ("fire".equals(type)) {
+                    fires.add(ev);
+                } else if ("reschedule".equals(type)) {
+                    lastReschedule = ev;
+                } else if ("inexact_fallback".equals(type)) {
+                    inexactFallbackCount++;
+                }
+            }
+
+            JSONArray lastTwentyFires = new JSONArray();
+            int startFire = Math.max(0, fires.size() - 20);
+            for (int i = startFire; i < fires.size(); i++) {
+                lastTwentyFires.put(fires.get(i));
+            }
+            out.put("lastFires", lastTwentyFires);
+            out.put("lastReschedule", lastReschedule != null ? lastReschedule : JSONObject.NULL);
+            out.put("inexactFallbackCount", inexactFallbackCount);
+            out.put("totalDiagEvents", eventsArr.length());
+        } catch (Throwable ignored) {
+        }
+        return out;
     }
 
     // =========================================================================

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
@@ -27,16 +27,46 @@ export const NotificationsSettingsSection: React.FC<NotificationsSettingsSection
   const [alarmPopupStyle, setAlarmPopupStyle] = useState<NotificationDisplayStyle>(() =>
     soundEngine.getNotificationDisplayStyle()
   );
-  const [notifPermission, setNotifPermission] = useState<string>(() =>
-    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'default'
-  );
+  const [notifPermission, setNotifPermission] = useState<string>(() => {
+    if (notificationService.isNativePlatform()) return 'checking';
+    return typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'default';
+  });
+
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      notificationService
+        .checkPermissionAsync()
+        .then(status => {
+          if (active) setNotifPermission(status);
+        })
+        .catch(() => {});
+    };
+    refresh();
+    const handleVisible = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        refresh();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisible);
+    }
+    return () => {
+      active = false;
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisible);
+      }
+    };
+  }, []);
 
   const permissionLabel =
-    notifPermission === 'granted'
-      ? 'Allowed'
-      : notifPermission === 'denied'
-        ? 'Blocked'
-        : 'Ask';
+    notifPermission === 'checking'
+      ? 'Checking...'
+      : notifPermission === 'granted'
+        ? 'Allowed'
+        : notifPermission === 'denied'
+          ? 'Blocked'
+          : 'Ask';
 
   return (
     <div className="space-y-4 w-full min-w-0">
@@ -177,9 +207,11 @@ export const NotificationsSettingsSection: React.FC<NotificationsSettingsSection
         <button
           type="button"
           onClick={async () => {
+            if (notifPermission === 'checking') return;
             if (notifPermission !== 'granted') {
-              const ok = await notificationService.requestPermission();
-              setNotifPermission(ok ? 'granted' : 'denied');
+              await notificationService.requestPermission();
+              const resolved = await notificationService.checkPermissionAsync();
+              setNotifPermission(resolved);
             } else {
               soundEngine.playAlarmChime();
               pushNotification('Test Reminder Alert', 'Notifications are working.', 'task');

@@ -17,6 +17,15 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
 /**
  * Native Capacitor Plugin for JivanOS Phone-Wide Notification & Overlay Styles:
  * - Normal Notification (Phone Notification Panel - Default)
@@ -82,71 +91,223 @@ public class JivanSystemNotificationsPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void syncReminders(PluginCall call) {
-        Context ctx = getContext();
-        JivanNotificationReceiver.ensureNotificationChannels(ctx);
-
-        SharedPreferences prefs = ctx.getSharedPreferences(
-                JivanNotificationReceiver.PREFS_NAME,
-                Context.MODE_PRIVATE
-        );
-
-        // 1. Cancel previously scheduled native AlarmManager IDs
+    public void checkNotificationPermission(PluginCall call) {
+        JSObject ret = new JSObject();
         try {
-            String prevJson = prefs.getString(JivanNotificationReceiver.KEY_SCHEDULED_IDS, "[]");
-            JSONArray prevIds = new JSONArray(prevJson);
-            for (int i = 0; i < prevIds.length(); i++) {
-                int oldId = prevIds.optInt(i, 0);
-                if (oldId != 0) {
-                    JivanNotificationReceiver.cancelNativeReminder(ctx, oldId);
+            ret.put("enabled", JivanNotificationReceiver.areSystemNotificationsEnabled(getContext()));
+        } catch (Throwable ignored) {
+            ret.put("enabled", false);
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void checkExactAlarmPermission(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            ret.put("granted", JivanNotificationReceiver.canScheduleExactAlarms(getContext()));
+            ret.put("sdkInt", Build.VERSION.SDK_INT);
+        } catch (Throwable ignored) {
+            ret.put("granted", false);
+            ret.put("sdkInt", Build.VERSION.SDK_INT);
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestExactAlarmPermission(PluginCall call) {
+        Context ctx = getContext();
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    && !JivanNotificationReceiver.canScheduleExactAlarms(ctx)) {
+                try {
+                    Intent intent = new Intent(
+                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                            Uri.parse("package:" + ctx.getPackageName())
+                    );
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(intent);
+                } catch (Throwable fallbackErr) {
+                    try {
+                        Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(intent);
+                    } catch (Throwable ignored) {
+                    }
                 }
             }
         } catch (Throwable ignored) {
         }
+        JSObject ret = new JSObject();
+        ret.put("granted", JivanNotificationReceiver.canScheduleExactAlarms(ctx));
+        call.resolve(ret);
+    }
 
-        JSArray items = call.getArray("notifications");
-        JSONArray nextIds = new JSONArray();
+    @PluginMethod
+    public void checkBatteryOptimization(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            ret.put("exempt", JivanNotificationReceiver.isIgnoringBatteryOptimizations(getContext()));
+        } catch (Throwable ignored) {
+            ret.put("exempt", false);
+        }
+        call.resolve(ret);
+    }
 
-        if (items != null) {
-            try {
+    @PluginMethod
+    public void requestIgnoreBatteryOptimizations(PluginCall call) {
+        Context ctx = getContext();
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                    && !JivanNotificationReceiver.isIgnoringBatteryOptimizations(ctx)) {
+                try {
+                    Intent intent = new Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:" + ctx.getPackageName())
+                    );
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(intent);
+                } catch (Throwable fallbackErr) {
+                    try {
+                        Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(intent);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        JSObject ret = new JSObject();
+        ret.put("exempt", JivanNotificationReceiver.isIgnoringBatteryOptimizations(ctx));
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getReminderDiagnostics(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            Context ctx = getContext();
+            if (ctx != null) {
+                JSONObject snap = JivanNotificationReceiver.buildDiagnosticsSnapshot(ctx);
+                ret = new JSObject(snap.toString());
+            }
+        } catch (Throwable ignored) {
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void syncReminders(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            Context ctx = getContext();
+            if (ctx == null) {
+                ret.put("scheduledCount", 0);
+                ret.put("storedCount", 0);
+                call.resolve(ret);
+                return;
+            }
+            JivanNotificationReceiver.ensureNotificationChannels(ctx);
+
+            SharedPreferences prefs = ctx.getSharedPreferences(
+                    JivanNotificationReceiver.PREFS_NAME,
+                    Context.MODE_PRIVATE
+            );
+
+            JSArray items = call.getArray("notifications");
+            long nowMs = System.currentTimeMillis();
+
+            // Deduplicate by stable id and collect full reminder payloads for persistence
+            Map<Integer, JSONObject> byId = new LinkedHashMap<>();
+            if (items != null) {
                 for (int i = 0; i < items.length(); i++) {
-                    JSONObject item = items.getJSONObject(i);
+                    JSONObject item = items.optJSONObject(i);
                     if (item == null) continue;
                     int id = item.optInt("id", (int) (System.currentTimeMillis() % 1000000) + i);
-                    String title = item.optString("title", "JivanOS Reminder");
-                    String body = item.optString("body", "");
-                    String category = item.optString("category", "task");
-                    String entityId = item.optString("entityId", "");
-                    String scheduledTime = item.optString("scheduledTime", "");
-                    String style = item.optString("notificationStyle", "normal_panel");
-                    boolean isAlarm = item.optBoolean("isAlarm", false);
                     long targetTs = item.optLong("targetTs", 0L);
+                    if (id == 0 || targetTs <= nowMs - 1500L) continue;
 
-                    long nowMs = System.currentTimeMillis();
-                    if (targetTs > nowMs - 1500L) {
-                        long effectiveTriggerTs = Math.max(nowMs + 50L, targetTs);
-                        JivanNotificationReceiver.scheduleExactNativeReminder(
-                                ctx,
-                                id,
-                                title,
-                                body,
-                                category,
-                                entityId,
-                                scheduledTime,
-                                style,
-                                isAlarm,
-                                effectiveTriggerTs
-                        );
-                        nextIds.put(id);
+                    JSONObject record = new JSONObject();
+                    record.put("id", id);
+                    record.put("title", item.optString("title", "JivanOS Reminder"));
+                    record.put("body", item.optString("body", ""));
+                    record.put("category", item.optString("category", "task"));
+                    record.put("entityId", item.optString("entityId", ""));
+                    record.put("scheduledTime", item.optString("scheduledTime", ""));
+                    record.put("notificationStyle", item.optString("notificationStyle", "normal_panel"));
+                    record.put("isAlarm", item.optBoolean("isAlarm", false));
+                    record.put("targetTs", targetTs);
+                    byId.put(id, record);
+                }
+            }
+
+            List<JSONObject> sorted = new ArrayList<>(byId.values());
+            Collections.sort(sorted, new Comparator<JSONObject>() {
+                @Override
+                public int compare(JSONObject a, JSONObject b) {
+                    return Long.compare(a.optLong("targetTs", 0L), b.optLong("targetTs", 0L));
+                }
+            });
+
+            int registerLimit = Math.min(sorted.size(), JivanNotificationReceiver.MAX_REGISTERED_ALARMS);
+            Set<Integer> nextRegisteredSet = new HashSet<>();
+            for (int i = 0; i < registerLimit; i++) {
+                nextRegisteredSet.add(sorted.get(i).optInt("id", 0));
+            }
+
+            // 1. Cancel previously registered AlarmManager IDs that are no longer in the new active window
+            try {
+                String prevJson = prefs.getString(JivanNotificationReceiver.KEY_SCHEDULED_IDS, "[]");
+                JSONArray prevIds = new JSONArray(prevJson);
+                for (int i = 0; i < prevIds.length(); i++) {
+                    int oldId = prevIds.optInt(i, 0);
+                    if (oldId != 0 && !nextRegisteredSet.contains(oldId)) {
+                        JivanNotificationReceiver.cancelNativeReminder(ctx, oldId);
                     }
                 }
             } catch (Throwable ignored) {
             }
-        }
 
-        prefs.edit().putString(JivanNotificationReceiver.KEY_SCHEDULED_IDS, nextIds.toString()).apply();
-        JSObject ret = new JSObject();
-        ret.put("scheduledCount", nextIds.length());
+            // 2. Register only the nearest MAX_REGISTERED_ALARMS (~150) with AlarmManager
+            JSONArray nextIds = new JSONArray();
+            for (int i = 0; i < registerLimit; i++) {
+                JSONObject rec = sorted.get(i);
+                int id = rec.optInt("id", 0);
+                long targetTs = rec.optLong("targetTs", 0L);
+                long effectiveTriggerTs = Math.max(nowMs + 50L, targetTs);
+                String method = JivanNotificationReceiver.scheduleExactNativeReminder(
+                        ctx,
+                        id,
+                        rec.optString("title", "JivanOS Reminder"),
+                        rec.optString("body", ""),
+                        rec.optString("category", "task"),
+                        rec.optString("entityId", ""),
+                        rec.optString("scheduledTime", ""),
+                        rec.optString("notificationStyle", "normal_panel"),
+                        rec.optBoolean("isAlarm", false),
+                        effectiveTriggerTs
+                );
+                rec.put("scheduleMethod", method);
+                nextIds.put(id);
+            }
+
+            // 3. Persist FULL reminder list (replacing previous list) + registered alarm IDs
+            JSONArray fullStored = new JSONArray();
+            for (JSONObject rec : sorted) {
+                fullStored.put(rec);
+            }
+            prefs.edit()
+                    .putString(JivanNotificationReceiver.KEY_STORED_REMINDERS, fullStored.toString())
+                    .putString(JivanNotificationReceiver.KEY_SCHEDULED_IDS, nextIds.toString())
+                    .apply();
+
+            ret.put("scheduledCount", nextIds.length());
+            ret.put("storedCount", fullStored.length());
+        } catch (Throwable ignored) {
+            ret.put("scheduledCount", 0);
+            ret.put("storedCount", 0);
+        }
         call.resolve(ret);
     }
 

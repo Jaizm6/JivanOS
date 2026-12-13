@@ -26,9 +26,55 @@ export interface ScheduledSystemReminder {
   sound?: 'pill' | 'water' | 'task' | 'alarm' | 'drop' | 'drip';
 }
 
+export interface NativeReminderFireDiag {
+  id: number;
+  targetTs: number;
+  firedAt: number;
+  delaySec: number;
+  method: string;
+  category?: string;
+  title?: string;
+}
+
+export interface NativeReminderRescheduleDiag {
+  reason: string;
+  at: number;
+  registeredCount: number;
+  storedCount: number;
+  expiredCount: number;
+  missedLast12hCount: number;
+  inexactCount?: number;
+}
+
+export interface NativeReminderDiagnostics {
+  exactAlarmGranted: boolean;
+  batteryOptimizationExempt: boolean;
+  notificationsEnabled: boolean;
+  sdkInt: number;
+  registeredCount: number;
+  storedCount: number;
+  nextReminders: Array<{
+    id: number;
+    targetTs: number;
+    title: string;
+    category: string;
+    method: string;
+  }>;
+  lastFires: NativeReminderFireDiag[];
+  lastReschedule: NativeReminderRescheduleDiag | null;
+  inexactFallbackCount: number;
+  totalDiagEvents: number;
+}
+
 interface JivanSystemNotificationsBridge {
   checkOverlayPermission?: () => Promise<{ granted: boolean }>;
   requestOverlayPermission?: () => Promise<{ granted: boolean }>;
+  checkNotificationPermission?: () => Promise<{ enabled: boolean }>;
+  checkExactAlarmPermission?: () => Promise<{ granted: boolean; sdkInt?: number }>;
+  requestExactAlarmPermission?: () => Promise<{ granted: boolean }>;
+  checkBatteryOptimization?: () => Promise<{ exempt: boolean }>;
+  requestIgnoreBatteryOptimizations?: () => Promise<{ exempt: boolean }>;
+  getReminderDiagnostics?: () => Promise<NativeReminderDiagnostics>;
   syncReminders?: (options: {
     notifications: Array<{
       id: number;
@@ -41,7 +87,7 @@ interface JivanSystemNotificationsBridge {
       isAlarm: boolean;
       targetTs: number;
     }>;
-  }) => Promise<{ scheduledCount: number }>;
+  }) => Promise<{ scheduledCount: number; storedCount?: number }>;
   showNow?: (options: {
     id: number;
     title: string;
@@ -159,6 +205,22 @@ function getCategoryWebActions(
   ];
 }
 
+export const NATIVE_SYNC_WINDOW_DAYS = 30;
+export const NATIVE_SYNC_MAX_ITEMS = 600;
+export const FALLBACK_SYNC_WINDOW_DAYS = 7;
+export const FALLBACK_SYNC_MAX_ITEMS = 64;
+
+export function buildNativeSyncWindow(
+  items: ScheduledSystemReminder[],
+  now: number = Date.now()
+): ScheduledSystemReminder[] {
+  const maxWindowMs = NATIVE_SYNC_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  return items
+    .filter(i => Number.isFinite(i.targetTs) && i.targetTs >= now && i.targetTs <= now + maxWindowMs)
+    .sort((a, b) => a.targetTs - b.targetTs)
+    .slice(0, NATIVE_SYNC_MAX_ITEMS);
+}
+
 function hashToInt32(input: string): number {
   let hash = 0;
   for (let i = 0; i < input.length; i++) {
@@ -273,6 +335,61 @@ export class NotificationService {
       return Boolean(res?.granted);
     } catch {
       return false;
+    }
+  }
+
+  async checkExactAlarmPermission(): Promise<{ granted: boolean; sdkInt?: number } | null> {
+    const sysPlugin = this.getSystemOverlayPlugin();
+    if (!sysPlugin || !sysPlugin.checkExactAlarmPermission) return null;
+    try {
+      const res = await sysPlugin.checkExactAlarmPermission();
+      return { granted: Boolean(res?.granted), sdkInt: res?.sdkInt };
+    } catch {
+      return null;
+    }
+  }
+
+  async requestExactAlarmPermission(): Promise<boolean> {
+    const sysPlugin = this.getSystemOverlayPlugin();
+    if (!sysPlugin || !sysPlugin.requestExactAlarmPermission) return false;
+    try {
+      const res = await sysPlugin.requestExactAlarmPermission();
+      return Boolean(res?.granted);
+    } catch {
+      return false;
+    }
+  }
+
+  async checkBatteryOptimization(): Promise<boolean | null> {
+    const sysPlugin = this.getSystemOverlayPlugin();
+    if (!sysPlugin || !sysPlugin.checkBatteryOptimization) return null;
+    try {
+      const res = await sysPlugin.checkBatteryOptimization();
+      return Boolean(res?.exempt);
+    } catch {
+      return null;
+    }
+  }
+
+  async requestIgnoreBatteryOptimizations(): Promise<boolean> {
+    const sysPlugin = this.getSystemOverlayPlugin();
+    if (!sysPlugin || !sysPlugin.requestIgnoreBatteryOptimizations) return false;
+    try {
+      const res = await sysPlugin.requestIgnoreBatteryOptimizations();
+      return Boolean(res?.exempt);
+    } catch {
+      return false;
+    }
+  }
+
+  async getNativeReminderDiagnostics(): Promise<NativeReminderDiagnostics | null> {
+    const sysPlugin = this.getSystemOverlayPlugin();
+    if (!sysPlugin || !sysPlugin.getReminderDiagnostics) return null;
+    try {
+      const res = await sysPlugin.getReminderDiagnostics();
+      return res || null;
+    } catch {
+      return null;
     }
   }
 
@@ -557,6 +674,47 @@ export class NotificationService {
     return Notification.permission as NotificationPermissionStatus;
   }
 
+  async checkPermissionAsync(): Promise<NotificationPermissionStatus> {
+    if (this.isNativePlatform()) {
+      const plugin = this.getNativePlugin();
+      const sysPlugin = this.getSystemOverlayPlugin();
+      try {
+        if (plugin?.checkPermissions) {
+          const perm = await plugin.checkPermissions();
+          if (perm?.display === 'granted') {
+            this.nativePermission = 'granted';
+            return 'granted';
+          }
+          if (perm?.display === 'denied') {
+            if (sysPlugin?.checkNotificationPermission) {
+              try {
+                const nativeRes = await sysPlugin.checkNotificationPermission();
+                if (nativeRes?.enabled) {
+                  this.nativePermission = 'granted';
+                  return 'granted';
+                }
+              } catch {}
+            }
+            this.nativePermission = 'denied';
+            return 'denied';
+          }
+          this.nativePermission = 'default';
+          return 'default';
+        }
+        if (sysPlugin?.checkNotificationPermission) {
+          const nativeRes = await sysPlugin.checkNotificationPermission();
+          this.nativePermission = nativeRes?.enabled ? 'granted' : 'denied';
+          return this.nativePermission;
+        }
+      } catch {
+        // Keep last known nativePermission on transient plugin error
+      }
+      return this.nativePermission;
+    }
+    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+    return Notification.permission as NotificationPermissionStatus;
+  }
+
   async requestPermission(): Promise<boolean> {
     const plugin = this.getNativePlugin();
     if (plugin) {
@@ -642,11 +800,11 @@ export class NotificationService {
    */
   async syncScheduledReminders(items: ScheduledSystemReminder[]) {
     const now = Date.now();
-    const maxWindowMs = 7 * 24 * 60 * 60 * 1000;
-    const upcoming = items
-      .filter(i => i.targetTs > now - 1500 && i.targetTs <= now + maxWindowMs)
-      .sort((a, b) => a.targetTs - b.targetTs)
-      .slice(0, 64);
+    const upcoming = buildNativeSyncWindow(items, now);
+    const fallbackMaxWindowMs = FALLBACK_SYNC_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+    const fallbackUpcoming = upcoming
+      .filter(i => i.targetTs <= now + fallbackMaxWindowMs)
+      .slice(0, FALLBACK_SYNC_MAX_ITEMS);
 
     // 1. Update Web exact timers for upcoming 24h
     this.syncedWebTimers.forEach(t => clearTimeout(t));
@@ -742,12 +900,12 @@ export class NotificationService {
         }
       } catch {}
 
-      if (upcoming.length === 0) {
+      if (fallbackUpcoming.length === 0) {
         localStorage.setItem(SYNCED_IDS_STORAGE_KEY, '[]');
         return;
       }
 
-      const mapped = upcoming.map(item => {
+      const mapped = fallbackUpcoming.map(item => {
         const numId = hashToInt32(item.id);
         const resolvedStyle = soundEngine.resolveEffectiveDisplayStyle(
           item.notificationStyle,

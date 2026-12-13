@@ -32,6 +32,8 @@ interface NotificationSettingsModalProps {
   onClose: () => void;
 }
 
+const BATTERY_PROMPT_DISMISSED_KEY = 'jivanos_battery_prompt_dismissed_v1';
+
 export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
   isOpen,
   onClose,
@@ -47,6 +49,16 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
     soundEngine.getPopupCardLayout()
   );
   const [overlayGranted, setOverlayGranted] = useState<boolean>(false);
+  const [exactAlarmState, setExactAlarmState] = useState<{ granted: boolean; sdkInt?: number } | null>(null);
+  const [exactAlarmDismissed, setExactAlarmDismissed] = useState<boolean>(false);
+  const [batteryExempt, setBatteryExempt] = useState<boolean | null>(null);
+  const [batteryPromptDismissed, setBatteryPromptDismissed] = useState<boolean>(() => {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem(BATTERY_PROMPT_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [hapticsActive, setHapticsActive] = useState<boolean>(() => haptics.getEnabled());
   const [volume, setVolume] = useState<number>(0.8);
   const [soundToggles, setSoundToggles] = useState<Record<string, boolean>>(soundEngine.getAllSoundToggles());
@@ -57,21 +69,49 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
   const [alarmCategoryFilter, setAlarmCategoryFilter] = useState<'all' | 'ticktick' | 'tickit'>('all');
 
   useEffect(() => {
-    if (isOpen) {
-      setPermission(notificationService.getPermission());
-      setSelectedTone(soundEngine.getTone());
-      setSelectedNotificationSound(soundEngine.getNotificationSound());
-      setEventSounds(soundEngine.getAllEventSounds());
-      setAlarmPopupStyle(soundEngine.getNotificationDisplayStyle());
-      setPopupCardLayout(soundEngine.getPopupCardLayout());
-      notificationService.hasPhoneOverlayPermission().then(setOverlayGranted).catch(() => {});
-      setHapticsActive(haptics.getEnabled());
-      setVolume(soundEngine.getVolume());
-      setSoundToggles(soundEngine.getAllSoundToggles());
-      setSnoozeOptions(soundEngine.getSnoozeOptions());
-      setStackExpandBehavior(soundEngine.getStackExpandBehavior());
-      setTestStatus(null);
-    }
+    if (!isOpen) return;
+    let active = true;
+    const refreshNativeStates = () => {
+      notificationService.checkPermissionAsync().then(p => {
+        if (active) setPermission(p);
+      }).catch(() => {});
+      notificationService.hasPhoneOverlayPermission().then(ok => {
+        if (active) setOverlayGranted(ok);
+      }).catch(() => {});
+      notificationService.checkExactAlarmPermission().then(res => {
+        if (active) setExactAlarmState(res);
+      }).catch(() => {});
+      notificationService.checkBatteryOptimization().then(exempt => {
+        if (active) setBatteryExempt(exempt);
+      }).catch(() => {});
+    };
+
+    setPermission(notificationService.getPermission());
+    setSelectedTone(soundEngine.getTone());
+    setSelectedNotificationSound(soundEngine.getNotificationSound());
+    setEventSounds(soundEngine.getAllEventSounds());
+    setAlarmPopupStyle(soundEngine.getNotificationDisplayStyle());
+    setPopupCardLayout(soundEngine.getPopupCardLayout());
+    setHapticsActive(haptics.getEnabled());
+    setVolume(soundEngine.getVolume());
+    setSoundToggles(soundEngine.getAllSoundToggles());
+    setSnoozeOptions(soundEngine.getSnoozeOptions());
+    setStackExpandBehavior(soundEngine.getStackExpandBehavior());
+    setTestStatus(null);
+    refreshNativeStates();
+
+    const onReturn = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        refreshNativeStates();
+      }
+    };
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -299,6 +339,80 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
               )}
             </div>
           </div>
+
+          {/* Android 12+ Exact Alarm Permission Prompt (dismissible) */}
+          {exactAlarmState !== null &&
+            !exactAlarmState.granted &&
+            (exactAlarmState.sdkInt === undefined || exactAlarmState.sdkInt >= 31) &&
+            !exactAlarmDismissed && (
+              <div className="p-3 rounded-2xl border border-amber-200 dark:border-amber-800/80 bg-amber-50 dark:bg-amber-950/35 flex items-start justify-between gap-2.5 text-amber-900 dark:text-amber-200">
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="text-xs font-bold">Exact Alarms Permission Required</div>
+                  <p className="text-[11px] leading-snug opacity-90">
+                    Exact alarms are disabled in Android settings, so reminders fall back to inexact timing.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const granted = await notificationService.requestExactAlarmPermission();
+                      setExactAlarmState(prev => (prev ? { ...prev, granted } : { granted }));
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition cursor-pointer"
+                  >
+                    Allow Exact Alarms
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setExactAlarmDismissed(true)}
+                  aria-label="Dismiss exact alarm prompt"
+                  className="p-1 rounded-lg opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+          {/* Battery Optimization Exemption Card (shown once when not exempt, dismissible & remembered) */}
+          {batteryExempt === false && !batteryPromptDismissed && (
+            <div className="p-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 flex items-start justify-between gap-2.5">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="text-xs font-bold text-slate-900 dark:text-white">
+                  Unrestricted Battery for On-Time Reminders
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                  On OPPO, Xiaomi, and Vivo phones, also enable Auto-start / unrestricted background activity in system settings so alarms fire on time.
+                </p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const exempt = await notificationService.requestIgnoreBatteryOptimizations();
+                    setBatteryExempt(exempt);
+                    try {
+                      localStorage.setItem(BATTERY_PROMPT_DISMISSED_KEY, '1');
+                    } catch {}
+                    setBatteryPromptDismissed(true);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  Ignore Battery Optimization
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    localStorage.setItem(BATTERY_PROMPT_DISMISSED_KEY, '1');
+                  } catch {}
+                  setBatteryPromptDismissed(true);
+                }}
+                aria-label="Dismiss battery optimization card"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
 
           {/* Phone Notification & Reminder Style Option */}
           <div className="space-y-3.5 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">

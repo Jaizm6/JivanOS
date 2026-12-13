@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   Bell,
@@ -55,7 +55,26 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, 
   const [historyFilter, setHistoryFilter] = useState<'all' | 'quote' | 'task' | 'medication'>('all');
   const [alarmHistoryFilter, setAlarmHistoryFilter] = useState<'all' | 'completed' | 'snoozed' | 'skipped' | 'dismissed'>('all');
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
-  const [sysPerm, setSysPerm] = useState<NotificationPermissionStatus>(() => notificationService.getPermission());
+  const [sysPerm, setSysPerm] = useState<NotificationPermissionStatus | 'checking'>(() =>
+    notificationService.isNativePlatform() ? 'checking' : notificationService.getPermission()
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    if (notificationService.isNativePlatform()) {
+      setSysPerm('checking');
+    }
+    notificationService
+      .checkPermissionAsync()
+      .then(status => {
+        if (active) setSysPerm(status);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   useBackHandler(isOpen && isSettingsModalOpen, () => setIsSettingsModalOpen(false), {
     priority: BACK_PRIORITY.SUB_MODAL,
@@ -269,16 +288,19 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, 
               </div>
               <button
                 type="button"
+                disabled={sysPerm === 'checking'}
                 onClick={async () => {
+                  if (sysPerm === 'checking') return;
                   const granted = await notificationService.requestPermission();
-                  setSysPerm(notificationService.getPermission());
+                  const resolved = await notificationService.checkPermissionAsync();
+                  setSysPerm(resolved);
                   if (granted) {
                     await notificationService.testNotificationAlert();
                   }
                 }}
                 className="px-3 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shrink-0 transition active:scale-95 cursor-pointer"
               >
-                {sysPerm === 'denied' ? 'Blocked' : 'Enable'}
+                {sysPerm === 'checking' ? 'Checking...' : sysPerm === 'denied' ? 'Blocked' : 'Enable'}
               </button>
             </div>
           )}

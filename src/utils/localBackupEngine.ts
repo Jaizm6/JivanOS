@@ -408,7 +408,9 @@ async function readAllIdbSnapshots(): Promise<StoredSnapshotRecord[]> {
       const store = tx.objectStore(IDB_STORE);
       const req = store.getAll();
       req.onsuccess = () => {
-        const rows = (req.result || []) as StoredSnapshotRecord[];
+        const rows = ((req.result || []) as Array<StoredSnapshotRecord & { kind?: string }>).filter(
+          r => r && SNAPSHOT_SLOTS.includes(r.filename) && r.kind !== 'pre-update'
+        );
         resolve(rows.sort((a, b) => a.slot - b.slot));
       };
       req.onerror = () => reject(req.error);
@@ -473,11 +475,15 @@ export interface PreUpdateSnapshotRecord {
 const PRE_UPDATE_PREFIX = 'pre-update-';
 const MAX_PRE_UPDATE_SNAPSHOTS = 3;
 
+const SENSITIVE_SNAPSHOT_KEY_RE =
+  /(?:^|_)(?:api_?key|token|passphrase|password|passcode|secret|applock|vault|pin|auth|session|joplin_sync_settings|opensource_cloud)(?:$|_)/i;
+
 export function isPreUpdateSnapshotKey(key: string): boolean {
   if (!key || key === LS_FALLBACK_KEY) return false;
+  if (SENSITIVE_SNAPSHOT_KEY_RE.test(key)) return false;
   if (key === 'jivanos_state_v1' || key.startsWith('jivanos_state_v1_')) return true;
   if (key.startsWith('jivanos_theme') || key === 'jivanos_accent_tone') return true;
-  if (key.startsWith('jivanos_ai_') || key.startsWith('jivanos_custom_')) return true;
+  if (key.startsWith('jivanos_ai_')) return true;
   if (key.startsWith('jivanos_') && (key.includes('quote') || key.includes('sync') || key.includes('gdrive') || key.includes('dropbox') || key.includes('mega') || key.includes('joplin'))) {
     return true;
   }

@@ -3216,7 +3216,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // Synchronize upcoming due tasks/habits/meds/schedule/bills with native Android AlarmManager & exact Web timers
   useEffect(() => {
-    const syncTimer = setTimeout(() => {
+    const runReminderSync = () => {
       const upcoming: Array<{
         id: string;
         entityId?: string;
@@ -3481,9 +3481,47 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       });
 
       notificationService.syncScheduledReminders(upcoming);
-    }, 120);
+    };
 
-    return () => clearTimeout(syncTimer);
+    const syncTimer = setTimeout(runReminderSync, 120);
+
+    const handleVisibilityResume = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        runReminderSync();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityResume);
+    }
+
+    let removeCapResume: (() => void) | null = null;
+    try {
+      const capApp = (window as any)?.Capacitor?.Plugins?.App;
+      if (capApp && typeof capApp.addListener === 'function') {
+        const resumeHandle = capApp.addListener('resume', () => {
+          runReminderSync();
+        });
+        const stateHandle = capApp.addListener('appStateChange', (state: { isActive?: boolean }) => {
+          if (state?.isActive) {
+            runReminderSync();
+          }
+        });
+        removeCapResume = () => {
+          Promise.resolve(resumeHandle).then(h => h?.remove?.()).catch(() => {});
+          Promise.resolve(stateHandle).then(h => h?.remove?.()).catch(() => {});
+        };
+      }
+    } catch {
+      // Non-Capacitor runtime
+    }
+
+    return () => {
+      clearTimeout(syncTimer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityResume);
+      }
+      if (removeCapResume) removeCapResume();
+    };
   }, [tasks, medications, habits, scheduleItems, bills]);
 
   // Auth Methods

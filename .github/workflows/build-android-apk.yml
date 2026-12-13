@@ -200,6 +200,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/android-native/DropboxSyncProvider.kt" "$JAVA_PKG_DIR/DropboxSyncProvider.kt"
           cp "$GITHUB_WORKSPACE/android-native/SyncProvider.kt" "$JAVA_PKG_DIR/SyncProvider.kt"
           cp "$GITHUB_WORKSPACE/android-native/JivanNotificationReceiver.java" "$JAVA_PKG_DIR/JivanNotificationReceiver.java"
+          cp "$GITHUB_WORKSPACE/android-native/JivanReminderBootReceiver.java" "$JAVA_PKG_DIR/JivanReminderBootReceiver.java"
           cp "$GITHUB_WORKSPACE/android-native/JivanSystemNotificationsPlugin.java" "$JAVA_PKG_DIR/JivanSystemNotificationsPlugin.java"
           cp "$GITHUB_WORKSPACE/android-native/MainActivity.java" "$JAVA_PKG_DIR/MainActivity.java"
           mkdir -p "/tmp/cap-project/android/app/src/main/res/xml"
@@ -296,7 +297,7 @@ jobs:
 
           MANIFEST="/tmp/cap-project/android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
-            sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n    <application|g' "$MANIFEST"
+            sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n    <application|g' "$MANIFEST"
 
             # Enforce allowBackup="false", register Dropbox OAuth2 PKCE Redirect Activity, and register JivanNotificationReceiver for phone-wide reminders
             node -e '
@@ -344,8 +345,24 @@ jobs:
                 ].join("\n");
                 xml = xml.replace("</application>", notifReceiver + "\n    </application>");
               }
+              if (!xml.includes("com.jaiz.jivanos.JivanReminderBootReceiver")) {
+                const bootReceiver = [
+                  "        <receiver",
+                  "            android:name=\"com.jaiz.jivanos.JivanReminderBootReceiver\"",
+                  "            android:enabled=\"true\"",
+                  "            android:exported=\"true\">",
+                  "            <intent-filter>",
+                  "                <action android:name=\"android.intent.action.BOOT_COMPLETED\" />",
+                  "                <action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\" />",
+                  "                <action android:name=\"android.intent.action.TIME_SET\" />",
+                  "                <action android:name=\"android.intent.action.TIMEZONE_CHANGED\" />",
+                  "            </intent-filter>",
+                  "        </receiver>"
+                ].join("\n");
+                xml = xml.replace("</application>", bootReceiver + "\n    </application>");
+              }
               fs.writeFileSync(manifestPath, xml, "utf8");
-              console.log("Enforced allowBackup=false, registered Dropbox AuthActivity and JivanNotificationReceiver in AndroidManifest.xml");
+              console.log("Enforced allowBackup=false, registered Dropbox AuthActivity, JivanNotificationReceiver, and JivanReminderBootReceiver in AndroidManifest.xml");
             '
           fi
 

@@ -6,7 +6,10 @@ import {
   SCHEMA_VERSION_STORAGE_KEY,
 } from './dataMigrations';
 import { getAllSnapshotsSummary } from './localBackupEngine';
-import { notificationService } from './notifications';
+import {
+  NativeReminderDiagnostics,
+  notificationService,
+} from './notifications';
 
 export interface CoreCheckReport {
   schemaVersion: string;
@@ -29,6 +32,10 @@ export interface CoreCheckReport {
   storagePersistent: string;
   scheduledNativeReminders: number | 'n/a';
   capacitorNotificationPermission: string;
+  exactAlarmPermission: string;
+  batteryOptimizationExempt: string;
+  registeredVsStoredReminders: string;
+  nativeDiagnostics: NativeReminderDiagnostics | null;
   text: string;
 }
 
@@ -105,6 +112,10 @@ export async function runCoreCheck(): Promise<CoreCheckReport> {
 
   let scheduledNativeReminders: number | 'n/a' = 'n/a';
   let capacitorNotificationPermission = 'n/a (not Capacitor)';
+  let exactAlarmPermission = 'n/a';
+  let batteryOptimizationExempt = 'n/a';
+  let registeredVsStoredReminders = 'n/a';
+  let nativeDiagnostics: NativeReminderDiagnostics | null = null;
 
   try {
     const cap = typeof window !== 'undefined' ? (window as any).Capacitor : null;
@@ -113,15 +124,23 @@ export async function runCoreCheck(): Promise<CoreCheckReport> {
     );
 
     if (isNative) {
-      const cachedCount = notificationService.getLastNativeScheduledCount();
-      if (typeof cachedCount === 'number') {
-        scheduledNativeReminders = cachedCount;
+      nativeDiagnostics = await notificationService.getNativeReminderDiagnostics();
+      if (nativeDiagnostics) {
+        exactAlarmPermission = nativeDiagnostics.exactAlarmGranted ? 'granted' : 'denied';
+        batteryOptimizationExempt = nativeDiagnostics.batteryOptimizationExempt ? 'exempt' : 'restricted';
+        registeredVsStoredReminders = `${nativeDiagnostics.registeredCount} registered / ${nativeDiagnostics.storedCount} stored`;
+        scheduledNativeReminders = nativeDiagnostics.registeredCount;
       } else {
-        const localNotifs = cap?.Plugins?.LocalNotifications;
-        if (localNotifs && typeof localNotifs.getPending === 'function') {
-          const pending = await localNotifs.getPending();
-          if (Array.isArray(pending?.notifications)) {
-            scheduledNativeReminders = pending.notifications.length;
+        const cachedCount = notificationService.getLastNativeScheduledCount();
+        if (typeof cachedCount === 'number') {
+          scheduledNativeReminders = cachedCount;
+        } else {
+          const localNotifs = cap?.Plugins?.LocalNotifications;
+          if (localNotifs && typeof localNotifs.getPending === 'function') {
+            const pending = await localNotifs.getPending();
+            if (Array.isArray(pending?.notifications)) {
+              scheduledNativeReminders = pending.notifications.length;
+            }
           }
         }
       }
@@ -130,6 +149,8 @@ export async function runCoreCheck(): Promise<CoreCheckReport> {
       if (localNotifs && typeof localNotifs.checkPermissions === 'function') {
         const perm = await localNotifs.checkPermissions();
         capacitorNotificationPermission = perm?.display || 'unknown';
+      } else if (nativeDiagnostics) {
+        capacitorNotificationPermission = nativeDiagnostics.notificationsEnabled ? 'granted' : 'denied';
       } else {
         capacitorNotificationPermission = 'plugin unavailable';
       }
@@ -137,6 +158,41 @@ export async function runCoreCheck(): Promise<CoreCheckReport> {
   } catch {
     // Keep safe defaults
   }
+
+  const formatTs = (ts?: number) => {
+    if (!ts || !Number.isFinite(ts)) return 'n/a';
+    try {
+      return new Date(ts).toISOString();
+    } catch {
+      return String(ts);
+    }
+  };
+
+  const nextFiveLines =
+    nativeDiagnostics && Array.isArray(nativeDiagnostics.nextReminders)
+      ? nativeDiagnostics.nextReminders.length === 0
+        ? ['  none']
+        : nativeDiagnostics.nextReminders.slice(0, 5).map(
+            r => `  - [${r.id}] ${formatTs(r.targetTs)} (${r.category}, ${r.method}) ${r.title}`
+          )
+      : ['  n/a'];
+
+  const lastTwentyFireLines =
+    nativeDiagnostics && Array.isArray(nativeDiagnostics.lastFires)
+      ? nativeDiagnostics.lastFires.length === 0
+        ? ['  none']
+        : nativeDiagnostics.lastFires.slice(-20).map(
+            f =>
+              `  - [${f.id}] target=${formatTs(f.targetTs)} fired=${formatTs(f.firedAt)} delay=${f.delaySec}s (${f.method})`
+          )
+      : ['  n/a'];
+
+  const lastReschedLine =
+    nativeDiagnostics && nativeDiagnostics.lastReschedule
+      ? `${nativeDiagnostics.lastReschedule.reason} @ ${formatTs(nativeDiagnostics.lastReschedule.at)} (registered=${nativeDiagnostics.lastReschedule.registeredCount}, stored=${nativeDiagnostics.lastReschedule.storedCount}, expired=${nativeDiagnostics.lastReschedule.expiredCount}, missed12h=${nativeDiagnostics.lastReschedule.missedLast12hCount})`
+      : nativeDiagnostics
+        ? 'none'
+        : 'n/a';
 
   const lines = [
     `JivanOS Core Check (${new Date().toISOString()})`,
@@ -149,7 +205,16 @@ export async function runCoreCheck(): Promise<CoreCheckReport> {
     `Snapshots (IDB): ${snapSummary.totalCount} total (${snapSummary.preUpdateCount} pre-update), newest=${newestSnapshotTime}`,
     `Storage Persistence: ${storagePersistent}`,
     `Scheduled Native Reminders: ${scheduledNativeReminders}`,
+    `Native Reminders (registered/stored): ${registeredVsStoredReminders}`,
+    `Exact Alarm Permission: ${exactAlarmPermission}`,
+    `Battery Optimization: ${batteryOptimizationExempt}`,
     `Notification Permission (Capacitor): ${capacitorNotificationPermission}`,
+    `Inexact Fallbacks Recorded: ${nativeDiagnostics ? nativeDiagnostics.inexactFallbackCount : 'n/a'}`,
+    `Last Reschedule: ${lastReschedLine}`,
+    `Next 5 Reminders:`,
+    ...nextFiveLines,
+    `Last 20 Fires (delay):`,
+    ...lastTwentyFireLines,
   ];
 
   return {
@@ -167,6 +232,10 @@ export async function runCoreCheck(): Promise<CoreCheckReport> {
     storagePersistent,
     scheduledNativeReminders,
     capacitorNotificationPermission,
+    exactAlarmPermission,
+    batteryOptimizationExempt,
+    registeredVsStoredReminders,
+    nativeDiagnostics,
     text: lines.join('\n'),
   };
 }
