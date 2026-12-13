@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   ChevronRight,
@@ -50,6 +50,7 @@ import { showAndroidToast } from '../common/AndroidToast';
 import { isDesktop } from '../../desktop/KeychainService';
 import { TrayService } from '../../desktop/TrayService';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
+import { runCoreCheck } from '../../utils/coreCheck';
 
 export type SettingsSectionId =
   | 'backup_sync'
@@ -86,6 +87,30 @@ export const SettingsManager: React.FC = () => {
   );
   const [isNotifSettingsOpen, setIsNotifSettingsOpen] = useState(false);
   const [isDemoModalOpen, setIsDemoModalOpen] = useState(false);
+  const [coreCheckText, setCoreCheckText] = useState<string | null>(null);
+  const [coreCheckCopied, setCoreCheckCopied] = useState(false);
+  const versionLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const suppressNextAboutClickRef = useRef(false);
+
+  const clearVersionLongPress = () => {
+    if (versionLongPressTimerRef.current) {
+      clearTimeout(versionLongPressTimerRef.current);
+      versionLongPressTimerRef.current = null;
+    }
+  };
+
+  const handleVersionPointerDown = () => {
+    clearVersionLongPress();
+    versionLongPressTimerRef.current = setTimeout(() => {
+      versionLongPressTimerRef.current = null;
+      suppressNextAboutClickRef.current = true;
+      setCoreCheckCopied(false);
+      setCoreCheckText('Running Core Check...');
+      void runCoreCheck()
+        .then(report => setCoreCheckText(report.text))
+        .catch(err => setCoreCheckText(`Core Check failed: ${err instanceof Error ? err.message : String(err)}`));
+    }, 600);
+  };
   const desktopRuntime = isDesktop();
   const [autoLaunchEnabled, setAutoLaunchEnabled] = useState(false);
   const [isUpdatingAutoLaunch, setIsUpdatingAutoLaunch] = useState(false);
@@ -558,6 +583,12 @@ export const SettingsManager: React.FC = () => {
                 href={APP_GITHUB_REPO}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={e => {
+                  if (suppressNextAboutClickRef.current) {
+                    suppressNextAboutClickRef.current = false;
+                    e.preventDefault();
+                  }
+                }}
                 data-m3-tonal-card="true"
                 className="w-full min-h-[54px] rounded-[22px] px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-zinc-800/60 transition flex items-center justify-between gap-3 group"
               >
@@ -574,7 +605,15 @@ export const SettingsManager: React.FC = () => {
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0 text-[13px] text-slate-400 dark:text-zinc-500 tabular-nums">
-                  <span>v{APP_VERSION}</span>
+                  <span
+                    onPointerDown={handleVersionPointerDown}
+                    onPointerUp={clearVersionLongPress}
+                    onPointerLeave={clearVersionLongPress}
+                    onPointerCancel={clearVersionLongPress}
+                    onContextMenu={e => e.preventDefault()}
+                  >
+                    v{APP_VERSION}
+                  </span>
                   <ExternalLink className="w-3.5 h-3.5 text-slate-300 dark:text-zinc-600 group-hover:text-slate-500 transition" />
                 </div>
               </a>
@@ -649,6 +688,55 @@ export const SettingsManager: React.FC = () => {
           showAndroidToast(label, 1800, 'default');
         }}
       />
+      {coreCheckText !== null && (
+        <div
+          className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/60"
+          onClick={() => setCoreCheckText(null)}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-lg rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 p-4 space-y-3 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white">Core Check (Read-Only)</h4>
+              <button
+                type="button"
+                onClick={() => setCoreCheckText(null)}
+                className="p-1 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <pre className="p-3 rounded-xl bg-slate-100 dark:bg-zinc-950 text-[11px] leading-relaxed font-mono text-slate-800 dark:text-zinc-200 overflow-x-auto whitespace-pre-wrap break-words max-h-[60vh]">
+              {coreCheckText}
+            </pre>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(coreCheckText);
+                    setCoreCheckCopied(true);
+                  } catch {
+                    setCoreCheckCopied(false);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold cursor-pointer"
+              >
+                {coreCheckCopied ? 'Copied' : 'Copy'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCoreCheckText(null)}
+                className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 text-xs font-semibold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

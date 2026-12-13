@@ -528,19 +528,65 @@ const LOCAL_STORAGE_KEY = 'jivanos_state_v1';
 
 const initializedStorageKeys = new Set<string>();
 const pendingStorageTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+const pendingStorageValues: Record<string, unknown> = {};
+
+export const flushPendingStorageWrites = () => {
+  const keys = Object.keys(pendingStorageTimers);
+  for (const key of keys) {
+    clearTimeout(pendingStorageTimers[key]);
+    delete pendingStorageTimers[key];
+    if (key in pendingStorageValues) {
+      const value = pendingStorageValues[key];
+      delete pendingStorageValues[key];
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch {}
+    }
+  }
+};
+
+let storageFlushListenersBound = false;
+const bindStorageFlushListeners = () => {
+  if (storageFlushListenersBound || typeof window === 'undefined') return;
+  storageFlushListenersBound = true;
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingStorageWrites();
+      }
+    });
+  }
+  window.addEventListener('pagehide', flushPendingStorageWrites);
+  const capApp = (window as any)?.Capacitor?.Plugins?.App;
+  if (capApp && typeof capApp.addListener === 'function') {
+    try {
+      const maybePromise = capApp.addListener('pause', () => {
+        flushPendingStorageWrites();
+      });
+      if (maybePromise && typeof maybePromise.catch === 'function') {
+        maybePromise.catch(() => {});
+      }
+    } catch {}
+  }
+};
+
 const scheduleStorageWrite = (key: string, value: unknown) => {
   // Skip redundant write on initial mount since state was just hydrated from localStorage
   if (!initializedStorageKeys.has(key)) {
     initializedStorageKeys.add(key);
     return;
   }
+  bindStorageFlushListeners();
+  pendingStorageValues[key] = value;
   if (pendingStorageTimers[key]) {
     clearTimeout(pendingStorageTimers[key]);
   }
   pendingStorageTimers[key] = setTimeout(() => {
     delete pendingStorageTimers[key];
+    const latest = pendingStorageValues[key];
+    delete pendingStorageValues[key];
     try {
-      localStorage.setItem(key, JSON.stringify(value));
+      localStorage.setItem(key, JSON.stringify(latest));
     } catch {}
   }, 250);
 };

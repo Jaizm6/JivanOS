@@ -178,6 +178,11 @@ export class NotificationService {
   private syncedWebTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   private nativePermission: NotificationPermissionStatus = 'default';
   private nativeInitialized = false;
+  private lastNativeScheduledCount: number | null = null;
+
+  getLastNativeScheduledCount(): number | null {
+    return this.lastNativeScheduledCount;
+  }
 
   static getInstance(): NotificationService {
     if (!NotificationService.instance) {
@@ -703,7 +708,10 @@ export class NotificationService {
             targetTs: item.targetTs,
           };
         });
-        await sysPlugin.syncReminders({ notifications: nativeItems });
+        const res = await sysPlugin.syncReminders({ notifications: nativeItems });
+        if (typeof res?.scheduledCount === 'number') {
+          this.lastNativeScheduledCount = res.scheduledCount;
+        }
         return;
       } catch {
         // Fall through to standard Capacitor LocalNotifications fallback
@@ -775,6 +783,7 @@ export class NotificationService {
       });
 
       await plugin.schedule({ notifications: mapped });
+      this.lastNativeScheduledCount = mapped.length;
       localStorage.setItem(SYNCED_IDS_STORAGE_KEY, JSON.stringify(mapped.map(m => m.id)));
     } catch {
       // Non-fatal in case Android exact alarm permission wasn't granted yet

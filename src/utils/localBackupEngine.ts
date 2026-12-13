@@ -398,7 +398,9 @@ async function writeAllIdbSnapshots(records: StoredSnapshotRecord[]): Promise<vo
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(IDB_STORE, 'readwrite');
       const store = tx.objectStore(IDB_STORE);
-      store.clear();
+      for (const slotName of SNAPSHOT_SLOTS) {
+        store.delete(slotName);
+      }
       for (const rec of trimmed) {
         store.put(rec);
       }
@@ -417,6 +419,142 @@ async function writeAllIdbSnapshots(records: StoredSnapshotRecord[]): Promise<vo
     } catch {
       // Ignore storage quota error on fallback
     }
+  }
+}
+
+export interface PreUpdateSnapshotRecord {
+  filename: string;
+  kind: 'pre-update';
+  label: string;
+  timestamp: string;
+  keyCount: number;
+  sizeBytes: number;
+  content: string;
+}
+
+const PRE_UPDATE_PREFIX = 'pre-update-';
+const MAX_PRE_UPDATE_SNAPSHOTS = 3;
+
+export function isPreUpdateSnapshotKey(key: string): boolean {
+  if (!key || key === LS_FALLBACK_KEY) return false;
+  if (key === 'jivanos_state_v1' || key.startsWith('jivanos_state_v1_')) return true;
+  if (key.startsWith('jivanos_theme') || key === 'jivanos_accent_tone') return true;
+  if (key.startsWith('jivanos_ai_') || key.startsWith('jivanos_custom_')) return true;
+  if (key.startsWith('jivanos_') && (key.includes('quote') || key.includes('sync') || key.includes('gdrive') || key.includes('dropbox') || key.includes('mega') || key.includes('joplin'))) {
+    return true;
+  }
+  return false;
+}
+
+export function collectPreUpdateStorageKeys(): Record<string, string> {
+  const keys: Record<string, string> = {};
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return keys;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k || !isPreUpdateSnapshotKey(k)) continue;
+    const val = localStorage.getItem(k);
+    if (val !== null) {
+      keys[k] = val;
+    }
+  }
+  return keys;
+}
+
+export async function savePreUpdateSnapshot(label: string): Promise<PreUpdateSnapshotRecord> {
+  const keys = collectPreUpdateStorageKeys();
+  const keyCount = Object.keys(keys).length;
+  const timestamp = new Date().toISOString();
+  const payload = JSON.stringify({
+    label,
+    timestamp,
+    keyCount,
+    keys,
+  });
+  const record: PreUpdateSnapshotRecord = {
+    filename: `${PRE_UPDATE_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2, 6)}.json`,
+    kind: 'pre-update',
+    label,
+    timestamp,
+    keyCount,
+    sizeBytes: getUtf8ByteSize(payload),
+    content: payload,
+  };
+
+  const db = await openSnapshotsDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    const store = tx.objectStore(IDB_STORE);
+    store.put(record);
+    const getAllReq = store.getAll();
+    getAllReq.onsuccess = () => {
+      const allRows = (getAllReq.result || []) as Array<{ filename?: string; kind?: string; timestamp?: string }>;
+      const preUpdates = allRows
+        .filter(r => r && (r.kind === 'pre-update' || String(r.filename || '').startsWith(PRE_UPDATE_PREFIX)))
+        .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+      for (const stale of preUpdates.slice(MAX_PRE_UPDATE_SNAPSHOTS)) {
+        if (stale.filename) {
+          store.delete(stale.filename);
+        }
+      }
+    };
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error || new Error('Failed to write pre-update snapshot'));
+    };
+    tx.onabort = () => {
+      db.close();
+      reject(tx.error || new Error('Pre-update snapshot transaction aborted'));
+    };
+  });
+
+  notifySnapshotsUpdated();
+  return record;
+}
+
+export function restorePreUpdateSnapshot(record: PreUpdateSnapshotRecord): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  const parsed = JSON.parse(record.content) as { keys?: Record<string, string> };
+  const keys = parsed?.keys;
+  if (!keys || typeof keys !== 'object') return;
+  for (const [k, v] of Object.entries(keys)) {
+    if (typeof v === 'string') {
+      localStorage.setItem(k, v);
+    }
+  }
+}
+
+export async function getAllSnapshotsSummary(): Promise<{
+  totalCount: number;
+  preUpdateCount: number;
+  newestTimestamp: string | null;
+}> {
+  try {
+    const db = await openSnapshotsDb();
+    const rows = await new Promise<Array<{ filename?: string; kind?: string; timestamp?: string }>>((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).getAll();
+      req.onsuccess = () => resolve((req.result || []) as Array<{ filename?: string; kind?: string; timestamp?: string }>);
+      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => db.close();
+    });
+    const preUpdateCount = rows.filter(
+      r => r && (r.kind === 'pre-update' || String(r.filename || '').startsWith(PRE_UPDATE_PREFIX))
+    ).length;
+    const timestamps = rows
+      .map(r => r?.timestamp)
+      .filter((t): t is string => typeof t === 'string' && t.length > 0)
+      .sort((a, b) => b.localeCompare(a));
+    return {
+      totalCount: rows.length,
+      preUpdateCount,
+      newestTimestamp: timestamps[0] || null,
+    };
+  } catch {
+    return { totalCount: 0, preUpdateCount: 0, newestTimestamp: null };
   }
 }
 

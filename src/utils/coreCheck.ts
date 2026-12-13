@@ -1,0 +1,168 @@
+import { APP_VERSION } from './appVersion';
+import {
+  CURRENT_APP_BUILD_VERSION,
+  INSTALLED_VERSION_STORAGE_KEY,
+  SCHEMA_VERSION_STORAGE_KEY,
+} from './dataMigrations';
+import { getAllSnapshotsSummary } from './localBackupEngine';
+import { notificationService } from './notifications';
+
+export interface CoreCheckReport {
+  schemaVersion: string;
+  appVersion: string;
+  installedBuildVersion: string;
+  stateKeyCount: number;
+  totalJivanKeyCount: number;
+  itemCounts: {
+    tasks: number;
+    habits: number;
+    meds: number;
+    bills: number;
+    goals: number;
+  };
+  corruptStateKeys: string[];
+  snapshotCount: number;
+  preUpdateSnapshotCount: number;
+  newestSnapshotTime: string;
+  storagePersistent: string;
+  scheduledNativeReminders: number | 'n/a';
+  capacitorNotificationPermission: string;
+  text: string;
+}
+
+function readArrayCount(key: string): number {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.length : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Strictly read-only diagnostic snapshot of JivanOS local storage, snapshots,
+ * storage persistence, native scheduled reminders, and Capacitor permission.
+ * Never modifies user data or prompts for permissions.
+ */
+export async function runCoreCheck(): Promise<CoreCheckReport> {
+  const schemaRaw =
+    typeof localStorage !== 'undefined' ? localStorage.getItem(SCHEMA_VERSION_STORAGE_KEY) : null;
+  const schemaVersion = schemaRaw || '1 (baseline/unset)';
+
+  const installedBuildVersion =
+    (typeof localStorage !== 'undefined' && localStorage.getItem(INSTALLED_VERSION_STORAGE_KEY)) ||
+    'unset';
+
+  let stateKeyCount = 0;
+  let totalJivanKeyCount = 0;
+  const corruptStateKeys: string[] = [];
+
+  if (typeof localStorage !== 'undefined') {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key) continue;
+      if (key.startsWith('jivanos_')) {
+        totalJivanKeyCount++;
+      }
+      if (key.startsWith('jivanos_state_v1_')) {
+        stateKeyCount++;
+        const raw = localStorage.getItem(key);
+        if (raw !== null) {
+          try {
+            JSON.parse(raw);
+          } catch {
+            corruptStateKeys.push(key);
+          }
+        }
+      }
+    }
+  }
+
+  const itemCounts = {
+    tasks: readArrayCount('jivanos_state_v1_tasks'),
+    habits: readArrayCount('jivanos_state_v1_habits'),
+    meds: readArrayCount('jivanos_state_v1_meds'),
+    bills: readArrayCount('jivanos_state_v1_bills'),
+    goals: readArrayCount('jivanos_state_v1_goals'),
+  };
+
+  const snapSummary = await getAllSnapshotsSummary();
+  const newestSnapshotTime = snapSummary.newestTimestamp || 'none';
+
+  let storagePersistent = 'unsupported';
+  try {
+    if (typeof navigator !== 'undefined' && navigator.storage?.persisted) {
+      const granted = await navigator.storage.persisted();
+      storagePersistent = granted ? 'granted' : 'not granted';
+    }
+  } catch {
+    storagePersistent = 'unknown';
+  }
+
+  let scheduledNativeReminders: number | 'n/a' = 'n/a';
+  let capacitorNotificationPermission = 'n/a (not Capacitor)';
+
+  try {
+    const cap = typeof window !== 'undefined' ? (window as any).Capacitor : null;
+    const isNative = Boolean(
+      cap && (typeof cap.isNativePlatform === 'function' ? cap.isNativePlatform() : cap.isNative)
+    );
+
+    if (isNative) {
+      const cachedCount = notificationService.getLastNativeScheduledCount();
+      if (typeof cachedCount === 'number') {
+        scheduledNativeReminders = cachedCount;
+      } else {
+        const localNotifs = cap?.Plugins?.LocalNotifications;
+        if (localNotifs && typeof localNotifs.getPending === 'function') {
+          const pending = await localNotifs.getPending();
+          if (Array.isArray(pending?.notifications)) {
+            scheduledNativeReminders = pending.notifications.length;
+          }
+        }
+      }
+
+      const localNotifs = cap?.Plugins?.LocalNotifications;
+      if (localNotifs && typeof localNotifs.checkPermissions === 'function') {
+        const perm = await localNotifs.checkPermissions();
+        capacitorNotificationPermission = perm?.display || 'unknown';
+      } else {
+        capacitorNotificationPermission = 'plugin unavailable';
+      }
+    }
+  } catch {
+    // Keep safe defaults
+  }
+
+  const lines = [
+    `JivanOS Core Check (${new Date().toISOString()})`,
+    `App Version: v${APP_VERSION} (build ${CURRENT_APP_BUILD_VERSION}, stored: ${installedBuildVersion})`,
+    `Schema Version: ${schemaVersion}`,
+    `Storage Keys: ${stateKeyCount} jivanos_state_v1_* (${totalJivanKeyCount} total jivanos_*)`,
+    `Items: tasks=${itemCounts.tasks}, habits=${itemCounts.habits}, meds=${itemCounts.meds}, bills=${itemCounts.bills}, goals=${itemCounts.goals}`,
+    `Corrupt state keys: ${corruptStateKeys.length === 0 ? 'none' : corruptStateKeys.join(', ')}`,
+    `Snapshots (IDB): ${snapSummary.totalCount} total (${snapSummary.preUpdateCount} pre-update), newest=${newestSnapshotTime}`,
+    `Storage Persistence: ${storagePersistent}`,
+    `Scheduled Native Reminders: ${scheduledNativeReminders}`,
+    `Notification Permission (Capacitor): ${capacitorNotificationPermission}`,
+  ];
+
+  return {
+    schemaVersion,
+    appVersion: `${APP_VERSION} (${CURRENT_APP_BUILD_VERSION})`,
+    installedBuildVersion,
+    stateKeyCount,
+    totalJivanKeyCount,
+    itemCounts,
+    corruptStateKeys,
+    snapshotCount: snapSummary.totalCount,
+    preUpdateSnapshotCount: snapSummary.preUpdateCount,
+    newestSnapshotTime,
+    storagePersistent,
+    scheduledNativeReminders,
+    capacitorNotificationPermission,
+    text: lines.join('\n'),
+  };
+}

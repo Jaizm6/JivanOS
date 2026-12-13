@@ -376,6 +376,24 @@ jobs:
           fi
           ls -lh "$GITHUB_WORKSPACE/JivanOS.apk" "$GITHUB_WORKSPACE/JivanOS.aab" || ls -lh "$GITHUB_WORKSPACE/JivanOS.apk"
 
+      - name: Report APK Signing Source & SHA-256 Fingerprint
+        run: |
+          if [ "${USING_PROD_KEYSTORE:-false}" = "true" ]; then
+            echo "Keystore source: secrets.KEYSTORE_FILE (production release keystore)"
+          else
+            echo "::warning::USING COMMITTED FALLBACK DEBUG KEYSTORE (android-signing/debug.keystore.b64) — configure secrets.KEYSTORE_FILE for consistent production in-place upgrades!"
+            echo "========================================================================"
+            echo "WARNING: Built APK signed with committed fallback debug.keystore.b64"
+            echo "========================================================================"
+          fi
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "$GITHUB_WORKSPACE/JivanOS.apk" | grep -E "Signer #|SHA-256 digest:" || true
+          else
+            keytool -printcert -jarfile "$GITHUB_WORKSPACE/JivanOS.apk" | grep -E "Owner:|SHA256:" || true
+          fi
+
       - name: Upload Signed Release APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
