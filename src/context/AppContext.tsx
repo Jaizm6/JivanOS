@@ -754,11 +754,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       return;
     }
     try {
-      setSyncStatus('syncing');
-      await syncWithCloud();
-      setOfflinePendingQueue([]);
-      setSyncStatus('synced');
-      pushNotification('Queue Synchronized', 'All pending offline operations have been successfully synchronized to cloud.', 'task');
+      const res = await syncDriveNow();
+      if (res.success) {
+        setOfflinePendingQueue([]);
+        pushNotification('Queue Synchronized', 'All pending offline operations have been successfully synchronized to cloud.', 'task');
+      } else {
+        pushNotification('Sync Not Configured', res.message || 'No sync target configured', 'system');
+      }
     } catch (err: any) {
       setSyncStatus('error');
       pushNotification('Sync Failed', err?.message || 'Could not synchronize offline queue.', 'system');
@@ -770,8 +772,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       setIsOnline(true);
       pushNotification('Connection Restored', 'App is back online. Auto-syncing pending queue...', 'system');
       try {
-        await syncWithCloud();
-        setOfflinePendingQueue([]);
+        const res = await syncDriveNow();
+        if (res.success) {
+          setOfflinePendingQueue([]);
+        }
       } catch {}
     };
     const handleOffline = () => {
@@ -6894,15 +6898,35 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         ? joplinSyncSettings.primaryTarget
         : 'none');
 
+    const allDriveIds = Object.keys(joplinSyncSettings.drives) as SyncDriveId[];
+    const mirrorCandidateIds = allDriveIds.filter(
+      (dId) => dId !== targetDriveId && Boolean(joplinSyncSettings.drives[dId]?.autoBackupEnabled)
+    );
+
+    if (targetDriveId === 'none' && mirrorCandidateIds.length === 0) {
+      return {
+        success: false,
+        message: 'No sync target configured',
+      };
+    }
+
     const nowIso = new Date().toISOString();
     setSyncStatus('syncing');
 
     try {
       let currentPlainJson = compilePayload();
+      let primaryWritten = false;
 
       // Step 1: If we have a primary or specified drive, pull & merge first (unless purely creating a backup snapshot)
       if (targetDriveId !== 'none') {
         const driveCfg = joplinSyncSettings.drives[targetDriveId];
+        if (!driveCfg) {
+          setSyncStatus('error');
+          return {
+            success: false,
+            message: 'No sync target configured',
+          };
+        }
         updateDriveConfig(targetDriveId, { lastStatus: 'syncing', lastError: undefined });
 
         try {
@@ -6935,11 +6959,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           joplinSyncSettings.e2eePassphrase
         );
 
-        await pushToDrive(targetDriveId, driveCfg, encodedPayload, {
+        const pushed = await pushToDrive(targetDriveId, driveCfg, encodedPayload, {
           isBackupSnapshot: options?.isBackupSnapshot,
           email: googleUser?.email || syncEmail || profile.identifier,
         });
 
+        if (!pushed) {
+          throw new Error('No sync target configured');
+        }
+
+        primaryWritten = true;
         updateDriveConfig(targetDriveId, {
           enabled: true,
           lastStatus: 'synced',
@@ -6950,68 +6979,65 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
 
       // Step 3: Mirror to all other drives marked with `autoBackupEnabled: true`
-      const encodedForBackups = await encodeSyncEnvelope(
-        currentPlainJson,
-        joplinSyncSettings.e2eeEnabled,
-        joplinSyncSettings.e2eePassphrase
-      );
-
-      const allDriveIds = Object.keys(joplinSyncSettings.drives) as SyncDriveId[];
       const mirroredDrives: string[] = [];
+      if (mirrorCandidateIds.length > 0) {
+        const encodedForBackups = await encodeSyncEnvelope(
+          currentPlainJson,
+          joplinSyncSettings.e2eeEnabled,
+          joplinSyncSettings.e2eePassphrase
+        );
 
-      for (const dId of allDriveIds) {
-        if (dId === targetDriveId) continue;
-        const dCfg = joplinSyncSettings.drives[dId];
-        if (!dCfg?.autoBackupEnabled) continue;
-        try {
-          await pushToDrive(dId, dCfg, encodedForBackups, {
-            isBackupSnapshot: true,
-            email: googleUser?.email || syncEmail || profile.identifier,
-          });
-          updateDriveConfig(dId, {
-            lastBackupAt: nowIso,
-            lastStatus: 'synced',
-            lastError: undefined,
-          });
-          mirroredDrives.push(dCfg.label || dId);
-        } catch (mirrorErr: any) {
-          updateDriveConfig(dId, {
-            lastStatus: 'error',
-            lastError: mirrorErr?.message || 'Auto-backup failed',
-          });
+        for (const dId of mirrorCandidateIds) {
+          const dCfg = joplinSyncSettings.drives[dId];
+          try {
+            const mirrored = await pushToDrive(dId, dCfg, encodedForBackups, {
+              isBackupSnapshot: true,
+              email: googleUser?.email || syncEmail || profile.identifier,
+            });
+            if (mirrored) {
+              updateDriveConfig(dId, {
+                lastBackupAt: nowIso,
+                lastStatus: 'synced',
+                lastError: undefined,
+              });
+              mirroredDrives.push(dCfg.label || dId);
+            }
+          } catch (mirrorErr: any) {
+            updateDriveConfig(dId, {
+              lastStatus: 'error',
+              lastError: mirrorErr?.message || 'Auto-backup failed',
+            });
+          }
         }
       }
 
-      // Also save local snapshot in localStorage & server history when online
+      if (!primaryWritten && mirroredDrives.length === 0) {
+        setSyncStatus('error');
+        return {
+          success: false,
+          message: 'No sync target configured',
+        };
+      }
+
       try {
         localStorage.setItem(`${LOCAL_STORAGE_KEY}_last_sync_time`, nowIso);
-      } catch {}
-
-      const activeAccount = (googleUser?.email || syncEmail || profile.identifier || 'local_vault').trim().toLowerCase();
-      try {
-        await fetch('/api/sync', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: activeAccount,
-            email: activeAccount,
-            payload: currentPlainJson,
-            clientVersion: 2,
-          }),
-        });
       } catch {}
 
       setLastSyncTime(nowIso);
       setSyncStatus('synced');
 
-      const primaryLabel =
-        targetDriveId !== 'none'
-          ? joplinSyncSettings.drives[targetDriveId]?.label || targetDriveId
-          : 'Local Device Vault';
-      const mirrorSuffix = mirroredDrives.length > 0 ? ` + mirrored to ${mirroredDrives.join(', ')}` : '';
+      if (primaryWritten && targetDriveId !== 'none') {
+        const primaryLabel = joplinSyncSettings.drives[targetDriveId]?.label || targetDriveId;
+        const mirrorSuffix = mirroredDrives.length > 0 ? ` + mirrored to ${mirroredDrives.join(', ')}` : '';
+        return {
+          success: true,
+          message: `Synced with ${primaryLabel}${mirrorSuffix}. Personal profile & modules up to date.`,
+        };
+      }
+
       return {
         success: true,
-        message: `Synced with ${primaryLabel}${mirrorSuffix}. Personal profile & modules up to date.`,
+        message: `Mirrored backup to ${mirroredDrives.join(', ')}.`,
       };
     } catch (err: any) {
       if (targetDriveId !== 'none') {

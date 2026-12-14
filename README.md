@@ -78,13 +78,13 @@ Configure how reminders appear both **globally in Settings** and **individually 
 
 | Sync / Backup Target | Availability & Details |
 | :--- | :--- |
-| **Google Drive** | Hidden `appDataFolder` (`jivanos-sync.enc`), Android native SDK, Desktop loopback OAuth, and Web GIS |
-| **Dropbox** | OAuth 2.0 PKCE sandboxed app folder |
-| **MEGA** | Client-side `megajs` E2EE storage |
-| **WebDAV / Nextcloud** | Nextcloud, OwnCloud, Synology, or generic WebDAV servers |
-| **Local device backup** | Offline `.json` export/restore and 3 rotating local auto-snapshots |
-| **S3-compatible** | AWS S3, Cloudflare R2, MinIO, Backblaze B2 — **web-hosted build only (needs the bundled server)** |
-| **Local / Syncthing folder** | File System Access API folder sync — **desktop Chromium only** |
+| **Google Drive** | Hidden `appDataFolder` (`jivanos-sync.enc`): Android native plugin, Tauri desktop loopback PKCE (requires `VITE_GOOGLE_DESKTOP_CLIENT_ID`), and Web GIS |
+| **Dropbox** | OAuth 2.0 PKCE sandboxed app folder: Android native plugin, Tauri desktop loopback PKCE, and Web PKCE |
+| **MEGA** | Client-side `megajs` E2EE storage across Android APK, Tauri desktop, and Web (session-scoped; re-enter password after restart) |
+| **WebDAV / Nextcloud** | Nextcloud, OwnCloud, Synology, or generic WebDAV: direct via `CapacitorHttp` on Android APK; direct `fetch` (CORS-enabled server required) on Tauri desktop; direct `fetch` with `/api/backup/webdav-proxy` fallback on the web-hosted build |
+| **Local device backup** | Offline `.json` export/restore and 3 rotating local auto-snapshots (Android `MediaStore`/app storage, IndexedDB + browser download on Desktop/Web) |
+| **S3-compatible** | AWS S3, Cloudflare R2, MinIO, Backblaze B2 — **web-hosted build only (needs the bundled server `/api/backup/s3-proxy`)** |
+| **Local / Syncthing folder** | File System Access API (`showDirectoryPicker`) folder sync — **desktop Chromium & Windows Tauri (WebView2) only; not available on Android APK** |
 
 ---
 
@@ -92,9 +92,9 @@ Configure how reminders appear both **globally in Settings** and **individually 
 
 | Platform | Runtime | Refresh Rate & UI | Sync & Native Capabilities |
 | :--- | :--- | :--- | :--- |
-| **Android** | Native Capacitor APK (`com.jaiz.jivanos`) | 120Hz / 144Hz Native `Display.Mode` | Exact `AlarmManager` + Phone-Wide `SYSTEM_ALERT_WINDOW` Overlays (`Pop-Up Card`, `Alert Banner`, `Camera i-Land`), Google Drive, Dropbox, MEGA, WebDAV/Nextcloud, Local device backup |
-| **Windows / Linux** | Native Tauri v2 Desktop (`com.jaiz.jivanos`, ~10 MB) | 120Hz WebView2 / WebKitGTK (`420×820`) | OS Keychain (`Credential Manager` / `libsecret`), Loopback OAuth PKCE, System Tray, Global Shortcuts (`Ctrl+S`, `Ctrl+E`, `Ctrl+,`) |
-| **iOS / macOS / Web** | Installable Offline PWA + Rust WASM | 120Hz ProMotion / Adaptive RAF | Service Worker interactive notification actions, Google Drive Popup OAuth, Dropbox, MEGA, WebDAV/Nextcloud, Local device backup, S3-compatible (web-hosted build only), Local/Syncthing folder (desktop Chromium only) |
+| **Android** | Native Capacitor APK (`com.jaiz.jivanos`) | 120Hz / 144Hz Native `Display.Mode` | Exact `AlarmManager` + Phone-Wide `SYSTEM_ALERT_WINDOW` Overlays (`Pop-Up Card`, `Alert Banner`, `Camera i-Land`), Google Drive (native), Dropbox (native), MEGA (`megajs`), WebDAV/Nextcloud (direct via `CapacitorHttp`), Local device backup (`MediaStore`); S3 & Local/Syncthing folder not available |
+| **Windows / Linux** | Native Tauri v2 Desktop (`com.jaiz.jivanos`, ~10 MB) | 120Hz WebView2 / WebKitGTK (`420×820`) | OS Keychain (`Credential Manager` / `libsecret`), Loopback OAuth PKCE (Google Drive with build Client ID, Dropbox), MEGA (`megajs`), WebDAV/Nextcloud (CORS-enabled server required), Local device backup, Local/Syncthing folder (Windows WebView2 only), System Tray, Global Shortcuts (`Ctrl+S`, `Ctrl+E`, `Ctrl+,`); S3 not available |
+| **iOS / macOS / Web** | Installable Offline PWA + Rust WASM | 120Hz ProMotion / Adaptive RAF | Service Worker interactive notification actions, Google Drive GIS, Dropbox PKCE, MEGA (`megajs`), WebDAV/Nextcloud (direct + `/api/backup/webdav-proxy` on web-hosted build), Local device backup, S3-compatible (web-hosted build only), Local/Syncthing folder (desktop Chromium only) |
 
 ---
 

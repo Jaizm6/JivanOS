@@ -55,6 +55,7 @@ import {
   getSyncthingFolderState,
   getUnifiedBackupSettings,
   getUnifiedSyncSettings,
+  isAndroidLocalFolderUnavailable,
   pickSyncthingFolder,
   pullFromSyncthingFolder,
   pushToSyncthingFolder,
@@ -93,6 +94,7 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
   const [syncSettings, setSyncSettings] = useState(() => getUnifiedSyncSettings());
   const [backupSettings, setBackupSettings] = useState(() => getUnifiedBackupSettings());
   const [syncthingState, setSyncthingState] = useState(() => getSyncthingFolderState());
+  const isLocalFolderUnavailableOnAndroid = useMemo(() => isAndroidLocalFolderUnavailable(), []);
 
   // Unified popup target for per-provider [Sync] and [Backup] buttons
   const [popupTarget, setPopupTarget] = useState<ProviderPopupTarget | null>(null);
@@ -856,13 +858,17 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
             {/* 6. Local / Syncthing folder */}
             <SyncProviderRow
               name="Local / Syncthing folder"
-              description="Shared local or Syncthing folder"
+              description={
+                isLocalFolderUnavailableOnAndroid
+                  ? 'Not available on this device'
+                  : 'Shared local or Syncthing folder'
+              }
               logo={<FolderSync className="w-4.5 h-4.5 text-[#0891B2]" />}
               logoBgClass="bg-cyan-50 dark:bg-cyan-950/60"
               brandColor="#0891B2"
-              isConnected={syncthingState.connected}
+              isConnected={!isLocalFolderUnavailableOnAndroid && syncthingState.connected}
               status={
-                !syncthingState.connected
+                isLocalFolderUnavailableOnAndroid || !syncthingState.connected
                   ? 'disconnected'
                   : syncthingState.lastError
                     ? 'error'
@@ -871,12 +877,12 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
                       : 'connected'
               }
               accountLabel={
-                syncthingState.connected
+                !isLocalFolderUnavailableOnAndroid && syncthingState.connected
                   ? `${syncthingState.folderName} (${syncthingState.deviceFileName})`
                   : undefined
               }
               metaLine={
-                syncthingState.connected
+                !isLocalFolderUnavailableOnAndroid && syncthingState.connected
                   ? syncthingState.lastSyncedAt
                     ? `Synced ${formatRelativeSyncTime(syncthingState.lastSyncedAt)}`
                     : 'Folder ready'
@@ -884,18 +890,23 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
               }
               connectLabel="Connect"
               connectButtonId="btn-connect-syncthing-folder"
-              onConnect={handlePickSyncthingFolder}
-              onSyncNow={syncthingState.connected ? handleSyncSyncthingNow : undefined}
+              onConnect={isLocalFolderUnavailableOnAndroid ? undefined : handlePickSyncthingFolder}
+              onSyncNow={
+                !isLocalFolderUnavailableOnAndroid && syncthingState.connected
+                  ? handleSyncSyncthingNow
+                  : undefined
+              }
               onBackupNow={
-                syncthingState.connected
+                !isLocalFolderUnavailableOnAndroid && syncthingState.connected
                   ? () => handleManualProviderBackup('local_folder', 'Local / Syncthing')
                   : undefined
               }
               isBackingUp={
+                !isLocalFolderUnavailableOnAndroid &&
                 backupSettings.destinationStatuses.local_folder?.state === 'running'
               }
               onOpenSyncOptions={
-                syncthingState.connected
+                !isLocalFolderUnavailableOnAndroid && syncthingState.connected
                   ? () =>
                       setPopupTarget({
                         mode: 'sync',
@@ -905,7 +916,7 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
                   : undefined
               }
               onOpenBackupOptions={
-                syncthingState.connected
+                !isLocalFolderUnavailableOnAndroid && syncthingState.connected
                   ? () =>
                       setPopupTarget({
                         mode: 'backup',
@@ -914,10 +925,14 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
                       })
                   : undefined
               }
-              isActiveSyncProvider={syncSettings.activeProvider === 'local_folder'}
-              isBackupEnabled={Boolean(backupSettings.destinations.local_folder)}
+              isActiveSyncProvider={
+                !isLocalFolderUnavailableOnAndroid && syncSettings.activeProvider === 'local_folder'
+              }
+              isBackupEnabled={
+                !isLocalFolderUnavailableOnAndroid && Boolean(backupSettings.destinations.local_folder)
+              }
               onDisconnect={
-                syncthingState.connected
+                !isLocalFolderUnavailableOnAndroid && syncthingState.connected
                   ? async () => {
                       await disconnectSyncthingFolder();
                       refreshAllStates();
@@ -926,7 +941,7 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
                   : undefined
               }
               extraMenuItems={
-                syncthingState.connected
+                !isLocalFolderUnavailableOnAndroid && syncthingState.connected
                   ? [
                       {
                         id: 'change-syncthing-folder',

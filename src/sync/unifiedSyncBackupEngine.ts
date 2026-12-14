@@ -236,6 +236,13 @@ export async function isChargingConstraintSatisfied(onlyWhileCharging: boolean):
 // 1. LOCAL / SYNCTHING FOLDER STATE & ENGINE (`sync-<deviceId>.json`)
 // ============================================================================
 
+export function isAndroidLocalFolderUnavailable(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (isAndroidNativeBackupAvailable()) return true;
+  const cap = (window as any).Capacitor;
+  return Boolean(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
+}
+
 export function getSyncthingFolderState(): SyncthingFolderState {
   const deviceId = getOrCreateDeviceId();
   const defaultState: SyncthingFolderState = {
@@ -247,6 +254,9 @@ export function getSyncthingFolderState(): SyncthingFolderState {
     mergedPeerFilesCount: 0,
     lastError: null,
   };
+  if (isAndroidLocalFolderUnavailable()) {
+    return defaultState;
+  }
   try {
     const raw = localStorage.getItem(SYNCTHING_FOLDER_STATE_KEY);
     if (!raw) return defaultState;
@@ -308,6 +318,10 @@ async function getVerifiedDirectoryHandle(
  * - Fallback: sets virtual folder `JivanOS-Syncthing` with file import/download fallback.
  */
 export async function pickSyncthingFolder(): Promise<SyncthingFolderState> {
+  if (isAndroidLocalFolderUnavailable()) {
+    throw new Error('Not available on this device');
+  }
+
   const deviceId = getOrCreateDeviceId();
   const deviceFileName = `sync-${deviceId}.json`;
 
@@ -321,15 +335,6 @@ export async function pickSyncthingFolder(): Promise<SyncthingFolderState> {
     return saveSyncthingFolderState({
       connected: true,
       folderName: dirHandle.name || 'Syncthing Folder',
-      deviceFileName,
-      lastError: null,
-    });
-  }
-
-  if (isAndroidNativeBackupAvailable()) {
-    return saveSyncthingFolderState({
-      connected: true,
-      folderName: 'Documents/JivanOS/Syncthing',
       deviceFileName,
       lastError: null,
     });
@@ -519,7 +524,7 @@ export function getUnifiedSyncSettings(): UnifiedSyncSettings {
       rawActiveProvider === 'gdrive' ||
       rawActiveProvider === 'dropbox' ||
       rawActiveProvider === 'webdav' ||
-      rawActiveProvider === 'local_folder' ||
+      (rawActiveProvider === 'local_folder' && !isAndroidLocalFolderUnavailable()) ||
       rawActiveProvider === 'mega' ||
       rawActiveProvider === 's3'
         ? rawActiveProvider
