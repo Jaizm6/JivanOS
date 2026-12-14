@@ -779,7 +779,6 @@ export type CloudBackupProvider =
   | 'gdrive'
   | 'dropbox'
   | 'mega'
-  | 'proton'
   | 'nextcloud'
   | 'webdav'
   | 'minio_s3'

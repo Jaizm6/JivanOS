@@ -28,6 +28,22 @@ import {
   isNativeAndroidDropboxAvailable,
 } from './dropboxSync';
 
+const VALID_JOPLIN_PRIMARY_TARGETS: ReadonlySet<SyncDriveId> = new Set<SyncDriveId>([
+  'local_folder',
+  'gdrive',
+  'dropbox',
+  'webdav',
+  'nextcloud',
+  's3',
+]);
+
+export function normalizeJoplinPrimaryTarget(raw: unknown): SyncDriveId | 'none' {
+  if (typeof raw === 'string' && VALID_JOPLIN_PRIMARY_TARGETS.has(raw as SyncDriveId)) {
+    return raw as SyncDriveId;
+  }
+  return 'none';
+}
+
 export const DEFAULT_JOPLIN_SYNC_SETTINGS: JoplinSyncSettings = {
   primaryTarget: 'none',
   autoSyncIntervalMinutes: 15,
@@ -87,7 +103,7 @@ export const DEFAULT_JOPLIN_SYNC_SETTINGS: JoplinSyncSettings = {
       id: 'webdav',
       enabled: false,
       autoBackupEnabled: false,
-      label: 'WebDAV / Koofr / pCloud',
+      label: 'WebDAV / Koofr / NAS',
       serverUrl: '',
       username: '',
       password: '',

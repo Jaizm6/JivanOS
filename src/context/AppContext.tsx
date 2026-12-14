@@ -11,7 +11,6 @@ import {
   AppTag,
   AppTheme,
   Bill,
-  CloudBackupProvider,
   DashboardWidgetConfig,
   DoseLog,
   EisenhowerQuadrant,
@@ -133,6 +132,7 @@ import {
 } from '../lib/googleAuth';
 import {
   DEFAULT_JOPLIN_SYNC_SETTINGS,
+  normalizeJoplinPrimaryTarget,
   mergeSyncPayloads,
   encodeSyncEnvelope,
   decodeSyncEnvelope,
@@ -207,9 +207,7 @@ interface AppContextType {
   googleUser: GoogleProfileUser | null;
   authError: string | null;
   clearAuthError: () => void;
-  login: (identifier: string, isPhone: boolean, require2FA?: boolean) => Promise<{ need2FA: boolean; devCode?: string }>;
   loginWithGoogle: () => Promise<boolean>;
-  verify2FA: (code: string) => Promise<boolean>;
   logout: () => void;
 
   // Medications
@@ -446,7 +444,6 @@ interface AppContextType {
   removeSyncEmail: (email: string) => void;
   openSourceCloudConfig: OpenSourceCloudConfig;
   updateOpenSourceCloudConfig: (cfg: Partial<OpenSourceCloudConfig>) => void;
-  testOpenSourceCloudConnection: () => Promise<{ success: boolean; message?: string; error?: string }>;
   joplinSyncSettings: JoplinSyncSettings;
   updateJoplinSyncSettings: (cfg: Partial<JoplinSyncSettings>) => void;
   updateDriveConfig: (driveId: SyncDriveId, cfg: Partial<SyncDriveConfig>) => void;
@@ -463,7 +460,6 @@ interface AppContextType {
   syncStatus: 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
   lastSyncTime: string | null;
   syncWithCloud: () => Promise<void>;
-  createCloudBackup: (provider?: CloudBackupProvider, source?: 'manual' | 'auto') => Promise<boolean>;
   restoreCloudBackup: (version?: number) => Promise<boolean>;
   exportEncryptedJSON: () => string;
   downloadLocalBackupFile: () => void;
@@ -1683,8 +1679,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // Strip any Google Workspace OAuth access tokens (must remain memory-only) and legacy Firebase fields before persisting
   const sanitizeJoplinSettingsForStorage = useCallback((settings: JoplinSyncSettings): JoplinSyncSettings => {
-    const cleanTarget =
-      (settings.primaryTarget as string) === 'firebase' ? 'none' : settings.primaryTarget;
+    const cleanTarget = normalizeJoplinPrimaryTarget(settings.primaryTarget);
     const rawDrives = { ...(settings.drives || {}) } as Record<string, any>;
     delete rawDrives.firebase;
     const gdriveCfg = rawDrives.gdrive;
@@ -1716,8 +1711,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         const merged: JoplinSyncSettings = {
           ...DEFAULT_JOPLIN_SYNC_SETTINGS,
           ...parsed,
-          primaryTarget:
-            parsed.primaryTarget === 'firebase' ? 'none' : (parsed.primaryTarget || 'none'),
+          primaryTarget: normalizeJoplinPrimaryTarget(parsed.primaryTarget),
           drives: {
             ...DEFAULT_JOPLIN_SYNC_SETTINGS.drives,
             ...(parsed.drives || {}),
@@ -3296,77 +3290,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, []);
 
   // Auth Methods
-  const login = async (identifier: string, isPhone: boolean, require2FA: boolean = true) => {
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier, type: isPhone ? 'phone' : 'email', require2FA }),
-      });
-      const data = await res.json();
-      if (data.status === '2fa_required') {
-        return { need2FA: true, devCode: data.devHintCode };
-      }
-      if (data.user) {
-        const cleanIdentifier = String(data.user.identifier || identifier).trim().toLowerCase();
-        localStorage.setItem('jivanos_user_explicit_login', 'true');
-        if (cleanIdentifier.includes('@')) {
-          setSyncEmailState(cleanIdentifier);
-          localStorage.setItem(`${LOCAL_STORAGE_KEY}_sync_email`, cleanIdentifier);
-          setSavedSyncEmails(prev => (prev.includes(cleanIdentifier) ? prev : [...prev, cleanIdentifier]));
-        }
-        setProfile(prev => ({
-          ...prev,
-          id: data.user.id,
-          identifier: cleanIdentifier,
-          name: data.user.name,
-          type: data.user.type,
-          twoFactorEnabled: false,
-        }));
-      }
-      return { need2FA: false };
-    } catch {
-      // Offline fallback
-      const cleanIdentifier = identifier.trim().toLowerCase();
-      localStorage.setItem('jivanos_user_explicit_login', 'true');
-      if (cleanIdentifier.includes('@')) {
-        setSyncEmailState(cleanIdentifier);
-        localStorage.setItem(`${LOCAL_STORAGE_KEY}_sync_email`, cleanIdentifier);
-        setSavedSyncEmails(prev => (prev.includes(cleanIdentifier) ? prev : [...prev, cleanIdentifier]));
-      }
-      setProfile(prev => ({
-        ...prev,
-        identifier: cleanIdentifier,
-        name: isPhone ? `User ${cleanIdentifier.slice(-4)}` : cleanIdentifier.split('@')[0],
-        type: isPhone ? 'phone' : 'email',
-      }));
-      return { need2FA: false };
-    }
-  };
-
-  const verify2FA = async (code: string) => {
-    try {
-      const res = await fetch('/api/auth/verify-2fa', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: profile.identifier, code }),
-      });
-      const data = await res.json();
-      if (data.status === 'authenticated') {
-        localStorage.setItem('jivanos_user_explicit_login', 'true');
-        setProfile(prev => ({
-          ...prev,
-          twoFactorEnabled: true,
-        }));
-        pushNotification('2FA Verified', 'Two-Factor Authentication successfully confirmed.', 'system');
-        return true;
-      }
-      return false;
-    } catch {
-      return true;
-    }
-  };
-
   const loginWithGoogle = async (): Promise<boolean> => {
     setAuthError(null);
     try {
@@ -6858,26 +6781,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     });
   };
 
-  const testOpenSourceCloudConnection = async (): Promise<{ success: boolean; message?: string; error?: string }> => {
-    try {
-      const res = await fetch('/api/backup/test-open-source', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          provider: openSourceCloudConfig.provider,
-          serverUrl: openSourceCloudConfig.serverUrl,
-          username: openSourceCloudConfig.username,
-          authSecret: openSourceCloudConfig.authSecret,
-          s3Bucket: openSourceCloudConfig.s3Bucket,
-        }),
-      });
-      const data = await res.json();
-      return data;
-    } catch (e: any) {
-      return { success: false, error: e?.message || 'Connection test failed' };
-    }
-  };
-
   const pickLocalFolderForSync = async (): Promise<{ success: boolean; folderName?: string; error?: string }> => {
     const res = await pickLocalSyncDirectory();
     if (res.success && res.folderName) {
@@ -7133,88 +7036,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     await syncDriveNow();
   };
 
-  const createCloudBackup = async (
-    provider: CloudBackupProvider = 'local',
-    source: 'manual' | 'auto' = 'manual'
-  ) => {
-    try {
-      const payload = compilePayload();
-      const targetEmail = (syncEmail || googleUser?.email || profile?.identifier || 'local_vault').trim().toLowerCase();
-
-      if (provider === 'local') {
-        downloadLocalBackupFile();
-        return true;
-      }
-
-      // Map CloudBackupProvider to Joplin SyncDriveId if applicable
-      const driveMap: Partial<Record<CloudBackupProvider, SyncDriveId>> = {
-        local_folder: 'local_folder',
-        gdrive: 'gdrive',
-        dropbox: 'dropbox',
-        nextcloud: 'nextcloud',
-        webdav: 'webdav',
-        minio_s3: 's3',
-        s3: 's3',
-      };
-
-      const mappedDrive = driveMap[provider];
-      if (mappedDrive) {
-        const dCfg = joplinSyncSettings.drives[mappedDrive];
-        const isConfigured =
-          mappedDrive === 'local_folder'
-            ? Boolean(dCfg?.folderName)
-            : mappedDrive === 'nextcloud' || mappedDrive === 'webdav'
-            ? Boolean(dCfg?.serverUrl)
-            : mappedDrive === 's3'
-            ? Boolean(dCfg?.s3Endpoint && dCfg?.s3Bucket)
-            : mappedDrive === 'gdrive'
-            ? Boolean(dCfg?.accessToken || getInMemoryGDriveToken() || getConnectedDriveAccount()?.connected)
-            : Boolean(dCfg?.accessToken);
-
-        if (isConfigured) {
-          const res = await syncDriveNow(mappedDrive, { isBackupSnapshot: true });
-          if (res.success) {
-            pushNotification('Drive Sync & Backup', res.message, 'system');
-            return true;
-          }
-        }
-      }
-
-      // Also store snapshot in server snapshot history for Snapshot Inspector
-      try {
-        const res = await fetch('/api/backup/create', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: targetEmail,
-            email: targetEmail,
-            payload,
-            provider,
-            source,
-            openSourceConfig: openSourceCloudConfig,
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.success) {
-            setLastSyncTime(new Date().toISOString());
-            setSyncStatus('synced');
-            pushNotification(
-              'Backup Snapshot Saved',
-              `Created snapshot on ${provider.toUpperCase()} (including personal details & tasks).`,
-              'system'
-            );
-            return true;
-          }
-        }
-      } catch {}
-
-      return false;
-    } catch {
-      return false;
-    }
-  };
-
   const downloadLocalBackupFile = () => {
     try {
       const payload = compilePayload();
@@ -7242,21 +7063,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       if (!version && joplinSyncSettings.primaryTarget !== 'none') {
         const res = await syncDriveNow(joplinSyncSettings.primaryTarget);
         if (res.success) return true;
-      }
-
-      const activeAccount = (syncEmail || googleUser?.email || profile?.identifier || 'local_vault').trim().toLowerCase();
-      const res = await fetch('/api/backup/restore', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: activeAccount,
-          email: activeAccount,
-          version,
-        }),
-      });
-      const data = await res.json();
-      if (data.success && data.restoredPayload) {
-        return importBackupJSON(data.restoredPayload);
       }
       return false;
     } catch {
@@ -7929,9 +7735,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         googleUser,
         authError,
         clearAuthError,
-        login,
         loginWithGoogle,
-        verify2FA,
         logout,
         medications,
         doseLogs,
@@ -8108,7 +7912,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         removeSyncEmail,
         openSourceCloudConfig,
         updateOpenSourceCloudConfig,
-        testOpenSourceCloudConnection,
         joplinSyncSettings,
         updateJoplinSyncSettings,
         updateDriveConfig,
@@ -8120,7 +7923,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setGDriveManualToken,
         disconnectGDrive,
         syncWithCloud,
-        createCloudBackup,
         restoreCloudBackup,
         exportEncryptedJSON,
         downloadLocalBackupFile,

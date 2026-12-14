@@ -12,8 +12,8 @@
 ### 2. 4 Phone-Wide Notification Delivery Types (`Phone Panel`, `Camera i-Land`, `Alert Banner`, `Pop-Up Card`) & Smart Bills Suite
 ![JivanOS v4.4 Phone-Wide Notification Types & Smart Bills Suite](docs/screenshots/notifications-and-structured.png)
 
-### 3. JivanOS Cloud Vault & Multi-Provider AES-256-GCM E2EE Synchronization
-![JivanOS v4.4 Cloud Vault & Multi-Provider E2EE Sync](docs/screenshots/multi-drive-sync.png)
+### 3. Multi-Provider AES-256-GCM E2EE Synchronization
+![JivanOS v4.4 Multi-Provider E2EE Sync](docs/screenshots/multi-drive-sync.png)
 
 ### 4. Settings, 10 Canonical Material 3 Expressive Shapes & 46-Tone Web Audio Studio
 ![JivanOS v4.4 Settings, Material 3 Expressive Shapes & 46-Tone Web Audio Studio](docs/screenshots/settings-ui.png)
@@ -73,9 +73,18 @@ Configure how reminders appear both **globally in Settings** and **individually 
   - **32 Synthesized Alarm Ringtones** (`Classic Phone Ring`, `Morning Birds`, `Rooster Alarm`, `Cuckoo Clock`, `Bugle Reveille`, `Kalimba`, `Marimba`, `Wind Chimes`, `Singing Bowl`, etc.) + **14 Notification/Win Chimes**.
   - **9 Independent Per-Event Sound Channels**: `Task Complete`, `Habit Complete`, `Win Streak`, `Notification`, `Water Log`, `Bill Paid`, `Alarm Ringtone`, `Medication Alarm`, and `Timer Complete`.
   - **Strict Zero-Vibration Alarm Policy**: Alarms never trigger device vibration (`0ms`), keeping alerts purely audible.
-- **JivanOS Cloud Vault & Multi-Provider AES-256-GCM E2EE Sync**:
-  - **Google Drive (`appDataFolder` Hidden Vault)**, **Dropbox (PKCE)**, **Telegram Saved Messages**, **MEGA**, **JivanOS Cloud (Firebase)**, **Nextcloud / WebDAV / NAS**, **S3 / Cloudflare R2 / MinIO / Backblaze B2**, and **Local `.jivan` / `.json` Snapshots**.
-  - Client-side **AES-256-GCM (PBKDF2 100,000 iterations)** encryption, 3-second debounced auto-sync on edit, empty-snapshot overwrite protection, automatic token-expiry parking (`401`/`403` guard), and strict **Drive Account vs. Personal Profile Account isolation**.
+- **Multi-Provider AES-256-GCM E2EE Sync & Local Backups**:
+  - Client-side **AES-256-GCM (PBKDF2 100,000 iterations)** encryption, 2.5-second debounced auto-sync on edit with pull-before-push last-write-wins merge, automatic token-expiry handling (`401`/`403` guard), and **Drive Account vs. Personal Profile Account isolation**.
+
+| Sync / Backup Target | Availability & Details |
+| :--- | :--- |
+| **Google Drive** | Hidden `appDataFolder` (`jivanos-sync.enc`), Android native SDK, Desktop loopback OAuth, and Web GIS |
+| **Dropbox** | OAuth 2.0 PKCE sandboxed app folder |
+| **MEGA** | Client-side `megajs` E2EE storage |
+| **WebDAV / Nextcloud** | Nextcloud, OwnCloud, Synology, or generic WebDAV servers |
+| **Local device backup** | Offline `.json` export/restore and 3 rotating local auto-snapshots |
+| **S3-compatible** | AWS S3, Cloudflare R2, MinIO, Backblaze B2 — **web-hosted build only (needs the bundled server)** |
+| **Local / Syncthing folder** | File System Access API folder sync — **desktop Chromium only** |
 
 ---
 
@@ -83,9 +92,9 @@ Configure how reminders appear both **globally in Settings** and **individually 
 
 | Platform | Runtime | Refresh Rate & UI | Sync & Native Capabilities |
 | :--- | :--- | :--- | :--- |
-| **Android** | Native Capacitor APK (`com.jaiz.jivanos`) | 120Hz / 144Hz Native `Display.Mode` | Exact `AlarmManager` + Phone-Wide `SYSTEM_ALERT_WINDOW` Overlays (`Pop-Up Card`, `Alert Banner`, `Camera i-Land`), Google Drive, Dropbox, Telegram, MEGA, JivanOS Cloud, WebDAV, S3 |
+| **Android** | Native Capacitor APK (`com.jaiz.jivanos`) | 120Hz / 144Hz Native `Display.Mode` | Exact `AlarmManager` + Phone-Wide `SYSTEM_ALERT_WINDOW` Overlays (`Pop-Up Card`, `Alert Banner`, `Camera i-Land`), Google Drive, Dropbox, MEGA, WebDAV/Nextcloud, Local device backup |
 | **Windows / Linux** | Native Tauri v2 Desktop (`com.jaiz.jivanos`, ~10 MB) | 120Hz WebView2 / WebKitGTK (`420×820`) | OS Keychain (`Credential Manager` / `libsecret`), Loopback OAuth PKCE, System Tray, Global Shortcuts (`Ctrl+S`, `Ctrl+E`, `Ctrl+,`) |
-| **iOS / macOS / Web** | Installable Offline PWA + Rust WASM | 120Hz ProMotion / Adaptive RAF | Service Worker interactive notification actions, Google Drive Popup OAuth, Dropbox, Telegram, MEGA, JivanOS Cloud, WebDAV, S3 |
+| **iOS / macOS / Web** | Installable Offline PWA + Rust WASM | 120Hz ProMotion / Adaptive RAF | Service Worker interactive notification actions, Google Drive Popup OAuth, Dropbox, MEGA, WebDAV/Nextcloud, Local device backup, S3-compatible (web-hosted build only), Local/Syncthing folder (desktop Chromium only) |
 
 ---
 

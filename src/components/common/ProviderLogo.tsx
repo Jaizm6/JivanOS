@@ -8,7 +8,6 @@ export type ProviderId =
   | 'minio_s3'
   | 's3'
   | 'mega'
-  | 'proton'
   | 'local'
   | 'local_folder'
   | 'webdav';
@@ -193,28 +192,6 @@ export const ProviderLogo: React.FC<ProviderLogoProps> = ({
           <path
             d="M6.5 16.5V7.5L12 12.5L17.5 7.5V16.5H15.2V11.2L12 14.1L8.8 11.2V16.5H6.5Z"
             fill="white"
-          />
-        </svg>
-      );
-
-    case 'proton':
-      // Official Proton purple folded prism / ribbon
-      return (
-        <svg
-          viewBox="0 0 24 24"
-          className={className}
-          style={sizeStyle}
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <rect width="24" height="24" rx="5" fill="#6D4AFF" fillOpacity="0.12" />
-          <path
-            d="M6.5 18V6.5C6.5 5.1 7.6 4 9 4H14.5C17.5 4 20 6.5 20 9.5C20 12.5 17.5 15 14.5 15H10.5V18C10.5 19.1 9.6 20 8.5 20C7.4 20 6.5 19.1 6.5 18Z"
-            fill="#6D4AFF"
-          />
-          <path
-            d="M10.5 8H14.2C15.3 8 16.2 8.9 16.2 10C16.2 11.1 15.3 12 14.2 12H10.5V8Z"
-            fill="#B392F0"
           />
         </svg>
       );

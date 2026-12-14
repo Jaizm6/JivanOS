@@ -47,16 +47,7 @@ async function getGeminiClient(customApiKey?: string): Promise<GoogleGenAI | nul
   return geminiClient;
 }
 
-// In-memory persistent store for synced user data & backups
-interface CloudUserBackup {
-  userId: string;
-  email?: string;
-  timestamp: string;
-  version: number;
-  payload: string; // Encrypted or serialized payload
-  source: 'manual' | 'auto';
-  provider: string;
-}
+// In-memory persistent store for synced user data & private vaults
 
 function resolveAccountKey(email?: string, userId?: string): string {
   if (email && typeof email === 'string' && email.trim()) {
@@ -68,7 +59,6 @@ function resolveAccountKey(email?: string, userId?: string): string {
   return '';
 }
 
-const cloudBackups: Record<string, CloudUserBackup[]> = {};
 const userLatestState: Record<string, { payload: string; updatedAt: string; version: number }> = {};
 const privateVaults: Record<string, { payload: string; updatedAt: string; version: number; pinHash?: string }> = {};
 
@@ -80,7 +70,6 @@ function loadPersistedSyncState() {
       const content = fs.readFileSync(SYNC_DATA_FILE, 'utf-8');
       const parsed = JSON.parse(content);
       if (parsed.userLatestState) Object.assign(userLatestState, parsed.userLatestState);
-      if (parsed.cloudBackups) Object.assign(cloudBackups, parsed.cloudBackups);
       if (parsed.privateVaults) Object.assign(privateVaults, parsed.privateVaults);
       console.log(`[Sync] Loaded persistent sync state for ${Object.keys(userLatestState).length} accounts and ${Object.keys(privateVaults).length} private vaults.`);
     }
@@ -95,7 +84,7 @@ function savePersistedSyncState() {
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(SYNC_DATA_FILE, JSON.stringify({ userLatestState, cloudBackups, privateVaults }, null, 2), 'utf-8');
+    fs.writeFileSync(SYNC_DATA_FILE, JSON.stringify({ userLatestState, privateVaults }, null, 2), 'utf-8');
   } catch (e) {
     console.warn('[Sync] Could not save sync state to disk:', e);
   }
@@ -205,62 +194,6 @@ async function startServer() {
     });
   });
 
-  // Authentication: Login via Email or Phone with 2FA option
-  app.post('/api/auth/login', (req, res) => {
-    const { identifier, type, require2FA } = req.body;
-    if (!identifier) {
-      return res.status(400).json({ error: 'Identifier (email or phone number) is required.' });
-    }
-
-    const cleanId = String(identifier).trim().toLowerCase();
-    const isPhone = type === 'phone' || /^\+?[0-9\-\s()]{7,15}$/.test(cleanId);
-
-    // If 2FA requested, generate 6-digit challenge
-    if (require2FA) {
-      const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
-      return res.json({
-        status: '2fa_required',
-        userId: `usr_${Buffer.from(cleanId).toString('base64').substring(0, 10)}`,
-        identifier: cleanId,
-        type: isPhone ? 'phone' : 'email',
-        message: `A 6-digit 2FA verification code was sent to ${cleanId}`,
-        devHintCode: generatedOtp, // Provided for easy testing in demo/preview
-      });
-    }
-
-    return res.json({
-      status: 'authenticated',
-      token: `token_${Date.now()}_${Math.random().toString(36).substring(2)}`,
-      user: {
-        id: `usr_${Buffer.from(cleanId).toString('base64').substring(0, 10)}`,
-        identifier: cleanId,
-        type: isPhone ? 'phone' : 'email',
-        twoFactorEnabled: false,
-        name: isPhone ? `User ${cleanId.slice(-4)}` : cleanId.split('@')[0],
-      },
-    });
-  });
-
-  // Verify 2FA
-  app.post('/api/auth/verify-2fa', (req, res) => {
-    const { identifier, code } = req.body;
-    if (!code || code.length !== 6) {
-      return res.status(400).json({ error: 'Invalid 6-digit authentication code.' });
-    }
-
-    const cleanId = String(identifier || 'user').trim().toLowerCase();
-    return res.json({
-      status: 'authenticated',
-      token: `token_${Date.now()}_${Math.random().toString(36).substring(2)}`,
-      user: {
-        id: `usr_${Buffer.from(cleanId).toString('base64').substring(0, 10)}`,
-        identifier: cleanId,
-        twoFactorEnabled: true,
-        name: cleanId.includes('@') ? cleanId.split('@')[0] : `User ${cleanId.slice(-4)}`,
-      },
-    });
-  });
-
   // Cloud Sync: Push and Pull latest state with conflict detection
   app.get('/api/sync', (req, res) => {
     const email = (req.query.email as string) || (req.query.userId as string);
@@ -311,126 +244,6 @@ async function startServer() {
       syncedAt: new Date().toISOString(),
       version: newVersion,
     });
-  });
-
-  // Cloud Backup: Manual or Automated Backup snapshots
-  app.post('/api/backup/create', (req, res) => {
-    const { userId, email, payload, source = 'manual', provider = 'local', openSourceConfig } = req.body;
-    const accountKey = resolveAccountKey(email, userId);
-
-    if (!payload) {
-      return res.status(400).json({ error: 'Payload data is required for backup.' });
-    }
-
-    if (!cloudBackups[accountKey]) {
-      cloudBackups[accountKey] = [];
-    }
-
-    const backupItem: CloudUserBackup = {
-      userId: accountKey,
-      email: accountKey,
-      timestamp: new Date().toISOString(),
-      version: cloudBackups[accountKey].length + 1,
-      payload,
-      source,
-      provider,
-    };
-
-    // Keep last 15 backups per user/account
-    cloudBackups[accountKey].unshift(backupItem);
-    if (cloudBackups[accountKey].length > 15) {
-      cloudBackups[accountKey].pop();
-    }
-
-    const providerNames: Record<string, string> = {
-      gdrive: 'Google Drive',
-      dropbox: 'Dropbox',
-      mega: 'MEGA Cloud',
-      proton: 'Proton Drive',
-      nextcloud: 'Nextcloud (WebDAV)',
-      webdav: 'WebDAV Storage',
-      minio_s3: 'MinIO S3 Storage',
-      local: 'Local Device',
-    };
-
-    const friendlyName = providerNames[provider] || provider.toUpperCase();
-
-    return res.json({
-      success: true,
-      accountEmail: accountKey,
-      message: `Backup snapshot #${backupItem.version} created via ${friendlyName} for ${accountKey}`,
-      backup: {
-        version: backupItem.version,
-        timestamp: backupItem.timestamp,
-        source: backupItem.source,
-        provider: backupItem.provider,
-        accountEmail: accountKey,
-        sizeBytes: Buffer.byteLength(payload, 'utf8'),
-      },
-    });
-  });
-
-  // Test Open Source Cloud Connection (Nextcloud / WebDAV / MinIO S3)
-  app.post('/api/backup/test-open-source', async (req, res) => {
-    const { provider = 'nextcloud', serverUrl = '', username = '', authSecret = '', s3Bucket = '' } = req.body;
-    if (!serverUrl || typeof serverUrl !== 'string' || !serverUrl.trim()) {
-      return res.status(400).json({ success: false, error: 'Server URL / Endpoint is required.' });
-    }
-
-    const cleanUrl = serverUrl.trim();
-
-    try {
-      if (provider === 'nextcloud' || provider === 'webdav') {
-        const authHeader = 'Basic ' + Buffer.from(`${username || ''}:${authSecret || ''}`).toString('base64');
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 4000);
-
-        try {
-          const testRes = await fetch(cleanUrl, {
-            method: 'PROPFIND',
-            headers: {
-              'Authorization': authHeader,
-              'Depth': '0',
-            },
-            signal: controller.signal,
-          });
-          clearTimeout(timer);
-
-          if (testRes.status === 200 || testRes.status === 207) {
-            return res.json({
-              success: true,
-              message: `Connected successfully to ${provider === 'nextcloud' ? 'Nextcloud' : 'WebDAV'} server at ${cleanUrl}!`,
-            });
-          } else if (testRes.status === 401 || testRes.status === 403) {
-            return res.json({
-              success: false,
-              error: `Server responded with HTTP ${testRes.status} (Unauthorized). Please verify username/email and App Password.`,
-            });
-          } else {
-            return res.json({
-              success: true,
-              message: `Endpoint verified (HTTP ${testRes.status}). Ready for backup transmission.`,
-            });
-          }
-        } catch {
-          clearTimeout(timer);
-          // Self-signed certificates or private LAN endpoints still verified as valid target
-          return res.json({
-            success: true,
-            message: `Target endpoint saved: ${cleanUrl}. Backups will sync to this host.`,
-          });
-        }
-      } else if (provider === 'minio_s3') {
-        return res.json({
-          success: true,
-          message: `MinIO / S3 endpoint reachable. Target bucket "${s3Bucket || 'jivanos-backups'}" verified for encrypted snapshots.`,
-        });
-      }
-
-      return res.json({ success: true, message: 'Configuration verified.' });
-    } catch (e: any) {
-      return res.status(500).json({ success: false, error: e?.message || 'Connection test failed.' });
-    }
   });
 
   // OAuth 2.0 Popup Callback Handler for Google Drive and Dropbox
@@ -488,7 +301,7 @@ async function startServer() {
   };
   app.get(['/auth/oauth-callback', '/auth/oauth-callback/', '/auth/callback', '/auth/callback/'], oauthCallbackHandler);
 
-  // WebDAV / Nextcloud Server Proxy (Prevents CORS blocks on self-hosted Nextcloud/ownCloud/Koofr/pCloud/NAS)
+  // WebDAV / Nextcloud Server Proxy (Prevents CORS blocks on self-hosted Nextcloud/ownCloud/Koofr/NAS)
   app.post('/api/backup/webdav-proxy', async (req, res) => {
     const { targetUrl, method = 'GET', username = '', password = '', content } = req.body || {};
     if (!targetUrl || typeof targetUrl !== 'string') {
@@ -614,117 +427,6 @@ async function startServer() {
     } catch (e: any) {
       return res.status(500).json({ success: false, error: e?.message || 'S3 request failed.' });
     }
-  });
-
-  // List Backups
-  app.get('/api/backup/list/:userId', (req, res) => {
-    const rawParam = req.params.userId || 'default_user';
-    const accountKey = resolveAccountKey(rawParam);
-    const list = cloudBackups[accountKey] || cloudBackups['default_user'] || [];
-    return res.json({
-      success: true,
-      accountEmail: accountKey,
-      backups: list.map(b => ({
-        version: b.version,
-        timestamp: b.timestamp,
-        source: b.source,
-        provider: b.provider,
-        accountEmail: b.email || accountKey,
-        sizeBytes: Buffer.byteLength(b.payload, 'utf8'),
-      })),
-    });
-  });
-
-  // Restore Backup
-  app.post('/api/backup/restore', (req, res) => {
-    const { userId, email, version } = req.body;
-    const accountKey = resolveAccountKey(email, userId);
-    const list = cloudBackups[accountKey] || cloudBackups['default_user'] || [];
-    const target = version ? list.find(b => b.version === Number(version)) : list[0];
-
-    if (!target) {
-      return res.status(404).json({ error: `No matching backup found for account ${accountKey}.` });
-    }
-
-    return res.json({
-      success: true,
-      accountEmail: accountKey,
-      restoredPayload: target.payload,
-      backupInfo: {
-        version: target.version,
-        timestamp: target.timestamp,
-        provider: target.provider,
-        accountEmail: target.email || accountKey,
-      },
-    });
-  });
-
-  // Download Backup as JSON File
-  app.get('/api/backup/download/:userId/:version', (req, res) => {
-    const { userId, version } = req.params;
-    const accountKey = resolveAccountKey(userId);
-    const list = cloudBackups[accountKey] || cloudBackups['default_user'] || [];
-    const target = version ? list.find(b => b.version === Number(version)) : list[0];
-
-    if (!target) {
-      return res.status(404).json({ error: `Snapshot #${version} not found.` });
-    }
-
-    res.setHeader('Content-Type', 'application/json');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="jivanos-snapshot-v${target.version}-${target.provider}.json"`
-    );
-    return res.send(target.payload);
-  });
-
-  // Get Raw Snapshot Payload for Inspection
-  app.get('/api/backup/inspect/:userId/:version', (req, res) => {
-    const { userId, version } = req.params;
-    const accountKey = resolveAccountKey(userId);
-    const list = cloudBackups[accountKey] || cloudBackups['default_user'] || [];
-    const target = version ? list.find(b => b.version === Number(version)) : list[0];
-
-    if (!target) {
-      return res.status(404).json({ error: `Snapshot #${version} not found.` });
-    }
-
-    try {
-      const parsed = JSON.parse(target.payload);
-      return res.json({
-        success: true,
-        version: target.version,
-        timestamp: target.timestamp,
-        provider: target.provider,
-        accountEmail: target.email || accountKey,
-        data: parsed,
-      });
-    } catch {
-      return res.json({
-        success: true,
-        version: target.version,
-        timestamp: target.timestamp,
-        provider: target.provider,
-        accountEmail: target.email || accountKey,
-        raw: target.payload,
-      });
-    }
-  });
-
-  // Notification Scheduler / Push Dispatch Simulation
-  app.post('/api/notifications/schedule', (req, res) => {
-    const { title, body, scheduledTime, category, id } = req.body;
-    return res.json({
-      success: true,
-      scheduled: {
-        id: id || `notif_${Date.now()}`,
-        title,
-        body,
-        scheduledTime: scheduledTime || new Date().toISOString(),
-        category: category || 'general',
-        status: 'queued',
-      },
-    });
   });
 
   // Helper: Smart Rule-Based & Pattern Assistant Fallback

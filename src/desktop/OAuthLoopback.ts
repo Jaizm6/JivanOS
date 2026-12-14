@@ -16,7 +16,7 @@ import { open as openExternalUrl } from '@tauri-apps/plugin-shell';
 import { KeychainService, isDesktop } from './KeychainService';
 import { DROPBOX_APP_KEY } from '../utils/dropboxSync';
 
-export type DesktopOAuthProvider = 'gdrive' | 'gdrive_profile' | 'dropbox' | 'pcloud';
+export type DesktopOAuthProvider = 'gdrive' | 'gdrive_profile' | 'dropbox';
 
 export interface DesktopOAuthTokenBundle {
   provider: DesktopOAuthProvider;
@@ -107,7 +107,6 @@ export function getGoogleDesktopCredentials(): { clientId: string; clientSecret:
  * Redirect URIs registered in provider consoles:
  * - Google Drive: http://localhost (Tauri matches any loopback port)
  * - Dropbox:      http://localhost:{port}/callback
- * - pCloud:       http://localhost:{port}/callback
  */
 export function getProviderOAuthConfig(provider: DesktopOAuthProvider): LoopbackOAuthConfig {
   if (provider === 'dropbox') {
@@ -122,35 +121,21 @@ export function getProviderOAuthConfig(provider: DesktopOAuthProvider): Loopback
     };
   }
 
-  if (provider === 'gdrive' || provider === 'gdrive_profile') {
-    const { clientId, clientSecret } = getGoogleDesktopCredentials();
-    return {
-      provider,
-      authorizeEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
-      tokenEndpoint: 'https://oauth2.googleapis.com/token',
-      clientId,
-      clientSecret,
-      scope:
-        provider === 'gdrive'
-          ? 'https://www.googleapis.com/auth/drive.appdata openid email profile'
-          : 'openid email profile',
-      extraAuthorizeParams: {
-        access_type: 'offline',
-        prompt: 'consent',
-      },
-    };
-  }
-
-  // pCloud (optional desktop provider)
-  const pcloudClientId = (import.meta as any).env?.VITE_PCLOUD_CLIENT_ID || '';
-  if (!pcloudClientId) {
-    throw new Error('pCloud Client ID is not configured.');
-  }
+  const { clientId, clientSecret } = getGoogleDesktopCredentials();
   return {
-    provider: 'pcloud',
-    authorizeEndpoint: 'https://my.pcloud.com/oauth2/authorize',
-    tokenEndpoint: 'https://api.pcloud.com/oauth2_token',
-    clientId: pcloudClientId,
+    provider,
+    authorizeEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
+    tokenEndpoint: 'https://oauth2.googleapis.com/token',
+    clientId,
+    clientSecret,
+    scope:
+      provider === 'gdrive'
+        ? 'https://www.googleapis.com/auth/drive.appdata openid email profile'
+        : 'openid email profile',
+    extraAuthorizeParams: {
+      access_type: 'offline',
+      prompt: 'consent',
+    },
   };
 }
 

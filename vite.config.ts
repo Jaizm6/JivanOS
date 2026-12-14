@@ -28,7 +28,6 @@ export default defineConfig(({mode}) => {
         'lucide-react',
         'framer-motion',
         'recharts',
-        'canvas-confetti',
       ],
     },
     worker: {
