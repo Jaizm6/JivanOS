@@ -203,9 +203,7 @@ public class JivanSystemNotificationsPlugin extends Plugin {
         try {
             Context ctx = getContext();
             if (ctx == null) {
-                ret.put("scheduledCount", 0);
-                ret.put("storedCount", 0);
-                call.resolve(ret);
+                call.reject("syncReminders failed: missing context");
                 return;
             }
             JivanNotificationReceiver.ensureNotificationChannels(ctx);
@@ -304,9 +302,10 @@ public class JivanSystemNotificationsPlugin extends Plugin {
 
             ret.put("scheduledCount", nextIds.length());
             ret.put("storedCount", fullStored.length());
-        } catch (Throwable ignored) {
-            ret.put("scheduledCount", 0);
-            ret.put("storedCount", 0);
+        } catch (Throwable t) {
+            String message = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+            call.reject("syncReminders failed: " + message);
+            return;
         }
         call.resolve(ret);
     }

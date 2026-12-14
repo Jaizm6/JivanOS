@@ -94,6 +94,7 @@ import { notificationService } from '../utils/notifications';
 import { soundEngine } from '../utils/audio';
 import { haptics } from '../utils/haptics';
 import { isScheduleItemOnDate } from '../utils/scheduleRecurrence';
+import { generateUpcomingReminders } from '../utils/reminderScheduler';
 import {
   autoSync as scheduleGoogleDriveAutoSync,
   backupToDrive,
@@ -3214,280 +3215,46 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     };
   }, [pushNotification]);
 
-  // Synchronize upcoming due tasks/habits/meds/schedule/bills with native Android AlarmManager & exact Web timers
+  // Synchronize upcoming due tasks/habits/meds/routines/schedule/bills with native Android AlarmManager & exact Web timers
+  const runReminderSyncRef = useRef<() => void>(() => {});
+
   useEffect(() => {
     const runReminderSync = () => {
-      const upcoming: Array<{
-        id: string;
-        entityId?: string;
-        scheduledTime?: string;
-        title: string;
-        body: string;
-        targetTs: number;
-        category: 'task' | 'medication' | 'habit' | 'bill' | 'schedule';
-        isAlarm?: boolean;
-        notificationStyle?: import('../types').NotificationDisplayStyle;
-        sound?: 'pill' | 'water' | 'task' | 'alarm' | 'drop' | 'drip';
-      }> = [];
-
-      const nowTs = Date.now();
-      const todayDate = new Date();
-      const todayStr = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`;
-
-      const getOffsetMs = (timing?: string): number => {
-        switch (timing) {
-          case '5m':
-          case '5_min_before':
-            return 5 * 60 * 1000;
-          case '10m':
-          case '10_min_before':
-            return 10 * 60 * 1000;
-          case '15m':
-          case '15_min_before':
-            return 15 * 60 * 1000;
-          case '30m':
-          case '30_min_before':
-            return 30 * 60 * 1000;
-          case '1h':
-          case '1_hour_before':
-            return 60 * 60 * 1000;
-          case '2h':
-          case '2_hours_before':
-            return 2 * 60 * 60 * 1000;
-          case '1d':
-          case '1_day_before':
-            return 24 * 60 * 60 * 1000;
-          default:
-            return 0;
-        }
-      };
-
-      tasks.forEach(task => {
-        if (task.completed || task.archived || task.status === 'archived') return;
-        const hasTimedSchedule = Boolean(task.dueDate && task.dueTime && !task.isAllDay);
-        const hasExplicitAlerts = Boolean(task.alerts && task.alerts.length > 0);
-        const effectiveType =
-          task.reminderType === 'alarm'
-            ? 'alarm'
-            : task.reminderType === 'notification'
-              ? 'notification'
-              : (task.reminderTiming as string) === 'none'
-                ? 'none'
-                : hasTimedSchedule || hasExplicitAlerts
-                  ? 'notification'
-                  : 'none';
-        if (effectiveType === 'none') return;
-
-        const pushedAlertTargets = new Set<string>();
-        const ts =
-          task.dueDate && task.dueTime
-            ? parseDateTimeToTimestamp(task.dueDate, task.dueTime)
-            : null;
-
-        if (task.dueDate && task.dueTime && ts && ts > nowTs - 1500) {
-          pushedAlertTargets.add(`${task.dueDate}_${task.dueTime}`);
-          upcoming.push({
-            id: `task_due_${task.id}_${task.dueDate}_${task.dueTime}`,
-            entityId: task.id,
-            scheduledTime: task.dueTime,
-            title: `${effectiveType === 'alarm' ? '🚨' : '⏰'} ${task.title}`,
-            body: `Due at ${task.dueTime} • ${task.category || task.project || 'Task'}`,
-            targetTs: ts,
-            category: 'task',
-            isAlarm: effectiveType === 'alarm',
-            notificationStyle: task.notificationStyle,
-            sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
-          });
-        }
-
-        if (task.alerts && task.alerts.length > 0) {
-          task.alerts.forEach(alert => {
-            if (alert.triggered) return;
-            const targetDate = alert.date || task.dueDate || todayStr;
-            let alertTs: number | null = null;
-            let scheduledTimeLabel = alert.time || task.dueTime || '09:00';
-
-            if (alert.type === 'custom' && alert.time) {
-              alertTs = parseDateTimeToTimestamp(targetDate, alert.time);
-              scheduledTimeLabel = alert.time;
-            } else if (alert.type === 'custom' && alert.customDateTime) {
-              const parsed = new Date(alert.customDateTime).getTime();
-              if (!isNaN(parsed)) alertTs = parsed;
-            } else if (ts) {
-              if (alert.type === 'on_time') {
-                if (pushedAlertTargets.has(`${targetDate}_${task.dueTime}`)) return;
-                alertTs = ts;
-              } else {
-                alertTs = ts - getOffsetMs(alert.type);
-              }
-            }
-
-            if (alertTs && alertTs > nowTs - 1500) {
-              const dedupKey = `${targetDate}_${alertTs}`;
-              if (pushedAlertTargets.has(dedupKey)) return;
-              pushedAlertTargets.add(dedupKey);
-
-              upcoming.push({
-                id: `task_alert_${task.id}_${alert.id || alert.type}_${targetDate}_${scheduledTimeLabel}`,
-                entityId: task.id,
-                scheduledTime: scheduledTimeLabel,
-                title: `🔔 ${task.title}`,
-                body: `${alert.label || 'Upcoming task'} • Due at ${scheduledTimeLabel}`,
-                targetTs: alertTs,
-                category: 'task',
-                isAlarm: effectiveType === 'alarm',
-                notificationStyle: alert.notificationStyle || task.notificationStyle,
-                sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
-              });
-            }
-          });
-        }
-
-        if (task.dateSchedules && task.dateSchedules.length > 0) {
-          task.dateSchedules.forEach(ds => {
-            if (!ds.date) return;
-            const dsBaseTime = ds.dueTime || task.dueTime;
-            const dsTs = dsBaseTime ? parseDateTimeToTimestamp(ds.date, dsBaseTime) : null;
-            if (dsTs && dsTs > nowTs - 1500 && !pushedAlertTargets.has(`${ds.date}_${dsBaseTime}`)) {
-              pushedAlertTargets.add(`${ds.date}_${dsBaseTime}`);
-              upcoming.push({
-                id: `task_ds_due_${task.id}_${ds.date}_${dsBaseTime}`,
-                entityId: task.id,
-                scheduledTime: dsBaseTime,
-                title: `${effectiveType === 'alarm' ? '🚨' : '⏰'} ${task.title}`,
-                body: `Due at ${dsBaseTime} • ${task.category || task.project || 'Task'}`,
-                targetTs: dsTs,
-                category: 'task',
-                isAlarm: effectiveType === 'alarm',
-                notificationStyle: task.notificationStyle,
-                sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
-              });
-            }
-            if (ds.alerts && ds.alerts.length > 0) {
-              ds.alerts.forEach(alert => {
-                if (alert.triggered) return;
-                const alertTime = alert.time || dsBaseTime || '09:00';
-                let alertTs = parseDateTimeToTimestamp(ds.date, alertTime);
-                if (alertTs && alert.type !== 'custom') {
-                  alertTs -= getOffsetMs(alert.type);
-                }
-                if (alertTs && alertTs > nowTs - 1500) {
-                  const dedupKey = `${ds.date}_${alertTs}`;
-                  if (pushedAlertTargets.has(dedupKey)) return;
-                  pushedAlertTargets.add(dedupKey);
-                  upcoming.push({
-                    id: `task_ds_alert_${task.id}_${alert.id || alert.type}_${ds.date}_${alertTime}`,
-                    entityId: task.id,
-                    scheduledTime: alertTime,
-                    title: `🔔 ${task.title}`,
-                    body: `${alert.label || 'Upcoming task'} • Due at ${alertTime}`,
-                    targetTs: alertTs,
-                    category: 'task',
-                    isAlarm: effectiveType === 'alarm',
-                    notificationStyle: alert.notificationStyle || task.notificationStyle,
-                    sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
-                  });
-                }
-              });
-            }
-          });
-        }
+      const upcoming = generateUpcomingReminders({
+        tasks,
+        medications,
+        habits,
+        routines,
+        scheduleItems,
+        bills,
       });
-
-      medications.forEach(med => {
-        if (!med.active || med.archived || med.reminderType === 'none') return;
-        med.schedules.forEach(sched => {
-          const ts = parseDateTimeToTimestamp(todayStr, sched.time);
-          if (ts && ts > nowTs) {
-            upcoming.push({
-              id: `med_${med.id}_${todayStr}_${sched.time}`,
-              entityId: med.id,
-              scheduledTime: sched.time,
-              title: `💊 Medication: ${med.name}`,
-              body: `${sched.label || sched.time} • ${med.dosage}`,
-              targetTs: ts,
-              category: 'medication',
-              isAlarm: med.reminderType === 'alarm',
-              notificationStyle: sched.notificationStyle || med.notificationStyle,
-              sound: 'pill',
-            });
-          }
-        });
-      });
-
-      habits.forEach(habit => {
-        if (habit.archived || !habit.reminderTime || !habit.reminderType || habit.reminderType === 'none') return;
-        const ts = parseDateTimeToTimestamp(todayStr, habit.reminderTime);
-        if (ts && ts > nowTs) {
-          upcoming.push({
-            id: `habit_${habit.id}_${todayStr}_${habit.reminderTime}`,
-            entityId: habit.id,
-            scheduledTime: habit.reminderTime,
-            title: `🔥 Habit: ${habit.name}`,
-            body: 'Time to complete your daily habit!',
-            targetTs: ts,
-            category: 'habit',
-            isAlarm: habit.reminderType === 'alarm',
-            notificationStyle: habit.notificationStyle,
-            sound: 'water',
-          });
-        }
-      });
-
-      scheduleItems.forEach(item => {
-        if (item.completed || item.reminderType === 'none' || item.reminderTiming === 'none') return;
-        if (!isScheduleItemOnDate(item, todayStr)) return;
-        const baseTs = parseDateTimeToTimestamp(todayStr, item.startTime || '09:00');
-        const ts = baseTs ? baseTs - getOffsetMs(item.reminderTiming) : null;
-        if (ts && ts > nowTs) {
-          upcoming.push({
-            id: `sched_${item.id}_${todayStr}_${item.startTime}`,
-            entityId: item.id,
-            scheduledTime: item.startTime,
-            title: `📅 ${item.title}`,
-            body: `${item.startTime} - ${item.endTime} • ${item.category || 'Timeline'}`,
-            targetTs: ts,
-            category: 'schedule',
-            isAlarm: item.reminderType === 'alarm',
-            notificationStyle: item.notificationStyle,
-            sound: 'task',
-          });
-        }
-      });
-
-      bills.forEach(bill => {
-        if (bill.status === 'paid' || bill.isPaid || bill.archived) return;
-        if (!bill.reminderType || bill.reminderType === 'none') return;
-        const dueDateObj = new Date(bill.dueDate);
-        if (isNaN(dueDateObj.getTime())) return;
-        const reminderDateObj = new Date(dueDateObj);
-        reminderDateObj.setDate(dueDateObj.getDate() - (bill.reminderDaysBefore || 0));
-        const reminderDateStr = `${reminderDateObj.getFullYear()}-${String(reminderDateObj.getMonth() + 1).padStart(2, '0')}-${String(reminderDateObj.getDate()).padStart(2, '0')}`;
-        const ts = parseDateTimeToTimestamp(reminderDateStr, '09:00');
-        if (ts && ts > nowTs) {
-          upcoming.push({
-            id: `bill_${bill.id}_${reminderDateStr}`,
-            entityId: bill.id,
-            scheduledTime: '09:00',
-            title: `💳 Bill Due: ${bill.title}`,
-            body: `Due on ${bill.dueDate} • ₹${bill.amount}`,
-            targetTs: ts,
-            category: 'bill',
-            isAlarm: bill.reminderType === 'alarm',
-            notificationStyle: bill.notificationStyle,
-            sound: 'task',
-          });
-        }
-      });
-
       notificationService.syncScheduledReminders(upcoming);
     };
 
+    runReminderSyncRef.current = runReminderSync;
     const syncTimer = setTimeout(runReminderSync, 120);
+
+    return () => {
+      clearTimeout(syncTimer);
+    };
+  }, [tasks, medications, habits, routines, scheduleItems, bills]);
+
+  // Coalesced resume sync: register listeners ONCE and debounce visibility/resume/appStateChange into a single sync
+  useEffect(() => {
+    let resumeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleCoalescedResumeSync = () => {
+      if (resumeDebounceTimer) {
+        clearTimeout(resumeDebounceTimer);
+      }
+      resumeDebounceTimer = setTimeout(() => {
+        resumeDebounceTimer = null;
+        runReminderSyncRef.current();
+      }, 400);
+    };
 
     const handleVisibilityResume = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        runReminderSync();
+        scheduleCoalescedResumeSync();
       }
     };
     if (typeof document !== 'undefined') {
@@ -3499,11 +3266,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const capApp = (window as any)?.Capacitor?.Plugins?.App;
       if (capApp && typeof capApp.addListener === 'function') {
         const resumeHandle = capApp.addListener('resume', () => {
-          runReminderSync();
+          scheduleCoalescedResumeSync();
         });
         const stateHandle = capApp.addListener('appStateChange', (state: { isActive?: boolean }) => {
           if (state?.isActive) {
-            runReminderSync();
+            scheduleCoalescedResumeSync();
           }
         });
         removeCapResume = () => {
@@ -3516,13 +3283,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
 
     return () => {
-      clearTimeout(syncTimer);
+      if (resumeDebounceTimer) {
+        clearTimeout(resumeDebounceTimer);
+        resumeDebounceTimer = null;
+      }
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityResume);
       }
       if (removeCapResume) removeCapResume();
     };
-  }, [tasks, medications, habits, scheduleItems, bills]);
+  }, []);
 
   // Auth Methods
   const login = async (identifier: string, isPhone: boolean, require2FA: boolean = true) => {
