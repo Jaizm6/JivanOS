@@ -151,7 +151,6 @@ function matchesWeekdayNameList(customDays: string[], dateStr: string): boolean 
 
 export function isMedicationScheduledForDate(med: Medication, dateStr: string): boolean {
   if (!med.active || med.archived || med.reminderType === 'none') return false;
-  if (med.frequency === 'as_needed') return false;
 
   const startYmd = normalizeYmd(med.startDate);
   const endYmd = normalizeYmd(med.endDate);
@@ -159,7 +158,7 @@ export function isMedicationScheduledForDate(med: Medication, dateStr: string): 
   if (endYmd && dateStr > endYmd) return false;
 
   const freq = med.frequency;
-  if (!freq || freq === 'daily' || freq === 'twice_daily' || freq === 'thrice_daily') {
+  if (!freq || freq === 'daily' || freq === 'twice_daily' || freq === 'thrice_daily' || freq === 'as_needed') {
     return true;
   }
   if (freq === 'custom_dates') {
@@ -199,35 +198,43 @@ export function isMedicationScheduledForDate(med: Medication, dateStr: string): 
 
 export interface RecurringDayReminderInputs {
   medications: Medication[];
+  doseLogs?: import('../types').DoseLog[];
   habits: Habit[];
   routines?: Routine[];
   scheduleItems: ScheduleItem[];
   nowTs: number;
+  todayStr?: string;
 }
 
 /**
  * Generates medication, habit, routine, and timeline/schedule reminders for a single local date (YYYY-MM-DD).
- * Today's output matches the existing per-day format identically; future days include dateStr in the ID.
+ * Today's output matches the existing per-day format identically (plus Item 4 done/taken/skipped suppression);
+ * future days apply multi-day recurrence rules and include dateStr in the ID.
  */
 export function generateRecurringRemindersForDate(
   dateStr: string,
   inputs: RecurringDayReminderInputs
 ): ScheduledSystemReminder[] {
-  const { medications, habits, routines = [], scheduleItems, nowTs } = inputs;
+  const { medications, doseLogs = [], habits, routines = [], scheduleItems, nowTs, todayStr } = inputs;
+  const isToday = todayStr ? dateStr === todayStr : false;
   const out: ScheduledSystemReminder[] = [];
 
   medications.forEach(med => {
     if (!med.active || med.archived || med.reminderType === 'none') return;
-    if (med.frequency === 'as_needed') return;
 
-    const startYmd = normalizeYmd(med.startDate);
-    const endYmd = normalizeYmd(med.endDate);
-    if (startYmd && dateStr < startYmd) return;
-    if (endYmd && dateStr > endYmd) return;
-
-    if (isMedicationScheduledForDate(med, dateStr)) {
+    if (isToday || isMedicationScheduledForDate(med, dateStr)) {
       (med.schedules || []).forEach(sched => {
-        if (sched.reminderType === 'none') return;
+        if (!isToday && sched.reminderType === 'none') return;
+        if (isToday && doseLogs.length > 0) {
+          const alreadyDoneToday = doseLogs.some(
+            log =>
+              log.medicationId === med.id &&
+              log.scheduledTime === sched.time &&
+              log.loggedAt.startsWith(dateStr) &&
+              (log.status === 'taken' || log.status === 'skipped')
+          );
+          if (alreadyDoneToday) return;
+        }
         const ts = parseLocalDateTimeToTimestamp(dateStr, sched.time);
         if (ts && ts > nowTs) {
           out.push({
@@ -238,7 +245,9 @@ export function generateRecurringRemindersForDate(
             body: `${sched.label || sched.time} • ${med.dosage}`,
             targetTs: ts,
             category: 'medication',
-            isAlarm: (sched.reminderType || med.reminderType) === 'alarm',
+            isAlarm: isToday
+              ? med.reminderType === 'alarm'
+              : (sched.reminderType || med.reminderType) === 'alarm',
             notificationStyle: sched.notificationStyle || med.notificationStyle,
             sound: 'pill',
           });
@@ -246,25 +255,29 @@ export function generateRecurringRemindersForDate(
       });
     }
 
-    if (med.customDateTimes && med.customDateTimes.length > 0) {
-      med.customDateTimes.forEach(cdt => {
-        if (cdt.date !== dateStr) return;
-        const ts = parseLocalDateTimeToTimestamp(cdt.date, cdt.time);
-        if (ts && ts > nowTs) {
-          out.push({
-            id: buildReminderId('med', `${med.id}_custom_${cdt.id}`, cdt.date, cdt.time),
-            entityId: med.id,
-            scheduledTime: cdt.time,
-            title: `💊 Medication: ${med.name}`,
-            body: `${cdt.label || cdt.time} • ${med.dosage}`,
-            targetTs: ts,
-            category: 'medication',
-            isAlarm: med.reminderType === 'alarm',
-            notificationStyle: med.notificationStyle,
-            sound: 'pill',
-          });
-        }
-      });
+    if (!isToday && med.customDateTimes && med.customDateTimes.length > 0) {
+      const startYmd = normalizeYmd(med.startDate);
+      const endYmd = normalizeYmd(med.endDate);
+      if ((!startYmd || dateStr >= startYmd) && (!endYmd || dateStr <= endYmd)) {
+        med.customDateTimes.forEach(cdt => {
+          if (cdt.date !== dateStr) return;
+          const ts = parseLocalDateTimeToTimestamp(cdt.date, cdt.time);
+          if (ts && ts > nowTs) {
+            out.push({
+              id: buildReminderId('med', `${med.id}_custom_${cdt.id}`, cdt.date, cdt.time),
+              entityId: med.id,
+              scheduledTime: cdt.time,
+              title: `💊 Medication: ${med.name}`,
+              body: `${cdt.label || cdt.time} • ${med.dosage}`,
+              targetTs: ts,
+              category: 'medication',
+              isAlarm: med.reminderType === 'alarm',
+              notificationStyle: med.notificationStyle,
+              sound: 'pill',
+            });
+          }
+        });
+      }
     }
   });
 
@@ -272,11 +285,12 @@ export function generateRecurringRemindersForDate(
   habits.forEach(habit => {
     habitIdSet.add(habit.id);
     if (habit.archived || !habit.reminderType || habit.reminderType === 'none') return;
-    if (!isHabitScheduledForDate(habit, dateStr)) return;
+    if (isToday && habit.completionHistory?.[dateStr]) return;
+    if (!isToday && !isHabitScheduledForDate(habit, dateStr)) return;
 
     const times: string[] = [];
     if (habit.reminderTime) times.push(habit.reminderTime);
-    if (Array.isArray(habit.reminderTimes)) {
+    if (!isToday && Array.isArray(habit.reminderTimes)) {
       habit.reminderTimes.forEach(t => {
         if (t && !times.includes(t)) times.push(t);
       });
@@ -300,7 +314,7 @@ export function generateRecurringRemindersForDate(
       }
     });
 
-    if (habit.customDateTimes && habit.customDateTimes.length > 0) {
+    if (!isToday && habit.customDateTimes && habit.customDateTimes.length > 0) {
       habit.customDateTimes.forEach(cdt => {
         if (cdt.date !== dateStr) return;
         const ts = parseLocalDateTimeToTimestamp(cdt.date, cdt.time);
@@ -322,42 +336,46 @@ export function generateRecurringRemindersForDate(
     }
   });
 
-  routines.forEach(routine => {
-    (routine.items || []).forEach(item => {
-      if (habitIdSet.has(item.id)) return;
-      if (item.archived || !item.reminderType || item.reminderType === 'none') return;
-      const rTime = item.reminderTime || item.scheduledTime;
-      if (!rTime) return;
-      const pseudoHabit = {
-        frequency: item.frequency || 'daily',
-        customDays: item.customDays,
-        targetDaysPerWeek:
-          !item.frequency || item.frequency === 'daily'
-            ? 7
-            : item.customDays?.length || 7,
-      } as Habit;
-      if (!isHabitScheduledForDate(pseudoHabit, dateStr)) return;
+  if (!isToday) {
+    routines.forEach(routine => {
+      (routine.items || []).forEach(item => {
+        if (habitIdSet.has(item.id)) return;
+        if (item.archived || !item.reminderType || item.reminderType === 'none') return;
+        const rTime = item.reminderTime || item.scheduledTime;
+        if (!rTime) return;
+        const pseudoHabit = {
+          frequency: item.frequency || 'daily',
+          customDays: item.customDays,
+          targetDaysPerWeek:
+            !item.frequency || item.frequency === 'daily'
+              ? 7
+              : item.customDays?.length || 7,
+        } as Habit;
+        if (!isHabitScheduledForDate(pseudoHabit, dateStr)) return;
 
-      const ts = parseLocalDateTimeToTimestamp(dateStr, rTime);
-      if (ts && ts > nowTs) {
-        out.push({
-          id: buildReminderId('routine', item.id, dateStr, rTime),
-          entityId: item.id,
-          scheduledTime: rTime,
-          title: `🔥 ${item.title}`,
-          body: `${routine.name} • Routine`,
-          targetTs: ts,
-          category: 'habit',
-          isAlarm: item.reminderType === 'alarm',
-          notificationStyle: item.notificationStyle,
-          sound: 'water',
-        });
-      }
+        const ts = parseLocalDateTimeToTimestamp(dateStr, rTime);
+        if (ts && ts > nowTs) {
+          out.push({
+            id: buildReminderId('routine', item.id, dateStr, rTime),
+            entityId: item.id,
+            scheduledTime: rTime,
+            title: `🔥 ${item.title}`,
+            body: `${routine.name} • Routine`,
+            targetTs: ts,
+            category: 'habit',
+            isAlarm: item.reminderType === 'alarm',
+            notificationStyle: item.notificationStyle,
+            sound: 'water',
+          });
+        }
+      });
     });
-  });
+  }
 
   scheduleItems.forEach(item => {
-    if (item.completed || item.reminderType === 'none' || item.reminderTiming === 'none') return;
+    const isRecurringSchedule = Boolean(item.repeatType && item.repeatType !== 'none');
+    if (item.completed && (isToday || !isRecurringSchedule)) return;
+    if (item.reminderType === 'none' || item.reminderTiming === 'none') return;
     if (!isScheduleItemOnDate(item, dateStr)) return;
     const baseTs = parseLocalDateTimeToTimestamp(dateStr, item.startTime || '09:00');
     const ts = baseTs ? baseTs - getReminderTimingOffsetMs(item.reminderTiming) : null;
@@ -383,6 +401,7 @@ export function generateRecurringRemindersForDate(
 export interface UpcomingReminderInputs {
   tasks: TaskItem[];
   medications: Medication[];
+  doseLogs?: import('../types').DoseLog[];
   habits: Habit[];
   routines?: Routine[];
   scheduleItems: ScheduleItem[];
@@ -401,6 +420,7 @@ export function generateUpcomingReminders(
   const {
     tasks,
     medications,
+    doseLogs = [],
     habits,
     routines = [],
     scheduleItems,
@@ -550,10 +570,12 @@ export function generateUpcomingReminders(
   for (const dateStr of localDates) {
     const dayReminders = generateRecurringRemindersForDate(dateStr, {
       medications,
+      doseLogs,
       habits,
       routines,
       scheduleItems,
       nowTs,
+      todayStr,
     });
     for (const r of dayReminders) {
       upcoming.push(r);

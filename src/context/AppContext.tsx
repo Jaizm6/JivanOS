@@ -3223,6 +3223,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const upcoming = generateUpcomingReminders({
         tasks,
         medications,
+        doseLogs,
         habits,
         routines,
         scheduleItems,
@@ -3237,7 +3238,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return () => {
       clearTimeout(syncTimer);
     };
-  }, [tasks, medications, habits, routines, scheduleItems, bills]);
+  }, [tasks, medications, doseLogs, habits, routines, scheduleItems, bills]);
 
   // Coalesced resume sync: register listeners ONCE and debounce visibility/resume/appStateChange into a single sync
   useEffect(() => {
