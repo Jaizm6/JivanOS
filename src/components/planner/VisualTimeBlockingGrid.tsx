@@ -2197,10 +2197,10 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                     >
                       {/* Left Margin Live Timestamp */}
                       <div className="w-[38px] sm:w-[46px] shrink-0 pr-1 sm:pr-1.5 text-right flex flex-col items-end leading-none">
-                        <span className="text-[9.5px] sm:text-[10.5px] font-black text-[#d87268] dark:text-[#f29b94] tabular-nums whitespace-nowrap tracking-tight">
+                        <span className="text-[9.5px] sm:text-[10.5px] font-black text-red-600 dark:text-red-400 tabular-nums whitespace-nowrap tracking-tight">
                           {formattedNowTime}
                         </span>
-                        <span className="text-[8px] font-extrabold uppercase tracking-wider text-[#e88d84] mt-0.5">
+                        <span className="text-[8px] font-extrabold uppercase tracking-wider text-red-500 dark:text-red-400 mt-0.5">
                           Now
                         </span>
                       </div>
@@ -2208,19 +2208,19 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                       {/* Center Spine Live Beacon */}
                       <div className="w-[30px] sm:w-[36px] shrink-0 relative flex items-center justify-center self-stretch">
                         {hasTopElapsedRail && (
-                          <div className="w-[2px] bg-[#e88d84]/65 dark:bg-[#e88d84]/55 absolute top-0 bottom-1/2 left-1/2 -translate-x-1/2" />
+                          <div className="w-[2px] bg-red-500/75 dark:bg-red-500/65 absolute top-0 bottom-1/2 left-1/2 -translate-x-1/2" />
                         )}
                         <div className="w-[2px] bg-slate-200 dark:bg-zinc-800 absolute top-1/2 bottom-0 left-1/2 -translate-x-1/2" />
-                        <span className="relative z-10 w-3 h-3 rounded-full bg-[#e88d84] ring-4 ring-[#e88d84]/25 flex items-center justify-center shadow-2xs">
-                          <span className="w-2 h-2 rounded-full bg-[#e88d84] animate-ping opacity-75" />
+                        <span className="relative z-10 w-3 h-3 rounded-full bg-red-500 ring-4 ring-red-500/25 flex items-center justify-center shadow-2xs">
+                          <span className="w-2 h-2 rounded-full bg-red-500 animate-ping opacity-75" />
                         </span>
                       </div>
 
                       {/* Horizontal Time Horizon Hairline */}
                       <div className="flex-1 min-w-0 pl-1.5 sm:pl-2 pr-1 flex items-center gap-2">
-                        <div className="flex-1 h-[2px] rounded-full bg-gradient-to-r from-[#e88d84] via-[#e88d84]/40 to-transparent" />
+                        <div className="flex-1 h-[2px] rounded-full bg-gradient-to-r from-red-500 via-red-500/55 to-transparent" />
                         {captionText && (
-                          <span className="text-[10.5px] font-bold text-[#d87268] dark:text-[#f29b94] tabular-nums whitespace-nowrap shrink-0">
+                          <span className="text-[10.5px] font-bold text-red-600 dark:text-red-400 tabular-nums whitespace-nowrap shrink-0">
                             {captionText}
                           </span>
                         )}
@@ -2289,7 +2289,7 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                         const renderClusterSpineRail = () => {
                           if (isClusterPast) {
                             return (
-                              <div className="w-[2px] bg-[#e88d84]/60 dark:bg-[#e88d84]/50 absolute top-0 bottom-0 left-1/2 -translate-x-1/2 z-0" />
+                              <div className="w-[2px] bg-red-500/60 dark:bg-red-500/50 absolute top-0 bottom-0 left-1/2 -translate-x-1/2 z-0" />
                             );
                           }
                           if (isClusterActive) {
@@ -2297,7 +2297,7 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                               <>
                                 <div
                                   style={{ height: `${clusterActivePct}%` }}
-                                  className="w-[2px] bg-[#e88d84]/80 dark:bg-[#e88d84]/75 absolute top-0 left-1/2 -translate-x-1/2 z-0 transition-all duration-500"
+                                  className="w-[2px] bg-red-500/85 dark:bg-red-500/80 absolute top-0 left-1/2 -translate-x-1/2 z-0 transition-all duration-500"
                                 />
                                 <div
                                   style={{ top: `${clusterActivePct}%` }}
@@ -2364,7 +2364,7 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                                         <span
                                           className={`text-[10px] font-semibold tabular-nums whitespace-nowrap tracking-tight transition ${
                                             isHourPast
-                                              ? 'text-[#d87268]/75 dark:text-[#f29b94]/70'
+                                              ? 'text-red-600/75 dark:text-red-400/70'
                                               : 'text-slate-400 group-hover/hr:text-[#d87268] dark:text-zinc-500 dark:group-hover/hr:text-[#f29b94]'
                                           }`}
                                         >
@@ -2376,14 +2376,14 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                                         <div
                                           className={`w-[2px] h-full border-l-2 border-dashed absolute top-0 bottom-0 left-1/2 -translate-x-1/2 ${
                                             isHourPast
-                                              ? 'border-[#e88d84]/55 dark:border-[#e88d84]/45'
+                                              ? 'border-red-500/55 dark:border-red-500/45'
                                               : 'border-slate-200 dark:border-zinc-800'
                                           }`}
                                         />
                                         <span
                                           className={`relative z-10 w-2 h-2 rounded-full group-hover/hr:scale-125 transition ${
                                             isHourPast
-                                              ? 'bg-[#e88d84]/75'
+                                              ? 'bg-red-500/75'
                                               : 'bg-slate-200 dark:bg-zinc-700 group-hover/hr:bg-[#e88d84]'
                                           }`}
                                         />
@@ -2420,10 +2420,10 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                                     className={`w-[2px] h-full ${
                                       gapBeforeMins >= 30
                                         ? isToday && cluster.startMin <= currentTotalMinutes
-                                          ? 'border-l-2 border-dashed border-[#e88d84]/55 dark:border-[#e88d84]/45'
+                                          ? 'border-l-2 border-dashed border-red-500/55 dark:border-red-500/45'
                                           : 'border-l-2 border-dashed border-slate-200 dark:border-zinc-800'
                                         : isToday && cluster.startMin <= currentTotalMinutes
-                                        ? 'bg-[#e88d84]/55'
+                                        ? 'bg-red-500/55'
                                         : 'bg-slate-200 dark:bg-zinc-800'
                                     }`}
                                   />
@@ -2486,8 +2486,8 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                                   </span>
 
                                   {isClusterActive && (
-                                    <span className="inline-flex items-center justify-end gap-0.5 text-[9px] sm:text-[10px] font-black text-[#d87268] dark:text-[#f29b94] tabular-nums leading-none my-auto whitespace-nowrap tracking-tight">
-                                      <span className="w-1.5 h-1.5 rounded-full bg-[#e88d84] animate-pulse shrink-0" />
+                                    <span className="inline-flex items-center justify-end gap-0.5 text-[9px] sm:text-[10px] font-black text-red-600 dark:text-red-400 tabular-nums leading-none my-auto whitespace-nowrap tracking-tight">
+                                      <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse shrink-0" />
                                       <span>{formattedNowTime}</span>
                                     </span>
                                   )}
@@ -2510,7 +2510,7 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                                   <div
                                     className={`relative z-10 w-[30px] h-[30px] sm:w-9 sm:h-9 rounded-full bg-amber-100 dark:bg-amber-950 border-2 border-amber-400 dark:border-amber-500 text-amber-700 dark:text-amber-300 flex items-center justify-center shadow-2xs ${
                                       isClusterActive
-                                        ? 'ring-4 ring-[#e88d84]/30'
+                                        ? 'ring-4 ring-red-500/30'
                                         : isClusterPast
                                         ? 'opacity-75'
                                         : ''
@@ -2748,8 +2748,8 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                                 </span>
 
                                 {isCurrentlyActive && (
-                                  <span className="inline-flex items-center justify-end gap-0.5 text-[9px] sm:text-[10px] font-black text-[#d87268] dark:text-[#f29b94] tabular-nums leading-none my-auto whitespace-nowrap tracking-tight">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-[#e88d84] animate-pulse shrink-0" />
+                                  <span className="inline-flex items-center justify-end gap-0.5 text-[9px] sm:text-[10px] font-black text-red-600 dark:text-red-400 tabular-nums leading-none my-auto whitespace-nowrap tracking-tight">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse shrink-0" />
                                     <span>{formattedNowTime}</span>
                                   </span>
                                 )}
@@ -2780,7 +2780,7 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                                   }}
                                   className={`relative z-10 w-[30px] sm:w-9 rounded-full flex items-center justify-center text-white shadow-2xs overflow-hidden transition-transform group-hover/row:scale-[1.04] ${
                                     isCurrentlyActive
-                                      ? 'ring-4 ring-[#e88d84]/30'
+                                      ? 'ring-4 ring-red-500/30'
                                       : isChecked
                                       ? 'opacity-50'
                                       : isClusterPast
@@ -2815,11 +2815,11 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                                   <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400 dark:text-zinc-500 tabular-nums flex-wrap">
                                       {isCurrentlyActive && block.hasExplicitTimeRange ? (
-                                        <span className="font-bold text-[#d87268] dark:text-[#f29b94]">
+                                        <span className="font-bold text-red-600 dark:text-red-400">
                                           {remainingMins}m remaining
                                         </span>
                                       ) : isCurrentlyActive ? (
-                                        <span className="font-bold text-[#d87268] dark:text-[#f29b94]">
+                                        <span className="font-bold text-red-600 dark:text-red-400">
                                           {formatTimeDisplay(block.startTime, useAMPM)} · Due now
                                         </span>
                                       ) : block.hasExplicitTimeRange ? (
