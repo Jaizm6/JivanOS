@@ -19,8 +19,9 @@ export const DailySummaryWidget: React.FC = () => {
   const medPct = activeMeds.length > 0 ? Math.min(100, Math.round((takenMedsToday / activeMeds.length) * 100)) : 100;
 
   // Hydration stats
-  const currentWater = hydration.todayLogs.reduce((acc, c) => acc + c.amountMl, 0);
-  const waterPct = Math.min(100, Math.round((currentWater / hydration.targetMl) * 100));
+  const currentWater = (hydration?.todayLogs || []).reduce((acc, c) => acc + (c?.amountMl || 0), 0);
+  const waterTargetMl = hydration?.targetMl || 3000;
+  const waterPct = waterTargetMl > 0 ? Math.min(100, Math.round((currentWater / waterTargetMl) * 100)) : 0;
 
   const overallScore = Math.round((taskPct + medPct + waterPct) / 3);
 

@@ -65,6 +65,7 @@ import {
   triggerUnifiedBackupNow,
   triggerUnifiedSyncNow,
 } from '../../sync/UnifiedSyncBackupCoordinator';
+import { isS3UnavailableOnThisBuild } from '../../utils/joplinSyncEngine';
 
 interface BackupSyncScreenProps {
   onBack: () => void;
@@ -95,6 +96,7 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
   const [backupSettings, setBackupSettings] = useState(() => getUnifiedBackupSettings());
   const [syncthingState, setSyncthingState] = useState(() => getSyncthingFolderState());
   const isLocalFolderUnavailableOnAndroid = useMemo(() => isAndroidLocalFolderUnavailable(), []);
+  const isS3Unavailable = useMemo(() => isS3UnavailableOnThisBuild(), []);
 
   // Unified popup target for per-provider [Sync] and [Backup] buttons
   const [popupTarget, setPopupTarget] = useState<ProviderPopupTarget | null>(null);
@@ -234,7 +236,11 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
         lastError: undefined,
       });
       activateSyncProviderIfNone('webdav');
-      await syncDriveNow(activeDavId);
+      const syncRes = await syncDriveNow(activeDavId);
+      if (!syncRes.success) {
+        setWebdavError(syncRes.message);
+        return;
+      }
       setIsWebdavExpanded(false);
       refreshAllStates();
       showAndroidToast('Connected & synced to WebDAV / Nextcloud', 2600, 'success');
@@ -250,7 +256,12 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
     setIsSyncingWebdav(true);
     setWebdavError(null);
     try {
-      await syncDriveNow(activeDavId);
+      const syncRes = await syncDriveNow(activeDavId);
+      if (!syncRes.success) {
+        setWebdavError(syncRes.message);
+        showAndroidToast(syncRes.message, 3000, 'error');
+        return;
+      }
       showAndroidToast('Synced to WebDAV / Nextcloud', 2400, 'success');
     } catch (err: any) {
       const msg = err?.message || 'WebDAV sync failed.';
@@ -284,13 +295,15 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
 
   // S3 / MinIO state
   const s3Cfg = joplinSyncSettings.drives.s3;
-  const isS3Connected = Boolean(
-    s3Cfg?.s3Endpoint?.trim() &&
-      s3Cfg?.s3Bucket?.trim() &&
-      s3Cfg?.s3AccessKey?.trim() &&
-      s3Cfg?.s3SecretKey?.trim() &&
-      (s3Cfg?.enabled || s3Cfg?.lastStatus === 'synced' || s3Cfg?.lastSyncedAt)
-  );
+  const isS3Connected =
+    !isS3Unavailable &&
+    Boolean(
+      s3Cfg?.s3Endpoint?.trim() &&
+        s3Cfg?.s3Bucket?.trim() &&
+        s3Cfg?.s3AccessKey?.trim() &&
+        s3Cfg?.s3SecretKey?.trim() &&
+        (s3Cfg?.enabled || s3Cfg?.lastStatus === 'synced' || s3Cfg?.lastSyncedAt)
+    );
 
   const s3Status: SyncRowStatus = !isS3Connected
     ? 'disconnected'
@@ -303,6 +316,7 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
           : 'connected';
 
   const handleSaveAndConnectS3 = async () => {
+    if (isS3Unavailable) return;
     if (
       !s3Cfg?.s3Endpoint?.trim() ||
       !s3Cfg?.s3Bucket?.trim() ||
@@ -326,7 +340,11 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
         lastError: undefined,
       });
       activateSyncProviderIfNone('s3');
-      await syncDriveNow('s3');
+      const syncRes = await syncDriveNow('s3');
+      if (!syncRes.success) {
+        setS3Error(syncRes.message);
+        return;
+      }
       setIsS3Expanded(false);
       refreshAllStates();
       showAndroidToast('Connected & synced to S3 / MinIO', 2600, 'success');
@@ -338,11 +356,16 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
   };
 
   const handleSyncS3Now = async () => {
-    if (isSyncingS3) return;
+    if (isS3Unavailable || isSyncingS3) return;
     setIsSyncingS3(true);
     setS3Error(null);
     try {
-      await syncDriveNow('s3');
+      const syncRes = await syncDriveNow('s3');
+      if (!syncRes.success) {
+        setS3Error(syncRes.message);
+        showAndroidToast(syncRes.message, 3000, 'error');
+        return;
+      }
       showAndroidToast('Synced to S3 / MinIO', 2400, 'success');
     } catch (err: any) {
       const msg = err?.message || 'S3 sync failed.';
@@ -994,34 +1017,53 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
             </button>
 
             {(showAdvancedS3 || isS3Connected) && (
-              <div className="mt-1 rounded-2xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+              <div
+                className={`mt-1 rounded-2xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 ${
+                  isS3Unavailable ? 'opacity-60' : ''
+                }`}
+              >
                 <SyncProviderRow
                   name="S3 / MinIO"
-                  description="AWS S3, Cloudflare R2, or MinIO"
+                  description={
+                    isS3Unavailable
+                      ? 'Available on the web-hosted build only'
+                      : 'AWS S3, Cloudflare R2, or MinIO'
+                  }
+                  badge={
+                    isS3Unavailable ? (
+                      <span className="text-[10.5px] font-medium px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400">
+                        Web only
+                      </span>
+                    ) : undefined
+                  }
                   logo={<Server className="w-4.5 h-4.5 text-amber-600 dark:text-amber-400" />}
                   logoBgClass="bg-amber-50 dark:bg-amber-950/60"
                   brandColor="#D97706"
-                  isConnected={isS3Connected}
-                  status={s3Status}
-                  accountLabel={isS3Connected ? s3Cfg?.s3Bucket : undefined}
+                  isConnected={!isS3Unavailable && isS3Connected}
+                  status={isS3Unavailable ? 'disconnected' : s3Status}
+                  accountLabel={!isS3Unavailable && isS3Connected ? s3Cfg?.s3Bucket : undefined}
                   metaLine={
-                    isS3Connected
+                    !isS3Unavailable && isS3Connected
                       ? s3Cfg?.lastSyncedAt
                         ? `Synced ${formatRelativeSyncTime(s3Cfg.lastSyncedAt)}`
                         : 'Ready to sync'
                       : undefined
                   }
                   connectLabel={isS3Expanded ? 'Close' : 'Connect'}
-                  onConnect={() => setIsS3Expanded((v) => !v)}
-                  onSyncNow={isS3Connected ? handleSyncS3Now : undefined}
+                  connectDisabled={isS3Unavailable}
+                  onConnect={isS3Unavailable ? undefined : () => setIsS3Expanded((v) => !v)}
+                  onSyncNow={!isS3Unavailable && isS3Connected ? handleSyncS3Now : undefined}
                   onBackupNow={
-                    isS3Connected
+                    !isS3Unavailable && isS3Connected
                       ? () => handleManualProviderBackup('s3', 'S3 / MinIO')
                       : undefined
                   }
-                  isBackingUp={backupSettings.destinationStatuses.s3?.state === 'running'}
+                  isBackingUp={
+                    !isS3Unavailable &&
+                    backupSettings.destinationStatuses.s3?.state === 'running'
+                  }
                   onOpenSyncOptions={
-                    isS3Connected
+                    !isS3Unavailable && isS3Connected
                       ? () =>
                           setPopupTarget({
                             mode: 'sync',
@@ -1031,7 +1073,7 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
                       : undefined
                   }
                   onOpenBackupOptions={
-                    isS3Connected
+                    !isS3Unavailable && isS3Connected
                       ? () =>
                           setPopupTarget({
                             mode: 'backup',
@@ -1040,16 +1082,17 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
                           })
                       : undefined
                   }
-                  isActiveSyncProvider={syncSettings.activeProvider === 's3'}
-                  isBackupEnabled={Boolean(backupSettings.destinations.s3)}
-                  isSyncing={isSyncingS3}
-                  onRetry={handleSyncS3Now}
-                  onDisconnect={isS3Connected ? handleDisconnectS3 : undefined}
-                  errorMessage={s3Error || s3Cfg?.lastError || null}
-                  isExpanded={isS3Expanded}
+                  isActiveSyncProvider={!isS3Unavailable && syncSettings.activeProvider === 's3'}
+                  isBackupEnabled={!isS3Unavailable && Boolean(backupSettings.destinations.s3)}
+                  isSyncing={!isS3Unavailable && isSyncingS3}
+                  onRetry={isS3Unavailable ? undefined : handleSyncS3Now}
+                  onDisconnect={!isS3Unavailable && isS3Connected ? handleDisconnectS3 : undefined}
+                  errorMessage={isS3Unavailable ? null : s3Error || s3Cfg?.lastError || null}
+                  isExpanded={!isS3Unavailable && isS3Expanded}
                   isFirst
                   isLast
                   expandedContent={
+                    isS3Unavailable ? undefined : (
                     <div className="rounded-xl border border-slate-200/90 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/60 p-3 space-y-2.5">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div>
@@ -1138,6 +1181,7 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
                         </button>
                       </div>
                     </div>
+                    )
                   }
                 />
               </div>

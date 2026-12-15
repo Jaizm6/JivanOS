@@ -33,6 +33,7 @@ import {
   isAndroidNativeBackupAvailable,
   saveRotatingAutoSnapshot,
 } from '../utils/localBackupEngine';
+import { isS3UnavailableOnThisBuild } from '../utils/joplinSyncEngine';
 
 export const UNIFIED_SYNC_SETTINGS_KEY = 'jivanos_unified_sync_settings_v1';
 export const UNIFIED_BACKUP_SETTINGS_KEY = 'jivanos_unified_backup_settings_v1';
@@ -526,7 +527,7 @@ export function getUnifiedSyncSettings(): UnifiedSyncSettings {
       rawActiveProvider === 'webdav' ||
       (rawActiveProvider === 'local_folder' && !isAndroidLocalFolderUnavailable()) ||
       rawActiveProvider === 'mega' ||
-      rawActiveProvider === 's3'
+      (rawActiveProvider === 's3' && !isS3UnavailableOnThisBuild())
         ? rawActiveProvider
         : 'none';
 
@@ -642,6 +643,8 @@ export function getUnifiedBackupSettings(): UnifiedBackupSettings {
         ...defaults.destinations,
         ...(parsed.destinations || {}),
         local: true, // Local folder is always on and required
+        ...(isAndroidLocalFolderUnavailable() ? { local_folder: false } : {}),
+        ...(isS3UnavailableOnThisBuild() ? { s3: false } : {}),
       },
       destinationStatuses: {
         ...defaults.destinationStatuses,
@@ -1212,7 +1215,10 @@ export async function executeMultiDestinationBackup(options: {
           throw new Error('WebDAV / Nextcloud is not configured.');
         }
         if (options.syncDriveNow) {
-          await options.syncDriveNow('webdav');
+          const res = await options.syncDriveNow('webdav');
+          if (res && res.success === false) {
+            throw new Error(res.message || 'WebDAV backup failed.');
+          }
         }
         if (!keptFiles.includes(filename)) keptFiles.push(filename);
         keptFiles = keptFiles.slice(-4);
@@ -1224,11 +1230,17 @@ export async function executeMultiDestinationBackup(options: {
         if (!keptFiles.includes(filename)) keptFiles.push(filename);
         keptFiles = keptFiles.slice(-4);
       } else if (destId === 's3') {
+        if (isS3UnavailableOnThisBuild()) {
+          throw new Error('Available on the web-hosted build only');
+        }
         if (!options.joplinSyncSettings?.s3Bucket) {
           throw new Error('S3 / MinIO is not configured.');
         }
         if (options.syncDriveNow) {
-          await options.syncDriveNow('s3');
+          const res = await options.syncDriveNow('s3');
+          if (res && res.success === false) {
+            throw new Error(res.message || 'S3 backup failed.');
+          }
         }
         if (!keptFiles.includes(filename)) keptFiles.push(filename);
         keptFiles = keptFiles.slice(-4);

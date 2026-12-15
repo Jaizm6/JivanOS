@@ -5,6 +5,7 @@ import { getStoredMegaAuth, hasActiveMegaSession } from './providers/MEGASyncPro
 import { getCachedDesktopOAuthAccount } from './desktop/DesktopSyncTransport';
 import { isDesktop } from '../desktop/KeychainService';
 import { getSyncthingFolderState } from './unifiedSyncBackupEngine';
+import { isS3UnavailableOnThisBuild } from '../utils/joplinSyncEngine';
 
 export type UnifiedProviderId =
   | 'gdrive'
@@ -130,9 +131,10 @@ export function getRealSyncOverview(
     });
   }
 
-  // 6. S3 / MinIO (Advanced)
+  // 6. S3 / MinIO (Advanced — web-hosted build only)
   const s3Cfg = joplinSyncSettings.drives.s3;
   if (
+    !isS3UnavailableOnThisBuild() &&
     s3Cfg?.s3Endpoint?.trim() &&
     s3Cfg?.s3Bucket?.trim() &&
     s3Cfg?.s3AccessKey?.trim() &&

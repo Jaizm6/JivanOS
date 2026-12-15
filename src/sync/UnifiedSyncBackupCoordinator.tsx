@@ -37,6 +37,7 @@ import { MEGA_SYNC_STATE_EVENT, megaSyncProvider } from './providers/MEGASyncPro
 import { googleDriveSyncProvider } from './providers/GoogleDriveProvider';
 import { dropboxSyncProvider } from './providers/DropboxProvider';
 import { getRealSyncOverview } from './syncConnectionState';
+import { isS3UnavailableOnThisBuild } from '../utils/joplinSyncEngine';
 import { showAndroidToast } from '../components/common/AndroidToast';
 
 export const TRIGGER_UNIFIED_SYNC_NOW_EVENT = 'jivanos:trigger-unified-sync-now';
@@ -61,6 +62,45 @@ export function triggerUnifiedBackupNow(
     window.dispatchEvent(
       new CustomEvent(TRIGGER_UNIFIED_BACKUP_NOW_EVENT, {
         detail: { manual: true, password, targetDestination },
+      })
+    );
+  }
+}
+
+const AUTO_SYNC_HOLD_EVENT = 'jivanos:auto-sync-hold-changed';
+const activeAutoSyncHolds = new Map<string, number | null>();
+
+export function isAutoSyncPushHeld(): boolean {
+  const now = Date.now();
+  let held = false;
+  for (const [key, expiresAt] of activeAutoSyncHolds.entries()) {
+    if (expiresAt !== null && expiresAt <= now) {
+      activeAutoSyncHolds.delete(key);
+    } else {
+      held = true;
+    }
+  }
+  return held;
+}
+
+export function setAutoSyncPushHold(
+  reason: string,
+  hold: boolean,
+  durationMs?: number
+): void {
+  if (hold) {
+    const expiresAt =
+      typeof durationMs === 'number' && durationMs > 0
+        ? Date.now() + durationMs
+        : null;
+    activeAutoSyncHolds.set(reason, expiresAt);
+  } else {
+    activeAutoSyncHolds.delete(reason);
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(AUTO_SYNC_HOLD_EVENT, {
+        detail: { reason, hold, held: isAutoSyncPushHeld() },
       })
     );
   }
@@ -204,6 +244,12 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
       if (providerId === 'none') return;
 
       if (!options?.manual) {
+        if (isAutoSyncPushHeld()) {
+          saveUnifiedSyncSettings({
+            status: hasUnsyncedChangesRef.current ? 'waiting' : settings.status,
+          });
+          return;
+        }
         const net = isNetworkAllowed(settings.wifiOnly);
         if (!net.allowed) {
           saveUnifiedSyncSettings({
@@ -253,7 +299,13 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
           const res = await megaSyncProvider.backup(payload);
           syncedIso = res.lastModified || syncedIso;
         } else if (providerId === 'webdav' || providerId === 's3') {
-          await appApiRef.current.syncDriveNow(providerId);
+          if (providerId === 's3' && isS3UnavailableOnThisBuild()) {
+            throw new Error('Available on the web-hosted build only');
+          }
+          const res = await appApiRef.current.syncDriveNow(providerId);
+          if (res && res.success === false) {
+            throw new Error(res.message || 'Sync upload failed.');
+          }
         }
 
         hasUnsyncedChangesRef.current = false;
@@ -352,6 +404,13 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
               remoteApplyTimerRef.current = null;
             }, 900);
           }
+          if (!options?.manual && isAutoSyncPushHeld()) {
+            saveUnifiedSyncSettings({
+              status: hasUnsyncedChangesRef.current ? 'waiting' : settings.status,
+              lastError: null,
+            });
+            return;
+          }
           await pushToSyncthingFolder(pulled.mergedData);
           hasUnsyncedChangesRef.current = false;
           saveUnifiedSyncSettings({
@@ -405,7 +464,19 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
           remoteEnvelope = res.envelope;
           remoteModifiedIso = res.lastModified;
         } else if (providerId === 'webdav' || providerId === 's3') {
-          await appApiRef.current.syncDriveNow(providerId);
+          if (!options?.manual && isAutoSyncPushHeld()) {
+            saveUnifiedSyncSettings({
+              status: hasUnsyncedChangesRef.current ? 'waiting' : settings.status,
+            });
+            return;
+          }
+          if (providerId === 's3' && isS3UnavailableOnThisBuild()) {
+            throw new Error('Available on the web-hosted build only');
+          }
+          const res = await appApiRef.current.syncDriveNow(providerId);
+          if (res && res.success === false) {
+            throw new Error(res.message || 'Sync failed.');
+          }
           hasUnsyncedChangesRef.current = false;
           saveUnifiedSyncSettings({
             status: 'synced',
@@ -452,8 +523,14 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
             updateStoredDropboxSyncMeta({ lastSyncedAt: resolvedSyncIso, lastError: null });
           }
 
+          const pendingPushAfterPull =
+            Boolean(options?.manual) ||
+            Boolean(options?.pushAfterMerge) ||
+            hasUnsyncedChangesRef.current ||
+            localContributedToRemote;
+
           saveUnifiedSyncSettings({
-            status: hasUnsyncedChangesRef.current ? 'waiting' : 'synced',
+            status: pendingPushAfterPull ? 'waiting' : 'synced',
             lastSyncedAt: resolvedSyncIso,
             lastError: null,
           });
@@ -466,6 +543,12 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
           localContributedToRemote;
 
         if (shouldPush) {
+          if (!options?.manual && isAutoSyncPushHeld()) {
+            saveUnifiedSyncSettings({
+              status: 'waiting',
+            });
+            return;
+          }
           await runSyncPush({
             manual: options?.manual,
             providerIdOverride: providerId,
@@ -538,10 +621,15 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
 
       if (debounceTimerRef.current !== null) {
         window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      if (isAutoSyncPushHeld()) {
+        return;
       }
       // Automatically pull-merge & push 2.5 seconds after user finishes editing (Joplin-style)
       debounceTimerRef.current = window.setTimeout(() => {
         debounceTimerRef.current = null;
+        if (isAutoSyncPushHeld()) return;
         void runSyncPull({ manual: false, pushAfterMerge: true });
       }, 2500);
     }, 600);
@@ -599,7 +687,10 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
     };
 
     const handleOnline = () => {
-      void runSyncPull({ manual: false, pushAfterMerge: hasUnsyncedChangesRef.current });
+      void runSyncPull({
+        manual: false,
+        pushAfterMerge: hasUnsyncedChangesRef.current && !isAutoSyncPushHeld(),
+      });
     };
 
     const handlePageHide = () => {
@@ -700,8 +791,12 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
       }
     };
 
-    const onRemoteDataApplied = () => {
+    const onRemoteDataApplied = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail || {};
       applyingRemoteDataRef.current = true;
+      if (detail.clearUnsynced) {
+        hasUnsyncedChangesRef.current = false;
+      }
       if (debounceTimerRef.current !== null) {
         window.clearTimeout(debounceTimerRef.current);
         debounceTimerRef.current = null;
@@ -716,15 +811,39 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
       }, 900);
     };
 
+    const onAutoSyncHoldChanged = () => {
+      if (isAutoSyncPushHeld()) {
+        if (debounceTimerRef.current !== null) {
+          window.clearTimeout(debounceTimerRef.current);
+          debounceTimerRef.current = null;
+        }
+        return;
+      }
+      if (hasUnsyncedChangesRef.current && !applyingRemoteDataRef.current) {
+        const activeProvider = ensureActiveProviderIfConnected();
+        if (activeProvider === 'none') return;
+        if (debounceTimerRef.current !== null) {
+          window.clearTimeout(debounceTimerRef.current);
+        }
+        debounceTimerRef.current = window.setTimeout(() => {
+          debounceTimerRef.current = null;
+          if (isAutoSyncPushHeld()) return;
+          void runSyncPull({ manual: false, pushAfterMerge: true });
+        }, 2500);
+      }
+    };
+
     window.addEventListener(TRIGGER_UNIFIED_SYNC_NOW_EVENT, onTriggerSyncNow);
     window.addEventListener(TRIGGER_UNIFIED_BACKUP_NOW_EVENT, onTriggerBackupNow);
     window.addEventListener('jivanos:remote-data-applied', onRemoteDataApplied);
+    window.addEventListener(AUTO_SYNC_HOLD_EVENT, onAutoSyncHoldChanged);
     return () => {
       window.removeEventListener(TRIGGER_UNIFIED_SYNC_NOW_EVENT, onTriggerSyncNow);
       window.removeEventListener(TRIGGER_UNIFIED_BACKUP_NOW_EVENT, onTriggerBackupNow);
       window.removeEventListener('jivanos:remote-data-applied', onRemoteDataApplied);
+      window.removeEventListener(AUTO_SYNC_HOLD_EVENT, onAutoSyncHoldChanged);
     };
-  }, [getLocalDataObject, runSyncPull]);
+  }, [ensureActiveProviderIfConnected, getLocalDataObject, runSyncPull]);
 
   // 5. BACKUP Schedule & Catch-up on app open (runs missed scheduled backup when app opens)
   const [backupConfigTick, setBackupConfigTick] = useState(0);

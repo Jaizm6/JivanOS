@@ -73,22 +73,26 @@ import { isCustomQuote } from '../utils/quoteText';
 import { triggerMojsBurst } from '../utils/visualEffects';
 import { EXTRA_PALETTE_KEYS } from '../components/quotes/quoteColors';
 import {
-  SEED_BASELINE_ISO,
   defaultWidgets,
   initialAppLock,
-  initialBills,
-  initialGoals,
-  initialHabits,
   initialHydration,
-  initialInboxItems,
   initialListGroups,
-  initialMedications,
   initialProfile,
-  initialRoutines,
-  initialScheduleItems,
-  initialTasks,
   initialTodoLists,
 } from '../utils/initialData';
+import {
+  hydrateBillsFromStorage,
+  hydrateDoseLogsFromStorage,
+  hydrateGoalsFromStorage,
+  hydrateHabitsFromStorage,
+  hydrateHydrationFromStorage,
+  hydrateInboxItemsFromStorage,
+  hydrateMedicationsFromStorage,
+  hydratePinnedSidebarItemIdFromStorage,
+  hydrateRoutinesFromStorage,
+  hydrateScheduleItemsFromStorage,
+  hydrateTasksFromStorage,
+} from '../utils/appHydration';
 import { notificationService } from '../utils/notifications';
 import { soundEngine } from '../utils/audio';
 import { haptics } from '../utils/haptics';
@@ -134,10 +138,7 @@ import {
   DEFAULT_JOPLIN_SYNC_SETTINGS,
   normalizeJoplinPrimaryTarget,
   mergeSyncPayloads,
-  encodeSyncEnvelope,
-  decodeSyncEnvelope,
-  pullFromDrive,
-  pushToDrive,
+  executeDriveSync,
   pickLocalSyncDirectory,
   testDriveConnection,
   fetchServerOAuthDefaults,
@@ -216,6 +217,7 @@ interface AppContextType {
   addMedication: (med: Omit<Medication, 'id'>) => void;
   updateMedication: (med: Medication) => void;
   deleteMedication: (id: string) => void;
+  deleteDoseLog: (id: string) => void;
   logDose: (medicationId: string, scheduledTime: string, status: 'taken' | 'skipped' | 'snoozed') => void;
   unlogDose: (medicationId: string, scheduledTime: string, dateStr?: string) => void;
   refillPills: (medicationId: string, quantity: number) => void;
@@ -223,11 +225,14 @@ interface AppContextType {
   // Hydration
   hydration: HydrationState;
   addWater: (amount: number, unit?: string) => void;
+  deleteHydrationLog: (id: string) => void;
   setHydrationTarget: (targetMl: number, preferredUnit?: string) => void;
   setHydrationPreferredUnit: (unit: string) => void;
   setHydrationIntakePerClick: (amountMl: number) => void;
   toggleWaterReminder: (enabled: boolean, intervalHours?: number) => void;
   toggleAdaptiveWaterReminder: (enabled: boolean) => void;
+  flushStorageWritesNow: () => void;
+  reloadStateFromLocalStorage: () => void;
   sendAdaptiveHydrationNotification: (force?: boolean) => {
     title: string;
     message: string;
@@ -742,7 +747,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   });
 
+  const hasMountedOfflineQueueRef = useRef(false);
+  const syncDriveNowRef = useRef<
+    (
+      specificDriveId?: SyncDriveId,
+      options?: { isBackupSnapshot?: boolean }
+    ) => Promise<{ success: boolean; message: string }>
+  >(async () => ({ success: false, message: 'No sync target configured' }));
+  const hasConfiguredSyncTargetRef = useRef(false);
+
   useEffect(() => {
+    if (!hasMountedOfflineQueueRef.current) {
+      hasMountedOfflineQueueRef.current = true;
+      return;
+    }
     try {
       localStorage.setItem(`${LOCAL_STORAGE_KEY}_offline_queue`, JSON.stringify(offlinePendingQueue));
     } catch {}
@@ -770,9 +788,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   useEffect(() => {
     const handleOnline = async () => {
       setIsOnline(true);
+      if (!hasConfiguredSyncTargetRef.current) {
+        return;
+      }
       pushNotification('Connection Restored', 'App is back online. Auto-syncing pending queue...', 'system');
       try {
-        const res = await syncDriveNow();
+        const res = await syncDriveNowRef.current();
         if (res.success) {
           setOfflinePendingQueue([]);
         }
@@ -859,99 +880,25 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   };
 
-  const [medications, setMedications] = useState<Medication[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${LOCAL_STORAGE_KEY}_meds`);
-      if (!saved) return initialMedications;
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? parsed.filter(Boolean) : initialMedications;
-    } catch {
-      return initialMedications;
-    }
-  });
+  const [medications, setMedications] = useState<Medication[]>(() =>
+    hydrateMedicationsFromStorage(localStorage, LOCAL_STORAGE_KEY)
+  );
 
-  const [doseLogs, setDoseLogs] = useState<DoseLog[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${LOCAL_STORAGE_KEY}_doselogs`);
-      if (!saved) {
-        return [
-          {
-            id: 'log_init_1',
-            medicationId: 'med_1',
-            medicationName: 'Vitamin D3 & K2',
-            scheduledTime: '08:30',
-            loggedAt: new Date(Date.now() - 3600000 * 3).toISOString(),
-            status: 'taken',
-            updatedAt: SEED_BASELINE_ISO,
-          },
-        ];
-      }
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [doseLogs, setDoseLogs] = useState<DoseLog[]>(() =>
+    hydrateDoseLogsFromStorage(localStorage, LOCAL_STORAGE_KEY)
+  );
 
-  const [hydration, setHydration] = useState<HydrationState>(() => {
-    try {
-      const saved = localStorage.getItem(`${LOCAL_STORAGE_KEY}_hydration`);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (!parsed || typeof parsed !== 'object') return initialHydration;
-        if (!parsed.targetMl || parsed.targetMl === 2500) {
-          parsed.targetMl = 3000;
-        }
-        const logs = Array.isArray(parsed.todayLogs) ? parsed.todayLogs.filter(Boolean) : [];
-        const sum = logs.reduce((acc: number, curr: any) => acc + (curr?.amountMl || 0), 0);
-        parsed.todayLogs = sum < 0 ? [] : logs;
-        return parsed;
-      }
-      return initialHydration;
-    } catch {
-      return initialHydration;
-    }
-  });
+  const [hydration, setHydration] = useState<HydrationState>(() =>
+    hydrateHydrationFromStorage(localStorage, LOCAL_STORAGE_KEY)
+  );
 
-  const [inboxItems, setInboxItems] = useState<InboxItem[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${LOCAL_STORAGE_KEY}_inbox`);
-      if (!saved) return initialInboxItems;
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? parsed.filter(Boolean) : initialInboxItems;
-    } catch {
-      return initialInboxItems;
-    }
-  });
+  const [inboxItems, setInboxItems] = useState<InboxItem[]>(() =>
+    hydrateInboxItemsFromStorage(localStorage, LOCAL_STORAGE_KEY)
+  );
 
-  const [tasks, setTasks] = useState<TaskItem[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${LOCAL_STORAGE_KEY}_tasks`);
-      if (saved) {
-        const raw = JSON.parse(saved);
-        const parsed: TaskItem[] = Array.isArray(raw) ? raw.filter(Boolean) : [];
-        if (!Array.isArray(raw)) return initialTasks;
-        return parsed.map(t => {
-          const init = initialTasks.find(it => it.id === t.id);
-          const subtasks =
-            Array.isArray(t.subtasks) && t.subtasks.length > 0
-              ? t.subtasks
-              : Array.isArray((t as any).checklist) && (t as any).checklist.length > 0
-              ? (t as any).checklist
-              : init?.subtasks || [];
-          return {
-            ...t,
-            title: t.title || 'Untitled Task',
-            subtasks,
-            checklist: subtasks,
-          };
-        });
-      }
-      return initialTasks;
-    } catch {
-      return initialTasks;
-    }
-  });
+  const [tasks, setTasks] = useState<TaskItem[]>(() =>
+    hydrateTasksFromStorage(localStorage, LOCAL_STORAGE_KEY)
+  );
 
   const [listGroups, setListGroups] = useState<ListGroup[]>(() => {
     try {
@@ -977,16 +924,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const [selectedListId, setSelectedListId] = useState<string>('all');
 
-  const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${LOCAL_STORAGE_KEY}_schedule`);
-      if (!saved) return initialScheduleItems;
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? parsed.filter(Boolean) : initialScheduleItems;
-    } catch {
-      return initialScheduleItems;
-    }
-  });
+  const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>(() =>
+    hydrateScheduleItemsFromStorage(localStorage, LOCAL_STORAGE_KEY)
+  );
 
   const [scheduleStartHour, setScheduleStartHourState] = useState<number>(() => {
     try {
@@ -1078,16 +1018,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     scheduleStorageWrite(`${LOCAL_STORAGE_KEY}_schedule`, scheduleItems);
   }, [scheduleItems]);
 
-  const [goals, setGoals] = useState<Goal[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${LOCAL_STORAGE_KEY}_goals`);
-      if (!saved) return initialGoals;
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? parsed.filter(Boolean) : initialGoals;
-    } catch {
-      return initialGoals;
-    }
-  });
+  const [goals, setGoals] = useState<Goal[]>(() =>
+    hydrateGoalsFromStorage(localStorage, LOCAL_STORAGE_KEY)
+  );
 
   const [tags, setTags] = useState<AppTag[]>(() => {
     try {
@@ -1130,36 +1063,21 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setIsEntitiesModalOpen(false);
   }, []);
 
-  const [bills, setBills] = useState<Bill[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${LOCAL_STORAGE_KEY}_bills`);
-      if (saved) {
-        const raw = JSON.parse(saved);
-        const parsed = Array.isArray(raw) ? raw.filter(Boolean) : [];
-        if (parsed.length > 0) {
-          // If all saved bills are old US Dollar bills, auto-migrate to initialBills with Rupee
-          const isAllOldDollar = parsed.every((b: Bill) => b.currency === '$' || !b.currency);
-          if (isAllOldDollar) {
-            return initialBills;
-          }
-          return parsed.map((b: Bill) => ({
-            ...b,
-            currency: b.currency === '$' || !b.currency ? '₹' : b.currency,
-          }));
-        }
-      }
-      return initialBills;
-    } catch {
-      return initialBills;
-    }
-  });
+  const [bills, setBills] = useState<Bill[]>(() =>
+    hydrateBillsFromStorage(localStorage, LOCAL_STORAGE_KEY)
+  );
 
   const resetBillsToIndianDefaults = () => {
-    setBills(initialBills);
+    setBills(prev => {
+      const updated = prev.map(b => (b.currency ? b : { ...b, currency: '₹' }));
+      try {
+        localStorage.setItem(`${LOCAL_STORAGE_KEY}_bills`, JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
     setCurrency('INR');
-    localStorage.setItem(`${LOCAL_STORAGE_KEY}_bills`, JSON.stringify(initialBills));
     soundEngine.playSuccessChime();
-    pushNotification('Bills Reset', 'Bills have been updated to Indian Rupee (₹) defaults.', 'bills');
+    pushNotification('Currency Updated', 'Currency set to Indian Rupee (₹) and empty bill currencies filled.', 'bills');
   };
 
   const [appLock, setAppLock] = useState<AppLockConfig>(() => {
@@ -1173,77 +1091,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   });
 
-  const [habits, setHabits] = useState<Habit[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${LOCAL_STORAGE_KEY}_habits`);
-      const parsed = saved ? JSON.parse(saved) : initialHabits;
-      const rawList: Habit[] = Array.isArray(parsed) ? parsed.filter(Boolean) : initialHabits;
-      return rawList.map((h: Habit) => {
-        const habitName = typeof h.name === 'string' ? h.name : 'Habit';
-        const normalizedTags = (Array.isArray(h.tags) && h.tags.length > 0)
-          ? h.tags
-          : [h.category ? (h.category.charAt(0).toUpperCase() + h.category.slice(1)) : 'General'];
-        const { currentStreak, bestStreak } = calculateHabitStreak(h.completionHistory || {});
-        const baseHabit = {
-          ...h,
-          name: habitName,
-          tags: normalizedTags,
-          cardTheme: h.cardTheme || 'clean',
-          currentStreak: currentStreak,
-          bestStreak: Math.max(h.bestStreak || 0, bestStreak),
-        };
-        if (
-          habitName.includes('Morning Hydration') ||
-          habitName.includes('Drink Water - Hydration') ||
-          habitName.includes('Drink Water (3000ml)') ||
-          habitName.toLowerCase() === 'hydration'
-        ) {
-          return {
-            ...baseHabit,
-            name: 'Drink Water',
-            habitType: h.habitType || 'counter',
-            syncHydration: h.syncHydration ?? true,
-            unit: h.unit || 'ml',
-            targetCount: h.targetCount || 3000,
-            incrementStep: h.incrementStep || 250,
-          };
-        }
-        return baseHabit;
-      });
-    } catch {
-      return initialHabits;
-    }
-  });
+  const [habits, setHabits] = useState<Habit[]>(() =>
+    hydrateHabitsFromStorage(localStorage, LOCAL_STORAGE_KEY)
+  );
 
-  const [routines, setRoutines] = useState<Routine[]>(() => {
-    const todayKey = formatLocalDate();
-    const normalizeRoutines = (list: Routine[]): Routine[] =>
-      (Array.isArray(list) ? list.filter(Boolean) : []).map(r => ({
-        ...r,
-        items: (Array.isArray(r.items) ? r.items.filter(Boolean) : []).map(item => {
-          if (item.completionHistory) return item;
-          const history: Record<string, boolean> = item.completed ? { [todayKey]: true } : {};
-          const { currentStreak, bestStreak } = calculateHabitStreak(history);
-          return {
-            ...item,
-            completionHistory: history,
-            currentStreak: item.currentStreak ?? currentStreak,
-            bestStreak: item.bestStreak ?? bestStreak,
-          };
-        }),
-      }));
-    try {
-      const mergedFlag = localStorage.getItem(`${LOCAL_STORAGE_KEY}_routines_merged_to_habits_v1`);
-      if (mergedFlag === 'true') {
-        return [];
-      }
-      const saved = localStorage.getItem(`${LOCAL_STORAGE_KEY}_routines`);
-      const parsed = saved ? JSON.parse(saved) : initialRoutines;
-      return normalizeRoutines(Array.isArray(parsed) ? parsed : initialRoutines);
-    } catch {
-      return normalizeRoutines(initialRoutines);
-    }
-  });
+  const [routines, setRoutines] = useState<Routine[]>(() =>
+    hydrateRoutinesFromStorage(localStorage, LOCAL_STORAGE_KEY)
+  );
 
   // Pure helper: converts any Routine entries into first-class Habits tagged with the routine name
   // and registers matching AppTags with their signature colors (deduplicated & lossless).
@@ -1436,13 +1290,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   });
 
-  const [pinnedSidebarItemId, setPinnedSidebarItemId] = useState<string>(() => {
-    try {
-      return localStorage.getItem(`${LOCAL_STORAGE_KEY}_pinned_sidebar_item`) || 'hab_2';
-    } catch {
-      return 'hab_2';
-    }
-  });
+  const [pinnedSidebarItemId, setPinnedSidebarItemId] = useState<string>(() =>
+    hydratePinnedSidebarItemIdFromStorage(localStorage, LOCAL_STORAGE_KEY)
+  );
 
   useEffect(() => {
     try {
@@ -3477,6 +3327,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     );
   };
 
+  const deleteDoseLog = (id: string) => {
+    recordDeletedId(id);
+    setDoseLogs(prev => prev.filter(log => log.id !== id));
+  };
+
   const refillPills = (medicationId: string, quantity: number) => {
     const nowIso = new Date().toISOString();
     setMedications(prev =>
@@ -3601,6 +3456,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     } else {
       soundEngine.playSuccessChime();
     }
+  };
+
+  const deleteHydrationLog = (id: string) => {
+    recordDeletedId(id);
+    setHydration(prev => ({
+      ...prev,
+      todayLogs: (prev.todayLogs || []).filter(log => log.id !== id),
+    }));
   };
 
   const setHydrationTarget = (targetMl: number, preferredUnit?: string) => {
@@ -5592,10 +5455,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const deleteRoutineItem = (routineId: string, itemId: string) => {
+    recordDeletedId(itemId);
+    const nowIso = new Date().toISOString();
     setRoutines(prev =>
       prev.map(r => {
         if (r.id === routineId) {
-          return { ...r, items: r.items.filter(i => i.id !== itemId) };
+          return { ...r, items: r.items.filter(i => i.id !== itemId), updatedAt: nowIso };
         }
         return r;
       })
@@ -5619,6 +5484,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const deleteRoutine = (routineId: string) => {
+    recordDeletedId(routineId);
     setRoutines(prev => prev.filter(r => r.id !== routineId));
   };
 
@@ -6892,167 +6758,31 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     specificDriveId?: SyncDriveId,
     options?: { isBackupSnapshot?: boolean }
   ): Promise<{ success: boolean; message: string }> => {
-    const targetDriveId: SyncDriveId | 'none' =
-      specificDriveId ||
-      (joplinSyncSettings.primaryTarget !== 'none'
-        ? joplinSyncSettings.primaryTarget
-        : 'none');
-
-    const allDriveIds = Object.keys(joplinSyncSettings.drives) as SyncDriveId[];
-    const mirrorCandidateIds = allDriveIds.filter(
-      (dId) => dId !== targetDriveId && Boolean(joplinSyncSettings.drives[dId]?.autoBackupEnabled)
-    );
-
-    if (targetDriveId === 'none' && mirrorCandidateIds.length === 0) {
-      return {
-        success: false,
-        message: 'No sync target configured',
-      };
-    }
-
-    const nowIso = new Date().toISOString();
-    setSyncStatus('syncing');
-
-    try {
-      let currentPlainJson = compilePayload();
-      let primaryWritten = false;
-
-      // Step 1: If we have a primary or specified drive, pull & merge first (unless purely creating a backup snapshot)
-      if (targetDriveId !== 'none') {
-        const driveCfg = joplinSyncSettings.drives[targetDriveId];
-        if (!driveCfg) {
-          setSyncStatus('error');
-          return {
-            success: false,
-            message: 'No sync target configured',
-          };
-        }
-        updateDriveConfig(targetDriveId, { lastStatus: 'syncing', lastError: undefined });
-
+    return executeDriveSync({
+      joplinSyncSettings,
+      specificDriveId,
+      options,
+      email: googleUser?.email || syncEmail || profile.identifier,
+      compilePayload,
+      importBackupJSON,
+      setIsApplyingRemoteSync: (applying) => {
+        isApplyingRemoteSyncRef.current = applying;
+      },
+      updateDriveConfig,
+      setSyncStatus,
+      setLastSyncTime,
+      persistLastSyncTime: (nowIso) => {
         try {
-          const rawRemote = await pullFromDrive(targetDriveId, driveCfg);
-          if (rawRemote && rawRemote.trim().length > 2) {
-            const decodedRemote = await decodeSyncEnvelope(rawRemote, joplinSyncSettings.e2eePassphrase);
-            const mergedObj = mergeSyncPayloads(
-              currentPlainJson,
-              decodedRemote,
-              joplinSyncSettings.syncPersonalDetails
-            );
-            currentPlainJson = JSON.stringify(mergedObj);
-            isApplyingRemoteSyncRef.current = true;
-            importBackupJSON(currentPlainJson);
-            setTimeout(() => {
-              isApplyingRemoteSyncRef.current = false;
-            }, 1200);
-          }
-        } catch (pullErr: any) {
-          // If first-time push or 404, continue to push
-          if (pullErr?.message?.includes('E2EE') || pullErr?.message?.includes('Decryption')) {
-            throw pullErr;
-          }
-        }
-
-        // Step 2: Encode (optional E2EE) and push merged state to target drive
-        const encodedPayload = await encodeSyncEnvelope(
-          currentPlainJson,
-          joplinSyncSettings.e2eeEnabled,
-          joplinSyncSettings.e2eePassphrase
-        );
-
-        const pushed = await pushToDrive(targetDriveId, driveCfg, encodedPayload, {
-          isBackupSnapshot: options?.isBackupSnapshot,
-          email: googleUser?.email || syncEmail || profile.identifier,
-        });
-
-        if (!pushed) {
-          throw new Error('No sync target configured');
-        }
-
-        primaryWritten = true;
-        updateDriveConfig(targetDriveId, {
-          enabled: true,
-          lastStatus: 'synced',
-          lastSyncedAt: nowIso,
-          lastBackupAt: options?.isBackupSnapshot ? nowIso : driveCfg.lastBackupAt,
-          lastError: undefined,
-        });
-      }
-
-      // Step 3: Mirror to all other drives marked with `autoBackupEnabled: true`
-      const mirroredDrives: string[] = [];
-      if (mirrorCandidateIds.length > 0) {
-        const encodedForBackups = await encodeSyncEnvelope(
-          currentPlainJson,
-          joplinSyncSettings.e2eeEnabled,
-          joplinSyncSettings.e2eePassphrase
-        );
-
-        for (const dId of mirrorCandidateIds) {
-          const dCfg = joplinSyncSettings.drives[dId];
-          try {
-            const mirrored = await pushToDrive(dId, dCfg, encodedForBackups, {
-              isBackupSnapshot: true,
-              email: googleUser?.email || syncEmail || profile.identifier,
-            });
-            if (mirrored) {
-              updateDriveConfig(dId, {
-                lastBackupAt: nowIso,
-                lastStatus: 'synced',
-                lastError: undefined,
-              });
-              mirroredDrives.push(dCfg.label || dId);
-            }
-          } catch (mirrorErr: any) {
-            updateDriveConfig(dId, {
-              lastStatus: 'error',
-              lastError: mirrorErr?.message || 'Auto-backup failed',
-            });
-          }
-        }
-      }
-
-      if (!primaryWritten && mirroredDrives.length === 0) {
-        setSyncStatus('error');
-        return {
-          success: false,
-          message: 'No sync target configured',
-        };
-      }
-
-      try {
-        localStorage.setItem(`${LOCAL_STORAGE_KEY}_last_sync_time`, nowIso);
-      } catch {}
-
-      setLastSyncTime(nowIso);
-      setSyncStatus('synced');
-
-      if (primaryWritten && targetDriveId !== 'none') {
-        const primaryLabel = joplinSyncSettings.drives[targetDriveId]?.label || targetDriveId;
-        const mirrorSuffix = mirroredDrives.length > 0 ? ` + mirrored to ${mirroredDrives.join(', ')}` : '';
-        return {
-          success: true,
-          message: `Synced with ${primaryLabel}${mirrorSuffix}. Personal profile & modules up to date.`,
-        };
-      }
-
-      return {
-        success: true,
-        message: `Mirrored backup to ${mirroredDrives.join(', ')}.`,
-      };
-    } catch (err: any) {
-      if (targetDriveId !== 'none') {
-        updateDriveConfig(targetDriveId, {
-          lastStatus: 'error',
-          lastError: err?.message || 'Sync failed',
-        });
-      }
-      setSyncStatus('error');
-      return {
-        success: false,
-        message: err?.message || 'Sync encountered an error.',
-      };
-    }
+          localStorage.setItem(`${LOCAL_STORAGE_KEY}_last_sync_time`, nowIso);
+        } catch {}
+      },
+    });
   };
+
+  syncDriveNowRef.current = syncDriveNow;
+  hasConfiguredSyncTargetRef.current =
+    joplinSyncSettings.primaryTarget !== 'none' ||
+    Object.values(joplinSyncSettings.drives || {}).some((d) => Boolean(d?.autoBackupEnabled));
 
   const syncWithCloud = async () => {
     if (!isOnline && joplinSyncSettings.primaryTarget !== 'local_folder') {
@@ -7484,6 +7214,53 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       return false;
     }
   };
+
+  const reloadStateFromLocalStorage = useCallback(() => {
+    isApplyingLocalRestoreRef.current = true;
+    isApplyingRemoteSyncRef.current = true;
+    try {
+      setMedications(hydrateMedicationsFromStorage(localStorage, LOCAL_STORAGE_KEY));
+      setDoseLogs(hydrateDoseLogsFromStorage(localStorage, LOCAL_STORAGE_KEY));
+      setHydration(hydrateHydrationFromStorage(localStorage, LOCAL_STORAGE_KEY));
+      setInboxItems(hydrateInboxItemsFromStorage(localStorage, LOCAL_STORAGE_KEY));
+      setTasks(hydrateTasksFromStorage(localStorage, LOCAL_STORAGE_KEY));
+      setScheduleItems(hydrateScheduleItemsFromStorage(localStorage, LOCAL_STORAGE_KEY));
+      setGoals(hydrateGoalsFromStorage(localStorage, LOCAL_STORAGE_KEY));
+      setBills(hydrateBillsFromStorage(localStorage, LOCAL_STORAGE_KEY));
+      setHabits(hydrateHabitsFromStorage(localStorage, LOCAL_STORAGE_KEY));
+      setRoutines(hydrateRoutinesFromStorage(localStorage, LOCAL_STORAGE_KEY));
+      setPinnedSidebarItemId(hydratePinnedSidebarItemIdFromStorage(localStorage, LOCAL_STORAGE_KEY));
+
+      try {
+        const savedDeleted = localStorage.getItem(`${LOCAL_STORAGE_KEY}_deleted_ids`);
+        if (savedDeleted) {
+          const parsed = JSON.parse(savedDeleted);
+          if (Array.isArray(parsed)) {
+            setDeletedIds(parsed.filter((id): id is string => typeof id === 'string' && id.length > 0).slice(-500));
+          }
+        } else {
+          setDeletedIds([]);
+        }
+      } catch {}
+
+      try {
+        const savedTrash = localStorage.getItem(TRASH_BIN_STORAGE_KEY);
+        if (savedTrash) {
+          const parsed = JSON.parse(savedTrash);
+          if (Array.isArray(parsed)) {
+            setTrashBin(pruneExpiredTrashItems(parsed));
+          }
+        } else {
+          setTrashBin([]);
+        }
+      } catch {}
+    } finally {
+      setTimeout(() => {
+        isApplyingLocalRestoreRef.current = false;
+        isApplyingRemoteSyncRef.current = false;
+      }, 250);
+    }
+  }, [TRASH_BIN_STORAGE_KEY, pruneExpiredTrashItems]);
 
   // Keep ref updated for immediate invocation from realtime listeners
   useEffect(() => {
@@ -7990,6 +7767,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         restoreFromTrash,
         permanentlyDeleteFromTrash,
         emptyTrashBin,
+        deleteDoseLog,
+        deleteHydrationLog,
+        flushStorageWritesNow: flushPendingStorageWrites,
+        reloadStateFromLocalStorage,
       }}
     >
       <AppLogoProvider logoId={appLogo}>{children}</AppLogoProvider>

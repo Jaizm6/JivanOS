@@ -20,6 +20,7 @@ import {
 import {
   getInMemoryGDriveToken,
   isRunningInIframe,
+  isTauriDesktop,
 } from '../lib/googleAuth';
 import { getValidDriveAccessToken } from './googleDriveSync';
 import {
@@ -27,6 +28,19 @@ import {
   getValidDropboxAccessToken,
   isNativeAndroidDropboxAvailable,
 } from './dropboxSync';
+import { isAndroidNativeBackupAvailable } from './localBackupEngine';
+
+export function isStandaloneNativeBuild(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (isTauriDesktop()) return true;
+  if (isAndroidNativeBackupAvailable()) return true;
+  const cap = (window as any).Capacitor;
+  return Boolean(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
+}
+
+export function isS3UnavailableOnThisBuild(): boolean {
+  return isStandaloneNativeBuild();
+}
 
 const VALID_JOPLIN_PRIMARY_TARGETS: ReadonlySet<SyncDriveId> = new Set<SyncDriveId>([
   'local_folder',
@@ -39,6 +53,9 @@ const VALID_JOPLIN_PRIMARY_TARGETS: ReadonlySet<SyncDriveId> = new Set<SyncDrive
 
 export function normalizeJoplinPrimaryTarget(raw: unknown): SyncDriveId | 'none' {
   if (typeof raw === 'string' && VALID_JOPLIN_PRIMARY_TARGETS.has(raw as SyncDriveId)) {
+    if (raw === 's3' && isS3UnavailableOnThisBuild()) {
+      return 'none';
+    }
     return raw as SyncDriveId;
   }
   return 'none';
@@ -382,6 +399,26 @@ function mergeEntityArray(localArr: any[] = [], remoteArr: any[] = [], deletedSe
   return Array.from(map.values());
 }
 
+function mergeRoutineArray(localArr: any[] = [], remoteArr: any[] = [], deletedSet: Set<string>): any[] {
+  const mergedRoutines = mergeEntityArray(localArr, remoteArr, deletedSet);
+  const localById = new Map<string, any>();
+  const remoteById = new Map<string, any>();
+  for (const r of Array.isArray(localArr) ? localArr : []) {
+    if (r && r.id) localById.set(r.id, r);
+  }
+  for (const r of Array.isArray(remoteArr) ? remoteArr : []) {
+    if (r && r.id) remoteById.set(r.id, r);
+  }
+  return mergedRoutines.map(routine => {
+    const lItems = Array.isArray(localById.get(routine.id)?.items) ? localById.get(routine.id).items : [];
+    const rItems = Array.isArray(remoteById.get(routine.id)?.items) ? remoteById.get(routine.id).items : [];
+    return {
+      ...routine,
+      items: mergeEntityArray(lItems, rItems, deletedSet),
+    };
+  });
+}
+
 export function mergeSyncPayloads(
   localRaw: string | Record<string, any>,
   remoteRaw: string | Record<string, any>,
@@ -434,7 +471,7 @@ export function mergeSyncPayloads(
     medications: mergeEntityArray(localObj.medications, remoteObj.medications, deletedSet),
     doseLogs: mergeEntityArray(localObj.doseLogs, remoteObj.doseLogs, deletedSet),
     habits: mergeEntityArray(localObj.habits, remoteObj.habits, deletedSet),
-    routines: mergeEntityArray(localObj.routines, remoteObj.routines, deletedSet),
+    routines: mergeRoutineArray(localObj.routines, remoteObj.routines, deletedSet),
     goals: mergeEntityArray(localObj.goals, remoteObj.goals, deletedSet),
     bills: mergeEntityArray(localObj.bills, remoteObj.bills, deletedSet),
     scheduleItems: mergeEntityArray(
@@ -560,7 +597,13 @@ async function webdavRequest(
     });
     const text = method === 'GET' ? await res.text() : '';
     return { status: res.status, text };
-  } catch {
+  } catch (directErr: any) {
+    if (isTauriDesktop()) {
+      const detail = directErr?.message ? ` (${directErr.message})` : '';
+      throw new Error(
+        `WebDAV / Nextcloud request failed on desktop. Your server must allow cross-origin requests (CORS) for this app${detail}.`
+      );
+    }
     // Fallback to server proxy when running in browser with strict CORS
     const proxyRes = await fetch('/api/backup/webdav-proxy', {
       method: 'POST',
@@ -587,6 +630,9 @@ async function s3Request(
   objectKey = 'jivanos-sync.json',
   bodyContent?: string
 ): Promise<{ status: number; text: string }> {
+  if (isS3UnavailableOnThisBuild()) {
+    throw new Error('Available on the web-hosted build only');
+  }
   if (!cfg.s3Endpoint || !cfg.s3Bucket || !cfg.s3AccessKey || !cfg.s3SecretKey) {
     throw new Error('S3 Endpoint, Bucket, Access Key, and Secret Key are required.');
   }
@@ -1047,6 +1093,9 @@ export async function testDriveConnection(
         return { success: true, message: `Endpoint reachable (HTTP ${res.status}). Will auto-create folder on first sync.` };
       }
       case 's3': {
+        if (isS3UnavailableOnThisBuild()) {
+          return { success: false, message: 'Available on the web-hosted build only' };
+        }
         if (!cfg.s3Endpoint?.trim() || !cfg.s3Bucket?.trim() || !cfg.s3AccessKey?.trim() || !cfg.s3SecretKey?.trim()) {
           return { success: false, message: 'S3 Endpoint, Bucket, Access Key ID, and Secret Access Key are required.' };
         }
@@ -1069,6 +1118,290 @@ export async function testDriveConnection(
     return {
       success: false,
       message: err?.message || 'Configuration check failed.',
+    };
+  }
+}
+
+export interface ExecuteDriveSyncParams {
+  joplinSyncSettings: JoplinSyncSettings;
+  specificDriveId?: SyncDriveId;
+  options?: { isBackupSnapshot?: boolean };
+  email?: string;
+  compilePayload: () => string;
+  importBackupJSON: (json: string) => void;
+  setIsApplyingRemoteSync: (applying: boolean) => void;
+  updateDriveConfig: (driveId: SyncDriveId, cfg: Partial<SyncDriveConfig>) => void;
+  setSyncStatus: (status: 'synced' | 'syncing' | 'offline' | 'error') => void;
+  setLastSyncTime: (iso: string) => void;
+  persistLastSyncTime: (iso: string) => void;
+}
+
+async function isDriveConfigPresent(
+  driveId: SyncDriveId,
+  cfg: SyncDriveConfig
+): Promise<boolean> {
+  switch (driveId) {
+    case 'webdav':
+    case 'nextcloud':
+      return Boolean(cfg.serverUrl?.trim());
+    case 's3':
+      return Boolean(
+        cfg.s3Endpoint?.trim() &&
+          cfg.s3Bucket?.trim() &&
+          cfg.s3AccessKey?.trim() &&
+          cfg.s3SecretKey?.trim()
+      );
+    case 'jivanos_vault':
+      return Boolean(cfg.vaultId && cfg.vaultId.trim().length >= 4);
+    case 'local_folder':
+      return Boolean(cfg.folderName?.trim()) || Boolean(await getSavedDirectoryHandle());
+    case 'gdrive':
+      return Boolean(
+        (cfg.accessToken || '').trim() ||
+          getInMemoryGDriveToken() ||
+          (await getValidDriveAccessToken())
+      );
+    case 'dropbox':
+      return Boolean(
+        (cfg.accessToken || '').trim() || getConnectedDropboxAccount()?.connected
+      );
+    default:
+      return false;
+  }
+}
+
+function formatConfiguredDriveError(
+  driveId: SyncDriveId,
+  label: string,
+  rawReason: string
+): string {
+  const cleanReason = (rawReason || 'Sync encountered an error.').trim();
+  const lower = cleanReason.toLowerCase();
+  const namesProvider =
+    lower.includes(label.toLowerCase()) ||
+    lower.includes(driveId.toLowerCase()) ||
+    (driveId === 'webdav' && lower.includes('webdav')) ||
+    (driveId === 'nextcloud' && (lower.includes('nextcloud') || lower.includes('webdav'))) ||
+    (driveId === 's3' && lower.includes('s3')) ||
+    (driveId === 'gdrive' && lower.includes('google drive')) ||
+    (driveId === 'jivanos_vault' && lower.includes('vault')) ||
+    (driveId === 'local_folder' && lower.includes('local'));
+  return namesProvider ? cleanReason : `Upload to ${label} failed: ${cleanReason}`;
+}
+
+/**
+ * Core Joplin-style bi-directional sync & multi-drive auto-backup executor used by AppContext.syncDriveNow.
+ */
+export async function executeDriveSync(
+  params: ExecuteDriveSyncParams
+): Promise<{ success: boolean; message: string }> {
+  const {
+    joplinSyncSettings,
+    specificDriveId,
+    options,
+    email,
+    compilePayload,
+    importBackupJSON,
+    setIsApplyingRemoteSync,
+    updateDriveConfig,
+    setSyncStatus,
+    setLastSyncTime,
+    persistLastSyncTime,
+  } = params;
+
+  const targetDriveId: SyncDriveId | 'none' =
+    specificDriveId ||
+    (joplinSyncSettings.primaryTarget !== 'none'
+      ? joplinSyncSettings.primaryTarget
+      : 'none');
+
+  const allDriveIds = Object.keys(joplinSyncSettings.drives) as SyncDriveId[];
+  const mirrorCandidateIds = allDriveIds.filter(
+    (dId) => dId !== targetDriveId && Boolean(joplinSyncSettings.drives[dId]?.autoBackupEnabled)
+  );
+
+  if (targetDriveId === 'none' && mirrorCandidateIds.length === 0) {
+    return {
+      success: false,
+      message: 'No sync target configured',
+    };
+  }
+
+  if (targetDriveId !== 'none') {
+    const driveCfg = joplinSyncSettings.drives[targetDriveId];
+    if (!driveCfg) {
+      return {
+        success: false,
+        message: 'No sync target configured',
+      };
+    }
+    if (targetDriveId === 's3' && isS3UnavailableOnThisBuild()) {
+      setSyncStatus('error');
+      return {
+        success: false,
+        message: 'Available on the web-hosted build only',
+      };
+    }
+    if (!driveCfg.enabled && !(await isDriveConfigPresent(targetDriveId, driveCfg))) {
+      return {
+        success: false,
+        message: 'No sync target configured',
+      };
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  setSyncStatus('syncing');
+
+  try {
+    let currentPlainJson = compilePayload();
+    let primaryWritten = false;
+
+    // Step 1: If we have a primary or specified drive, pull & merge first
+    if (targetDriveId !== 'none') {
+      const driveCfg = joplinSyncSettings.drives[targetDriveId];
+      const targetLabel = driveCfg.label || targetDriveId;
+      updateDriveConfig(targetDriveId, { lastStatus: 'syncing', lastError: undefined });
+
+      try {
+        const rawRemote = await pullFromDrive(targetDriveId, driveCfg);
+        if (rawRemote && rawRemote.trim().length > 2) {
+          const decodedRemote = await decodeSyncEnvelope(rawRemote, joplinSyncSettings.e2eePassphrase);
+          const mergedObj = mergeSyncPayloads(
+            currentPlainJson,
+            decodedRemote,
+            joplinSyncSettings.syncPersonalDetails
+          );
+          currentPlainJson = JSON.stringify(mergedObj);
+          setIsApplyingRemoteSync(true);
+          importBackupJSON(currentPlainJson);
+          setTimeout(() => {
+            setIsApplyingRemoteSync(false);
+          }, 1200);
+        }
+      } catch (pullErr: any) {
+        // If first-time push or 404, continue to push
+        if (pullErr?.message?.includes('E2EE') || pullErr?.message?.includes('Decryption')) {
+          throw pullErr;
+        }
+      }
+
+      // Step 2: Encode (optional E2EE) and push merged state to target drive
+      const encodedPayload = await encodeSyncEnvelope(
+        currentPlainJson,
+        joplinSyncSettings.e2eeEnabled,
+        joplinSyncSettings.e2eePassphrase
+      );
+
+      const pushed = await pushToDrive(targetDriveId, driveCfg, encodedPayload, {
+        isBackupSnapshot: options?.isBackupSnapshot,
+        email,
+      });
+
+      if (!pushed) {
+        throw new Error(`Upload to ${targetLabel} failed: upload was not confirmed.`);
+      }
+
+      primaryWritten = true;
+      updateDriveConfig(targetDriveId, {
+        enabled: true,
+        lastStatus: 'synced',
+        lastSyncedAt: nowIso,
+        lastBackupAt: options?.isBackupSnapshot ? nowIso : driveCfg.lastBackupAt,
+        lastError: undefined,
+      });
+    }
+
+    // Step 3: Mirror to all other drives marked with `autoBackupEnabled: true`
+    const mirroredDrives: string[] = [];
+    const mirrorErrors: string[] = [];
+    if (mirrorCandidateIds.length > 0) {
+      const encodedForBackups = await encodeSyncEnvelope(
+        currentPlainJson,
+        joplinSyncSettings.e2eeEnabled,
+        joplinSyncSettings.e2eePassphrase
+      );
+
+      for (const dId of mirrorCandidateIds) {
+        const dCfg = joplinSyncSettings.drives[dId];
+        const dLabel = dCfg?.label || dId;
+        try {
+          const mirrored = await pushToDrive(dId, dCfg, encodedForBackups, {
+            isBackupSnapshot: true,
+            email,
+          });
+          if (mirrored) {
+            updateDriveConfig(dId, {
+              lastBackupAt: nowIso,
+              lastStatus: 'synced',
+              lastError: undefined,
+            });
+            mirroredDrives.push(dLabel);
+          } else {
+            const msg = `Upload to ${dLabel} failed: upload was not confirmed.`;
+            mirrorErrors.push(msg);
+            updateDriveConfig(dId, {
+              lastStatus: 'error',
+              lastError: msg,
+            });
+          }
+        } catch (mirrorErr: any) {
+          const msg = formatConfiguredDriveError(
+            dId,
+            dLabel,
+            mirrorErr?.message || 'Auto-backup failed'
+          );
+          mirrorErrors.push(msg);
+          updateDriveConfig(dId, {
+            lastStatus: 'error',
+            lastError: msg,
+          });
+        }
+      }
+    }
+
+    if (!primaryWritten && mirroredDrives.length === 0) {
+      setSyncStatus('error');
+      return {
+        success: false,
+        message:
+          mirrorErrors[0] || 'Upload to backup target failed: no backup drive completed.',
+      };
+    }
+
+    persistLastSyncTime(nowIso);
+    setLastSyncTime(nowIso);
+    setSyncStatus('synced');
+
+    if (primaryWritten && targetDriveId !== 'none') {
+      const primaryLabel = joplinSyncSettings.drives[targetDriveId]?.label || targetDriveId;
+      const mirrorSuffix =
+        mirroredDrives.length > 0 ? ` + mirrored to ${mirroredDrives.join(', ')}` : '';
+      return {
+        success: true,
+        message: `Synced with ${primaryLabel}${mirrorSuffix}. Personal profile & modules up to date.`,
+      };
+    }
+
+    return {
+      success: true,
+      message: `Mirrored backup to ${mirroredDrives.join(', ')}.`,
+    };
+  } catch (err: any) {
+    const rawMsg = err?.message || 'Sync encountered an error.';
+    let errorMessage = rawMsg;
+    if (targetDriveId !== 'none') {
+      const targetLabel = joplinSyncSettings.drives[targetDriveId]?.label || targetDriveId;
+      errorMessage = formatConfiguredDriveError(targetDriveId, targetLabel, rawMsg);
+      updateDriveConfig(targetDriveId, {
+        lastStatus: 'error',
+        lastError: errorMessage,
+      });
+    }
+    setSyncStatus('error');
+    return {
+      success: false,
+      message: errorMessage,
     };
   }
 }

@@ -216,6 +216,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     isOnline,
     offlinePendingQueue,
     retryOfflineQueue,
+    joplinSyncSettings,
     theme,
   } = useApp();
   const isDarkMode = theme === 'dark';
@@ -1854,8 +1855,10 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
         </div>
       </div>
 
-      {/* Offline Pending Queue Summary Card */}
-      {(!isOnline || offlinePendingQueue.length > 0) && (
+      {/* Offline Pending Queue Summary Card (shown only when a sync target is configured) */}
+      {(joplinSyncSettings.primaryTarget !== 'none' ||
+        Object.values(joplinSyncSettings.drives || {}).some((d) => Boolean(d?.autoBackupEnabled))) &&
+        (!isOnline || offlinePendingQueue.length > 0) && (
         <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">

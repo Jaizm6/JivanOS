@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   ChevronRight,
@@ -10,6 +10,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Trash2,
   User,
   Volume2,
   X,
@@ -50,6 +51,13 @@ import { isDesktop } from '../../desktop/KeychainService';
 import { TrayService } from '../../desktop/TrayService';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 import { runCoreCheck } from '../../utils/coreCheck';
+import { scanSampleData } from '../../utils/sampleDataDetector';
+import {
+  RemoveSampleDataModal,
+  SAMPLE_REMOVAL_SYNC_HOLD_REASON,
+  SampleRemovalUndoState,
+} from './RemoveSampleDataModal';
+import { setAutoSyncPushHold } from '../../sync/UnifiedSyncBackupCoordinator';
 
 export type SettingsSectionId =
   | 'backup_sync'
@@ -75,8 +83,63 @@ interface SettingsRowItem {
 }
 
 export const SettingsManager: React.FC = () => {
-  const { theme, userProfile, appLock, joplinSyncSettings, googleUser } = useApp();
+  const {
+    theme,
+    userProfile,
+    appLock,
+    joplinSyncSettings,
+    googleUser,
+    tasks,
+    habits,
+    routines,
+    medications,
+    doseLogs,
+    hydration,
+    goals,
+    bills,
+    inboxItems,
+    scheduleItems,
+  } = useApp();
   const activeLogo = useAppLogo();
+
+  const sampleScan = useMemo(
+    () =>
+      scanSampleData({
+        tasks,
+        habits,
+        routines,
+        medications,
+        doseLogs,
+        hydration,
+        goals,
+        bills,
+        inboxItems,
+        scheduleItems,
+      }),
+    [tasks, habits, routines, medications, doseLogs, hydration, goals, bills, inboxItems, scheduleItems]
+  );
+
+  const [isRemoveSampleOpen, setIsRemoveSampleOpen] = useState(false);
+  const [sampleUndoState, setSampleUndoState] = useState<SampleRemovalUndoState | null>(null);
+
+  useEffect(() => {
+    if (!sampleUndoState) return;
+    const ms = Math.max(0, sampleUndoState.expiresAt - Date.now());
+    const timer = setTimeout(() => {
+      setSampleUndoState(null);
+      setAutoSyncPushHold(SAMPLE_REMOVAL_SYNC_HOLD_REASON, false);
+    }, ms + 50);
+    return () => clearTimeout(timer);
+  }, [sampleUndoState]);
+
+  useEffect(() => {
+    return () => {
+      setAutoSyncPushHold(SAMPLE_REMOVAL_SYNC_HOLD_REASON, false);
+    };
+  }, []);
+
+  const showSampleRemovalRow =
+    sampleScan.totalCount > 0 || (sampleUndoState !== null && sampleUndoState.expiresAt > Date.now());
 
   const [expressiveShapes, setExpressiveShapes] = useState<boolean>(() =>
     getSavedExpressiveShapes()
@@ -513,6 +576,43 @@ export const SettingsManager: React.FC = () => {
               {/* Group 2: Backup & Sync, Security & Privacy */}
               {renderGroupCard(settingsRows.filter((r) => r.group === 'data'))}
 
+              {/* Conditional Row: Remove legacy sample data (only when sample items or active Undo remain) */}
+              {showSampleRemovalRow && (
+                <button
+                  type="button"
+                  onClick={() => setIsRemoveSampleOpen(true)}
+                  className="w-full min-h-[54px] rounded-[22px] px-4 py-2.5 bg-white dark:bg-zinc-900 border border-[#E5E7EB]/80 dark:border-zinc-800/90 hover:bg-slate-50 dark:hover:bg-zinc-800/60 active:bg-slate-100/80 dark:active:bg-zinc-800 transition flex items-center justify-between gap-3 text-left cursor-pointer group"
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    {expressiveShapes ? (
+                      <PetalShapeBadge
+                        shape={resolveRowShape('cookie9')}
+                        fillClass="text-rose-500"
+                        strokeClass="text-rose-500"
+                        sizeClass="w-9 h-9"
+                      >
+                        <Trash2 className="w-4 h-4 text-white" />
+                      </PetalShapeBadge>
+                    ) : (
+                      <span className="w-9 h-9 rounded-full bg-rose-500 text-white flex items-center justify-center shrink-0">
+                        <Trash2 className="w-4 h-4" />
+                      </span>
+                    )}
+                    <span className="text-[15px] font-medium text-slate-900 dark:text-zinc-100 truncate">
+                      Remove sample data
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[13px] text-slate-400 dark:text-zinc-500 tabular-nums whitespace-nowrap">
+                      {sampleUndoState && sampleUndoState.expiresAt > Date.now()
+                        ? 'Undo available'
+                        : `${sampleScan.totalCount} found`}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-300 dark:text-zinc-600 group-hover:text-slate-500 dark:group-hover:text-zinc-400 transition shrink-0" />
+                  </div>
+                </button>
+              )}
+
               {/* Group 3: AI, Regional & Schedule */}
               {renderGroupCard(settingsRows.filter((r) => r.group === 'preferences'))}
 
@@ -647,6 +747,24 @@ export const SettingsManager: React.FC = () => {
       <NotificationSettingsModal
         isOpen={isNotifSettingsOpen}
         onClose={() => setIsNotifSettingsOpen(false)}
+      />
+
+      <RemoveSampleDataModal
+        isOpen={isRemoveSampleOpen}
+        onClose={() => {
+          setIsRemoveSampleOpen(false);
+          if (sampleUndoState) {
+            setSampleUndoState(null);
+            setAutoSyncPushHold(SAMPLE_REMOVAL_SYNC_HOLD_REASON, false);
+          }
+        }}
+        scan={sampleScan}
+        undoState={sampleUndoState}
+        onRemovalComplete={state => setSampleUndoState(state)}
+        onUndoComplete={() => {
+          setSampleUndoState(null);
+          setAutoSyncPushHold(SAMPLE_REMOVAL_SYNC_HOLD_REASON, false);
+        }}
       />
 
       {coreCheckText !== null && (

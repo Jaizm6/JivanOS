@@ -1069,6 +1069,35 @@ export function mergeDriveData(
     }
   }
 
+  // Filter and merge nested routine.items against deletedSet by exact ID match
+  if (Array.isArray(merged.routines)) {
+    const localRoutinesById = new Map<string, any>();
+    const remoteRoutinesById = new Map<string, any>();
+    if (Array.isArray(safeLocal.routines)) {
+      for (const r of safeLocal.routines) {
+        if (r && typeof r.id === 'string') localRoutinesById.set(r.id, r);
+      }
+    }
+    if (Array.isArray(safeRemote.routines)) {
+      for (const r of safeRemote.routines) {
+        if (r && typeof r.id === 'string') remoteRoutinesById.set(r.id, r);
+      }
+    }
+    merged.routines = merged.routines.map((routine: any) => {
+      if (!routine || typeof routine !== 'object') return routine;
+      const lItems = Array.isArray(localRoutinesById.get(routine.id)?.items)
+        ? localRoutinesById.get(routine.id).items
+        : [];
+      const rItems = Array.isArray(remoteRoutinesById.get(routine.id)?.items)
+        ? remoteRoutinesById.get(routine.id).items
+        : [];
+      return {
+        ...routine,
+        items: mergeCollectionByIdLWW(lItems, rItems, deletedSet),
+      };
+    });
+  }
+
   // Merge 30-day Recycle Bin (trashBin) without filtering by deletedSet; prune expired (>30d) items
   if (Array.isArray(safeLocal.trashBin) || Array.isArray(safeRemote.trashBin)) {
     const nowMs = Date.now();
