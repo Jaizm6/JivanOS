@@ -98,6 +98,18 @@ import { soundEngine } from '../utils/audio';
 import { haptics } from '../utils/haptics';
 import { isScheduleItemOnDate } from '../utils/scheduleRecurrence';
 import { generateUpcomingReminders } from '../utils/reminderScheduler';
+import { isHabitScheduledForDate, isRoutineItemDueOnDate } from '../utils/habitSchedule';
+import {
+  isMedicationActiveOnDate,
+  isMedicationDueOnDate,
+  isMedicationRegularFrequencyDueOnDate,
+} from '../utils/medicationSchedule';
+import {
+  collectMissedRemindersLast12Hours,
+  findPastDueRecurringTasks,
+  loadShownMissedReminderIds,
+  persistShownMissedReminderIds,
+} from '../utils/missedReminders';
 import {
   autoSync as scheduleGoogleDriveAutoSync,
   backupToDrive,
@@ -2097,6 +2109,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     tasks,
     scheduleItems,
     habits,
+    routines,
     bills,
   });
 
@@ -2107,9 +2120,64 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       tasks,
       scheduleItems,
       habits,
+      routines,
       bills,
     };
-  }, [medications, doseLogs, tasks, scheduleItems, habits, bills]);
+  }, [medications, doseLogs, tasks, scheduleItems, habits, routines, bills]);
+
+  // Run catch-up for missed reminders in the last 12h (never re-firing OS/in-app alarms)
+  // and log any past-due recurring tasks on open without mutating task due dates.
+  const runOpenCatchUpCheck = useCallback(() => {
+    const curr = reminderStateRef.current;
+    const shownSet = loadShownMissedReminderIds();
+    const {
+      missedNotifications,
+      newShownIds,
+      suppressedScheduleKeys,
+      suppressedTaskKeys,
+    } = collectMissedRemindersLast12Hours({
+      tasks: curr.tasks,
+      medications: curr.medications,
+      doseLogs: curr.doseLogs,
+      habits: curr.habits,
+      routines: curr.routines,
+      scheduleItems: curr.scheduleItems,
+      bills: curr.bills,
+      alreadyShownIds: shownSet,
+    });
+
+    suppressedScheduleKeys.forEach(k => remindedScheduleKeysRef.current.add(k));
+    suppressedTaskKeys.forEach(k => remindedTaskKeysRef.current.add(k));
+
+    if (newShownIds.length > 0) {
+      newShownIds.forEach(id => shownSet.add(id));
+      persistShownMissedReminderIds(shownSet);
+    }
+
+    if (missedNotifications.length > 0) {
+      setNotificationHistory(prev => {
+        const existingIds = new Set(prev.map(n => n.id));
+        const fresh = missedNotifications.filter(n => !existingIds.has(n.id));
+        return fresh.length > 0 ? [...fresh, ...prev].slice(0, 120) : prev;
+      });
+      setNotifications(prev => {
+        const existingIds = new Set(prev.map(n => n.id));
+        const fresh = missedNotifications.filter(n => !existingIds.has(n.id));
+        return fresh.length > 0 ? [...fresh, ...prev].slice(0, 60) : prev;
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    runOpenCatchUpCheck();
+    const overdue = findPastDueRecurringTasks(reminderStateRef.current.tasks);
+    if (overdue.count > 0) {
+      console.info('[JivanOS Reminders] Past-due recurring tasks kept overdue on open', {
+        count: overdue.count,
+        taskIds: overdue.taskIds,
+      });
+    }
+  }, [runOpenCatchUpCheck]);
 
   // Periodic Reminder / Scheduler Engine (Reads from ref to avoid re-running on every task/habit edit)
   useEffect(() => {
@@ -2120,6 +2188,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         tasks: currTasks,
         scheduleItems: currSchedule,
         habits: currHabits,
+        routines: currRoutines,
         bills: currBills,
       } = reminderStateRef.current;
 
@@ -2161,78 +2230,84 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         }
       };
 
-      // 1. Check medication schedules and specific custom date-time alerts (resilient 30m catch-up window)
+      // 1. Check medication schedules and specific custom date-time alerts (shared due rules + 30m catch-up window)
       currMeds.forEach(med => {
-        if (!med.active || med.archived) return;
+        if (!isMedicationActiveOnDate(med, localTodayStr)) return;
         if (med.reminderType === 'none') return;
+        if (!isMedicationDueOnDate(med, localTodayStr)) return;
         const medMode: 'alarm' | 'notification' = med.reminderType === 'alarm' ? 'alarm' : 'notification';
 
-        med.schedules.forEach(sched => {
-          const schedTs = parseDateTimeToTimestamp(localTodayStr, sched.time);
-          const diffMs = schedTs !== null ? nowTs - schedTs : -1;
-          if (sched.time === currentTimeStr || (diffMs >= 0 && diffMs <= 30 * 60 * 1000)) {
-            // Check if already logged today
-            const alreadyLogged = currLogs.some(
-              log =>
-                log.medicationId === med.id &&
-                log.scheduledTime === sched.time &&
-                log.loggedAt.startsWith(localTodayStr)
-            );
-            if (!alreadyLogged) {
-              const medReminderKey = `med_${med.id}_${localTodayStr}_${sched.time}`;
-              if (remindedScheduleKeysRef.current.has(medReminderKey)) return;
-              remindedScheduleKeysRef.current.add(medReminderKey);
-
-              const subtitle = `Scheduled for ${sched.label || sched.time} (${med.dosage})${med.instructions ? `. ${med.instructions}` : ''}`;
-              const medNotifStyle = sched.notificationStyle || med.notificationStyle;
-              window.dispatchEvent(
-                new CustomEvent('jivanos_trigger_alarm', {
-                  detail: {
-                    id: `${medMode}-med-${med.id}-${sched.time}-${Date.now()}`,
-                    source: 'medication',
-                    title: med.name,
-                    subtitle,
-                    dueTime: sched.time,
-                    scheduledTime: sched.time,
-                    listIcon: '💊',
-                    listLabel: 'Medications',
-                    reminderType: medMode,
-                    notificationStyle: medNotifStyle,
-                    rawId: med.id,
-                  },
-                })
+        if (isMedicationRegularFrequencyDueOnDate(med, localTodayStr)) {
+          med.schedules.forEach(sched => {
+            if (sched.reminderType === 'none') return;
+            const schedMode: 'alarm' | 'notification' =
+              (sched.reminderType || med.reminderType) === 'alarm' ? 'alarm' : 'notification';
+            const schedTs = parseDateTimeToTimestamp(localTodayStr, sched.time);
+            const diffMs = schedTs !== null ? nowTs - schedTs : -1;
+            if (sched.time === currentTimeStr || (diffMs >= 0 && diffMs <= 30 * 60 * 1000)) {
+              const alreadyLogged = currLogs.some(
+                log =>
+                  log.medicationId === med.id &&
+                  log.scheduledTime === sched.time &&
+                  log.loggedAt.startsWith(localTodayStr) &&
+                  (log.status === 'taken' || log.status === 'skipped')
               );
+              if (!alreadyLogged) {
+                const medReminderKey = `med_${med.id}_${localTodayStr}_${sched.time}`;
+                if (remindedScheduleKeysRef.current.has(medReminderKey)) return;
+                remindedScheduleKeysRef.current.add(medReminderKey);
 
-              if (medMode === 'alarm') {
-                notificationService.notify(`🚨 Medication Due: ${med.name}`, {
-                  body: subtitle,
-                  sound: 'alarm',
-                  category: 'medication',
-                  entityId: med.id,
-                  scheduledTime: sched.time,
-                  tag: `alarm_med_${med.id}_${sched.time}`,
-                  isAlarm: true,
-                  notificationStyle: medNotifStyle,
-                  skipSound: true,
-                });
-              } else {
-                pushNotification(
-                  `💊 Medication Due: ${med.name}`,
-                  subtitle,
-                  'medication',
-                  {
-                    sound: 'pill',
+                const subtitle = `Scheduled for ${sched.label || sched.time} (${med.dosage})${med.instructions ? `. ${med.instructions}` : ''}`;
+                const medNotifStyle = sched.notificationStyle || med.notificationStyle;
+                window.dispatchEvent(
+                  new CustomEvent('jivanos_trigger_alarm', {
+                    detail: {
+                      id: `${schedMode}-med-${med.id}-${sched.time}-${Date.now()}`,
+                      source: 'medication',
+                      title: med.name,
+                      subtitle,
+                      dueTime: sched.time,
+                      scheduledTime: sched.time,
+                      listIcon: '💊',
+                      listLabel: 'Medications',
+                      reminderType: schedMode,
+                      notificationStyle: medNotifStyle,
+                      rawId: med.id,
+                    },
+                  })
+                );
+
+                if (schedMode === 'alarm') {
+                  notificationService.notify(`🚨 Medication Due: ${med.name}`, {
+                    body: subtitle,
+                    sound: 'alarm',
+                    category: 'medication',
                     entityId: med.id,
                     scheduledTime: sched.time,
-                    source: 'medication',
+                    tag: `alarm_med_${med.id}_${sched.time}`,
+                    isAlarm: true,
                     notificationStyle: medNotifStyle,
                     skipSound: true,
-                  }
-                );
+                  });
+                } else {
+                  pushNotification(
+                    `💊 Medication Due: ${med.name}`,
+                    subtitle,
+                    'medication',
+                    {
+                      sound: 'pill',
+                      entityId: med.id,
+                      scheduledTime: sched.time,
+                      source: 'medication',
+                      notificationStyle: medNotifStyle,
+                      skipSound: true,
+                    }
+                  );
+                }
               }
             }
-          }
-        });
+          });
+        }
 
         // Specific custom dates & times alerts (e.g., Nov 26, Nov 28, Nov 30 at 09:00)
         if (med.customDateTimes && med.customDateTimes.length > 0) {
@@ -2240,6 +2315,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             const cdtTs = parseDateTimeToTimestamp(cdt.date, cdt.time);
             const diffMs = cdtTs !== null ? nowTs - cdtTs : -1;
             if (cdt.date === localTodayStr && (cdt.time === currentTimeStr || (diffMs >= 0 && diffMs <= 30 * 60 * 1000))) {
+              const alreadyLogged = currLogs.some(
+                log =>
+                  log.medicationId === med.id &&
+                  log.scheduledTime === cdt.time &&
+                  log.loggedAt.startsWith(cdt.date) &&
+                  (log.status === 'taken' || log.status === 'skipped')
+              );
+              if (alreadyLogged) return;
               const medCustomKey = `med_custom_${med.id}_${cdt.date}_${cdt.time}_${cdt.id}`;
               if (remindedScheduleKeysRef.current.has(medCustomKey)) return;
               remindedScheduleKeysRef.current.add(medCustomKey);
@@ -2624,66 +2707,153 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         }
       });
 
-      // 4. Check Habits Reminders (Daily checks with 30m catch-up window)
+      // 4. Check Habits & Routines Reminders (shared due rules with 30m catch-up window)
+      const habitIdSet = new Set<string>();
       currHabits.forEach(habit => {
+        habitIdSet.add(habit.id);
         if (habit.archived) return;
-        if (!habit.reminderTime) return;
         if (!habit.reminderType || habit.reminderType === 'none') return;
         if (habit.completionHistory?.[localTodayStr]) return;
+        if (!isHabitScheduledForDate(habit, localTodayStr)) return;
 
-        const habitTs = parseDateTimeToTimestamp(localTodayStr, habit.reminderTime);
-        const diffMs = habitTs !== null ? nowTs - habitTs : -1;
-        const habitReminderKey = `habit_${habit.id}_${localTodayStr}_${habit.reminderTime}`;
-        if ((currentTimeStr === habit.reminderTime || (diffMs >= 0 && diffMs <= 30 * 60 * 1000)) && !remindedScheduleKeysRef.current.has(habitReminderKey)) {
-          remindedScheduleKeysRef.current.add(habitReminderKey);
-          const habitMode: 'alarm' | 'notification' = habit.reminderType === 'alarm' ? 'alarm' : 'notification';
-          const subtitle = `Scheduled at ${habit.reminderTime} • Keep your ${habit.currentStreak || 0}d streak going!`;
+        const habitTimes: string[] = [];
+        if (habit.reminderTime) habitTimes.push(habit.reminderTime);
+        if (Array.isArray(habit.reminderTimes)) {
+          habit.reminderTimes.forEach(t => {
+            if (t && !habitTimes.includes(t)) habitTimes.push(t);
+          });
+        }
+        if (habit.customDateTimes && habit.customDateTimes.length > 0) {
+          habit.customDateTimes.forEach(cdt => {
+            if (cdt.date === localTodayStr && cdt.time && !habitTimes.includes(cdt.time)) {
+              habitTimes.push(cdt.time);
+            }
+          });
+        }
 
-          window.dispatchEvent(
-            new CustomEvent('jivanos_trigger_alarm', {
-              detail: {
-                id: `${habitMode}-habit-${habit.id}-${Date.now()}`,
-                source: 'habit',
-                title: habit.name,
-                subtitle,
-                dueTime: habit.reminderTime,
-                listIcon: habit.icon || '🔥',
-                listLabel: 'Habits',
-                isRecurring: true,
-                reminderType: habitMode,
-                notificationStyle: habit.notificationStyle,
-                rawId: habit.id,
-              },
-            })
-          );
+        habitTimes.forEach(timeStr => {
+          const habitTs = parseDateTimeToTimestamp(localTodayStr, timeStr);
+          const diffMs = habitTs !== null ? nowTs - habitTs : -1;
+          const habitReminderKey = `habit_${habit.id}_${localTodayStr}_${timeStr}`;
+          if ((currentTimeStr === timeStr || (diffMs >= 0 && diffMs <= 30 * 60 * 1000)) && !remindedScheduleKeysRef.current.has(habitReminderKey)) {
+            remindedScheduleKeysRef.current.add(habitReminderKey);
+            const habitMode: 'alarm' | 'notification' = habit.reminderType === 'alarm' ? 'alarm' : 'notification';
+            const subtitle = `Scheduled at ${timeStr} • Keep your ${habit.currentStreak || 0}d streak going!`;
 
-          if (habitMode === 'alarm') {
-            notificationService.notify(`⏰ Habit Alarm: ${habit.name}`, {
-              body: subtitle,
-              sound: 'alarm',
-              category: 'habit',
-              entityId: habit.id,
-              tag: `alarm_habit_${habit.id}`,
-              isAlarm: true,
-              notificationStyle: habit.notificationStyle,
-              skipSound: true,
-            });
-          } else {
-            pushNotification(
-              `🔔 Habit Reminder: ${habit.name}`,
-              subtitle,
-              'habit',
-              {
-                sound: 'water',
+            window.dispatchEvent(
+              new CustomEvent('jivanos_trigger_alarm', {
+                detail: {
+                  id: `${habitMode}-habit-${habit.id}-${Date.now()}`,
+                  source: 'habit',
+                  title: habit.name,
+                  subtitle,
+                  dueTime: timeStr,
+                  listIcon: habit.icon || '🔥',
+                  listLabel: 'Habits',
+                  isRecurring: true,
+                  reminderType: habitMode,
+                  notificationStyle: habit.notificationStyle,
+                  rawId: habit.id,
+                },
+              })
+            );
+
+            if (habitMode === 'alarm') {
+              notificationService.notify(`⏰ Habit Alarm: ${habit.name}`, {
+                body: subtitle,
+                sound: 'alarm',
+                category: 'habit',
                 entityId: habit.id,
-                scheduledTime: habit.reminderTime,
-                source: 'habit',
+                tag: `alarm_habit_${habit.id}`,
+                isAlarm: true,
                 notificationStyle: habit.notificationStyle,
                 skipSound: true,
-              }
-            );
+              });
+            } else {
+              pushNotification(
+                `🔔 Habit Reminder: ${habit.name}`,
+                subtitle,
+                'habit',
+                {
+                  sound: 'water',
+                  entityId: habit.id,
+                  scheduledTime: timeStr,
+                  source: 'habit',
+                  notificationStyle: habit.notificationStyle,
+                  skipSound: true,
+                }
+              );
+            }
           }
-        }
+        });
+      });
+
+      currRoutines.forEach(routine => {
+        (routine.items || []).forEach(item => {
+          if (habitIdSet.has(item.id)) return;
+          if (item.archived || !item.reminderType || item.reminderType === 'none') return;
+          const isDoneToday =
+            Boolean(item.completionHistory?.[localTodayStr]) ||
+            (!item.completionHistory && Boolean(item.completed));
+          if (isDoneToday) return;
+          if (!isRoutineItemDueOnDate(item, localTodayStr)) return;
+          const rTime = item.reminderTime || item.scheduledTime;
+          if (!rTime) return;
+
+          const rTs = parseDateTimeToTimestamp(localTodayStr, rTime);
+          const diffMs = rTs !== null ? nowTs - rTs : -1;
+          const routineKey = `routine_${item.id}_${localTodayStr}_${rTime}`;
+          if ((currentTimeStr === rTime || (diffMs >= 0 && diffMs <= 30 * 60 * 1000)) && !remindedScheduleKeysRef.current.has(routineKey)) {
+            remindedScheduleKeysRef.current.add(routineKey);
+            const rMode: 'alarm' | 'notification' = item.reminderType === 'alarm' ? 'alarm' : 'notification';
+            const subtitle = `${routine.name} • Scheduled at ${rTime}`;
+
+            window.dispatchEvent(
+              new CustomEvent('jivanos_trigger_alarm', {
+                detail: {
+                  id: `${rMode}-routine-${item.id}-${Date.now()}`,
+                  source: 'habit',
+                  title: item.title,
+                  subtitle,
+                  dueTime: rTime,
+                  listIcon: item.icon || '🔥',
+                  listLabel: routine.name,
+                  isRecurring: true,
+                  reminderType: rMode,
+                  notificationStyle: item.notificationStyle,
+                  rawId: item.id,
+                },
+              })
+            );
+
+            if (rMode === 'alarm') {
+              notificationService.notify(`⏰ Routine Alarm: ${item.title}`, {
+                body: subtitle,
+                sound: 'alarm',
+                category: 'habit',
+                entityId: item.id,
+                tag: `alarm_routine_${item.id}`,
+                isAlarm: true,
+                notificationStyle: item.notificationStyle,
+                skipSound: true,
+              });
+            } else {
+              pushNotification(
+                `🔔 Routine Reminder: ${item.title}`,
+                subtitle,
+                'habit',
+                {
+                  sound: 'water',
+                  entityId: item.id,
+                  scheduledTime: rTime,
+                  source: 'habit',
+                  notificationStyle: item.notificationStyle,
+                  skipSound: true,
+                }
+              );
+            }
+          }
+        });
       });
 
       // 5. Check Bill reminders
@@ -2774,6 +2944,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     // Also re-check immediately when tab gains focus or screen turns on
     const handleVisibilityOrFocus = () => {
       soundEngine.resume();
+      runOpenCatchUpCheck();
       checkReminders();
     };
     window.addEventListener('visibilitychange', handleVisibilityOrFocus);

@@ -307,12 +307,146 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, 
 
           {activeSubTab === 'reminders' ? (
             <div className="space-y-4">
+              {/* Missed Reminders Catch-Up Section (Last 12h) */}
+              {(() => {
+                const missedUnread = unreadNotifications.filter(
+                  n => Boolean(n.isMissed) || n.id.startsWith('missed_')
+                );
+                if (missedUnread.length === 0) return null;
+                return (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                        Missed ({missedUnread.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          missedUnread.forEach(n => {
+                            markNotificationRead(n.id);
+                            dismissNotification(n.id);
+                          });
+                        }}
+                        className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        Dismiss missed
+                      </button>
+                    </div>
+                    <div className="space-y-[3px]">
+                      {missedUnread.map((notif, idx) => {
+                        const meta = getCategoryMeta(notif.category);
+                        const resolvedSource = notif.source || notif.category;
+                        const resolvedEntityId = notif.entityId || notif.taskId;
+                        const isActionable = Boolean(resolvedEntityId || resolvedSource === 'water');
+                        const actionConfig =
+                          resolvedSource === 'medication'
+                            ? { primaryAction: 'taken', primaryLabel: 'Taken', skipLabel: 'Skip Dose' }
+                            : resolvedSource === 'bill' || resolvedSource === 'bills'
+                              ? { primaryAction: 'paid', primaryLabel: 'Mark Paid', skipLabel: 'Skip' }
+                              : resolvedSource === 'water'
+                                ? { primaryAction: 'drink', primaryLabel: '+250 ml', skipLabel: 'Skip' }
+                                : { primaryAction: 'done', primaryLabel: 'Done', skipLabel: 'Skip' };
+
+                        const triggerMissedAction = (action: string) => {
+                          window.dispatchEvent(
+                            new CustomEvent('jivanos_notification_action', {
+                              detail: {
+                                action,
+                                entityId: resolvedEntityId,
+                                taskId: notif.taskId || resolvedEntityId,
+                                scheduledTime: notif.scheduledTime,
+                                category: resolvedSource,
+                              },
+                            })
+                          );
+                          markNotificationRead(notif.id);
+                          dismissNotification(notif.id);
+                        };
+
+                        return (
+                          <div
+                            key={notif.id}
+                            className={`${getPetalGroupRadiusClass(idx, missedUnread.length, true)} px-3 py-2.5 bg-amber-50/90 dark:bg-amber-950/30 border border-amber-300/80 dark:border-amber-800/60 space-y-2`}
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <PetalShapeBadge
+                                shape={meta.shape}
+                                sizeClass="w-7 h-7"
+                                fillClass={meta.fillClass}
+                                strokeClass={meta.strokeClass}
+                              >
+                                {meta.icon}
+                              </PetalShapeBadge>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[9.5px] font-extrabold uppercase shrink-0">
+                                      Missed
+                                    </span>
+                                    <span className="text-[12px] font-extrabold text-slate-900 dark:text-white truncate">
+                                      {notif.title}
+                                    </span>
+                                  </div>
+                                  <span className="text-[9.5px] text-slate-500 dark:text-zinc-400 shrink-0 tabular-nums">
+                                    {formatTimestamp(notif.timestamp)}
+                                  </span>
+                                </div>
+                                {notif.body && (
+                                  <p className="text-[11px] text-slate-600 dark:text-zinc-400 truncate mt-0.5">
+                                    {notif.body}
+                                  </p>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  markNotificationRead(notif.id);
+                                  dismissNotification(notif.id);
+                                }}
+                                className="min-w-[44px] min-h-[44px] rounded-full bg-white/80 dark:bg-zinc-800 hover:bg-amber-100 text-slate-600 dark:text-zinc-300 flex items-center justify-center shrink-0 transition cursor-pointer"
+                                title="Mark read"
+                              >
+                                <Check className="w-4 h-4 stroke-[2.5]" />
+                              </button>
+                            </div>
+
+                            {isActionable && (
+                              <div className="flex items-center gap-2 pl-9 flex-wrap">
+                                <button
+                                  type="button"
+                                  onClick={() => triggerMissedAction(actionConfig.primaryAction)}
+                                  className="min-h-[44px] px-3 py-1.5 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition active:scale-95 cursor-pointer"
+                                >
+                                  {actionConfig.primaryLabel}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => triggerMissedAction('skip')}
+                                  className="min-h-[44px] px-3 py-1.5 rounded-full bg-white dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 text-xs font-bold transition active:scale-95 cursor-pointer"
+                                >
+                                  {actionConfig.skipLabel}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Unread Notifications Section (Controls the Bell Red Dot) */}
-              {unreadNotifications.length > 0 && (
+              {(() => {
+                const regularUnread = unreadNotifications.filter(
+                  n => !n.isMissed && !n.id.startsWith('missed_')
+                );
+                if (regularUnread.length === 0) return null;
+                return (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between px-1">
                     <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-400">
-                      Unread ({unreadNotifications.length})
+                      Unread ({regularUnread.length})
                     </span>
                     <button
                       type="button"
@@ -323,7 +457,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, 
                     </button>
                   </div>
                   <div className="space-y-[3px]">
-                    {unreadNotifications.map((notif, idx) => {
+                    {regularUnread.map((notif, idx) => {
                       const meta = getCategoryMeta(notif.category);
                       const resolvedSource = notif.source || notif.category;
                       const resolvedEntityId = notif.entityId || notif.taskId;
@@ -429,7 +563,8 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, 
                     })}
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {/* Compact Hydration Quick Card */}
               <div className="px-3 py-2.5 rounded-[20px] bg-cyan-50/90 dark:bg-cyan-950/35 border border-cyan-200/80 dark:border-cyan-800/50 flex items-center justify-between gap-2.5">
@@ -858,9 +993,16 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, 
                                   </PetalShapeBadge>
                                   <div className="min-w-0 flex-1">
                                     <div className="flex items-center justify-between gap-2">
-                                      <h5 className="font-bold text-slate-900 dark:text-white truncate text-[11.5px] leading-tight">
-                                        {notif.title}
-                                      </h5>
+                                      <div className="flex items-center gap-1.5 min-w-0">
+                                        {(notif.isMissed || notif.id.startsWith('missed_')) && (
+                                          <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[9px] font-extrabold uppercase shrink-0">
+                                            Missed
+                                          </span>
+                                        )}
+                                        <h5 className="font-bold text-slate-900 dark:text-white truncate text-[11.5px] leading-tight">
+                                          {notif.title}
+                                        </h5>
+                                      </div>
                                       <span className="text-[9.5px] text-slate-400 dark:text-zinc-500 shrink-0 tabular-nums">
                                         {formatTimestamp(notif.timestamp)}
                                       </span>

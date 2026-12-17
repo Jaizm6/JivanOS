@@ -6,7 +6,11 @@ import {
   soundEngine,
 } from '../../utils/audio';
 import { haptics } from '../../utils/haptics';
-import { notificationService } from '../../utils/notifications';
+import {
+  notificationService,
+  ScheduledOneMinuteTestInfo,
+  NativeReminderFireDiag,
+} from '../../utils/notifications';
 import { M3Switch } from '../common/PetalExpressive';
 
 interface NotificationsSettingsSectionProps {
@@ -31,6 +35,32 @@ export const NotificationsSettingsSection: React.FC<NotificationsSettingsSection
     if (notificationService.isNativePlatform()) return 'checking';
     return typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'default';
   });
+  const [oneMinTest, setOneMinTest] = useState<ScheduledOneMinuteTestInfo | null>(null);
+  const [oneMinFireDiag, setOneMinFireDiag] = useState<NativeReminderFireDiag | null>(null);
+  const [oneMinSecLeft, setOneMinSecLeft] = useState<number>(0);
+
+  useEffect(() => {
+    if (!oneMinTest) return;
+    let active = true;
+    const poll = async () => {
+      const rem = Math.max(0, Math.ceil((oneMinTest.targetTs - Date.now()) / 1000));
+      if (active) setOneMinSecLeft(rem);
+      const fire = await notificationService.getTestReminderFireStatus(
+        oneMinTest.numericId,
+        oneMinTest.targetTs
+      );
+      if (fire && active) {
+        setOneMinFireDiag(fire);
+        console.info('[JivanOS Test Reminder] Verified fire', fire);
+      }
+    };
+    poll();
+    const timer = setInterval(poll, 1000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [oneMinTest]);
 
   useEffect(() => {
     let active = true;
@@ -240,6 +270,47 @@ export const NotificationsSettingsSection: React.FC<NotificationsSettingsSection
             <ChevronRight className="w-4 h-4 text-slate-300 dark:text-zinc-600" />
           </div>
         </button>
+
+        <div className="mx-4 border-t border-slate-100 dark:border-zinc-800/80" />
+
+        {/* 1-Minute Real Scheduler Test */}
+        <div className="px-4 py-3 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[15px] font-medium text-slate-900 dark:text-zinc-100">
+                1-minute reliability test
+              </div>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
+                Schedules through exact native/web sync and reports actual firing delay.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                setOneMinFireDiag(null);
+                const info = await notificationService.scheduleOneMinuteTestReminder(60_000);
+                setOneMinTest(info);
+                setOneMinSecLeft(60);
+              }}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#4F46E5] hover:bg-indigo-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+            >
+              Send test reminder in 1 minute
+            </button>
+          </div>
+          {oneMinTest && (
+            <div className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 text-xs text-slate-700 dark:text-zinc-200 tabular-nums">
+              {oneMinFireDiag ? (
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                  Fired at {new Date(oneMinFireDiag.firedAt).toLocaleTimeString()} · delay {oneMinFireDiag.delaySec >= 0 ? `+${oneMinFireDiag.delaySec}` : oneMinFireDiag.delaySec}s ({oneMinFireDiag.method})
+                </span>
+              ) : (
+                <span>
+                  Scheduled for {new Date(oneMinTest.targetTs).toLocaleTimeString()} ({oneMinSecLeft}s remaining · {oneMinTest.viaNative ? 'native' : 'web'} sync)
+                </span>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Group 3: Hydration Reminders */}

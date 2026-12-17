@@ -12,7 +12,12 @@ import {
   Sparkles,
   PictureInPicture2,
 } from 'lucide-react';
-import { notificationService, NotificationPermissionStatus } from '../../utils/notifications';
+import {
+  notificationService,
+  NotificationPermissionStatus,
+  ScheduledOneMinuteTestInfo,
+  NativeReminderFireDiag,
+} from '../../utils/notifications';
 import {
   soundEngine,
   AlarmToneType,
@@ -66,6 +71,9 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
   const [stackExpandBehavior, setStackExpandBehavior] = useState<'expanded' | 'collapsed'>(soundEngine.getStackExpandBehavior());
   const [testStatus, setTestStatus] = useState<string | null>(null);
   const [isTesting, setIsTesting] = useState(false);
+  const [oneMinTest, setOneMinTest] = useState<ScheduledOneMinuteTestInfo | null>(null);
+  const [oneMinFireDiag, setOneMinFireDiag] = useState<NativeReminderFireDiag | null>(null);
+  const [oneMinSecLeft, setOneMinSecLeft] = useState<number>(0);
   const [alarmCategoryFilter, setAlarmCategoryFilter] = useState<'all' | 'ticktick' | 'tickit'>('all');
 
   useEffect(() => {
@@ -113,6 +121,29 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
       document.removeEventListener('visibilitychange', onReturn);
     };
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !oneMinTest) return;
+    let active = true;
+    const poll = async () => {
+      const rem = Math.max(0, Math.ceil((oneMinTest.targetTs - Date.now()) / 1000));
+      if (active) setOneMinSecLeft(rem);
+      const fire = await notificationService.getTestReminderFireStatus(
+        oneMinTest.numericId,
+        oneMinTest.targetTs
+      );
+      if (fire && active) {
+        setOneMinFireDiag(fire);
+        console.info('[JivanOS Test Reminder] Verified fire', fire);
+      }
+    };
+    poll();
+    const timer = setInterval(poll, 1000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [isOpen, oneMinTest]);
 
   if (!isOpen) return null;
 
@@ -251,6 +282,21 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
       setTestStatus('Error triggering test alert.');
     } finally {
       setIsTesting(false);
+    }
+  };
+
+  const handleScheduleOneMinuteTest = async () => {
+    try {
+      setOneMinFireDiag(null);
+      const info = await notificationService.scheduleOneMinuteTestReminder(60_000);
+      setOneMinTest(info);
+      setOneMinSecLeft(60);
+      const dueStr = new Date(info.targetTs).toLocaleTimeString();
+      setTestStatus(
+        `⏱ 1-minute test scheduled via ${info.viaNative ? 'native exact alarm' : 'web timer'} for ${dueStr}.`
+      );
+    } catch {
+      setTestStatus('Unable to schedule 1-minute test reminder.');
     }
   };
 
@@ -944,6 +990,45 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
               and HTML5 audio synthesis. Reminders trigger accurately down to the exact second even when
               tabs are backgrounded.
             </p>
+          </div>
+
+          {/* 1-Minute Real Scheduler Test */}
+          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-900 dark:text-white">
+                  End-to-End Scheduler Test
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Schedules a +60s reminder through the exact native/web sync path and logs delivery delay.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleScheduleOneMinuteTest}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+              >
+                Send test reminder in 1 minute
+              </button>
+            </div>
+            {oneMinTest && (
+              <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-[11px] text-slate-700 dark:text-slate-200 space-y-0.5 tabular-nums">
+                {oneMinFireDiag ? (
+                  <>
+                    <div className="font-bold text-emerald-600 dark:text-emerald-400">
+                      Fired at {new Date(oneMinFireDiag.firedAt).toLocaleTimeString()} (delay: {oneMinFireDiag.delaySec >= 0 ? `+${oneMinFireDiag.delaySec}` : oneMinFireDiag.delaySec}s · {oneMinFireDiag.method})
+                    </div>
+                    <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                      Scheduled target: {new Date(oneMinTest.targetTs).toLocaleTimeString()}
+                    </div>
+                  </>
+                ) : (
+                  <div>
+                    Waiting for {new Date(oneMinTest.targetTs).toLocaleTimeString()} ({oneMinSecLeft}s left · {oneMinTest.viaNative ? 'native' : 'web'} sync)
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Test Status Feedback */}

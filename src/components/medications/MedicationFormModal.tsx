@@ -33,8 +33,13 @@ import {
   NotificationStyleSelector,
 } from '../common/FormPrimitives';
 import { getPetalGroupRadiusClass } from '../common/PetalExpressive';
+import {
+  computeDefaultMinDoseGapMinutes,
+  formatMinutesCompact,
+} from '../../utils/medicationSchedule';
+import { formatLocalDate } from '../../utils/date';
 
-const getTodayStr = () => new Date().toISOString().split('T')[0];
+const getTodayStr = () => formatLocalDate(new Date());
 
 const MED_PRESETS: {
   name: string;
@@ -114,6 +119,9 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   const [notificationStyle, setNotificationStyle] = useState<NotificationDisplayStyle>(
     'normal_panel'
   );
+  const [repeatUntilTaken, setRepeatUntilTaken] = useState<boolean>(false);
+  const [repeatIntervalMinutes, setRepeatIntervalMinutes] = useState<5 | 10 | 15>(10);
+  const [minDoseGapInput, setMinDoseGapInput] = useState<string>('');
 
   const [activePopup, setActivePopup] = useState<
     null | 'styling' | 'dosage' | 'frequency' | 'schedule' | 'inventory'
@@ -142,6 +150,19 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       setEndDate(editingMed.endDate || '');
       setReminderType(editingMed.reminderType || 'notification');
       setNotificationStyle(editingMed.notificationStyle || 'normal_panel');
+      setRepeatUntilTaken(Boolean(editingMed.repeatUntilTaken));
+      setRepeatIntervalMinutes(
+        editingMed.repeatIntervalMinutes === 5 ||
+          editingMed.repeatIntervalMinutes === 15 ||
+          editingMed.repeatIntervalMinutes === 10
+          ? editingMed.repeatIntervalMinutes
+          : 10
+      );
+      setMinDoseGapInput(
+        typeof editingMed.minDoseGapMinutes === 'number' && Number.isFinite(editingMed.minDoseGapMinutes)
+          ? String(editingMed.minDoseGapMinutes)
+          : ''
+      );
     } else {
       setName('');
       setDosage('1 tablet');
@@ -158,6 +179,9 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       setEndDate('');
       setReminderType('notification');
       setNotificationStyle('normal_panel');
+      setRepeatUntilTaken(false);
+      setRepeatIntervalMinutes(10);
+      setMinDoseGapInput('');
     }
     setActivePopup(null);
     setConfirmDelete(false);
@@ -200,6 +224,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       notificationStyle,
     }));
 
+    const parsedGap = minDoseGapInput.trim() === '' ? undefined : Math.max(0, Math.round(Number(minDoseGapInput)));
     const payload = {
       name: name.trim(),
       dosage: dosage.trim() || '1 dose',
@@ -217,6 +242,9 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       active: editingMed ? editingMed.active : true,
       reminderType,
       notificationStyle,
+      repeatUntilTaken,
+      repeatIntervalMinutes: repeatUntilTaken ? repeatIntervalMinutes : undefined,
+      minDoseGapMinutes: parsedGap !== undefined && Number.isFinite(parsedGap) ? parsedGap : undefined,
     };
 
     if (editingMed) {
@@ -930,6 +958,90 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                 ))}
               </div>
             )}
+          </div>
+
+          {reminderType !== 'none' && (
+            <div className="p-3 rounded-[16px] bg-[#f3f5fa] dark:bg-[#111116] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                    Persistent Reminder (Opt-in)
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Remind again up to 3 times until taken or skipped
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={repeatUntilTaken}
+                  onClick={() => setRepeatUntilTaken(prev => !prev)}
+                  className={`min-h-[44px] min-w-[68px] px-3 rounded-full text-xs font-bold transition-colors cursor-pointer shrink-0 ${
+                    repeatUntilTaken
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-white dark:bg-[#1b1b22] text-zinc-600 dark:text-zinc-400 ring-1 ring-black/10 dark:ring-white/10'
+                  }`}
+                >
+                  {repeatUntilTaken ? 'On' : 'Off'}
+                </button>
+              </div>
+
+              {repeatUntilTaken && (
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
+                    Repeat every
+                  </span>
+                  <div className="inline-flex items-center gap-1.5">
+                    {([5, 10, 15] as const).map(mins => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => setRepeatIntervalMinutes(mins)}
+                        className={`min-h-[44px] min-w-[52px] px-3 rounded-full text-xs font-bold tabular-nums transition-colors cursor-pointer ${
+                          repeatIntervalMinutes === mins
+                            ? 'bg-amber-500 text-white'
+                            : 'bg-white dark:bg-[#1b1b22] text-zinc-700 dark:text-zinc-300'
+                        }`}
+                      >
+                        {mins}m
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Dose Spacing Guard Setting */}
+          <div className="p-3 rounded-[16px] bg-[#f3f5fa] dark:bg-[#111116] space-y-1.5">
+            {(() => {
+              const defaultGap = computeDefaultMinDoseGapMinutes({ frequency, schedules });
+              return (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="med-min-dose-gap"
+                      className="text-xs font-bold text-zinc-900 dark:text-zinc-100"
+                    >
+                      Minimum Dose Spacing (mins)
+                    </label>
+                    <input
+                      id="med-min-dose-gap"
+                      type="number"
+                      min={0}
+                      max={10080}
+                      value={minDoseGapInput}
+                      onChange={e => setMinDoseGapInput(e.target.value)}
+                      placeholder={`Auto (${defaultGap}m)`}
+                      className="w-28 min-h-[44px] px-3 py-1.5 rounded-[12px] bg-white dark:bg-[#18181e] text-xs font-mono font-bold text-zinc-900 dark:text-white outline-none text-right tabular-nums"
+                    />
+                  </div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Warns before logging another dose too soon. Default: {formatMinutesCompact(defaultGap)} (half scheduled interval). Set 0 to disable.
+                  </p>
+                </>
+              );
+            })()}
           </div>
         </div>
       </UnifiedSubModal>

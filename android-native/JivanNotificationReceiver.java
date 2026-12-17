@@ -38,11 +38,14 @@ import androidx.core.app.NotificationManagerCompat;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -410,6 +413,12 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
             return;
         }
 
+        if ("medication".equalsIgnoreCase(category)
+                && ("taken".equals(actionId) || "skip".equals(actionId))
+                && !TextUtils.isEmpty(entityId)) {
+            cancelMedicationAgainAlarms(context, nm, entityId, scheduledTime);
+        }
+
         // If user tapped Snooze, schedule an exact native follow-up alarm directly in Android AlarmManager
         // so it works even if JivanOS is never opened
         if (actionId.startsWith("snooze_")) {
@@ -453,6 +462,99 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
 
         // Also notify live WebView immediately if JivanOS is currently in memory
         JivanSystemNotificationsPlugin.notifyLiveBridgeIfActive(actionId, entityId, category, scheduledTime);
+    }
+
+    public static int hashReminderIdToInt32(String input) {
+        if (input == null) return 1;
+        int hash = 0;
+        for (int i = 0; i < input.length(); i++) {
+            hash = (hash << 5) - hash + (int) input.charAt(i);
+        }
+        int positive = (int) (Math.abs((long) hash) % 2000000000L);
+        return positive == 0 ? 1 : positive;
+    }
+
+    private static void cancelMedicationAgainAlarms(
+            Context context,
+            NotificationManager nm,
+            String entityId,
+            String scheduledTime
+    ) {
+        if (context == null || TextUtils.isEmpty(entityId)) return;
+        try {
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            Calendar cal = Calendar.getInstance();
+            String todayStr = sdf.format(cal.getTime());
+            cal.add(Calendar.DAY_OF_YEAR, -1);
+            String yesterdayStr = sdf.format(cal.getTime());
+
+            Set<Integer> cancelIds = new HashSet<>();
+            String safeTime = scheduledTime != null ? scheduledTime : "";
+            String[] dates = new String[]{todayStr, yesterdayStr};
+            for (String dateStr : dates) {
+                String baseKey = "med_" + entityId + "_" + dateStr + "_" + safeTime;
+                cancelIds.add(hashReminderIdToInt32(baseKey));
+                for (int k = 1; k <= 3; k++) {
+                    cancelIds.add(hashReminderIdToInt32(baseKey + "_again" + k));
+                }
+            }
+
+            long nowMs = System.currentTimeMillis();
+            long cutoffFutureMs = nowMs + (2L * 60L * 60L * 1000L);
+            synchronized (STORE_LOCK) {
+                SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                String storedRaw = prefs.getString(KEY_STORED_REMINDERS, "[]");
+                String idsRaw = prefs.getString(KEY_SCHEDULED_IDS, "[]");
+                JSONArray storedArr = new JSONArray(storedRaw);
+                JSONArray nextStored = new JSONArray();
+
+                for (int i = 0; i < storedArr.length(); i++) {
+                    JSONObject obj = storedArr.optJSONObject(i);
+                    if (obj == null) continue;
+                    int id = obj.optInt("id", 0);
+                    String recCat = obj.optString("category", "");
+                    String recEntity = obj.optString("entityId", "");
+                    String recTime = obj.optString("scheduledTime", "");
+                    long targetTs = obj.optLong("targetTs", 0L);
+
+                    boolean timeMatches = TextUtils.isEmpty(safeTime) || TextUtils.isEmpty(recTime) || safeTime.equals(recTime);
+                    boolean isMatchingMedDose =
+                            "medication".equalsIgnoreCase(recCat) &&
+                            entityId.equals(recEntity) &&
+                            timeMatches &&
+                            targetTs <= cutoffFutureMs;
+
+                    if (cancelIds.contains(id) || isMatchingMedDose) {
+                        if (id != 0) cancelIds.add(id);
+                    } else {
+                        nextStored.put(obj);
+                    }
+                }
+
+                JSONArray prevIds = new JSONArray(idsRaw);
+                JSONArray nextIds = new JSONArray();
+                for (int i = 0; i < prevIds.length(); i++) {
+                    int id = prevIds.optInt(i, 0);
+                    if (id != 0 && !cancelIds.contains(id)) {
+                        nextIds.put(id);
+                    }
+                }
+
+                prefs.edit()
+                        .putString(KEY_STORED_REMINDERS, nextStored.toString())
+                        .putString(KEY_SCHEDULED_IDS, nextIds.toString())
+                        .apply();
+            }
+
+            for (Integer id : cancelIds) {
+                if (id == null || id == 0) continue;
+                cancelNativeReminder(context, id);
+                if (nm != null) {
+                    nm.cancel(id);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     public static boolean canScheduleExactAlarms(Context context) {

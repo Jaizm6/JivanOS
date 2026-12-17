@@ -46,7 +46,11 @@ import {
   getPetalGroupRadiusClass,
   SmoothCollapse,
 } from '../common/PetalExpressive';
-import { isHabitScheduledForDate, getHabitFrequencyLabel } from '../../utils/habitSchedule';
+import {
+  isHabitScheduledForDate,
+  isRoutineItemDueOnDate,
+  getHabitFrequencyLabel,
+} from '../../utils/habitSchedule';
 import { formatLocalDate } from '../../utils/date';
 import { haptics } from '../../utils/haptics';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -255,6 +259,7 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
     return routines.map(routine => {
       const itemHabits = routine.items.map(item => ({
         habit: resolveHabitForItem(item, routine),
+        rawItem: item as RoutineItem | null,
         inRoutineItems: true,
         linkedHabitExists: habits.some(
           h => h.id === item.id || h.name.toLowerCase().trim() === item.title.toLowerCase().trim()
@@ -272,6 +277,7 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
         )
         .map(h => ({
           habit: h,
+          rawItem: null as RoutineItem | null,
           inRoutineItems: false,
           linkedHabitExists: true,
         }));
@@ -311,9 +317,17 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
           ? `${scheduledTimes[0]}–${scheduledTimes[scheduledTimes.length - 1]}`
           : scheduledTimes[0] || '';
 
-      const nextUpEntry = combined.find(
-        e => !e.habit.completionHistory?.[selectedDateStr] && isHabitScheduledForDate(e.habit, selectedDateStr)
-      );
+      const nextUpEntry = combined.find(e => {
+        if (e.habit.completionHistory?.[selectedDateStr]) return false;
+        if (e.rawItem) {
+          return isRoutineItemDueOnDate(
+            e.rawItem,
+            selectedDateStr,
+            e.linkedHabitExists ? e.habit : undefined
+          );
+        }
+        return isHabitScheduledForDate(e.habit, selectedDateStr);
+      });
 
       return {
         routine,
@@ -753,7 +767,13 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                         session.activeId === habit.id ||
                         (sessions && sessions.some(s => s.activeId === habit.id));
                       const isNextUp = nextUpId === habit.id && !isCheckedOnDate;
-                      const isScheduled = isHabitScheduledForDate(habit, selectedDateStr);
+                      const isScheduled = entry.rawItem
+                        ? isRoutineItemDueOnDate(
+                            entry.rawItem,
+                            selectedDateStr,
+                            entry.linkedHabitExists ? habit : undefined
+                          )
+                        : isHabitScheduledForDate(habit, selectedDateStr);
                       const freqLabel = getHabitFrequencyLabel(habit);
                       const hasSubSteps = Boolean(habit.subSteps && habit.subSteps.length > 0);
                       const completedSubCount = habit.subSteps

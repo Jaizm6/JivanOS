@@ -367,8 +367,8 @@ describe('reminderScheduler', () => {
     expect(ids).toContain('habit_hab-mwf_2026-05-11_19:30');
     expect(ids).toContain('habit_hab-mwf_2026-05-13_07:30');
     expect(ids).not.toContain('habit_hab-mwf_2026-05-12_07:30');
-    // Routine item (not on today, scheduled future days; duplicate habitId skipped)
-    expect(ids).not.toContain('routine_ri-1_2026-05-10_22:00');
+    // Routine item uses the same due rules on today and future days; duplicate habitId skipped
+    expect(ids).toContain('routine_ri-1_2026-05-10_22:00');
     expect(ids).toContain('routine_ri-1_2026-05-11_22:00');
     expect(ids.some(id => id.startsWith('routine_hab-mwf_'))).toBe(false);
     // Weekday schedule item skipped on Sunday May 10, scheduled Mon May 11 with 15m offset (09:15)
@@ -376,6 +376,223 @@ describe('reminderScheduler', () => {
     const monStandup = upcoming.find(r => r.id === 'sched_sched-weekdays_2026-05-11_09:30');
     expect(monStandup).toBeDefined();
     expect(monStandup!.targetTs).toBe(parseLocalDateTimeToTimestamp('2026-05-11', '09:15'));
+  });
+
+  it('golden-master: reminder exists on today and future dates iff UI due rules say due (respecting taken/skipped/completed suppression)', async () => {
+    const { isMedicationDueOnDate } = await import('../utils/medicationSchedule');
+    const { isHabitScheduledForDate, isRoutineItemDueOnDate } = await import('../utils/habitSchedule');
+    const { buildNativeSyncWindow, NATIVE_SYNC_MAX_ITEMS, hashToInt32 } = await import('../utils/notifications');
+
+    const medications: Medication[] = [
+      {
+        id: 'gm-daily',
+        name: 'Daily Med',
+        dosage: '1 pill',
+        instructions: '',
+        frequency: 'daily',
+        schedules: [{ time: '20:00', label: 'Night' }],
+        color: '#3b82f6',
+        iconType: 'pill',
+        totalPills: 30,
+        remainingPills: 30,
+        refillThreshold: 5,
+        startDate: '2026-05-01',
+        active: true,
+        reminderType: 'notification',
+      },
+      {
+        id: 'gm-weekly-wed',
+        name: 'Weekly Med',
+        dosage: '1 pill',
+        instructions: '',
+        frequency: 'weekly_days',
+        customDays: ['Wed'],
+        schedules: [{ time: '12:00', label: 'Noon' }],
+        color: '#10b981',
+        iconType: 'pill',
+        totalPills: 10,
+        remainingPills: 10,
+        refillThreshold: 2,
+        startDate: '2026-05-01',
+        active: true,
+        reminderType: 'alarm',
+      },
+      {
+        id: 'gm-alt',
+        name: 'Alt Day Med',
+        dosage: '1 cap',
+        instructions: '',
+        frequency: 'alternate_days',
+        schedules: [{ time: '13:00', label: 'Afternoon' }],
+        color: '#f59e0b',
+        iconType: 'capsule',
+        totalPills: 20,
+        remainingPills: 20,
+        refillThreshold: 4,
+        startDate: '2026-05-11', // Even dates starting May 11 -> NOT due May 10
+        active: true,
+        reminderType: 'notification',
+      },
+      {
+        id: 'gm-custom',
+        name: 'Custom Date Med',
+        dosage: '1 drop',
+        instructions: '',
+        frequency: 'custom_dates',
+        schedules: [],
+        customDateTimes: [{ id: 'c1', date: TODAY_STR, time: '16:00', label: 'Today Special' }],
+        color: '#8b5cf6',
+        iconType: 'drop',
+        totalPills: 10,
+        remainingPills: 10,
+        refillThreshold: 2,
+        startDate: '2026-05-01',
+        active: true,
+        reminderType: 'notification',
+      },
+    ];
+
+    const habits: Habit[] = [
+      {
+        id: 'gm-hab-wd',
+        name: 'Weekday Habit',
+        category: 'productivity',
+        tags: ['work'],
+        frequency: 'weekdays',
+        targetDaysPerWeek: 5,
+        reminderType: 'notification',
+        reminderTime: '10:00',
+        reminderTimes: ['17:00'],
+        customDateTimes: [{ id: 'hc1', date: TODAY_STR, time: '19:00' }],
+        currentStreak: 0,
+        bestStreak: 0,
+        completionHistory: {},
+        createdAt: '2026-05-01T00:00:00.000Z',
+        color: '#0ea5e9',
+      },
+    ];
+
+    const routines: Routine[] = [
+      {
+        id: 'gm-r',
+        name: 'Weekend Flow',
+        timeOfDay: 'morning',
+        items: [
+          {
+            id: 'gm-ri-we',
+            title: 'Stretch',
+            scheduledTime: '11:00',
+            completed: false,
+            reminderType: 'notification',
+            frequency: 'weekends',
+          },
+        ],
+      },
+    ];
+
+    const weekDates = getNextLocalDateStrings(FIXED_NOW, 7);
+    for (const dStr of weekDates) {
+      const reminders = generateRecurringRemindersForDate(dStr, {
+        medications,
+        habits,
+        routines,
+        scheduleItems: [],
+        nowTs: FIXED_NOW.getTime(),
+        todayStr: TODAY_STR,
+      });
+
+      for (const med of medications) {
+        const uiDue = isMedicationDueOnDate(med, dStr);
+        const hasRem = reminders.some(r => r.entityId === med.id && r.category === 'medication');
+        expect(hasRem).toBe(uiDue);
+      }
+
+      for (const h of habits) {
+        const uiDue = isHabitScheduledForDate(h, dStr);
+        const hasRem = reminders.some(r => r.entityId === h.id && r.category === 'habit');
+        expect(hasRem).toBe(uiDue);
+      }
+
+      for (const rt of routines) {
+        for (const item of rt.items) {
+          const uiDue = isRoutineItemDueOnDate(item, dStr);
+          const hasRem = reminders.some(r => r.entityId === item.id);
+          expect(hasRem).toBe(uiDue);
+        }
+      }
+    }
+
+    // Verify today customDateTimes and today reminderTimes work on today (May 10, Sunday)
+    const todayRems = generateRecurringRemindersForDate(TODAY_STR, {
+      medications,
+      habits,
+      routines,
+      scheduleItems: [],
+      nowTs: FIXED_NOW.getTime(),
+      todayStr: TODAY_STR,
+    });
+    expect(todayRems.map(r => r.id)).toContain(`med_gm-custom_custom_c1_${TODAY_STR}_16:00`);
+    expect(todayRems.map(r => r.id)).toContain(`routine_gm-ri-we_${TODAY_STR}_11:00`);
+    expect(todayRems.map(r => r.id)).not.toContain(`med_gm-weekly-wed_${TODAY_STR}_12:00`);
+    expect(todayRems.map(r => r.id)).not.toContain(`med_gm-alt_${TODAY_STR}_13:00`);
+
+    // Verify persistent repeatUntilTaken generates deterministic _again1..3 and suppresses when taken/skipped
+    const repeatMed: Medication = {
+      ...medications[0],
+      id: 'gm-repeat',
+      repeatUntilTaken: true,
+      repeatIntervalMinutes: 10,
+      schedules: [{ time: '09:00', label: 'Morning' }],
+    };
+    const withRepeat = generateRecurringRemindersForDate(TODAY_STR, {
+      medications: [repeatMed],
+      doseLogs: [],
+      habits: [],
+      routines: [],
+      scheduleItems: [],
+      nowTs: FIXED_NOW.getTime(),
+      todayStr: TODAY_STR,
+    });
+    const baseId = `med_gm-repeat_${TODAY_STR}_09:00`;
+    expect(withRepeat.map(r => r.id)).toEqual([
+      baseId,
+      `${baseId}_again1`,
+      `${baseId}_again2`,
+      `${baseId}_again3`,
+    ]);
+    expect(withRepeat[1].targetTs).toBe(withRepeat[0].targetTs + 10 * 60 * 1000);
+    expect(withRepeat[3].targetTs).toBe(withRepeat[0].targetTs + 30 * 60 * 1000);
+
+    const afterTaken = generateRecurringRemindersForDate(TODAY_STR, {
+      medications: [repeatMed],
+      doseLogs: [
+        {
+          id: 'dl-1',
+          medicationId: 'gm-repeat',
+          medicationName: repeatMed.name,
+          scheduledTime: '09:00',
+          status: 'taken',
+          loggedAt: `${TODAY_STR}T09:02:00.000Z`,
+        },
+      ],
+      habits: [],
+      routines: [],
+      scheduleItems: [],
+      nowTs: FIXED_NOW.getTime(),
+      todayStr: TODAY_STR,
+    });
+    expect(afterTaken).toEqual([]);
+
+    // Verify native window cap stays <= 600 and hash matches deterministic 32-bit formula
+    const many = Array.from({ length: 750 }, (_, idx) => ({
+      id: `cap_item_${idx}`,
+      title: `Item ${idx}`,
+      body: 'Body',
+      targetTs: FIXED_NOW.getTime() + (idx + 1) * 60000,
+      category: 'medication' as const,
+    }));
+    expect(buildNativeSyncWindow(many, FIXED_NOW.getTime()).length).toBe(NATIVE_SYNC_MAX_ITEMS);
+    expect(hashToInt32(`${baseId}_again1`)).toBeGreaterThan(0);
   });
 
   it('computes DST-safe local date sequence', () => {

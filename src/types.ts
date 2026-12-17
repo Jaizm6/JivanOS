@@ -237,6 +237,9 @@ export interface Medication {
   reminderType?: ReminderType;
   notificationStyle?: NotificationDisplayStyle;
   customDateTimes?: MedicationCustomDateTime[];
+  repeatUntilTaken?: boolean;
+  repeatIntervalMinutes?: 5 | 10 | 15;
+  minDoseGapMinutes?: number;
   updatedAt?: string;
 }
 
@@ -762,6 +765,7 @@ export interface AppNotification {
   entityId?: string;
   source?: 'task' | 'medication' | 'bill' | 'habit' | 'schedule' | 'water' | 'quote';
   priority?: 'low' | 'medium' | 'high';
+  isMissed?: boolean;
 }
 
 export interface AlarmHistoryItem {

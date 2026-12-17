@@ -15,6 +15,10 @@ import {
 import { ReminderType } from '../../types';
 import { parseLocalDate, formatLocalDate, formatOSDate } from '../../utils/date';
 import { soundEngine } from '../../utils/audio';
+import {
+  isMedicationDueOnDate,
+  isMedicationRegularFrequencyDueOnDate,
+} from '../../utils/medicationSchedule';
 
 export interface ReminderCalendarItem {
   id: string;
@@ -82,54 +86,53 @@ export function checkIsReminderDate(
 
   // 1. MEDICATION
   if (item.type === 'medication') {
-    // Check specific custom dates first
-    if (item.customDateTimes && item.customDateTimes.length > 0) {
-      const matchCustom = item.customDateTimes.filter(cd => cd.date === dateStr);
-      if (matchCustom.length > 0) {
-        return {
-          isReminder: true,
-          times: matchCustom.map(c => c.time),
-          note: 'Specific custom scheduled dose',
-        };
-      }
-    }
+    const medLike = {
+      id: item.id,
+      name: item.title,
+      dosage: '',
+      instructions: '',
+      frequency: (item.frequency || 'daily') as any,
+      customDays: item.customDays,
+      schedules: (item.schedules || []).map(s => ({ time: s.time, label: s.label })),
+      color: item.color || '#3b82f6',
+      iconType: 'pill' as const,
+      totalPills: 30,
+      remainingPills: 30,
+      refillThreshold: 5,
+      startDate: item.startDate || '',
+      endDate: item.endDate,
+      active: true,
+      customDateTimes: item.customDateTimes?.map((c, idx) => ({
+        id: `cal_${idx}`,
+        date: c.date,
+        time: c.time,
+        label: c.label,
+      })),
+    };
 
-    const freq = item.frequency || 'daily';
-    if (freq === 'daily' || freq === 'twice_daily' || freq === 'thrice_daily') {
-      return { isReminder: true, times: defaultTimes, note: 'Daily scheduled dose' };
-    }
-
-    if (freq === 'weekly' || freq === 'weekly_days') {
-      const activeDays = item.customDays || ['Mon', 'Wed', 'Fri'];
-      if (activeDays.includes(targetDayOfWeek)) {
-        return { isReminder: true, times: defaultTimes, note: `Weekly dose on ${targetDayOfWeek}` };
-      }
+    if (!isMedicationDueOnDate(medLike, dateStr)) {
       return { isReminder: false, times: [] };
     }
 
-    // Interval days: alternate_days (2), every_3_days (3), every_4_days (4), every_5_days (5), every_6_days (6)
-    let step = 1;
-    if (freq === 'alternate_days') step = 2;
-    else if (freq === 'every_3_days') step = 3;
-    else if (freq === 'every_4_days') step = 4;
-    else if (freq === 'every_5_days') step = 5;
-    else if (freq === 'every_6_days') step = 6;
-
-    if (step > 1) {
-      // Reference anchor date
-      const anchor = item.startDate ? parseLocalDate(item.startDate) : new Date(2026, 0, 1);
-      const diffMs = targetDate.getTime() - anchor.getTime();
-      const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
-      if (diffDays % step === 0) {
-        return {
-          isReminder: true,
-          times: defaultTimes,
-          note: `Scheduled cadence (Every ${step === 2 ? 'other day' : `${step} days`})`,
-        };
-      }
+    const times: string[] = [];
+    if (isMedicationRegularFrequencyDueOnDate(medLike, dateStr)) {
+      defaultTimes.forEach(t => {
+        if (!times.includes(t)) times.push(t);
+      });
+    }
+    if (item.customDateTimes && item.customDateTimes.length > 0) {
+      item.customDateTimes
+        .filter(cd => cd.date === dateStr)
+        .forEach(cd => {
+          if (!times.includes(cd.time)) times.push(cd.time);
+        });
     }
 
-    return { isReminder: false, times: [] };
+    return {
+      isReminder: times.length > 0,
+      times,
+      note: 'Scheduled medication dose',
+    };
   }
 
   // 2. TASK

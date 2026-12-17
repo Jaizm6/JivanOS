@@ -221,7 +221,7 @@ export function buildNativeSyncWindow(
     .slice(0, NATIVE_SYNC_MAX_ITEMS);
 }
 
-function hashToInt32(input: string): number {
+export function hashToInt32(input: string): number {
   let hash = 0;
   for (let i = 0; i < input.length; i++) {
     hash = (hash << 5) - hash + input.charCodeAt(i);
@@ -229,6 +229,16 @@ function hashToInt32(input: string): number {
   }
   const positive = Math.abs(hash) % 2000000000;
   return positive === 0 ? 1 : positive;
+}
+
+const WEB_TEST_FIRE_STORAGE_KEY = 'jivanos_web_test_fire_v1';
+
+export interface ScheduledOneMinuteTestInfo {
+  id: string;
+  numericId: number;
+  targetTs: number;
+  scheduledAt: number;
+  viaNative: boolean;
 }
 
 export class NotificationService {
@@ -241,6 +251,8 @@ export class NotificationService {
   private nativePermission: NotificationPermissionStatus = 'default';
   private nativeInitialized = false;
   private lastNativeScheduledCount: number | null = null;
+  private lastSyncedItems: ScheduledSystemReminder[] = [];
+  private activeTestReminder: ScheduledSystemReminder | null = null;
 
   getLastNativeScheduledCount(): number | null {
     return this.lastNativeScheduledCount;
@@ -800,7 +812,18 @@ export class NotificationService {
    */
   async syncScheduledReminders(items: ScheduledSystemReminder[]) {
     const now = Date.now();
-    const upcoming = buildNativeSyncWindow(items, now);
+    this.lastSyncedItems = items;
+    const mergedItems = [...items];
+    if (this.activeTestReminder) {
+      if (this.activeTestReminder.targetTs > now - 1500) {
+        if (!mergedItems.some(i => i.id === this.activeTestReminder!.id)) {
+          mergedItems.push(this.activeTestReminder);
+        }
+      } else {
+        this.activeTestReminder = null;
+      }
+    }
+    const upcoming = buildNativeSyncWindow(mergedItems, now);
     const fallbackMaxWindowMs = FALLBACK_SYNC_WINDOW_DAYS * 24 * 60 * 60 * 1000;
     const fallbackUpcoming = upcoming
       .filter(i => i.targetTs <= now + fallbackMaxWindowMs)
@@ -818,6 +841,29 @@ export class NotificationService {
       if (delayMs > -1500 && delayMs <= 24 * 60 * 60 * 1000) {
         const timer = setTimeout(() => {
           this.syncedWebTimers.delete(item.id);
+          const firedAt = Date.now();
+          if (item.id.startsWith('test_reminder_')) {
+            const delaySec = Math.round(((firedAt - item.targetTs) / 1000) * 10) / 10;
+            const fireRecord: NativeReminderFireDiag = {
+              id: hashToInt32(item.id),
+              targetTs: item.targetTs,
+              firedAt,
+              delaySec,
+              method: 'web_timer',
+              category: item.category,
+              title: item.title,
+            };
+            try {
+              localStorage.setItem(WEB_TEST_FIRE_STORAGE_KEY, JSON.stringify(fireRecord));
+            } catch {}
+            console.info('[JivanOS Test Reminder] Fired', {
+              id: fireRecord.id,
+              targetTs: item.targetTs,
+              firedAt,
+              delaySec,
+              method: 'web_timer',
+            });
+          }
           // Immediately fire checkReminders callbacks at the exact millisecond so chime & in-app/OS alerts have zero delay
           this.triggerCallbacks();
           // Also ensure OS notification fires if not already emitted by checkReminders
@@ -1105,6 +1151,78 @@ export class NotificationService {
         // Chrome Android forbids `new Notification()` without SW; SW branch handles Chrome Android
       }
     }
+  }
+
+  async scheduleOneMinuteTestReminder(delayMs: number = 60_000): Promise<ScheduledOneMinuteTestInfo> {
+    soundEngine.resume();
+    if (this.getPermission() !== 'granted' && this.isSupported()) {
+      await this.requestPermission().catch(() => false);
+    }
+    const scheduledAt = Date.now();
+    const targetTs = scheduledAt + Math.max(1000, delayMs);
+    const id = `test_reminder_${scheduledAt}`;
+    const numericId = hashToInt32(id);
+    const d = new Date(targetTs);
+    const scheduledTime = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+    try {
+      localStorage.removeItem(WEB_TEST_FIRE_STORAGE_KEY);
+    } catch {}
+
+    this.activeTestReminder = {
+      id,
+      entityId: id,
+      scheduledTime,
+      title: '⏱ Test Reminder (1m)',
+      body: 'Scheduled 1-minute reliability test fired!',
+      targetTs,
+      category: 'task',
+      isAlarm: false,
+      notificationStyle: soundEngine.getNotificationDisplayStyle(),
+      sound: 'task',
+    };
+
+    const viaNative = this.isNativePlatform();
+    await this.syncScheduledReminders(this.lastSyncedItems);
+    console.info('[JivanOS Test Reminder] Scheduled', {
+      id: numericId,
+      targetTs,
+      scheduledAt,
+      viaNative,
+    });
+
+    return {
+      id,
+      numericId,
+      targetTs,
+      scheduledAt,
+      viaNative,
+    };
+  }
+
+  async getTestReminderFireStatus(
+    numericId: number,
+    targetTs: number
+  ): Promise<NativeReminderFireDiag | null> {
+    const diag = await this.getNativeReminderDiagnostics();
+    if (diag && Array.isArray(diag.lastFires)) {
+      const nativeMatch = diag.lastFires.find(
+        f => f && f.id === numericId && f.firedAt >= targetTs - 5000
+      );
+      if (nativeMatch) {
+        return nativeMatch;
+      }
+    }
+    try {
+      const raw = localStorage.getItem(WEB_TEST_FIRE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as NativeReminderFireDiag;
+        if (parsed && parsed.id === numericId) {
+          return parsed;
+        }
+      }
+    } catch {}
+    return null;
   }
 
   async testNotificationAlert(tone?: AlarmToneType): Promise<{ success: boolean; message: string }> {

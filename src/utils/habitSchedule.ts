@@ -1,10 +1,13 @@
-import { Habit } from '../types';
+import { Habit, RoutineItem } from '../types';
 
 /**
  * Checks if a habit is scheduled for a specific date (YYYY-MM-DD format).
  */
 export function isHabitScheduledForDate(habit: Habit, dateStr: string): boolean {
   if (!dateStr) return true;
+  if (habit.customDateTimes && habit.customDateTimes.some(cdt => cdt.date === dateStr)) {
+    return true;
+  }
   const d = new Date(dateStr + 'T00:00:00');
   if (isNaN(d.getTime())) return true;
 
@@ -50,6 +53,31 @@ export function isHabitScheduledForDate(habit: Habit, dateStr: string): boolean 
   }
 
   return true;
+}
+
+/**
+ * Shared single source of truth for whether a routine step is due on `dateStr` (YYYY-MM-DD).
+ * Used identically by both HabitsRoutineSection UI and reminderScheduler.
+ */
+export function isRoutineItemDueOnDate(
+  item: RoutineItem,
+  dateStr: string,
+  linkedHabit?: Habit
+): boolean {
+  if (item.archived) return false;
+  if (linkedHabit) {
+    if (linkedHabit.archived) return false;
+    return isHabitScheduledForDate(linkedHabit, dateStr);
+  }
+  const pseudoHabit = {
+    frequency: item.frequency || 'daily',
+    customDays: item.customDays,
+    targetDaysPerWeek:
+      !item.frequency || item.frequency === 'daily'
+        ? 7
+        : item.customDays?.length || 7,
+  } as Habit;
+  return isHabitScheduledForDate(pseudoHabit, dateStr);
 }
 
 /**

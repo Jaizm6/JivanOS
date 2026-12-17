@@ -32,3 +32,13 @@
 - **Decisions**: Used a shared `sampleRemovalUndoStore` + 10-slice FNV-1a fingerprint (post-removal) so closing/navigating keeps Undo valid while post-removal edits disable Undo cleanly; Undo dispatches `markUnsynced: true` so connected providers reconcile instead of forcing clean sync state.
 - **Device-Only Unverified**: Physical Android reboot/APK-update alarms, battery optimization prompts/OEM kills, WebDAV/MEGA on APK, and Android WebView IDB flush timing remain device-only checks.
 
+### Reminder Reliability Round 3 Summary
+- **Done**: Extracted shared UI/scheduler due helpers (`medicationSchedule.ts`, `isRoutineItemDueOnDate` in `habitSchedule.ts`), aligned `today` vs future in `reminderScheduler.ts` + `AppContext.tsx`, added 12h missed catch-up (`missedReminders.ts` + `NotificationDrawer` `"Missed"` section, no alarm re-fire), logged past-due recurring tasks without mutation, added per-med persistent repeats (`_again1..3` + native `cancelMedicationAgainAlarms` in `JivanNotificationReceiver.java`), inline half-interval dose spacing guard (`MedicationManager`/`MedicationDetailModal`/`MedsWidget`), and `"Send test reminder in 1 minute"` diagnostics in Settings. Verified via `npm run selfcheck` (11 files, 53 tests passed).
+- **Decisions**: Kept `repeatUntilTaken` opt-in (default off) and cap at 3 follow-ups within existing 600/150 native caps; stored missed alert dedup keys in additive `jivanos_shown_missed_reminders_v1` and test fire metrics in `jivanos_web_test_fire_v1`; pre-populated `remindedScheduleKeysRef`/`remindedTaskKeysRef` on open so missed alerts never re-fire alarms.
+- **Device-Only Unverified**: Native Android lockscreen `"Taken"`/`"Skip"` cancelling `_again1..3` via `AlarmManager`, and physical device +60s `scheduleOneMinuteTestReminder` firing latency via `JivanSystemNotifications`.
+
+| Java Symbol / Line | Type / Import Verification | API Level / Safety |
+|---|---|---|
+| `SimpleDateFormat`, `Calendar`, `Locale` (L41,43,48) | Standard `java.text.*` / `java.util.*`, matched at L485-489 | API 1+; locale-safe `Locale.US` for `"yyyy-MM-dd"` |
+| `hashReminderIdToInt32(String)` (L467-475) | `int`/`long` 32-bit shift + `Math.abs((long) hash) % 2000000000L` | API 1+; null-guarded, matches JS `hashToInt32` |
+| `cancelMedicationAgainAlarms(...)` (L416-420, L477-558) | `STORE_LOCK`, `SharedPreferences`, `JSONArray`, `JSONObject`, `cancelNativeReminder`, `nm.cancel` | API 1+; entire body in `try/catch (Throwable)`, zero UI thread blocking |

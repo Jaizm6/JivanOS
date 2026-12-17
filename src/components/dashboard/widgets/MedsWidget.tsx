@@ -1,33 +1,80 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pill, Check, X, AlertTriangle, ArrowRight, Clock, Plus } from 'lucide-react';
 import { useApp } from '../../../context/AppContext';
 import { MedIconRenderer } from '../../medications/MedicationFormModal';
+import { Medication } from '../../../types';
+import { formatLocalDate } from '../../../utils/date';
+import {
+  checkDoseSpacingWarning,
+  formatMinutesCompact,
+  isMedicationDueOnDate,
+  isMedicationRegularFrequencyDueOnDate,
+} from '../../../utils/medicationSchedule';
 
 export const MedsWidget: React.FC = () => {
   const { medications, doseLogs, logDose, unlogDose, setActiveTab } = useApp();
+  const [pendingSpacingConfirm, setPendingSpacingConfirm] = useState<{
+    medId: string;
+    medName: string;
+    scheduledTime: string;
+    elapsedMinutes: number;
+    requiredGapMinutes: number;
+  } | null>(null);
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = formatLocalDate(new Date());
 
-  // Flatten all schedules for active meds today
-  const activeMeds = medications.filter(m => m.active && !m.archived);
-  const scheduledItems = activeMeds.flatMap(med =>
-    med.schedules.map(sched => {
-      const log = doseLogs.find(
-        d =>
-          d.medicationId === med.id &&
-          d.scheduledTime === sched.time &&
-          d.loggedAt.startsWith(todayStr)
-      );
-      return {
-        med,
-        sched,
-        status: log ? log.status : 'pending',
-      };
-    })
-  );
+  // Flatten all due schedules for active meds today using the shared due rule
+  const activeMeds = medications.filter(m => m.active && !m.archived && isMedicationDueOnDate(m, todayStr));
+  const scheduledItems = activeMeds.flatMap(med => {
+    const items: Array<{ med: Medication; sched: { time: string; label: string }; status: string }> = [];
+    if (isMedicationRegularFrequencyDueOnDate(med, todayStr)) {
+      (med.schedules || []).forEach(sched => {
+        const log = doseLogs.find(
+          d =>
+            d.medicationId === med.id &&
+            d.scheduledTime === sched.time &&
+            d.loggedAt.startsWith(todayStr)
+        );
+        items.push({ med, sched, status: log ? log.status : 'pending' });
+      });
+    }
+    if (med.customDateTimes && med.customDateTimes.length > 0) {
+      med.customDateTimes.forEach(cdt => {
+        if (cdt.date !== todayStr) return;
+        const log = doseLogs.find(
+          d =>
+            d.medicationId === med.id &&
+            d.scheduledTime === cdt.time &&
+            d.loggedAt.startsWith(cdt.date)
+        );
+        items.push({
+          med,
+          sched: { time: cdt.time, label: cdt.label || 'Scheduled Dose' },
+          status: log ? log.status : 'pending',
+        });
+      });
+    }
+    return items;
+  });
 
   // Sort by time
   scheduledItems.sort((a, b) => a.sched.time.localeCompare(b.sched.time));
+
+  const attemptTakeDose = (med: Medication, scheduledTime: string) => {
+    const check = checkDoseSpacingWarning(med, doseLogs);
+    if (check.tooClose && check.elapsedMinutes !== null) {
+      setPendingSpacingConfirm({
+        medId: med.id,
+        medName: med.name,
+        scheduledTime,
+        elapsedMinutes: check.elapsedMinutes,
+        requiredGapMinutes: check.requiredGapMinutes,
+      });
+      return;
+    }
+    setPendingSpacingConfirm(null);
+    logDose(med.id, scheduledTime, 'taken');
+  };
 
   return (
     <div className="flex flex-col h-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs overflow-hidden">
@@ -123,7 +170,7 @@ export const MedsWidget: React.FC = () => {
                   <>
                     <button
                       id={`btn-take-med-${med.id}-${sched.time}`}
-                      onClick={() => logDose(med.id, sched.time, 'taken')}
+                      onClick={() => attemptTakeDose(med, sched.time)}
                       title="Take Dose Now"
                       className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition shadow-xs"
                     >
@@ -145,6 +192,33 @@ export const MedsWidget: React.FC = () => {
           ))
         )}
       </div>
+
+      {pendingSpacingConfirm && (
+        <div className="mt-2.5 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300/80 dark:border-amber-700/60 space-y-2">
+          <div className="text-[11px] font-semibold text-amber-900 dark:text-amber-200">
+            {pendingSpacingConfirm.medName}: taken {formatMinutesCompact(pendingSpacingConfirm.elapsedMinutes)} ago (min gap {formatMinutesCompact(pendingSpacingConfirm.requiredGapMinutes)}). Log anyway?
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                logDose(pendingSpacingConfirm.medId, pendingSpacingConfirm.scheduledTime, 'taken');
+                setPendingSpacingConfirm(null);
+              }}
+              className="flex-1 min-h-[44px] px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
+            >
+              Log Anyway
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingSpacingConfirm(null)}
+              className="min-h-[44px] px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Pill Inventory Alert footer if any */}
       {activeMeds.some(m => m.remainingPills <= m.refillThreshold) && (

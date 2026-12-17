@@ -27,6 +27,8 @@ import {
   useModalScrollLock,
 } from '../common/FormPrimitives';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
+import { formatLocalDate } from '../../utils/date';
+import { checkDoseSpacingWarning, formatMinutesCompact } from '../../utils/medicationSchedule';
 
 interface MedicationDetailModalProps {
   medication: Medication;
@@ -47,9 +49,28 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
 }) => {
   const { medications, updateMedication, logDose, unlogDose, pushNotification } = useApp();
   const medication = medications.find(m => m.id === initialMedication.id) || initialMedication;
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = formatLocalDate(new Date());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [pendingSpacingConfirm, setPendingSpacingConfirm] = useState<{
+    scheduledTime: string;
+    elapsedMinutes: number;
+    requiredGapMinutes: number;
+  } | null>(null);
+
+  const attemptTakeDose = (scheduledTime: string) => {
+    const check = checkDoseSpacingWarning(medication, doseLogs);
+    if (check.tooClose && check.elapsedMinutes !== null) {
+      setPendingSpacingConfirm({
+        scheduledTime,
+        elapsedMinutes: check.elapsedMinutes,
+        requiredGapMinutes: check.requiredGapMinutes,
+      });
+      return;
+    }
+    setPendingSpacingConfirm(null);
+    logDose(medication.id, scheduledTime, 'taken');
+  };
 
   useModalScrollLock(true);
   useBackHandler(true, onClose, { priority: BACK_PRIORITY.MODAL });
@@ -212,7 +233,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
                     onClick={() =>
                       prnCountToday > 0
                         ? unlogDose(medication.id, 'PRN', todayStr)
-                        : logDose(medication.id, 'PRN', 'taken')
+                        : attemptTakeDose('PRN')
                     }
                     title={prnCountToday > 0 ? 'Tap to untick last dose' : 'Log dose taken'}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
@@ -252,7 +273,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
                         onClick={() =>
                           isTakenToday
                             ? unlogDose(medication.id, sched.time, todayStr)
-                            : logDose(medication.id, sched.time, 'taken')
+                            : attemptTakeDose(sched.time)
                         }
                         title={isTakenToday ? 'Tap to untick dose' : 'Log dose taken'}
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
@@ -267,6 +288,33 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {pendingSpacingConfirm && (
+              <div className="p-3 rounded-[16px] bg-amber-50 dark:bg-amber-950/50 border border-amber-300/80 dark:border-amber-700/60 space-y-2 mt-2">
+                <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                  Last dose was taken {formatMinutesCompact(pendingSpacingConfirm.elapsedMinutes)} ago (minimum spacing {formatMinutesCompact(pendingSpacingConfirm.requiredGapMinutes)}). Log this dose anyway?
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      logDose(medication.id, pendingSpacingConfirm.scheduledTime, 'taken');
+                      setPendingSpacingConfirm(null);
+                    }}
+                    className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Log Anyway
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingSpacingConfirm(null)}
+                    className="min-h-[44px] px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-amber-200 dark:border-zinc-700 text-xs font-bold text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
             )}
           </div>
