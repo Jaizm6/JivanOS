@@ -671,30 +671,44 @@ export const ScrollableCompactDateStrip: React.FC<ScrollableCompactDateStripProp
   const updatePopoverCoords = useCallback(() => {
     if (typeof window === 'undefined' || !calendarTriggerRef.current) return;
     const rect = calendarTriggerRef.current.getBoundingClientRect();
-    const width = Math.min(324, Math.max(276, window.innerWidth - 24));
+    const width = Math.round(Math.min(324, Math.max(276, window.innerWidth - 24)));
     const maxLeft = Math.max(12, window.innerWidth - width - 12);
-    const left = Math.max(12, Math.min(rect.left, maxLeft));
+    const left = Math.round(Math.max(12, Math.min(rect.left, maxLeft)));
     // Clamp top so popover stays visible even if trigger is scrolled near top/bottom
     const estimatedHeight = 356;
     const spaceBelow = window.innerHeight - rect.bottom - 12;
-    const top =
+    const top = Math.round(
       spaceBelow >= estimatedHeight || rect.top < estimatedHeight
         ? Math.max(12, rect.bottom + 8)
-        : Math.max(12, rect.top - estimatedHeight - 8);
-    setPopoverCoords({ top, left, width });
+        : Math.max(12, rect.top - estimatedHeight - 8)
+    );
+    setPopoverCoords(prev => {
+      if (prev.top === top && prev.left === left && prev.width === width) {
+        return prev;
+      }
+      return { top, left, width };
+    });
   }, []);
 
   useEffect(() => {
     if (!isCalendarOpen) return;
     updatePopoverCoords();
-    const handleReposition = () => updatePopoverCoords();
+    let rafId: number | null = null;
+    const handleReposition = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        updatePopoverCoords();
+      });
+    };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsCalendarOpen(false);
     };
-    window.addEventListener('resize', handleReposition);
-    window.addEventListener('scroll', handleReposition, true);
+    window.addEventListener('resize', handleReposition, { passive: true });
+    window.addEventListener('scroll', handleReposition, { passive: true, capture: true });
     window.addEventListener('keydown', handleKeyDown);
     return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', handleReposition);
       window.removeEventListener('scroll', handleReposition, true);
       window.removeEventListener('keydown', handleKeyDown);

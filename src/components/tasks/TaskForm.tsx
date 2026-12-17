@@ -713,7 +713,17 @@ export const TaskForm: React.FC<TaskFormProps> = ({
         triggerBlink(targetTask.id);
         const el = taskItemRefs.current[targetTask.id];
         if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          const scrollContainer = el.closest('.overflow-y-auto, .overflow-y-scroll') as HTMLElement | null;
+          if (scrollContainer && typeof scrollContainer.scrollTo === 'function') {
+            const cRect = scrollContainer.getBoundingClientRect();
+            const eRect = el.getBoundingClientRect();
+            if (eRect.top < cRect.top || eRect.bottom > cRect.bottom) {
+              const targetTop = scrollContainer.scrollTop + (eRect.top - cRect.top) - 12;
+              scrollContainer.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+            }
+          } else {
+            el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
         }
       }
     },
@@ -2233,7 +2243,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
             <button
               type="button"
               onClick={() => onDelete(initialTask.id!)}
-              className="px-3.5 py-2 rounded-full font-bold text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[48px] px-3.5 rounded-full font-bold text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Trash2 size={13.5} />
               <span>Delete</span>
@@ -2249,7 +2259,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                   onClose();
                 }
               }}
-              className="px-3.5 py-2 rounded-full font-bold text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[48px] px-3.5 rounded-full font-bold text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Trash2 size={13.5} />
               <span>Delete</span>
@@ -2291,7 +2301,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                     setConfirmArchiveOpen(true);
                   }
                 }}
-                className={`px-3.5 py-2 rounded-full font-bold text-xs transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                className={`min-h-[48px] px-3.5 rounded-full font-bold text-xs transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
                   isArchived
                     ? 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60'
                     : 'text-zinc-700 dark:text-zinc-200 bg-[#eff2f9] dark:bg-zinc-800/90 hover:bg-zinc-200/80 dark:hover:bg-zinc-700'
@@ -2309,7 +2319,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-full text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:bg-[#eff2f9] dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            className="min-h-[48px] px-4 rounded-full text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:bg-[#eff2f9] dark:hover:bg-zinc-800 transition-colors cursor-pointer inline-flex items-center justify-center"
           >
             Cancel
           </button>
@@ -2318,7 +2328,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
             type="button"
             onClick={() => handleSubmit()}
             disabled={!title.trim()}
-            className={`px-5 py-2 rounded-full font-bold text-xs active:scale-95 disabled:opacity-40 text-white shadow-sm transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`min-h-[48px] px-5 rounded-full font-bold text-xs active:scale-95 disabled:opacity-40 text-white shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
               isTimelineBlock
                 ? 'bg-indigo-600 hover:bg-indigo-500'
                 : 'bg-orange-500 hover:bg-orange-600'

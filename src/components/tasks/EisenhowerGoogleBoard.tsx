@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import {
   Plus,
   Check,
@@ -496,8 +496,19 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
   const [fadingIds, setFadingIds] = useState<Set<string>>(new Set());
   const [celebratingId, setCelebratingId] = useState<string | null>(null);
   const [celebrationKey, setCelebrationKey] = useState(0);
-  const completingIdsRef = useRef(completingIds);
-  completingIdsRef.current = completingIds;
+  const celebratingTimerRef = useRef<number | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (celebratingTimerRef.current !== null) {
+        window.clearTimeout(celebratingTimerRef.current);
+      }
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+      }
+    };
+  }, []);
 
   const handleToggleWithAnim = useCallback((task: TaskItem) => {
     if (task.completed) {
@@ -505,31 +516,29 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
       onToggleTask(task.id);
       return;
     }
-    if (completingIdsRef.current.has(task.id)) return;
-    try {
-      soundEngine.playWaterDripNotification();
-      haptics.complete();
-    } catch {}
-    setCompletingIds(prev => new Set(prev).add(task.id));
+    // Commit completion immediately so state, completed list placement, and UndoSnackbar update on Frame 1
+    onToggleTask(task.id);
     setCelebratingId(task.id);
     setCelebrationKey(k => k + 1);
-    setTimeout(() => {
-      setFadingIds(prev => new Set(prev).add(task.id));
-    }, 450);
-    setTimeout(() => {
-      onToggleTask(task.id);
-      setCompletingIds(prev => {
-        const next = new Set(prev);
-        next.delete(task.id);
-        return next;
-      });
-      setFadingIds(prev => {
-        const next = new Set(prev);
-        next.delete(task.id);
-        return next;
-      });
+    if (celebratingTimerRef.current !== null) {
+      window.clearTimeout(celebratingTimerRef.current);
+    }
+    celebratingTimerRef.current = window.setTimeout(() => {
       setCelebratingId(prev => (prev === task.id ? null : prev));
-    }, 680);
+      celebratingTimerRef.current = null;
+    }, 420);
+
+    const runPostTapFeedback = () => {
+      try {
+        soundEngine.playWaterDripNotification();
+        haptics.complete();
+      } catch {}
+    };
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(runPostTapFeedback);
+    } else {
+      runPostTapFeedback();
+    }
   }, [onToggleTask]);
 
   const activeFilter = filter ?? localFilter;
@@ -556,31 +565,34 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
     }
   };
 
-  const handleScroll = () => {
+  const handleScroll = useCallback(() => {
     if (!carouselRef.current || layoutMode !== 'columns') return;
-    const container = carouselRef.current;
-    const scrollLeft = container.scrollLeft;
-    const containerCenter = scrollLeft + container.clientWidth / 2;
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      const container = carouselRef.current;
+      if (!container) return;
+      const scrollLeft = container.scrollLeft;
+      const containerCenter = scrollLeft + container.clientWidth / 2;
 
-    let closestQuadId = QUADRANTS[0].id;
-    let minDistance = Infinity;
+      let closestQuadId = QUADRANTS[0].id;
+      let minDistance = Infinity;
 
-    QUADRANTS.forEach(q => {
-      const el = columnRefs.current[q.id];
-      if (el) {
-        const elCenter = el.offsetLeft + el.clientWidth / 2;
-        const dist = Math.abs(containerCenter - elCenter);
-        if (dist < minDistance) {
-          minDistance = dist;
-          closestQuadId = q.id;
+      QUADRANTS.forEach(q => {
+        const el = columnRefs.current[q.id];
+        if (el) {
+          const elCenter = el.offsetLeft + el.clientWidth / 2;
+          const dist = Math.abs(containerCenter - elCenter);
+          if (dist < minDistance) {
+            minDistance = dist;
+            closestQuadId = q.id;
+          }
         }
-      }
-    });
+      });
 
-    if (closestQuadId !== activeQuadId) {
-      setActiveQuadId(closestQuadId);
-    }
-  };
+      setActiveQuadId(prev => (prev === closestQuadId ? prev : closestQuadId));
+    });
+  }, [layoutMode]);
 
   const getQuadTasks = (quadId: EisenhowerQuadrant) => {
     const raw = tasks.filter(t => {

@@ -330,14 +330,14 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = React.mem
                         deleteMedication(editingMed.id);
                         onClose();
                       }}
-                      className="px-3.5 py-2 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors"
+                      className="min-h-[48px] px-3.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors inline-flex items-center justify-center"
                     >
                       Confirm Delete
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
-                      className="px-3 py-2 rounded-full bg-[#eff2f9] dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-xs font-semibold cursor-pointer"
+                      className="min-h-[48px] px-3 rounded-full bg-[#eff2f9] dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-xs font-semibold cursor-pointer inline-flex items-center justify-center"
                     >
                       Cancel
                     </button>
@@ -346,7 +346,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = React.mem
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(true)}
-                    className="px-3.5 py-2 rounded-full font-bold text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer flex items-center gap-1.5"
+                    className="min-h-[48px] px-3.5 rounded-full font-bold text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
                     title="Delete Medication"
                   >
                     <Trash2 size={13.5} />
@@ -365,7 +365,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = React.mem
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-full text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:bg-[#eff2f9] dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                className="min-h-[48px] px-4 rounded-full text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:bg-[#eff2f9] dark:hover:bg-zinc-800 transition-colors cursor-pointer inline-flex items-center justify-center"
               >
                 Cancel
               </button>
@@ -373,7 +373,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = React.mem
                 type="button"
                 onClick={handleSave}
                 disabled={!name.trim()}
-                className="px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:opacity-40 text-white text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center gap-1.5"
+                className="min-h-[48px] px-5 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:opacity-40 text-white text-xs font-bold shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-1.5"
               >
                 <Check size={14} className="stroke-[2.5]" />
                 <span>Save</span>

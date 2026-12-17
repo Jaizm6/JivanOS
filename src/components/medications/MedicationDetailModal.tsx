@@ -118,7 +118,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
         exit={{ opacity: 0, y: 10, scale: 0.985, transition: FORM_EXIT_TRANSITION }}
         transformTemplate={CRISP_TRANSFORM_TEMPLATE}
         onClick={e => e.stopPropagation()}
-        className="relative z-10 w-full sm:max-w-lg max-h-[90dvh] sm:max-h-[86dvh] min-h-0 bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto"
+        className="relative z-10 w-full sm:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto"
       >
         {/* Mobile Drag Handle */}
         <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0">
@@ -362,7 +362,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
         </div>
 
         {/* Bottom Sticky Footer (Delete on left, Archive + Edit + Refill on right) */}
-        <div className="shrink-0 bg-white/95 dark:bg-[#141418]/95 border-t border-zinc-200/60 dark:border-zinc-800/70 px-3 sm:px-4 py-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-1.5 z-10">
+        <div className="shrink-0 bg-white/95 dark:bg-[#141418]/95 border-t border-zinc-200/60 dark:border-zinc-800/70 px-4 py-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-1.5 z-10">
           <div>
             {confirmDelete ? (
               <div className="flex items-center gap-1.5">
@@ -372,14 +372,14 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
                     onDelete(medication.id);
                     onClose();
                   }}
-                  className="px-3 py-2 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors whitespace-nowrap"
+                  className="min-h-[48px] px-3 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors inline-flex items-center justify-center whitespace-nowrap"
                 >
                   Confirm
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(false)}
-                  className="px-2.5 py-2 rounded-full bg-[#eff2f9] dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-xs font-semibold cursor-pointer"
+                  className="min-h-[48px] px-3 rounded-full bg-[#eff2f9] dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-xs font-semibold cursor-pointer inline-flex items-center justify-center"
                 >
                   Cancel
                 </button>
@@ -388,7 +388,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="px-2.5 sm:px-3.5 py-2 rounded-full font-bold text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap"
+                className="min-h-[48px] px-3 sm:px-3.5 rounded-full font-bold text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer inline-flex items-center justify-center gap-1 whitespace-nowrap"
                 title="Delete Medication"
               >
                 <Trash2 size={13.5} />
@@ -417,7 +417,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
                   setConfirmArchive(true);
                 }
               }}
-              className={`px-3 py-2 rounded-full text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`min-h-[48px] px-3 rounded-full text-xs font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
                 medication.archived
                   ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100'
                   : 'bg-[#eff2f9] dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-zinc-700'
@@ -434,7 +434,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
                 onEdit(medication);
                 onClose();
               }}
-              className="px-3 py-2 rounded-full text-xs font-bold bg-[#eff2f9] dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[48px] px-3 rounded-full text-xs font-bold bg-[#eff2f9] dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Edit2 size={13} />
               <span>Edit</span>
@@ -444,7 +444,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => onRefill(medication.id)}
-                className="px-3.5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                className="min-h-[48px] px-3.5 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <RefreshCw size={13} />
                 <span>+ Refill</span>

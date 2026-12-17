@@ -171,8 +171,8 @@ export const CurrencyConverterModal: React.FC<CurrencyConverterModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-50 h-[100dvh] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] bg-slate-950/60 backdrop-blur-xs overflow-hidden animate-in fade-in duration-150">
+      <div className="w-full sm:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] rounded-t-[28px] sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col">
         {/* Compact Header + Live Rate Sync Action */}
         <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 bg-gradient-to-r from-blue-50/60 to-indigo-50/50 dark:from-slate-800/60 dark:to-slate-900">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -513,7 +513,7 @@ export const CurrencyConverterModal: React.FC<CurrencyConverterModalProps> = ({
         </div>
 
         {/* Compact Footer */}
-        <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/60 dark:bg-slate-800/30">
+        <div className="px-4 py-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/60 dark:bg-slate-800/30 shrink-0">
           <div className="text-[11px] text-slate-500 truncate">
             Bank Debit incl. {parsedMarkup}% markup:{' '}
             <strong className="text-slate-900 dark:text-white font-mono">
@@ -528,7 +528,7 @@ export const CurrencyConverterModal: React.FC<CurrencyConverterModalProps> = ({
                   onApplyToBill(Math.round(totalBankDebitINR), '₹');
                   onClose();
                 }}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition shadow-xs cursor-pointer"
+                className="min-h-[48px] inline-flex items-center justify-center gap-1 px-4 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition shadow-xs cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Create Bill (₹{Math.round(totalBankDebitINR).toLocaleString('en-IN')})</span>
@@ -537,7 +537,7 @@ export const CurrencyConverterModal: React.FC<CurrencyConverterModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              className="min-h-[48px] inline-flex items-center justify-center px-4 rounded-full border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
             >
               Done
             </button>

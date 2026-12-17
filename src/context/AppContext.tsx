@@ -197,6 +197,7 @@ export interface AppContextType {
   canGoBack: boolean;
   showNavbarBackButton: boolean;
   goBack: () => boolean;
+  navigationDirection: 'forward' | 'back';
   selectedDate: string;
   setSelectedDate: (dateStr: string) => void;
 
@@ -881,6 +882,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [appLogo]);
 
   const [activeTab, setActiveTabState] = useState<ActiveTab>('tasks');
+  const [navigationDirection, setNavigationDirection] = useState<'forward' | 'back'>('forward');
   const [tabHistory, setTabHistory] = useState<ActiveTab[]>([]);
   const activeTabRef = useRef<ActiveTab>(activeTab);
   activeTabRef.current = activeTab;
@@ -890,6 +892,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const setActiveTab = useCallback((nextTab: ActiveTab) => {
     const current = activeTabRef.current;
     if (nextTab === current) return;
+    setNavigationDirection('forward');
     if (nextTab === 'tasks') {
       tabHistoryRef.current = [];
       setTabHistory([]);
@@ -7845,6 +7848,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const remaining = prevTab === 'tasks' ? [] : history.slice(0, -1);
       tabHistoryRef.current = remaining;
       setTabHistory(remaining);
+      setNavigationDirection('back');
       activeTabRef.current = prevTab;
       setActiveTabState(prevTab);
       return true;
@@ -7852,6 +7856,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     // 4. Fallback to root 'tasks' tab if on any other tab
     if (activeTabRef.current !== 'tasks') {
+      setNavigationDirection('back');
       activeTabRef.current = 'tasks';
       setActiveTabState('tasks');
       return true;
@@ -8261,6 +8266,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       tabHistory,
       canGoBack,
       showNavbarBackButton,
+      navigationDirection,
       selectedDate,
       inboxItems,
       deletedIds,
@@ -8338,6 +8344,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       tabHistory,
       canGoBack,
       showNavbarBackButton,
+      navigationDirection,
       selectedDate,
       inboxItems,
       deletedIds,

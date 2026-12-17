@@ -4,6 +4,7 @@ interface UseDrawerSwipeOptions {
   isOpen: boolean;
   setIsOpen: (next: boolean) => void;
   disabled?: boolean;
+  onSwipeStateChange?: (dragging: boolean) => void;
 }
 
 interface DragState {
@@ -21,9 +22,13 @@ interface DragState {
   drawerWidth: number;
   axis: 'none' | 'x' | 'y';
   hasMoved: boolean;
+  maxMovedDist: number;
 }
 
 const LEFT_EDGE_PRIORITY_PX = 28;
+const HORIZ_LOCK_MIN_PX = 10;
+const HORIZ_INTENT_RATIO = 1.5;
+const CLICK_SUPPRESS_MS = 120;
 
 function findTouchById(list: TouchList, identifier: number | null): Touch | null {
   if (list.length === 0) return null;
@@ -72,7 +77,7 @@ function isOptedOutTarget(target: EventTarget | null, isOpen: boolean): boolean 
   ) {
     return true;
   }
-  // Never block general <button> taps — horizontal swipes suppress click while taps (<8px) pass through normally
+  // Never block general <button> taps — horizontal swipes suppress click while taps (<=10px) pass through normally
   if (target.closest('input, textarea, select, [contenteditable="true"], [role="slider"]')) {
     return true;
   }
@@ -99,7 +104,12 @@ function getCurrentDrawerOffsetPx(
   return fallbackOpen ? drawerWidth : 0;
 }
 
-export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawerSwipeOptions) {
+export function useDrawerSwipe({
+  isOpen,
+  setIsOpen,
+  disabled = false,
+  onSwipeStateChange,
+}: UseDrawerSwipeOptions) {
   const isOpenRef = useRef(isOpen);
   isOpenRef.current = isOpen;
 
@@ -108,6 +118,9 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
 
   const setIsOpenRef = useRef(setIsOpen);
   setIsOpenRef.current = setIsOpen;
+
+  const onSwipeStateChangeRef = useRef(onSwipeStateChange);
+  onSwipeStateChangeRef.current = onSwipeStateChange;
 
   const settleTimerRef = useRef<number | null>(null);
   const stateSyncRafRef = useRef<number | null>(null);
@@ -137,7 +150,7 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Touch + Mouse real-time 120fps drag physics
+  // Touch + Mouse real-time 120fps drag physics (passive listeners until horizontal intent locks)
   useEffect(() => {
     const drag: DragState = {
       active: false,
@@ -154,6 +167,7 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
       drawerWidth: 296,
       axis: 'none',
       hasMoved: false,
+      maxMovedDist: 0,
     };
 
     const getElements = () => {
@@ -246,13 +260,12 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
         settleTimerRef.current = null;
       }
 
-      // Dynamic velocity-aware duration for snappy JivanLekh-style spring glide
       const targetPx = targetOpen ? drawerWidth : 0;
       const remainingRatio = Math.abs(targetPx - currentOffsetPx) / Math.max(1, drawerWidth);
       const speedBoost = Math.min(75, Math.abs(vx) * 65);
-      const baseMs = targetOpen ? 225 : 185;
+      const baseMs = targetOpen ? 200 : 175;
       const durationMs = Math.round(
-        Math.max(105, Math.min(230, baseMs * Math.max(0.45, remainingRatio) - speedBoost))
+        Math.max(95, Math.min(220, baseMs * Math.max(0.45, remainingRatio) - speedBoost))
       );
 
       const easing = targetOpen
@@ -273,7 +286,6 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
         backdrop.style.pointerEvents = targetOpen ? 'auto' : 'none';
       }
 
-      // Sync React state on next animation frame so GPU compositor starts the glide before React reconciles
       if (targetOpen !== isOpenRef.current) {
         stateSyncRafRef.current = window.requestAnimationFrame(() => {
           stateSyncRafRef.current = null;
@@ -284,6 +296,7 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
       settleTimerRef.current = window.setTimeout(() => {
         settleTimerRef.current = null;
         clearInlineStyles();
+        onSwipeStateChangeRef.current?.(false);
       }, durationMs + 35);
     };
 
@@ -294,6 +307,7 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
       drag.pointerId = null;
       detachActiveListeners();
       clearInlineStyles();
+      onSwipeStateChangeRef.current?.(false);
     };
 
     const startTracking = (
@@ -352,15 +366,21 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
       drag.drawerWidth = drawerWidth;
       drag.axis = 'none';
       drag.hasMoved = false;
+      drag.maxMovedDist = 0;
 
       return true;
+    };
+
+    const promoteTouchToActiveDrag = () => {
+      window.removeEventListener('touchmove', onTouchMoveIntent, { capture: true });
+      window.addEventListener('touchmove', onTouchMoveActive, { passive: false, capture: true });
     };
 
     const handleMove = (
       clientX: number,
       clientY: number,
       target: EventTarget | null,
-      preventDefault: () => void
+      preventDefault: (() => void) | null
     ) => {
       if (!drag.active) return;
 
@@ -368,21 +388,21 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
       const dy = clientY - drag.startY;
       const absDx = Math.abs(dx);
       const absDy = Math.abs(dy);
+      const dist = Math.hypot(dx, dy);
+      if (dist > drag.maxMovedDist) {
+        drag.maxMovedDist = dist;
+      }
 
       if (drag.axis === 'none') {
-        const lockThreshold = drag.isEdgeStart ? 5 : 7;
-        if (absDx < lockThreshold && absDy < lockThreshold) return;
-
-        // Forgiving thumb-arc angle check: only yield to vertical scroll when clearly vertical
-        const verticalRatio = drag.isEdgeStart ? 1.55 : 1.2;
-        if (absDy > absDx * verticalRatio && absDy >= 9) {
+        // Yield immediately when vertical intent is present so vertical scrolling is never blocked
+        if (absDy >= HORIZ_LOCK_MIN_PX && absDx <= absDy * HORIZ_INTENT_RATIO) {
           drag.axis = 'y';
           drag.active = false;
           detachActiveListeners();
           return;
         }
 
-        // Wait if horizontal movement is still tiny wobble; abort only on clear opposite direction
+        // Abort opposite horizontal movement quickly
         if (!drag.startOpen && dx <= -4) {
           drag.active = false;
           detachActiveListeners();
@@ -394,7 +414,12 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
           return;
         }
 
-        if ((!drag.startOpen && dx < lockThreshold) || (drag.startOpen && dx > -lockThreshold)) {
+        // Require clear horizontal intent (>=10px and dx > 1.5 * dy) before locking
+        if (absDx < HORIZ_LOCK_MIN_PX || absDx <= absDy * HORIZ_INTENT_RATIO) {
+          return;
+        }
+
+        if ((!drag.startOpen && dx < HORIZ_LOCK_MIN_PX) || (drag.startOpen && dx > -HORIZ_LOCK_MIN_PX)) {
           return;
         }
 
@@ -407,7 +432,11 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
 
         drag.axis = 'x';
         drag.hasMoved = true;
-        if (drag.mode === 'mouse') {
+        onSwipeStateChangeRef.current?.(true);
+
+        if (drag.mode === 'touch') {
+          promoteTouchToActiveDrag();
+        } else {
           document.body.style.userSelect = 'none';
           try {
             window.getSelection()?.removeAllRanges();
@@ -415,7 +444,7 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
             // ignore
           }
         }
-        preventDefault();
+        preventDefault?.();
         const now = performance.now();
         drag.lastX = clientX;
         drag.lastTime = now;
@@ -424,12 +453,11 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
       }
 
       if (drag.axis === 'x') {
-        preventDefault();
+        preventDefault?.();
         const now = performance.now();
         const dt = now - drag.lastTime;
         const deltaX = clientX - drag.lastX;
 
-        // Exponential moving average so micro-pause at finger lift never zeros flick velocity
         if (dt >= 2 && (Math.abs(deltaX) >= 0.3 || dt >= 16)) {
           const instantVx = deltaX / Math.max(1, dt);
           drag.velocityX = drag.velocityX * 0.42 + instantVx * 0.58;
@@ -441,10 +469,12 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
       }
     };
 
-    const handleEnd = (clientX: number) => {
+    const handleEnd = (clientX: number, clientY?: number) => {
       if (!drag.active) return;
       const wasHorizontal = drag.axis === 'x';
       const dx = clientX - drag.startX;
+      const dy = clientY !== undefined ? clientY - drag.startY : 0;
+      const movedDist = Math.max(drag.maxMovedDist, Math.hypot(dx, dy));
       const vx = drag.velocityX;
       const { startOpen, startOffsetPx, drawerWidth } = drag;
 
@@ -454,7 +484,9 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
       detachActiveListeners();
 
       if (wasHorizontal) {
-        suppressClickUntilRef.current = performance.now() + 260;
+        if (movedDist > HORIZ_LOCK_MIN_PX) {
+          suppressClickUntilRef.current = performance.now() + CLICK_SUPPRESS_MS;
+        }
         const offsetPx = Math.max(0, Math.min(drawerWidth, startOffsetPx + dx));
         const progress = offsetPx / drawerWidth;
 
@@ -469,10 +501,18 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
         }
       } else {
         clearInlineStyles();
+        onSwipeStateChangeRef.current?.(false);
       }
     };
 
-    const onTouchMove = (e: TouchEvent) => {
+    const onTouchMoveIntent = (e: TouchEvent) => {
+      if (!drag.active || drag.mode !== 'touch') return;
+      const t = findTouchById(e.touches, drag.pointerId);
+      if (!t) return;
+      handleMove(t.clientX, t.clientY, e.target, null);
+    };
+
+    const onTouchMoveActive = (e: TouchEvent) => {
       if (!drag.active || drag.mode !== 'touch') return;
       const t = findTouchById(e.touches, drag.pointerId);
       if (!t) return;
@@ -485,13 +525,13 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
       if (!drag.active || drag.mode !== 'touch') return;
       const t = findTouchById(e.changedTouches, drag.pointerId);
       if (!t && e.touches.length > 0) return;
-      handleEnd(t ? t.clientX : drag.lastX);
+      handleEnd(t ? t.clientX : drag.lastX, t ? t.clientY : undefined);
     };
 
     const onMouseMove = (e: MouseEvent) => {
       if (!drag.active || drag.mode !== 'mouse') return;
       if ((e.buttons & 1) === 0) {
-        handleEnd(e.clientX);
+        handleEnd(e.clientX, e.clientY);
         return;
       }
       handleMove(e.clientX, e.clientY, e.target, () => e.preventDefault());
@@ -499,11 +539,12 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
 
     const onMouseUp = (e: MouseEvent) => {
       if (!drag.active || drag.mode !== 'mouse') return;
-      handleEnd(e.clientX);
+      handleEnd(e.clientX, e.clientY);
     };
 
     const detachActiveListeners = () => {
-      window.removeEventListener('touchmove', onTouchMove, { capture: true });
+      window.removeEventListener('touchmove', onTouchMoveIntent, { capture: true });
+      window.removeEventListener('touchmove', onTouchMoveActive, { capture: true });
       window.removeEventListener('touchend', onTouchEndOrCancel, { capture: true });
       window.removeEventListener('touchcancel', onTouchEndOrCancel, { capture: true });
       window.removeEventListener('mousemove', onMouseMove, { capture: true });
@@ -514,7 +555,7 @@ export function useDrawerSwipe({ isOpen, setIsOpen, disabled = false }: UseDrawe
       if (e.touches.length !== 1) return;
       const t = e.touches[0];
       if (startTracking('touch', t.clientX, t.clientY, e.target, t.identifier)) {
-        window.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
+        window.addEventListener('touchmove', onTouchMoveIntent, { passive: true, capture: true });
         window.addEventListener('touchend', onTouchEndOrCancel, { passive: true, capture: true });
         window.addEventListener('touchcancel', onTouchEndOrCancel, { passive: true, capture: true });
       }

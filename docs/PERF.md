@@ -129,3 +129,21 @@ Measures how many commits and render ms each consumer incurs per single state ac
 | Fan-out `logDose` → `MedicationManager` | 32.45ms | 17.26ms | **-46.8%** |
 
 *(Note: `typing10CharsInForm` base/actual ms slightly rose from 112.74ms to 199.72ms because the form itself maintains local controlled inputs inside `<App />`; browser layout/paint savings from `content-visibility: auto` and removed full-screen `backdrop-filter` passes apply at runtime GPU/compositor level rather than in `happy-dom`.)*
+
+---
+
+## Performance Pass B (Part 4 — Taps, Scroll, Full-Height Panels, Navigation)
+
+**Test Suite:** `src/__tests__/perf/part4Interactions.test.tsx` (4/4 passing, 0 `console.error` warnings).
+
+| Interaction / Subsystem | BEFORE | AFTER (Part 4) | Delta / Improvement |
+|---|---:|---:|---:|
+| Eisenhower task completion tap-to-commit | `680ms` forced delay + render | **41.61ms** synchronous (`0ms` artificial delay) | **-93.9%** instant DOM commit |
+| List task completion tap-to-commit (`TaskManager`) | `760ms` forced delay + render | **35.21ms** synchronous (`0ms` artificial delay) | **-95.4%** instant DOM commit |
+| Tactile press latency (`touch-action: manipulation`) | ~`300ms` browser double-tap / hover settle | `16ms` active press + `touch-action: manipulation` | Eliminates 300ms mobile tap delay |
+| `useDrawerSwipe` `touchmove` listener registration | Non-passive lock / broader suppression (`260ms`) | Passive-first on `touchstart`; promotes only at `absDx>=10 && absDx>1.5*absDy`; **120ms** click guard (`>10px` only) | Zero vertical-scroll blocking |
+| Closed Drawer Backdrop Overlay (`[data-drawer-backdrop]`) | Mounted in DOM with `touch-none` even when closed | Dynamically mounted ONLY while open or actively dragging/settling (`0` closed scrims) | Unblocks viewport gestures at rest |
+| Modal / Sheet Viewport Sizing (`SheetShell` + forms) | Fixed `vh` caps (`max-h-[90vh]` / `100vh`) | `dvh`/`svh` full-height panels + `--app-height` `visualViewport` sync + `px-4` `min-h-[48px]` sticky footer | Keyboard-safe mobile sheet fit |
+| `FormHeroTitleCard` Full Title Animation | `height: 0` ↔ `'auto'` layout thrash | CSS Grid `grid-rows-[0fr]` ↔ `grid-rows-[1fr]` (`duration-180`) | Zero per-frame layout reflow |
+| Navigation Transitions & Per-Tab Scroll | Uniform slide + shared window scroll offset | Transform-only `data-nav-dir="forward"|"back"` (`<=220ms`) + `rAF`-throttled per-tab `scrollTop` restore | Spatial nav + zero jank |
+

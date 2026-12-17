@@ -449,7 +449,7 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = React.memo(({ className =
             <button
               type="button"
               onClick={() => setIsEditModalOpen(false)}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+              className="min-h-[48px] px-4 rounded-full text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer inline-flex items-center justify-center"
             >
               Cancel
             </button>
@@ -457,7 +457,7 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = React.memo(({ className =
               type="button"
               disabled={!editFormText.trim() || !editFormAuthor.trim()}
               onClick={handleSaveEditedQuote}
-              className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-bold shadow-xs transition cursor-pointer flex items-center gap-1.5"
+              className="min-h-[48px] px-5 rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-bold shadow-xs transition cursor-pointer inline-flex items-center justify-center gap-1.5"
             >
               <Check size={14} />
               <span>Save</span>

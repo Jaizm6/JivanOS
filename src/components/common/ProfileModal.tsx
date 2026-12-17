@@ -189,8 +189,8 @@ export const ProfileModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs p-3 sm:p-4 md:p-6 flex min-h-full items-center justify-center animate-in fade-in duration-150">
-      <div className="w-full max-w-2xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+    <div className="fixed inset-0 z-50 h-[100dvh] bg-black/60 backdrop-blur-xs p-0 sm:p-4 md:p-6 pt-[env(safe-area-inset-top,0px)] flex items-end sm:items-center justify-center overflow-hidden animate-in fade-in duration-150">
+      <div className="w-full sm:max-w-2xl h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] rounded-t-[28px] sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
           <div className="flex items-center gap-2.5">
@@ -567,11 +567,11 @@ export const ProfileModal: React.FC = () => {
           </div>
 
           {/* Action Buttons */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2.5">
+          <div className="pt-3 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] -mx-4 sm:-mx-6 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2.5">
             <button
               type="button"
               onClick={openManageSync}
-              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer"
+              className="min-h-[48px] px-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
               <Cloud className="w-3.5 h-3.5" />
               <span>Manage Sync</span>
@@ -581,13 +581,13 @@ export const ProfileModal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsAuthModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-xs transition"
+                className="min-h-[48px] px-4 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-xs transition inline-flex items-center justify-center cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md transition flex items-center gap-1.5 active:scale-95 cursor-pointer"
+                className="min-h-[48px] px-5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md transition inline-flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer"
               >
                 {saveSuccess ? (
                   <>

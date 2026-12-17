@@ -79,9 +79,9 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-150"
+      className="fixed inset-0 z-[9999] h-[100dvh] flex items-end sm:items-center justify-center bg-black/70 p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] overflow-hidden animate-in fade-in duration-150"
     >
-      <div className="w-full max-w-xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 my-auto space-y-4 max-h-[92vh] overflow-y-auto custom-scrollbar">
+      <div className="w-full sm:max-w-xl rounded-t-[28px] sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6 space-y-4 h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[80svh] max-h-[100dvh] sm:h-auto sm:min-h-0 sm:max-h-[92dvh] overflow-y-auto overscroll-contain custom-scrollbar">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
@@ -396,7 +396,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
         </div>
 
         {/* Footer */}
-        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="pt-3 px-4 -mx-5 sm:-mx-6 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span>100% Offline-Capable &bull; Encrypted Multi-Drive Sync</span>
@@ -404,7 +404,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer transition"
+            className="min-h-[48px] px-5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer transition inline-flex items-center justify-center"
           >
             Close
           </button>

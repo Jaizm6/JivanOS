@@ -31,9 +31,9 @@ export const WidgetCustomizerModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-      <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 my-8">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
+    <div className="fixed inset-0 z-50 h-[100dvh] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] overflow-hidden">
+      <div className="w-full sm:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[80svh] max-h-[100dvh] sm:h-[min(88dvh,740px)] sm:min-h-0 sm:max-h-[90dvh] rounded-t-[28px] sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between px-4 sm:px-5 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
               <Sliders className="w-4 h-4" />
@@ -49,14 +49,14 @@ export const WidgetCustomizerModal: React.FC = () => {
           </div>
           <button
             onClick={() => setIsWidgetModalOpen(false)}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition"
+            className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Widgets List */}
-        <div className="mt-4 space-y-2.5 max-h-96 overflow-y-auto pr-1">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-5 space-y-2.5 custom-scrollbar">
           {widgets.map((widget, index) => (
             <div
               key={widget.id}
@@ -125,11 +125,11 @@ export const WidgetCustomizerModal: React.FC = () => {
         </div>
 
         {/* Modal Footer */}
-        <div className="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div className="px-4 py-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 bg-slate-50/70 dark:bg-slate-900/95">
           <button
             type="button"
             onClick={resetWidgets}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+            className="min-h-[48px] inline-flex items-center justify-center gap-1.5 px-4 rounded-full border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset Default</span>
@@ -138,7 +138,7 @@ export const WidgetCustomizerModal: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsWidgetModalOpen(false)}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition"
+            className="min-h-[48px] inline-flex items-center justify-center gap-1.5 px-5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
           >
             <Check className="w-3.5 h-3.5" />
             <span>Done</span>

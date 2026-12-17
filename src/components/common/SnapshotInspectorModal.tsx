@@ -107,8 +107,8 @@ export const SnapshotInspectorModal: React.FC<SnapshotInspectorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[100001] bg-black/65 backdrop-blur-xs p-2.5 sm:p-4 flex items-center justify-center animate-in fade-in duration-150">
-      <div className="w-full max-w-3xl rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden">
+    <div className="fixed inset-0 z-[100001] h-[100dvh] bg-black/65 backdrop-blur-xs p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] flex items-end sm:items-center justify-center overflow-hidden animate-in fade-in duration-150">
+      <div className="w-full sm:max-w-3xl h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] rounded-t-[28px] sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
           <div className="flex items-center gap-3">
@@ -282,11 +282,11 @@ export const SnapshotInspectorModal: React.FC<SnapshotInspectorModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 sm:p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between shrink-0 text-xs">
+        <div className="px-4 py-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between gap-2 shrink-0 text-xs">
           <button
             type="button"
             onClick={handleDownloadFile}
-            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold flex items-center gap-1.5 transition shadow-xs cursor-pointer active:scale-95"
+            className="min-h-[48px] px-4 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold inline-flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer active:scale-95"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Download .json Backup</span>
@@ -300,7 +300,7 @@ export const SnapshotInspectorModal: React.FC<SnapshotInspectorModalProps> = ({
                   onRestore(version);
                   onClose();
                 }}
-                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold flex items-center gap-1.5 transition shadow-xs cursor-pointer active:scale-95"
+                className="min-h-[48px] px-4 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold inline-flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer active:scale-95"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Restore to System</span>
@@ -309,7 +309,7 @@ export const SnapshotInspectorModal: React.FC<SnapshotInspectorModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-300 dark:hover:bg-slate-700 transition"
+              className="min-h-[48px] px-4 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-300 dark:hover:bg-slate-700 transition inline-flex items-center justify-center cursor-pointer"
             >
               Close
             </button>

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  --app-height: 100vh;
+  --app-height: 100dvh;
 }
 
 @variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
@@ -43,8 +43,23 @@ body {
   overscroll-behavior-y: none;
 }
 
-button, a, input, select, textarea {
+html,
+button,
+a,
+input,
+select,
+textarea,
+label,
+summary,
+[role="button"],
+[role="tab"],
+[role="menuitem"],
+[role="switch"],
+[role="checkbox"],
+[role="radio"],
+[tabindex]:not([tabindex="-1"]) {
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #root {
@@ -123,7 +138,8 @@ html.dark .jivan-glass-glow {
   overflow-x: clip;
   max-width: 100vw;
   width: 100%;
-  min-height: 100vh;
+  min-height: 100svh;
+  min-height: var(--app-height, 100dvh);
 }
 
 /* Sentinel serif font family utility with high-fidelity fallbacks */
@@ -354,7 +370,8 @@ html.dark[data-accent] .dark\:ring-indigo-400\/40,
 html,
 body,
 #root {
-  min-height: 100vh;
+  min-height: 100svh;
+  min-height: var(--app-height, 100dvh);
 }
 
 html:not(.dark),
@@ -1024,8 +1041,38 @@ html.dark select:not(.bg-transparent):focus {
   }
 }
 
+@keyframes sysNavSlideForward {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(18px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes sysNavSlideBack {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(-18px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .animate-page-enter {
   animation: sysPageEnter 150ms cubic-bezier(0.2, 0, 0, 1) backwards;
+}
+
+.animate-page-enter[data-nav-dir="forward"] {
+  animation: sysNavSlideForward 190ms cubic-bezier(0.2, 0, 0, 1) backwards;
+}
+
+.animate-page-enter[data-nav-dir="back"] {
+  animation: sysNavSlideBack 190ms cubic-bezier(0.2, 0, 0, 1) backwards;
 }
 
 .animate-view-enter {
@@ -1049,19 +1096,34 @@ div[class*="fixed inset-0"][class*="bg-black"]:not(.opacity-0):not([data-drawer-
   animation: sysBackdropFadeIn 130ms cubic-bezier(0.2, 0, 0, 1) backwards;
 }
 
-/* Universal Tactile Button Micro-Interactions (Excluded for Framer Motion controls so CSS transitions never fight JS transforms) */
-button:not(:disabled):not([data-motion-anim="true"]) {
-  transition-property: transform, background-color, border-color, color, opacity;
+/* Universal 1-Frame Tactile Control Feedback (Excluded for Framer Motion controls so CSS transitions never fight JS transforms) */
+button:not(:disabled):not([data-motion-anim="true"]),
+[role="button"]:not([aria-disabled="true"]):not([data-motion-anim="true"]),
+a[href]:not([data-motion-anim="true"]),
+[role="tab"]:not([aria-disabled="true"]):not([data-motion-anim="true"]) {
+  transition-property: transform, opacity, background-color, border-color, color;
   transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
   transition-duration: 120ms;
 }
 
-button:active:not(:disabled):not([data-no-press-scale="true"]):not([data-motion-anim="true"]) {
+button:active:not(:disabled):not([data-no-press-scale="true"]):not([data-motion-anim="true"]),
+[role="button"]:active:not([aria-disabled="true"]):not([data-no-press-scale="true"]):not([data-motion-anim="true"]) {
+  transition-duration: 16ms;
   transform: scale(var(--motion-press-scale, 0.965));
+}
+
+button[data-no-press-scale="true"]:active:not(:disabled):not([data-motion-anim="true"]),
+[role="button"][data-no-press-scale="true"]:active:not([aria-disabled="true"]):not([data-motion-anim="true"]),
+[role="tab"]:active:not([aria-disabled="true"]):not([data-motion-anim="true"]),
+a[href]:active:not([data-motion-anim="true"]) {
+  transition-duration: 16ms;
+  opacity: 0.78;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-page-enter,
+  .animate-page-enter[data-nav-dir="forward"],
+  .animate-page-enter[data-nav-dir="back"],
   .animate-view-enter,
   .animate-nav-pill,
   [role="dialog"],
@@ -1069,6 +1131,13 @@ button:active:not(:disabled):not([data-no-press-scale="true"]):not([data-motion-
   div[class*="fixed inset-0"] > div[class*="rounded-2xl"],
   div[class*="fixed inset-0"] > div[class*="rounded-3xl"] {
     animation: none !important;
+  }
+
+  button:active:not(:disabled):not([data-motion-anim="true"]),
+  [role="button"]:active:not([aria-disabled="true"]):not([data-motion-anim="true"]) {
+    transform: none !important;
+    opacity: 0.82;
+    transition-duration: 16ms;
   }
 }
 
@@ -1595,7 +1664,15 @@ html[data-high-refresh="true"] .animate-nav-pill {
 
 html[data-vfx-spring="true"] .animate-page-enter,
 html[data-vfx-spring="true"] .animate-view-enter {
-  animation: jivanSpringPageEnter 210ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  animation: jivanSpringPageEnter 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html[data-vfx-spring="true"] .animate-page-enter[data-nav-dir="forward"] {
+  animation: sysNavSlideForward 200ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+html[data-vfx-spring="true"] .animate-page-enter[data-nav-dir="back"] {
+  animation: sysNavSlideBack 200ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
 }
 
 html[data-vfx-spring="true"] [data-drawer-sidebar="true"][data-open="true"] {

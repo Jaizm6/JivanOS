@@ -55,8 +55,8 @@ export const LinkTasksModal: React.FC<LinkTasksModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
-      <div className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+    <div className="fixed inset-0 z-50 h-[100dvh] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] bg-slate-950/60 backdrop-blur-xs overflow-hidden animate-in fade-in">
+      <div className="w-full sm:max-w-xl h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(88dvh,740px)] sm:min-h-0 sm:max-h-[90dvh] bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col">
         {/* Header */}
         <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -229,14 +229,14 @@ export const LinkTasksModal: React.FC<LinkTasksModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs bg-slate-50/50 dark:bg-slate-800/20">
+        <div className="px-4 py-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs bg-slate-50/50 dark:bg-slate-800/20 shrink-0">
           <span className="text-slate-500 dark:text-slate-400">
             {linkedCount} of {tasks.length} tasks linked to this {targetType}
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold shadow-xs hover:opacity-90 transition"
+            className="min-h-[48px] px-5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold shadow-xs hover:opacity-90 transition inline-flex items-center justify-center cursor-pointer"
           >
             Done
           </button>

@@ -84,31 +84,46 @@ export const KanbanGoogleBoard: React.FC<KanbanGoogleBoardProps> = ({
     }
   };
 
-  // Track active column on scroll for carousel indicator dots
+  const scrollRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+      }
+    };
+  }, []);
+
+  // Track active column on scroll for carousel indicator dots without blocking scroll frames
   const handleScroll = () => {
     if (!carouselRef.current) return;
-    const container = carouselRef.current;
-    const scrollLeft = container.scrollLeft;
-    const containerCenter = scrollLeft + container.clientWidth / 2;
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      const container = carouselRef.current;
+      if (!container) return;
+      const scrollLeft = container.scrollLeft;
+      const containerCenter = scrollLeft + container.clientWidth / 2;
 
-    let closestStageId = stages[0]?.id || '';
-    let minDistance = Infinity;
+      let closestStageId = stages[0]?.id || '';
+      let minDistance = Infinity;
 
-    stages.forEach(stage => {
-      const el = columnRefs.current[stage.id];
-      if (el) {
-        const elCenter = el.offsetLeft + el.clientWidth / 2;
-        const dist = Math.abs(containerCenter - elCenter);
-        if (dist < minDistance) {
-          minDistance = dist;
-          closestStageId = stage.id;
+      stages.forEach(stage => {
+        const el = columnRefs.current[stage.id];
+        if (el) {
+          const elCenter = el.offsetLeft + el.clientWidth / 2;
+          const dist = Math.abs(containerCenter - elCenter);
+          if (dist < minDistance) {
+            minDistance = dist;
+            closestStageId = stage.id;
+          }
         }
+      });
+
+      if (closestStageId) {
+        setActiveStageId(prev => (prev === closestStageId ? prev : closestStageId));
       }
     });
-
-    if (closestStageId && closestStageId !== activeStageId) {
-      setActiveStageId(closestStageId);
-    }
   };
 
   const getStageTasks = (stageId: string) => {

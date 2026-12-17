@@ -110,6 +110,7 @@ const AppContent: React.FC = () => {
   const {
     activeTab,
     canGoBack,
+    navigationDirection,
     isNotificationDrawerOpen,
     isAIChatOpen,
     isInstallModalOpen,
@@ -123,6 +124,7 @@ const AppContent: React.FC = () => {
     s => ({
       activeTab: s.activeTab,
       canGoBack: s.canGoBack,
+      navigationDirection: s.navigationDirection,
       isNotificationDrawerOpen: s.isNotificationDrawerOpen,
       isAIChatOpen: s.isAIChatOpen,
       isInstallModalOpen: s.isInstallModalOpen,
@@ -258,34 +260,91 @@ const AppContent: React.FC = () => {
       isQuickAddOpen
   );
 
+  const isDrawerOpen = !isSidebarCollapsed;
+  const [isSwipeDraggingDrawer, setIsSwipeDraggingDrawer] = useState(false);
+  const [shouldRenderBackdrop, setShouldRenderBackdrop] = useState(() => isDrawerOpen);
+  const [shouldMountAIChat, setShouldMountAIChat] = useState(() => isAIChatOpen);
+
+  useEffect(() => {
+    if (isDrawerOpen || isSwipeDraggingDrawer) {
+      setShouldRenderBackdrop(true);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setShouldRenderBackdrop(false);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [isDrawerOpen, isSwipeDraggingDrawer]);
+
+  useEffect(() => {
+    if (isAIChatOpen) {
+      setShouldMountAIChat(true);
+      return;
+    }
+    if (!shouldMountAIChat) return;
+    const timer = window.setTimeout(() => {
+      setShouldMountAIChat(false);
+    }, 240);
+    return () => window.clearTimeout(timer);
+  }, [isAIChatOpen, shouldMountAIChat]);
+
   useDrawerSwipe({
-    isOpen: !isSidebarCollapsed,
+    isOpen: isDrawerOpen,
     setIsOpen: (next) => setIsSidebarCollapsed(!next),
     disabled: isDrawerSwipeDisabled,
+    onSwipeStateChange: setIsSwipeDraggingDrawer,
   });
 
   useEffect(() => {
-    const setAppHeight = () => {
+    let rafId: number | null = null;
+    const applyViewportMetrics = () => {
+      rafId = null;
       const doc = document.documentElement;
-      const viewportHeight = window.visualViewport?.height || window.innerHeight;
+      const vv = window.visualViewport;
+      const viewportHeight = vv?.height || window.innerHeight;
+      const viewportOffsetTop = vv?.offsetTop || 0;
       doc.style.setProperty('--app-height', `${viewportHeight}px`);
-      
-      // Heuristic: If viewport is significantly smaller than window height, keyboard is likely active.
-      const isKeyboardActive = window.visualViewport && (window.visualViewport.height < window.innerHeight * 0.85);
+      doc.style.setProperty('--app-offset-top', `${viewportOffsetTop}px`);
+
+      const isKeyboardActive = Boolean(vv && vv.height < window.innerHeight * 0.85);
       if (isKeyboardActive) {
         doc.classList.add('keyboard-active');
+        const active = document.activeElement as HTMLElement | null;
+        if (
+          active &&
+          (active.tagName === 'INPUT' ||
+            active.tagName === 'TEXTAREA' ||
+            active.isContentEditable)
+        ) {
+          const rect = active.getBoundingClientRect();
+          const safeBottom = viewportHeight - 16;
+          if (rect.bottom > safeBottom || rect.top < 16) {
+            const scrollParent = active.closest('.overflow-y-auto, .overflow-y-scroll') as HTMLElement | null;
+            if (scrollParent) {
+              active.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+            }
+          }
+        }
       } else {
         doc.classList.remove('keyboard-active');
       }
     };
 
-    window.visualViewport?.addEventListener('resize', setAppHeight);
-    window.addEventListener('resize', setAppHeight);
-    setAppHeight();
+    const scheduleViewportMetrics = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(applyViewportMetrics);
+    };
+
+    window.visualViewport?.addEventListener('resize', scheduleViewportMetrics, { passive: true });
+    window.visualViewport?.addEventListener('scroll', scheduleViewportMetrics, { passive: true });
+    window.addEventListener('resize', scheduleViewportMetrics, { passive: true });
+    applyViewportMetrics();
 
     return () => {
-      window.visualViewport?.removeEventListener('resize', setAppHeight);
-      window.removeEventListener('resize', setAppHeight);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.visualViewport?.removeEventListener('resize', scheduleViewportMetrics);
+      window.visualViewport?.removeEventListener('scroll', scheduleViewportMetrics);
+      window.removeEventListener('resize', scheduleViewportMetrics);
     };
   }, []);
 
@@ -491,7 +550,48 @@ const AppContent: React.FC = () => {
     };
   }, []);
 
-  const isDrawerOpen = !isSidebarCollapsed;
+  const activeViewKey =
+    activeTab === 'planner' ||
+    activeTab === 'calendar' ||
+    activeTab === 'timeline' ||
+    activeTab === 'schedule'
+      ? 'tasks'
+      : activeTab;
+  const scrollTopByTabRef = useRef<Record<string, number>>({});
+  const currentViewKeyRef = useRef<string>(activeViewKey);
+
+  useEffect(() => {
+    currentViewKeyRef.current = activeViewKey;
+    const savedTop = scrollTopByTabRef.current[activeViewKey] ?? 0;
+    const rafId = window.requestAnimationFrame(() => {
+      if (typeof window.scrollTo === 'function') {
+        try {
+          window.scrollTo({ top: savedTop, behavior: 'auto' });
+        } catch {
+          window.scrollTo(0, savedTop);
+        }
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activeViewKey]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let rafId: number | null = null;
+    const handleWindowScroll = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        scrollTopByTabRef.current[currentViewKeyRef.current] =
+          window.scrollY || document.documentElement.scrollTop || 0;
+      });
+    };
+    window.addEventListener('scroll', handleWindowScroll, { passive: true });
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', handleWindowScroll);
+    };
+  }, []);
 
   // Prevent background page scrolling when Left Panel drawer is open
   React.useEffect(() => {
@@ -521,17 +621,19 @@ const AppContent: React.FC = () => {
       {/* Smooth GPU-Composited Left Panel Drawer */}
       <Sidebar />
 
-      {/* 2. Always-Mounted GPU Scrim Backdrop */}
-      <div
-        data-drawer-backdrop="true"
-        data-open={isDrawerOpen ? 'true' : 'false'}
-        onClick={() => setIsSidebarCollapsed(true)}
-        onTouchMove={e => {
-          if (isDrawerOpen && e.cancelable) e.preventDefault();
-        }}
-        aria-hidden="true"
-        className="fixed inset-0 z-[70] bg-slate-950/45 cursor-pointer touch-none overscroll-none"
-      />
+      {/* Mounted ONLY while drawer is open or actively swiped/animating out so closed viewports never keep a touch-none overlay */}
+      {shouldRenderBackdrop && (
+        <div
+          data-drawer-backdrop="true"
+          data-open={isDrawerOpen ? 'true' : 'false'}
+          onClick={() => setIsSidebarCollapsed(true)}
+          onTouchMove={e => {
+            if (isDrawerOpen && e.cancelable) e.preventDefault();
+          }}
+          aria-hidden="true"
+          className="fixed inset-0 z-[70] bg-slate-950/45 cursor-pointer touch-none overscroll-none"
+        />
+      )}
 
       {/* Main Viewport Container */}
       <div
@@ -546,7 +648,8 @@ const AppContent: React.FC = () => {
           <main className={`flex-1 flex-grow min-h-full min-w-0 w-full max-w-full overflow-x-clip pt-0.5 sm:pt-1 pb-16 sm:pb-18 pb-nav-clearance ${activeTab === 'tasks' || activeTab === 'planner' || activeTab === 'calendar' || activeTab === 'timeline' || activeTab === 'schedule' ? 'px-1 sm:px-2.5 flex flex-col' : 'p-1.5 sm:p-3 lg:p-3.5'}`}>
             <ErrorBoundary fallbackTitle="View Loading Error">
               <div
-                key={(activeTab === 'planner' || activeTab === 'calendar' || activeTab === 'timeline' || activeTab === 'schedule') ? 'tasks' : activeTab}
+                key={activeViewKey}
+                data-nav-dir={navigationDirection}
                 className="animate-page-enter flex-1 flex flex-col min-w-0 w-full max-w-full overflow-x-clip [&>*]:w-full [&>*]:min-w-0 [&>*]:max-w-full"
               >
                 <Suspense
@@ -574,7 +677,9 @@ const AppContent: React.FC = () => {
       <Suspense fallback={null}>
         {isWidgetModalOpen && <WidgetCustomizerModal />}
         {isAuthModalOpen && <ProfileModal />}
-        <AIChatDrawer isOpen={isAIChatOpen} onClose={() => setIsAIChatOpen(false)} />
+        {shouldMountAIChat && (
+          <AIChatDrawer isOpen={isAIChatOpen} onClose={() => setIsAIChatOpen(false)} />
+        )}
         {isAppLocked && <AppLockScreen />}
         {isNotificationDrawerOpen && (
           <NotificationDrawer

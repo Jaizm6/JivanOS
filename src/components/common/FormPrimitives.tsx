@@ -108,13 +108,13 @@ export function useModalScrollLock(isOpen: boolean) {
  *   so that every single form and contextual menu opens at the EXACT same screen coordinates without vertical jumping.
  */
 export const UNIFIED_MODAL_POSITION_CLASS =
-  'fixed inset-0 z-[200] h-[100dvh] w-full flex items-end sm:items-start sm:pt-[7dvh] justify-center p-0 sm:p-4 overflow-hidden select-none touch-none overscroll-none';
+  'fixed inset-0 z-[200] h-[100dvh] w-full flex items-end sm:items-start sm:pt-[4dvh] justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] overflow-hidden select-none touch-none overscroll-none';
 
 export const UNIFIED_CARD_SHELL_CLASS =
-  'relative z-10 w-full sm:max-w-md max-h-[92dvh] sm:max-h-[86dvh] min-h-0 bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto';
+  'relative z-10 w-full sm:max-w-lg max-h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] sm:max-h-[90dvh] min-h-0 bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto';
 
 export const UNIFIED_FORM_SHEET_CLASS =
-  'relative z-10 w-full sm:max-w-md h-[84dvh] max-h-[92dvh] sm:h-[min(650px,86dvh)] sm:max-h-[86dvh] min-h-0 bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto';
+  'relative z-10 w-full sm:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto';
 
 export interface UnifiedFormModalProps {
   isOpen: boolean;
@@ -198,7 +198,7 @@ export const UnifiedFormModal: React.FC<UnifiedFormModalProps> = ({
             exit={{ opacity: 0, y: 10, scale: 0.985, transition: FORM_EXIT_TRANSITION }}
             transformTemplate={CRISP_TRANSFORM_TEMPLATE}
             onClick={e => e.stopPropagation()}
-            className={`relative z-10 w-full ${maxWidthClass} h-[84dvh] max-h-[92dvh] sm:h-[min(650px,86dvh)] sm:max-h-[86dvh] min-h-0 bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto`}
+            className={`relative z-10 w-full ${maxWidthClass === 'sm:max-w-md' ? 'sm:max-w-lg' : maxWidthClass} h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto`}
           >
             {/* Mobile Drag Handle Pill */}
             <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0">
@@ -346,7 +346,7 @@ export const UnifiedSubModal: React.FC<UnifiedSubModalProps> = ({
             exit={{ opacity: 0, y: 8, scale: 0.985, transition: FORM_EXIT_TRANSITION }}
             transformTemplate={CRISP_TRANSFORM_TEMPLATE}
             onClick={e => e.stopPropagation()}
-            className={`relative z-10 w-full ${maxWidthClass} h-[58dvh] max-h-[86dvh] sm:h-[min(460px,82dvh)] sm:max-h-[82dvh] min-h-0 bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[26px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto`}
+            className={`relative z-10 w-full ${maxWidthClass} h-[76dvh] max-h-[92dvh] sm:h-[min(560px,86dvh)] sm:max-h-[86dvh] min-h-0 bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[26px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto`}
           >
             {/* Mobile Drag Handle */}
             <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0">
@@ -480,16 +480,17 @@ export const FormHeroTitleCard: React.FC<FormHeroTitleCardProps> = ({
 
   return (
     <div className="space-y-2 shrink-0">
-      {/* Full-width Title Bar ABOVE the card (100% horizontal width, unobstructed by action buttons) */}
-      <AnimatePresence initial={false}>
-        {isExpanded && (
-          <motion.div
-            initial={{ opacity: 0, y: 6, height: 0 }}
-            animate={{ opacity: 1, y: 0, height: 'auto' }}
-            exit={{ opacity: 0, y: 4, height: 0 }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
-            className="overflow-hidden"
-          >
+      {/* Full-width Title Bar ABOVE the card (GPU-smooth grid-rows expansion, zero height: 'auto' layout animation) */}
+      <div
+        aria-hidden={!isExpanded}
+        className={`grid transition-[grid-template-rows,opacity] duration-180 ease-out ${
+          isExpanded
+            ? 'grid-rows-[1fr] opacity-100'
+            : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+        }`}
+      >
+        <div className="overflow-hidden min-h-0">
+          {isExpanded && (
             <div
               className="relative w-full rounded-[22px] bg-white dark:bg-[#18181e] ring-1 px-3.5 py-2.5 shadow-xs"
               style={{
@@ -535,9 +536,9 @@ export const FormHeroTitleCard: React.FC<FormHeroTitleCardProps> = ({
                 </button>
               </div>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          )}
+        </div>
+      </div>
 
       {/* Main Expressive M3 Hero Card */}
       <div className="relative overflow-hidden bg-white dark:bg-[#18181e] ring-1 ring-black/[0.045] dark:ring-white/[0.07] rounded-[24px] p-3.5 shadow-2xs space-y-2.5">

@@ -62,7 +62,7 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
 
   useEffect(() => {
     if (editingId && editInputRef.current) {
-      editInputRef.current.focus();
+      editInputRef.current.focus({ preventScroll: true });
       if (shouldSelectAllRef.current) {
         editInputRef.current.select();
         shouldSelectAllRef.current = false;
@@ -175,7 +175,7 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
             <button
               type="button"
               onClick={() => setConfirmResetOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-full text-[11.5px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition cursor-pointer"
+              className="min-h-[48px] inline-flex items-center justify-center gap-1.5 px-3 rounded-full text-[11.5px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition cursor-pointer"
             >
               <RotateCcw size={13} />
               <span>Reset default categories</span>
@@ -184,7 +184,7 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
             <button
               type="button"
               onClick={handleAddCategory}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold shadow-xs transition cursor-pointer shrink-0"
+              className="min-h-[48px] inline-flex items-center justify-center gap-1.5 px-4 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold shadow-xs transition cursor-pointer shrink-0"
             >
               <Plus size={14} strokeWidth={2.5} />
               <span>Add category</span>

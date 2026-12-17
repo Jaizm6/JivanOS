@@ -1723,7 +1723,7 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
         >
           <div
             onClick={e => e.stopPropagation()}
-            className="w-full md:max-w-lg max-h-[86vh] rounded-t-[28px] md:rounded-[28px] bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800 shadow-2xl flex flex-col overflow-hidden pb-safe"
+            className="w-full md:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] md:h-auto md:max-h-[90dvh] rounded-t-[28px] md:rounded-[28px] bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800 shadow-2xl flex flex-col overflow-hidden pb-safe"
           >
             {/* Mobile pull handle */}
             <div className="md:hidden pt-2.5 pb-1 flex justify-center shrink-0">
@@ -3071,7 +3071,7 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
         {/* DESKTOP (lg+) ON-DEMAND DETAIL INSPECTOR SIDECAR */}
         {inspectedItem && (
           <div className="hidden lg:block lg:col-span-5 xl:col-span-4 lg:sticky lg:top-3 min-w-0">
-            <div className="bg-white dark:bg-zinc-950 rounded-[28px] border border-slate-200/80 dark:border-zinc-800/90 shadow-2xs overflow-hidden max-h-[calc(100vh-120px)] flex flex-col">
+            <div className="bg-white dark:bg-zinc-950 rounded-[28px] border border-slate-200/80 dark:border-zinc-800/90 shadow-2xs overflow-hidden max-h-[calc(100dvh-120px)] flex flex-col">
               {renderInspectorBody(inspectedItem, () => setInspectedItemId(null), 'Timeline')}
             </div>
           </div>

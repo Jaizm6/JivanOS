@@ -91,7 +91,7 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
         exit={{ opacity: 0, y: 10, scale: 0.985, transition: FORM_EXIT_TRANSITION }}
         transformTemplate={CRISP_TRANSFORM_TEMPLATE}
         onClick={e => e.stopPropagation()}
-        className="relative z-10 w-full sm:max-w-lg max-h-[90dvh] sm:max-h-[86dvh] min-h-0 bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto"
+        className="relative z-10 w-full sm:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto"
       >
         {/* Mobile Drag Handle */}
         <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0">
@@ -316,14 +316,14 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
                     onDelete(bill.id);
                     onClose();
                   }}
-                  className="px-3.5 py-2 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors"
+                  className="min-h-[48px] px-3.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors inline-flex items-center justify-center whitespace-nowrap"
                 >
                   Confirm Delete
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(false)}
-                  className="px-3 py-2 rounded-full bg-[#eff2f9] dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-xs font-semibold cursor-pointer"
+                  className="min-h-[48px] px-3 rounded-full bg-[#eff2f9] dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-xs font-semibold cursor-pointer inline-flex items-center justify-center"
                 >
                   Cancel
                 </button>
@@ -332,7 +332,7 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="px-3.5 py-2 rounded-full font-bold text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer flex items-center gap-1.5"
+                className="min-h-[48px] px-3.5 rounded-full font-bold text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
                 title="Delete Bill"
               >
                 <Trash2 size={13.5} />
@@ -361,7 +361,7 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
                   setConfirmArchive(true);
                 }
               }}
-              className="px-3 sm:px-3.5 py-2 rounded-full text-xs font-bold bg-[#eff2f9] dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[48px] px-3 sm:px-3.5 rounded-full text-xs font-bold bg-[#eff2f9] dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
               title={bill.archived ? 'Restore Bill' : 'Archive Bill'}
             >
               {bill.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
@@ -374,7 +374,7 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
                 onEdit(bill);
                 onClose();
               }}
-              className="px-3.5 sm:px-4 py-2 rounded-full text-xs font-bold bg-[#eff2f9] dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[48px] px-3.5 sm:px-4 rounded-full text-xs font-bold bg-[#eff2f9] dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Edit2 size={13} />
               <span>Edit</span>
@@ -386,7 +386,7 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
                   type="button"
                   onClick={() => unmarkBillPaid(bill.id)}
                   title="Paid — tap to untick"
-                  className="px-4 sm:px-4.5 py-2 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="min-h-[48px] px-4 sm:px-4.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Check size={14} className="stroke-[2.75]" />
                   <span>Paid</span>
@@ -398,7 +398,7 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
                     markBillPaid(bill.id, bill.amount);
                     onClose();
                   }}
-                  className="px-4 sm:px-4.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center gap-1.5 tabular-nums whitespace-nowrap shrink-0"
+                  className="min-h-[48px] px-4 sm:px-4.5 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 tabular-nums whitespace-nowrap shrink-0"
                 >
                   <Check size={14} className="stroke-[2.5]" />
                   <span>

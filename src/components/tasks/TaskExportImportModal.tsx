@@ -286,8 +286,8 @@ export const TaskExportImportModal: React.FC<TaskExportImportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 h-[100dvh] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] bg-slate-900/60 backdrop-blur-sm overflow-hidden animate-in fade-in duration-150">
+      <div className="w-full sm:max-w-xl h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col">
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -436,7 +436,7 @@ export const TaskExportImportModal: React.FC<TaskExportImportModalProps> = ({
                   <button
                     type="button"
                     onClick={handleApplyImport}
-                    className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer"
+                    className="w-full min-h-[48px] inline-flex items-center justify-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer"
                   >
                     <Check className="w-4 h-4 stroke-[2.5]" />
                     <span>Import {importedTasks.length} Tasks Now ({importMode === 'merge' ? 'Merge' : 'Replace'})</span>

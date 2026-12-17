@@ -1368,7 +1368,7 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                   exit={{ opacity: 0, y: 8, scale: 0.985, transition: FORM_EXIT_TRANSITION }}
                   transformTemplate={CRISP_TRANSFORM_TEMPLATE}
                   onClick={e => e.stopPropagation()}
-                  className="relative z-10 w-full max-w-md bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-t-[26px] sm:rounded-[24px] p-4 shadow-2xl space-y-3 max-h-[82dvh] flex flex-col"
+                  className="relative z-10 w-full sm:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[80svh] max-h-[100dvh] sm:h-[min(86dvh,720px)] sm:min-h-0 sm:max-h-[88dvh] bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-t-[28px] sm:rounded-[28px] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl space-y-3 flex flex-col"
                 >
                   <div className="flex items-center justify-between gap-2 shrink-0">
                     <div className="min-w-0">
@@ -1499,7 +1499,7 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                   exit={{ opacity: 0, y: 8, scale: 0.985, transition: FORM_EXIT_TRANSITION }}
                   transformTemplate={CRISP_TRANSFORM_TEMPLATE}
                   onClick={e => e.stopPropagation()}
-                  className="relative z-10 w-full max-w-sm bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-t-[26px] sm:rounded-[24px] p-4 shadow-2xl space-y-3"
+                  className="relative z-10 w-full sm:max-w-md max-h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] sm:max-h-[88dvh] overflow-y-auto bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-t-[28px] sm:rounded-[24px] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl space-y-3"
                 >
                   <div className="flex items-center justify-between">
                     <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
@@ -1559,17 +1559,17 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-zinc-800">
+                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-zinc-800">
                     <button
                       type="button"
                       onClick={onCloseCreateRoutine}
-                      className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-[#f3f6fc] dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 cursor-pointer"
+                      className="min-h-[48px] px-4 rounded-full text-xs font-bold bg-[#f3f6fc] dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 cursor-pointer inline-flex items-center justify-center"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
-                      className="px-4 py-1.5 rounded-full text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shadow-2xs"
+                      className="min-h-[48px] px-5 rounded-full text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shadow-2xs inline-flex items-center justify-center"
                     >
                       Create Routine
                     </button>

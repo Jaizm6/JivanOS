@@ -685,7 +685,7 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
 
     return createPortal(
       <div
-        className="fixed z-[100000] w-80 rounded-2xl bg-slate-900/98 dark:bg-slate-950/98 border border-slate-700/90 shadow-2xl backdrop-blur-xl p-3 text-white space-y-3 animate-in fade-in zoom-in-95 duration-150 select-none max-h-[82vh] overflow-y-auto [scrollbar-width:thin]"
+        className="fixed z-[100000] w-80 rounded-2xl bg-slate-900/98 dark:bg-slate-950/98 border border-slate-700/90 shadow-2xl backdrop-blur-xl p-3 text-white space-y-3 animate-in fade-in zoom-in-95 duration-150 select-none max-h-[82dvh] overflow-y-auto [scrollbar-width:thin]"
         style={popoverStyle}
         onClick={e => e.stopPropagation()}
       >

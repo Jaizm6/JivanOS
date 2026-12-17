@@ -309,50 +309,36 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       return;
     }
 
-    // Prevent double-trigger while animation is already running
-    if (completingTaskIdsRef.current.has(taskId)) return;
-
-    // Clear any previous timers for this task
+    // Commit completion immediately on tap so task moves without 760ms wait and triggers UndoSnackbar cleanly
     if (activeAnimTimeoutsRef.current[taskId]) {
       activeAnimTimeoutsRef.current[taskId].forEach(t => clearTimeout(t));
       delete activeAnimTimeoutsRef.current[taskId];
     }
 
-    try {
-      soundEngine.playWaterDripNotification();
-      haptics.complete();
-    } catch {}
-
-    // Step 1 (0ms): Fill circle + draw AnimatedCheckIcon + pulse ring + "Done✅" badge
+    toggleTask(taskId, { skipSound: true });
     setAnimatingTaskId(taskId);
     setCelebratingTaskId(taskId);
     setTaskCelebrationKey(prev => prev + 1);
-    setCompletingTaskIds(prev => new Set(prev).add(taskId));
 
-    // Step 2 (500ms): Smoothly fade & slide task row out of active list
-    const fadeTimeout = setTimeout(() => {
-      setFadingTaskIds(prev => new Set(prev).add(taskId));
-    }, 500);
+    const runFeedback = () => {
+      try {
+        soundEngine.playWaterDripNotification();
+        haptics.complete();
+      } catch {}
+    };
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(runFeedback);
+    } else {
+      runFeedback();
+    }
 
-    // Step 3 (760ms): Commit completion so task moves cleanly into Completed section
-    const commitTimeout = setTimeout(() => {
-      toggleTask(taskId, { skipSound: true });
-      setCompletingTaskIds(prev => {
-        const next = new Set(prev);
-        next.delete(taskId);
-        return next;
-      });
-      setFadingTaskIds(prev => {
-        const next = new Set(prev);
-        next.delete(taskId);
-        return next;
-      });
+    const clearTimer = setTimeout(() => {
       setAnimatingTaskId(prev => (prev === taskId ? null : prev));
       setCelebratingTaskId(prev => (prev === taskId ? null : prev));
       delete activeAnimTimeoutsRef.current[taskId];
-    }, 760);
+    }, 420);
 
-    activeAnimTimeoutsRef.current[taskId] = [fadeTimeout, commitTimeout];
+    activeAnimTimeoutsRef.current[taskId] = [clearTimer];
   }, [toggleTask, soundEngine]);
 
   const handleToggleScheduleWithAnim = useCallback((schedId: string) => {
@@ -380,40 +366,35 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       return;
     }
 
-    if (completingScheduleIdsRef.current.has(schedId)) return;
+    if (activeAnimTimeoutsRef.current[key]) {
+      activeAnimTimeoutsRef.current[key].forEach(t => clearTimeout(t));
+      delete activeAnimTimeoutsRef.current[key];
+    }
 
-    try {
-      soundEngine.playWaterDripNotification();
-      haptics.complete();
-    } catch {}
-
+    toggleScheduleItem(schedId);
     setAnimatingTaskId(key);
     setCelebratingTaskId(key);
     setTaskCelebrationKey(prev => prev + 1);
-    setCompletingScheduleIds(prev => new Set(prev).add(schedId));
 
-    const fadeTimeout = setTimeout(() => {
-      setFadingScheduleIds(prev => new Set(prev).add(schedId));
-    }, 500);
+    const runFeedback = () => {
+      try {
+        soundEngine.playWaterDripNotification();
+        haptics.complete();
+      } catch {}
+    };
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(runFeedback);
+    } else {
+      runFeedback();
+    }
 
-    const commitTimeout = setTimeout(() => {
-      toggleScheduleItem(schedId);
-      setCompletingScheduleIds(prev => {
-        const next = new Set(prev);
-        next.delete(schedId);
-        return next;
-      });
-      setFadingScheduleIds(prev => {
-        const next = new Set(prev);
-        next.delete(schedId);
-        return next;
-      });
+    const clearTimer = setTimeout(() => {
       setAnimatingTaskId(prev => (prev === key ? null : prev));
       setCelebratingTaskId(prev => (prev === key ? null : prev));
       delete activeAnimTimeoutsRef.current[key];
-    }, 760);
+    }, 420);
 
-    activeAnimTimeoutsRef.current[key] = [fadeTimeout, commitTimeout];
+    activeAnimTimeoutsRef.current[key] = [clearTimer];
   }, [toggleScheduleItem, soundEngine]);
 
   const sortedStages = [...(workflowStages || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -835,7 +816,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) {
         e.preventDefault();
         const el = document.getElementById('input-task-global-search') as HTMLInputElement | null;
-        el?.focus();
+        el?.focus({ preventScroll: true });
         el?.select();
       }
     };

@@ -104,12 +104,12 @@ export const TrashBinModal: React.FC<TrashBinModalProps> = React.memo(({ isOpen,
       role="dialog"
       aria-modal="true"
       aria-labelledby="trash-bin-modal-title"
-      className="fixed inset-0 z-[100005] bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[100005] h-[100dvh] bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] overflow-hidden"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-[500px] max-h-[88dvh] flex flex-col rounded-t-[24px] sm:rounded-[24px] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-[500px] h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[80svh] max-h-[100dvh] sm:h-[min(88dvh,740px)] sm:min-h-0 sm:max-h-[90dvh] flex flex-col rounded-t-[28px] sm:rounded-[24px] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-2xl overflow-hidden"
       >
         {/* Header */}
         <div className="px-5 pt-4 pb-3 border-b border-slate-200/80 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
@@ -254,14 +254,14 @@ export const TrashBinModal: React.FC<TrashBinModalProps> = React.memo(({ isOpen,
                   <button
                     type="button"
                     onClick={() => setConfirmEmpty(false)}
-                    className="min-h-[36px] px-3 rounded-lg border border-slate-300 dark:border-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
+                    className="min-h-[48px] px-3.5 rounded-full border border-slate-300 dark:border-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer inline-flex items-center justify-center"
                   >
                     Cancel
                   </button>
                   <button
                     type="button"
                     onClick={handleConfirmEmpty}
-                    className="min-h-[36px] px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer"
+                    className="min-h-[48px] px-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer inline-flex items-center justify-center"
                   >
                     Empty Bin
                   </button>
@@ -275,7 +275,7 @@ export const TrashBinModal: React.FC<TrashBinModalProps> = React.memo(({ isOpen,
                 <button
                   type="button"
                   onClick={() => setConfirmEmpty(true)}
-                  className="min-h-[36px] px-3 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer whitespace-nowrap"
+                  className="min-h-[48px] px-4 rounded-full text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer inline-flex items-center justify-center whitespace-nowrap"
                 >
                   Empty Bin
                 </button>
