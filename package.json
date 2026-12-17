@@ -14,6 +14,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
+    "test": "vitest run",
+    "selfcheck": "tsc --noEmit && vitest run && vite build",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
@@ -53,6 +55,8 @@
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
     "eslint": "^10.15.0",
-    "sharp": "^0.35.5"
+    "happy-dom": "^21.0.4",
+    "sharp": "^0.35.5",
+    "vitest": "^5.1.2"
   }
 }

@@ -13,11 +13,20 @@ import {
 } from '../../utils/sampleDataDetector';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 import { setAutoSyncPushHold } from '../../sync/UnifiedSyncBackupCoordinator';
+import {
+  SAMPLE_REMOVAL_SYNC_HOLD_REASON,
+  SAMPLE_REMOVAL_UNDO_BLOCKED_REASON,
+  SampleRemovalUndoState,
+  isSamplePostRemovalEdited,
+  setPostRemovalFingerprintIfUnset,
+  computeSampleAffectedSlicesFingerprint,
+} from './sampleRemovalUndoStore';
+
+export { SAMPLE_REMOVAL_SYNC_HOLD_REASON, type SampleRemovalUndoState };
 
 const SNAPSHOT_TIMEOUT_MS = 3000;
 const UNDO_WINDOW_SECONDS = 60;
 const DELETED_IDS_STORAGE_KEY = 'jivanos_state_v1_deleted_ids';
-export const SAMPLE_REMOVAL_SYNC_HOLD_REASON = 'sample-removal-undo';
 
 const CATEGORY_LABELS: Record<SampleCategoryKey, string> = {
   tasks: 'Tasks',
@@ -71,13 +80,6 @@ function saveSnapshotWithTimeout(label: string): Promise<PreUpdateSnapshotRecord
   });
 }
 
-export interface SampleRemovalUndoState {
-  removedCount: number;
-  removedIds: string[];
-  snapshot: PreUpdateSnapshotRecord;
-  expiresAt: number;
-}
-
 interface RemoveSampleDataModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -96,7 +98,16 @@ export const RemoveSampleDataModal: React.FC<RemoveSampleDataModalProps> = ({
   onUndoComplete,
 }) => {
   const {
+    tasks,
+    habits,
     routines,
+    medications,
+    doseLogs,
+    hydration,
+    goals,
+    bills,
+    inboxItems,
+    scheduleItems,
     deleteTask,
     deleteHabit,
     deleteRoutineItem,
@@ -111,6 +122,33 @@ export const RemoveSampleDataModal: React.FC<RemoveSampleDataModalProps> = ({
     flushStorageWritesNow,
     reloadStateFromLocalStorage,
   } = useApp();
+
+  const affectedSlices = useMemo(
+    () => ({
+      tasks,
+      habits,
+      routines,
+      medications,
+      doseLogs,
+      hydration,
+      goals,
+      bills,
+      inboxItems,
+      scheduleItems,
+    }),
+    [tasks, habits, routines, medications, doseLogs, hydration, goals, bills, inboxItems, scheduleItems]
+  );
+
+  // Capture the committed post-removal slice fingerprint right after removal renders
+  useEffect(() => {
+    if (!undoState || undoState.postRemovalFingerprint !== null) return;
+    setPostRemovalFingerprintIfUnset(computeSampleAffectedSlicesFingerprint(affectedSlices));
+  }, [undoState, affectedSlices]);
+
+  const hasPostRemovalEdits = useMemo(
+    () => isSamplePostRemovalEdited(undoState, affectedSlices),
+    [undoState, affectedSlices]
+  );
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [isRemoving, setIsRemoving] = useState(false);
@@ -254,6 +292,7 @@ export const RemoveSampleDataModal: React.FC<RemoveSampleDataModalProps> = ({
         removedIds,
         snapshot,
         expiresAt: Date.now() + UNDO_WINDOW_SECONDS * 1000,
+        postRemovalFingerprint: null,
       });
     } catch (err: any) {
       setAutoSyncPushHold(SAMPLE_REMOVAL_SYNC_HOLD_REASON, false);
@@ -267,6 +306,10 @@ export const RemoveSampleDataModal: React.FC<RemoveSampleDataModalProps> = ({
 
   const handleUndo = () => {
     if (!undoState || isUndoing) return;
+    if (isSamplePostRemovalEdited(undoState, affectedSlices)) {
+      setErrorMsg(SAMPLE_REMOVAL_UNDO_BLOCKED_REASON);
+      return;
+    }
     setIsUndoing(true);
     setErrorMsg(null);
     try {
@@ -290,7 +333,7 @@ export const RemoveSampleDataModal: React.FC<RemoveSampleDataModalProps> = ({
       reloadStateFromLocalStorage();
       if (typeof window !== 'undefined') {
         window.dispatchEvent(
-          new CustomEvent('jivanos:remote-data-applied', { detail: { clearUnsynced: true } })
+          new CustomEvent('jivanos:remote-data-applied', { detail: { markUnsynced: true } })
         );
       }
       setAutoSyncPushHold(SAMPLE_REMOVAL_SYNC_HOLD_REASON, false);
@@ -352,7 +395,9 @@ export const RemoveSampleDataModal: React.FC<RemoveSampleDataModalProps> = ({
                     Removed {undoState.removedCount} item{undoState.removedCount === 1 ? '' : 's'}
                   </div>
                   <p className="text-xs text-emerald-800/90 dark:text-emerald-200/80 mt-0.5">
-                    A backup snapshot was saved before removal. You can undo within {secondsLeft}s.
+                    {hasPostRemovalEdits
+                      ? SAMPLE_REMOVAL_UNDO_BLOCKED_REASON
+                      : `A backup snapshot was saved before removal. You can undo within ${secondsLeft}s.`}
                   </p>
                 </div>
               </div>
@@ -360,8 +405,8 @@ export const RemoveSampleDataModal: React.FC<RemoveSampleDataModalProps> = ({
                 <button
                   type="button"
                   onClick={handleUndo}
-                  disabled={isUndoing}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  disabled={isUndoing || hasPostRemovalEdits}
+                  className="px-3.5 py-2 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   {isUndoing ? 'Restoring...' : `Undo (${secondsLeft}s)`}
@@ -369,7 +414,7 @@ export const RemoveSampleDataModal: React.FC<RemoveSampleDataModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-semibold cursor-pointer"
+                  className="px-3.5 py-2 min-h-[44px] rounded-xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-semibold cursor-pointer"
                 >
                   Done
                 </button>

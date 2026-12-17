@@ -53,10 +53,25 @@ jobs:
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Install Dependencies, Generate JivanOS Icons & Build Web App
+      - name: Install Dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Run Automated Tests (Non-Blocking)
+        continue-on-error: true
         run: |
-          npm install --legacy-peer-deps
-          npm install --no-save --legacy-peer-deps react-is postcss
+          npm run lint
+          npx vitest run --reporter=junit --outputFile=test-report.xml
+
+      - name: Upload Test Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: JivanOS-Test-Report
+          path: test-report.xml
+          if-no-files-found: ignore
+
+      - name: Generate JivanOS Icons & Build Web App
+        run: |
           node -e '
             const sharp = require("sharp");
             const fs = require("fs");
@@ -119,26 +134,24 @@ jobs:
             })();
           '
 
-          # Decode production release keystore from GitHub Secrets into android/app/release.jks
-          # (Falls back to repository debug keystore only if KEYSTORE_FILE secret is not configured yet)
-          if [ -n "$KEYSTORE_FILE" ]; then
-            echo "Decoding secrets.KEYSTORE_FILE -> /tmp/cap-project/android/app/release.jks"
-            printf '%s' "$KEYSTORE_FILE" | tr -d '\r\n ' | base64 -d > /tmp/cap-project/android/app/release.jks
-            echo "KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD:-android}" >> $GITHUB_ENV
-            echo "KEY_ALIAS=${KEY_ALIAS:-androiddebugkey}" >> $GITHUB_ENV
-            echo "KEY_PASSWORD=${KEY_PASSWORD:-android}" >> $GITHUB_ENV
-            echo "USING_PROD_KEYSTORE=true" >> $GITHUB_ENV
-          elif [ -f "$GITHUB_WORKSPACE/android-signing/debug.keystore.b64" ]; then
-            echo "WARNING: secrets.KEYSTORE_FILE not set; falling back to repository debug keystore"
-            base64 -d "$GITHUB_WORKSPACE/android-signing/debug.keystore.b64" > /tmp/cap-project/android/app/release.jks
-            echo "KEYSTORE_PASSWORD=android" >> $GITHUB_ENV
-            echo "KEY_ALIAS=androiddebugkey" >> $GITHUB_ENV
-            echo "KEY_PASSWORD=android" >> $GITHUB_ENV
-            echo "USING_PROD_KEYSTORE=false" >> $GITHUB_ENV
-          else
-            echo "ERROR: Missing secrets.KEYSTORE_FILE and no fallback keystore available."
+          # Require all 4 production release keystore secrets (never fall back to debug keystore)
+          MISSING_SECRETS=""
+          [ -z "${KEYSTORE_FILE:-}" ] && MISSING_SECRETS="${MISSING_SECRETS} KEYSTORE_FILE"
+          [ -z "${KEYSTORE_PASSWORD:-}" ] && MISSING_SECRETS="${MISSING_SECRETS} KEYSTORE_PASSWORD"
+          [ -z "${KEY_ALIAS:-}" ] && MISSING_SECRETS="${MISSING_SECRETS} KEY_ALIAS"
+          [ -z "${KEY_PASSWORD:-}" ] && MISSING_SECRETS="${MISSING_SECRETS} KEY_PASSWORD"
+          if [ -n "$MISSING_SECRETS" ]; then
+            echo "ERROR: Missing required Android release signing secret(s):${MISSING_SECRETS}."
+            echo "Configure KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD in GitHub Secrets."
             exit 1
           fi
+
+          echo "Decoding secrets.KEYSTORE_FILE -> /tmp/cap-project/android/app/release.jks"
+          printf '%s' "$KEYSTORE_FILE" | tr -d '\r\n ' | base64 -d > /tmp/cap-project/android/app/release.jks
+          echo "KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD}" >> $GITHUB_ENV
+          echo "KEY_ALIAS=${KEY_ALIAS}" >> $GITHUB_ENV
+          echo "KEY_PASSWORD=${KEY_PASSWORD}" >> $GITHUB_ENV
+          echo "USING_PROD_KEYSTORE=true" >> $GITHUB_ENV
 
           # Deterministically set versionCode (30000+run_number), versionName (3.0.x), namespace, applicationId, and env-driven release signingConfig
           VER_CODE=$((30000 + ${GITHUB_RUN_NUMBER:-1}))
@@ -368,9 +381,13 @@ jobs:
 
       - name: Compile & Verify Signed Release Android APK and AAB
         run: |
-          export KEYSTORE_PASSWORD="${KEYSTORE_PASSWORD:-android}"
-          export KEY_ALIAS="${KEY_ALIAS:-androiddebugkey}"
-          export KEY_PASSWORD="${KEY_PASSWORD:-android}"
+          if [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+            echo "ERROR: Missing required signing credentials (KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD)."
+            exit 1
+          fi
+          export KEYSTORE_PASSWORD
+          export KEY_ALIAS
+          export KEY_PASSWORD
           cd /tmp/cap-project/android
           chmod +x gradlew
           ./gradlew assembleRelease bundleRelease --no-daemon
@@ -395,14 +412,7 @@ jobs:
 
       - name: Report APK Signing Source & SHA-256 Fingerprint
         run: |
-          if [ "${USING_PROD_KEYSTORE:-false}" = "true" ]; then
-            echo "Keystore source: secrets.KEYSTORE_FILE (production release keystore)"
-          else
-            echo "::warning::USING COMMITTED FALLBACK DEBUG KEYSTORE (android-signing/debug.keystore.b64) — configure secrets.KEYSTORE_FILE for consistent production in-place upgrades!"
-            echo "========================================================================"
-            echo "WARNING: Built APK signed with committed fallback debug.keystore.b64"
-            echo "========================================================================"
-          fi
+          echo "Keystore source: secrets.KEYSTORE_FILE (production release keystore)"
 
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
           if [ -n "$APKSIGNER" ]; then

@@ -794,7 +794,16 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
     const onRemoteDataApplied = (e: Event) => {
       const detail = (e as CustomEvent)?.detail || {};
       applyingRemoteDataRef.current = true;
-      if (detail.clearUnsynced) {
+      if (detail.markUnsynced) {
+        hasUnsyncedChangesRef.current = true;
+        const activeProvider = ensureActiveProviderIfConnected();
+        if (activeProvider !== 'none') {
+          saveUnifiedSyncSettings({
+            status: 'waiting',
+            lastLocalEditAt: new Date().toISOString(),
+          });
+        }
+      } else if (detail.clearUnsynced) {
         hasUnsyncedChangesRef.current = false;
       }
       if (debounceTimerRef.current !== null) {

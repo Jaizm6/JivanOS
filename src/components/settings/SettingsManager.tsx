@@ -52,12 +52,13 @@ import { TrayService } from '../../desktop/TrayService';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 import { runCoreCheck } from '../../utils/coreCheck';
 import { scanSampleData } from '../../utils/sampleDataDetector';
+import { RemoveSampleDataModal } from './RemoveSampleDataModal';
 import {
-  RemoveSampleDataModal,
-  SAMPLE_REMOVAL_SYNC_HOLD_REASON,
-  SampleRemovalUndoState,
-} from './RemoveSampleDataModal';
-import { setAutoSyncPushHold } from '../../sync/UnifiedSyncBackupCoordinator';
+  clearSampleRemovalUndoState,
+  isSamplePostRemovalEdited,
+  setSampleRemovalUndoState,
+  useSampleRemovalUndoState,
+} from './sampleRemovalUndoStore';
 
 export type SettingsSectionId =
   | 'backup_sync'
@@ -102,41 +103,30 @@ export const SettingsManager: React.FC = () => {
   } = useApp();
   const activeLogo = useAppLogo();
 
-  const sampleScan = useMemo(
-    () =>
-      scanSampleData({
-        tasks,
-        habits,
-        routines,
-        medications,
-        doseLogs,
-        hydration,
-        goals,
-        bills,
-        inboxItems,
-        scheduleItems,
-      }),
+  const sampleAffectedSlices = useMemo(
+    () => ({
+      tasks,
+      habits,
+      routines,
+      medications,
+      doseLogs,
+      hydration,
+      goals,
+      bills,
+      inboxItems,
+      scheduleItems,
+    }),
     [tasks, habits, routines, medications, doseLogs, hydration, goals, bills, inboxItems, scheduleItems]
   );
 
+  const sampleScan = useMemo(() => scanSampleData(sampleAffectedSlices), [sampleAffectedSlices]);
+
   const [isRemoveSampleOpen, setIsRemoveSampleOpen] = useState(false);
-  const [sampleUndoState, setSampleUndoState] = useState<SampleRemovalUndoState | null>(null);
-
-  useEffect(() => {
-    if (!sampleUndoState) return;
-    const ms = Math.max(0, sampleUndoState.expiresAt - Date.now());
-    const timer = setTimeout(() => {
-      setSampleUndoState(null);
-      setAutoSyncPushHold(SAMPLE_REMOVAL_SYNC_HOLD_REASON, false);
-    }, ms + 50);
-    return () => clearTimeout(timer);
-  }, [sampleUndoState]);
-
-  useEffect(() => {
-    return () => {
-      setAutoSyncPushHold(SAMPLE_REMOVAL_SYNC_HOLD_REASON, false);
-    };
-  }, []);
+  const sampleUndoState = useSampleRemovalUndoState(sampleAffectedSlices);
+  const hasPostRemovalEdits = useMemo(
+    () => isSamplePostRemovalEdited(sampleUndoState, sampleAffectedSlices),
+    [sampleUndoState, sampleAffectedSlices]
+  );
 
   const showSampleRemovalRow =
     sampleScan.totalCount > 0 || (sampleUndoState !== null && sampleUndoState.expiresAt > Date.now());
@@ -605,7 +595,9 @@ export const SettingsManager: React.FC = () => {
                   <div className="flex items-center gap-1.5 shrink-0">
                     <span className="text-[13px] text-slate-400 dark:text-zinc-500 tabular-nums whitespace-nowrap">
                       {sampleUndoState && sampleUndoState.expiresAt > Date.now()
-                        ? 'Undo available'
+                        ? hasPostRemovalEdits
+                          ? 'Undo unavailable'
+                          : 'Undo available'
                         : `${sampleScan.totalCount} found`}
                     </span>
                     <ChevronRight className="w-4 h-4 text-slate-300 dark:text-zinc-600 group-hover:text-slate-500 dark:group-hover:text-zinc-400 transition shrink-0" />
@@ -753,17 +745,12 @@ export const SettingsManager: React.FC = () => {
         isOpen={isRemoveSampleOpen}
         onClose={() => {
           setIsRemoveSampleOpen(false);
-          if (sampleUndoState) {
-            setSampleUndoState(null);
-            setAutoSyncPushHold(SAMPLE_REMOVAL_SYNC_HOLD_REASON, false);
-          }
         }}
         scan={sampleScan}
         undoState={sampleUndoState}
-        onRemovalComplete={state => setSampleUndoState(state)}
+        onRemovalComplete={state => setSampleRemovalUndoState(state)}
         onUndoComplete={() => {
-          setSampleUndoState(null);
-          setAutoSyncPushHold(SAMPLE_REMOVAL_SYNC_HOLD_REASON, false);
+          clearSampleRemovalUndoState();
         }}
       />
 
