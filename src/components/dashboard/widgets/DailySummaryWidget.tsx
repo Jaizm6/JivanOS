@@ -1,9 +1,13 @@
 import React from 'react';
 import { CheckCircle2, Pill, Droplets, Sparkles, MoreHorizontal, Activity } from 'lucide-react';
-import { useApp } from '../../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
 
-export const DailySummaryWidget: React.FC = () => {
-  const { tasks, medications, doseLogs, hydration, setActiveTab } = useApp();
+export const DailySummaryWidget: React.FC = React.memo(() => {
+  const { tasks, medications, doseLogs, hydration } = useAppSelector(
+    s => ({ tasks: s.tasks, medications: s.medications, doseLogs: s.doseLogs, hydration: s.hydration }),
+    shallowEqual
+  );
+  const { setActiveTab } = useAppActions();
 
   const todayStr = new Date().toISOString().split('T')[0];
 
@@ -156,5 +160,5 @@ export const DailySummaryWidget: React.FC = () => {
       </div>
     </div>
   );
-};
+});
 

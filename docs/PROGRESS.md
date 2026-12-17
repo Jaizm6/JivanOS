@@ -42,3 +42,10 @@
 | `SimpleDateFormat`, `Calendar`, `Locale` (L41,43,48) | Standard `java.text.*` / `java.util.*`, matched at L485-489 | API 1+; locale-safe `Locale.US` for `"yyyy-MM-dd"` |
 | `hashReminderIdToInt32(String)` (L467-475) | `int`/`long` 32-bit shift + `Math.abs((long) hash) % 2000000000L` | API 1+; null-guarded, matches JS `hashToInt32` |
 | `cancelMedicationAgainAlarms(...)` (L416-420, L477-558) | `STORE_LOCK`, `SharedPreferences`, `JSONArray`, `JSONObject`, `cancelNativeReminder`, `nm.cancel` | API 1+; entire body in `try/catch (Throwable)`, zero UI thread blocking |
+
+### Performance Pass A Summary
+- **Done**: Added perf harness & golden tests (`src/__tests__/perf/`), `docs/PERF.md`, `useAppSelector`/`useAppActions` store split in `AppContext` (`useApp()` preserved), `React.memo` list cards (`TaskListRows`, `HabitCardItem`, `MedicationCardItem`, `BillCardItem`, `GoalCardItem`, `EisenhowerGoogleBoard`) + `O(M+L)` med indexer, `scheduleStorageWrite` ref/JSON cache + `requestIdleCallback` with synchronous `pagehide` flush, 1000ms hash-skipped `runReminderSync`, conditional `>150` `content-visibility: auto` (`.cv-list-row`/`.cv-list-card`), and `effectCapabilities.ts` (`data-low-fx`) blur guards.
+- **Measured Gains**: `toggleTask` real flow `-92.7%` actual / `-83.8%` wall, `typingInSearch` `-86.1%`, `logDose` `-31.5%`, cross-screen/widget context fan-out eliminated (`0` unrelated renders); `npm run selfcheck` passed (`16` suites, `64` tests).
+- **Decisions**: Reused `useSyncExternalStore` + `shallowEqual` for selectors while keeping full `AppContext` API intact; applied `.cv-list-*` strictly above 150 items and scoped `backdrop-filter` away from full-screen overlays & low-fx devices without altering protected Timeline/Chrome colors.
+- **Device-Only Unverified**: Browser/Android GPU compositor frame pacing from `content-visibility: auto` and low-fx `backdrop-filter` stripping requires runtime WebView profiling (`happy-dom` only measures React commit cost).
+

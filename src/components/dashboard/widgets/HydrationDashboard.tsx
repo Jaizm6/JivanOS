@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
 import { Droplets, ArrowUpRight, Plus, Minus } from 'lucide-react';
-import { useApp } from '../../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
 
-export const HydrationDashboard: React.FC = () => {
-  const { hydration, habits, setActiveTab, addWater } = useApp();
+export const HydrationDashboard: React.FC = React.memo(() => {
+  const { hydration, habits } = useAppSelector(
+    s => ({ hydration: s.hydration, habits: s.habits }),
+    shallowEqual
+  );
+  const { setActiveTab, addWater } = useAppActions();
   const [showFullTitle, setShowFullTitle] = useState(false);
 
   const pref = (hydration?.preferredUnit || 'ml').toLowerCase();
@@ -144,4 +148,4 @@ export const HydrationDashboard: React.FC = () => {
       </div>
     </div>
   );
-};
+});

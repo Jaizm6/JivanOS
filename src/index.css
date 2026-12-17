@@ -1868,8 +1868,25 @@ html.dark[data-vfx-glass-glow="true"] [data-drawer-sidebar="true"] button.bg-ind
   }
 }
 
+/* Step 2e: Off-screen content-visibility skipping for long lists (>150 items) */
+.cv-list-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 68px;
+}
 
+.cv-list-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 156px;
+}
 
+/* Step 2f: Remove heavy full-screen modal backdrop blur passes; restrict backdrop-filter under low-fx */
+div[class*="fixed inset-0"][class*="backdrop-blur"]:not(.z-9999) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
 
-
-
+html[data-low-fx="true"] [class*="backdrop-blur"]:not(header):not(nav.fixed):not([data-drawer-sidebar="true"]),
+html[data-low-fx="true"] .jivan-glass-glow:not(header):not(nav.fixed):not([data-drawer-sidebar="true"]) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

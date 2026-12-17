@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useApp } from '../../context/AppContext';
+import { useAppSelector } from '../../context/AppContext';
 import { notificationService } from '../../utils/notifications';
 import { toSentenceCase } from '../../utils/quoteText';
 
@@ -49,8 +49,8 @@ function writeLastFired(state: LastFiredState): void {
  * Always-mounted headless service that triggers morning & evening daily quote
  * reminders regardless of which tab the user is currently viewing.
  */
-export const QuoteReminderService: React.FC = () => {
-  const { quotes } = useApp();
+export const QuoteReminderService: React.FC = React.memo(() => {
+  const quotes = useAppSelector(s => s.quotes);
   const [prefs, setPrefs] = useState(readReminderPrefs);
 
   useEffect(() => {
@@ -117,4 +117,4 @@ export const QuoteReminderService: React.FC = () => {
   }, [prefs.enabled, prefs.morning, prefs.evening, quotes]);
 
   return null;
-};
+});

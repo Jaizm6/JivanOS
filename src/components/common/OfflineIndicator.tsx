@@ -1,9 +1,9 @@
 import React from 'react';
 import { WifiOff } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { useAppSelector } from '../../context/AppContext';
 
-export const OfflineIndicator: React.FC = () => {
-  const { isOnline } = useApp();
+export const OfflineIndicator: React.FC = React.memo(() => {
+  const isOnline = useAppSelector(s => s.isOnline);
 
   if (isOnline) return null;
 
@@ -23,4 +23,4 @@ export const OfflineIndicator: React.FC = () => {
       </span>
     </div>
   );
-};
+});

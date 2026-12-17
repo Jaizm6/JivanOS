@@ -19,18 +19,18 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react';
-import { useApp } from '../../../context/AppContext';
+import { useAppSelector, useAppActions } from '../../../context/AppContext';
 
-export const HydrationWidget: React.FC = () => {
+export const HydrationWidget: React.FC = React.memo(() => {
+  const hydration = useAppSelector(s => s.hydration);
   const {
-    hydration,
     addWater,
     setHydrationTarget,
     setHydrationPreferredUnit,
     toggleWaterReminder,
     toggleAdaptiveWaterReminder,
     sendAdaptiveHydrationNotification,
-  } = useApp();
+  } = useAppActions();
 
   const prefUnit = (hydration.preferredUnit || 'ml').toLowerCase().trim();
   const isLitre = ['l', 'litre', 'litres'].includes(prefUnit);
@@ -732,4 +732,4 @@ export const HydrationWidget: React.FC = () => {
       )}
     </div>
   );
-};
+});

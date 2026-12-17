@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useApp } from '../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../context/AppContext';
 import {
   ActiveSyncProviderId,
   BackupDestinationId,
@@ -116,7 +116,7 @@ const PROVIDER_LABELS: Record<ActiveSyncProviderId, string> = {
   s3: 'S3 / MinIO',
 };
 
-export const UnifiedSyncBackupCoordinator: React.FC = () => {
+export const UnifiedSyncBackupCoordinator: React.FC = React.memo(() => {
   const {
     tasks,
     habits,
@@ -134,11 +134,34 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
     deletedIds,
     trashBin,
     profile,
+    joplinSyncSettings,
+  } = useAppSelector(
+    s => ({
+      tasks: s.tasks,
+      habits: s.habits,
+      routines: s.routines,
+      medications: s.medications,
+      doseLogs: s.doseLogs,
+      bills: s.bills,
+      goals: s.goals,
+      scheduleItems: s.scheduleItems,
+      inboxItems: s.inboxItems,
+      quotes: s.quotes,
+      tags: s.tags,
+      todoLists: s.todoLists,
+      listGroups: s.listGroups,
+      deletedIds: s.deletedIds,
+      trashBin: s.trashBin,
+      profile: s.profile,
+      joplinSyncSettings: s.joplinSyncSettings,
+    }),
+    shallowEqual
+  );
+  const {
     exportEncryptedJSON,
     replaceAllAppDataFromBackup,
-    joplinSyncSettings,
     syncDriveNow,
-  } = useApp();
+  } = useAppActions();
 
   // Keep latest AppContext methods/objects in a stable ref so callbacks never recreate on every render
   const appApiRef = useRef({
@@ -903,4 +926,4 @@ export const UnifiedSyncBackupCoordinator: React.FC = () => {
   }, [backupConfigTick, getLocalDataObject]);
 
   return null;
-};
+});

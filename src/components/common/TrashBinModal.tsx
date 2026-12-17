@@ -15,7 +15,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { useAppSelector, useAppActions } from '../../context/AppContext';
 import { TrashBinItem, TrashItemType } from '../../types';
 import { showAndroidToast } from './AndroidToast';
 
@@ -59,8 +59,9 @@ function formatDeletedWhen(iso: string): string {
   return `${diffDays}d ago`;
 }
 
-export const TrashBinModal: React.FC<TrashBinModalProps> = ({ isOpen, onClose }) => {
-  const { trashBin, restoreFromTrash, permanentlyDeleteFromTrash, emptyTrashBin } = useApp();
+export const TrashBinModal: React.FC<TrashBinModalProps> = React.memo(({ isOpen, onClose }) => {
+  const trashBin = useAppSelector(s => s.trashBin);
+  const { restoreFromTrash, permanentlyDeleteFromTrash, emptyTrashBin } = useAppActions();
   const [filterType, setFilterType] = useState<'all' | TrashItemType>('all');
   const [confirmEmpty, setConfirmEmpty] = useState(false);
 
@@ -285,4 +286,4 @@ export const TrashBinModal: React.FC<TrashBinModalProps> = ({ isOpen, onClose })
       </div>
     </div>
   );
-};
+});

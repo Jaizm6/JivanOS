@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useApp } from '../../context/AppContext';
+import { useAppActions, useAppSelector } from '../../context/AppContext';
 
 export interface UndoSnackbarProps {
   className?: string;
@@ -10,8 +10,9 @@ export interface UndoSnackbarProps {
  * Minimal Android-style text-only completion toast.
  * Replaces the heavy bottom completion card while preserving Ctrl+Z / Cmd+Z undo support.
  */
-export const UndoSnackbar: React.FC<UndoSnackbarProps> = ({ className = '' }) => {
-  const { undoSnackbar, hideUndoSnackbar, triggerUndo } = useApp();
+export const UndoSnackbar: React.FC<UndoSnackbarProps> = React.memo(({ className = '' }) => {
+  const undoSnackbar = useAppSelector(s => s.undoSnackbar);
+  const { hideUndoSnackbar, triggerUndo } = useAppActions();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -83,4 +84,4 @@ export const UndoSnackbar: React.FC<UndoSnackbarProps> = ({ className = '' }) =>
       )}
     </AnimatePresence>
   );
-};
+});

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { syncLowEffectsAttribute } from './effectCapabilities';
 
 export interface VisualEffectsState {
   part1MojsBurst: boolean;
@@ -58,6 +59,7 @@ export function applyVisualEffectsToDOM(state: VisualEffectsState): void {
   root.setAttribute('data-vfx-burst', state.part1MojsBurst ? 'true' : 'false');
   root.setAttribute('data-vfx-spring', state.part2SpringPhysics ? 'true' : 'false');
   root.setAttribute('data-vfx-glass-glow', state.part3PixiGlassGlow ? 'true' : 'false');
+  syncLowEffectsAttribute();
 }
 
 export function saveVisualEffectsState(

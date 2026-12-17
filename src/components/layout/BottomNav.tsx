@@ -8,14 +8,27 @@ import {
   Sparkles,
   Plus,
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
 import { ActiveTab } from '../../types';
 import { ActivityManager } from '../common/ActivityManager';
 import { UniversalAddMenu } from '../common/UniversalAddMenu';
 import { ScheduleEventModal } from '../schedule/ScheduleEventModal';
 
-export const BottomNav: React.FC = () => {
-  const { activeTab, setActiveTab, tasks, todoLists = [], medications, doseLogs, bills, isSidebarCollapsed, isAIChatOpen, setIsAIChatOpen } = useApp();
+export const BottomNav: React.FC = React.memo(() => {
+  const { activeTab, tasks, todoLists, medications, doseLogs, bills, isSidebarCollapsed, isAIChatOpen } = useAppSelector(
+    s => ({
+      activeTab: s.activeTab,
+      tasks: s.tasks,
+      todoLists: s.todoLists,
+      medications: s.medications,
+      doseLogs: s.doseLogs,
+      bills: s.bills,
+      isSidebarCollapsed: s.isSidebarCollapsed,
+      isAIChatOpen: s.isAIChatOpen,
+    }),
+    shallowEqual
+  );
+  const { setActiveTab, setIsAIChatOpen } = useAppActions();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [selectedAddType, setSelectedAddType] = useState<'task' | 'habit' | 'event' | 'medication' | 'bill' | 'goal'>('task');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -254,4 +267,4 @@ export const BottomNav: React.FC = () => {
       )}
     </>
   );
-};
+});

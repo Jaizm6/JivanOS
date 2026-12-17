@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useActiveSession } from '../../context/ActiveSessionContext';
-import { useApp } from '../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
 import {
   Play,
   Pause,
@@ -87,7 +87,7 @@ interface PiPTimerItem {
   onComplete?: () => void;
 }
 
-export const DraggablePiPWidget: React.FC = () => {
+export const DraggablePiPWidget: React.FC = React.memo(() => {
   const {
     session,
     sessions,
@@ -97,17 +97,18 @@ export const DraggablePiPWidget: React.FC = () => {
     setPiPVisible,
   } = useActiveSession();
 
+  const { pomodoro, tasks, habits } = useAppSelector(
+    s => ({ pomodoro: s.pomodoro, tasks: s.tasks, habits: s.habits }),
+    shallowEqual
+  );
   const {
-    pomodoro,
-    tasks,
-    habits,
     pausePomodoro,
     startPomodoro,
     resetPomodoro,
     stopPomodoro,
     completePomodoroSession,
     setActiveTab,
-  } = useApp();
+  } = useAppActions();
 
   const [currentTimerIndex, setCurrentTimerIndex] = useState(0);
   const [slideDirection, setSlideDirection] = useState<'left' | 'right' | null>(null);
@@ -1162,4 +1163,4 @@ export const DraggablePiPWidget: React.FC = () => {
     </>,
     document.body
   );
-};
+});

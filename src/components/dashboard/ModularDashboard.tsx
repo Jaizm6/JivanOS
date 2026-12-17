@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Sliders, LayoutDashboard, Sparkles, HeartPulse, CheckSquare, BarChart3 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { useAppSelector, useAppActions } from '../../context/AppContext';
 import { DailySummaryWidget } from './widgets/DailySummaryWidget';
 import { MedsWidget } from './widgets/MedsWidget';
 import { HydrationWidget } from './widgets/HydrationWidget';
@@ -16,8 +16,9 @@ import { WidgetId } from '../../types';
 
 type DashboardViewCategory = 'all' | 'health' | 'productivity' | 'reflection';
 
-export const ModularDashboard: React.FC = () => {
-  const { widgets, setIsWidgetModalOpen } = useApp();
+export const ModularDashboard: React.FC = React.memo(() => {
+  const widgets = useAppSelector(s => s.widgets);
+  const { setIsWidgetModalOpen } = useAppActions();
   const [activeViewCategory, setActiveViewCategory] = useState<DashboardViewCategory>('all');
 
   // Filter widgets by category if selected
@@ -181,4 +182,4 @@ export const ModularDashboard: React.FC = () => {
       </div>
     </div>
   );
-};
+});

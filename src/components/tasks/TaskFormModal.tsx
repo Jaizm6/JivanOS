@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TaskItem, Priority, EisenhowerQuadrant, ScheduleItem, TaskStatus } from '../../types';
 import { TaskForm } from './TaskForm';
-import { useApp } from '../../context/AppContext';
+import { useAppActions } from '../../context/AppContext';
 import {
   FORM_EASE,
   FORM_SPRING,
@@ -88,7 +88,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
   onCreatedTask,
 }) => {
   const { addTask, updateTask, deleteTask, addScheduleItem, updateScheduleItem, deleteScheduleItem, pushNotification } =
-    useApp();
+    useAppActions();
 
   const resolvedTask = taskToEdit || editingTask;
   const resolvedEvent = eventToEdit || editingEvent;

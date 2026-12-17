@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef, useSyncExternalStore, ReactNode } from 'react';
 import {
   AccentTone,
   ActionableItem,
@@ -93,11 +93,11 @@ import {
   hydrateScheduleItemsFromStorage,
   hydrateTasksFromStorage,
 } from '../utils/appHydration';
-import { notificationService } from '../utils/notifications';
+import { notificationService, ScheduledSystemReminder } from '../utils/notifications';
 import { soundEngine } from '../utils/audio';
 import { haptics } from '../utils/haptics';
 import { isScheduleItemOnDate } from '../utils/scheduleRecurrence';
-import { generateUpcomingReminders } from '../utils/reminderScheduler';
+import { formatLocalDateStr, generateUpcomingReminders } from '../utils/reminderScheduler';
 import { isHabitScheduledForDate, isRoutineItemDueOnDate } from '../utils/habitSchedule';
 import {
   isMedicationActiveOnDate,
@@ -182,7 +182,7 @@ interface PomodoroState {
   initialDuration: number;
 }
 
-interface AppContextType {
+export interface AppContextType {
   theme: AppTheme;
   setTheme: (t: AppTheme) => void;
   themeStyle: ThemeStyle;
@@ -536,25 +536,166 @@ export interface UndoSnackbarData {
   onUndo: () => void;
 }
 
+type AppActionKey =
+  | 'setTheme' | 'setThemeStyle' | 'setAccentTone' | 'setAppLogo' | 'setActiveTab' | 'goBack' | 'setSelectedDate'
+  | 'restoreFromTrash' | 'permanentlyDeleteFromTrash' | 'emptyTrashBin'
+  | 'addInboxItem' | 'updateInboxItem' | 'deleteInboxItem' | 'toggleInboxItemComplete' | 'convertInboxItemToTask'
+  | 'setProfile' | 'clearAuthError' | 'loginWithGoogle' | 'logout'
+  | 'addMedication' | 'updateMedication' | 'deleteMedication' | 'deleteDoseLog' | 'logDose' | 'unlogDose' | 'refillPills'
+  | 'addWater' | 'deleteHydrationLog' | 'setHydrationTarget' | 'setHydrationPreferredUnit' | 'setHydrationIntakePerClick'
+  | 'toggleWaterReminder' | 'toggleAdaptiveWaterReminder' | 'flushStorageWritesNow' | 'reloadStateFromLocalStorage'
+  | 'sendAdaptiveHydrationNotification'
+  | 'setTasks' | 'setSelectedListId' | 'addListGroup' | 'updateListGroup' | 'deleteListGroup'
+  | 'addTodoList' | 'updateTodoList' | 'deleteTodoList'
+  | 'addTask' | 'batchAddTasks' | 'updateTask' | 'deleteTask' | 'toggleTask' | 'toggleStarTask' | 'toggleSubtask' | 'setTaskStatus' | 'setTaskQuadrant'
+  | 'setScheduleStartHour' | 'setScheduleEndHour' | 'addEarlierScheduleHour' | 'removeEarlierScheduleHour' | 'addLaterScheduleHour' | 'removeLaterScheduleHour' | 'setScheduleTimingPreset'
+  | 'addScheduleItem' | 'updateScheduleItem' | 'deleteScheduleItem' | 'toggleScheduleItem' | 'autoScheduleTasksForDate'
+  | 'addGoal' | 'updateGoal' | 'deleteGoal' | 'toggleGoalMilestone' | 'linkTaskToGoal' | 'addProject'
+  | 'addTag' | 'updateTag' | 'deleteTag' | 'setIsEntitiesModalOpen' | 'openEntitiesModal'
+  | 'setCurrency' | 'formatCurrency' | 'resetBillsToIndianDefaults' | 'addBill' | 'updateBill' | 'deleteBill' | 'markBillPaid' | 'unmarkBillPaid'
+  | 'toggleHabitDay' | 'addHabit' | 'updateHabit' | 'deleteHabit' | 'updateHabitCounter' | 'updateHabitSubSteps'
+  | 'toggleRoutineItem' | 'addRoutineItem' | 'updateRoutineItem' | 'deleteRoutineItem' | 'addRoutine' | 'updateRoutine' | 'deleteRoutine' | 'reorderRoutineItems' | 'updateRoutineItemSubSteps'
+  | 'addQuote' | 'addQuotes' | 'updateQuote' | 'deleteQuote' | 'resetQuotesToDefault' | 'toggleFavoriteQuote' | 'isQuoteFavorited'
+  | 'addQuoteCategory' | 'updateQuoteCategory' | 'deleteQuoteCategory' | 'resetQuoteCategoriesToDefault' | 'getCategoryForQuote'
+  | 'setWorkflowStages' | 'addWorkflowStage' | 'updateWorkflowStage' | 'deleteWorkflowStage'
+  | 'deletePomodoroLog' | 'resetPomodoroLogs' | 'startPomodoro' | 'pausePomodoro' | 'resetPomodoro' | 'stopPomodoro' | 'clearTaskTimer'
+  | 'switchPomodoroMode' | 'setPomodoroDuration' | 'completePomodoroSession' | 'setPomodoroTask' | 'incrementTaskPomodoro' | 'decrementTaskPomodoro' | 'getTaskTimerRemaining'
+  | 'setMasterPassphrase' | 'updateAppLock' | 'lockAppNow' | 'unlockApp'
+  | 'setIsAIChatOpen' | 'sendAIMessage' | 'applyActionableItem' | 'applyMultipleActionableItems' | 'clearAIChat' | 'verifyAIApiKey'
+  | 'toggleWidget' | 'reorderWidgets' | 'resetWidgets' | 'setPinnedSidebarItemId'
+  | 'pushNotification' | 'markNotificationRead' | 'dismissNotification' | 'clearAllNotifications' | 'clearNotificationHistory' | 'recordAlarmHistory' | 'clearAlarmHistory'
+  | 'setSyncEmail' | 'addSyncEmail' | 'removeSyncEmail' | 'updateOpenSourceCloudConfig' | 'updateJoplinSyncSettings' | 'updateDriveConfig'
+  | 'syncDriveNow' | 'checkDriveConfiguration' | 'pickLocalFolderForSync' | 'connectDriveOAuth' | 'setGDriveManualToken' | 'disconnectGDrive'
+  | 'retryOfflineQueue' | 'syncWithCloud' | 'restoreCloudBackup' | 'exportEncryptedJSON' | 'downloadLocalBackupFile' | 'importBackupJSON' | 'replaceAllAppDataFromBackup'
+  | 'setIsAuthModalOpen' | 'setIsBackupModalOpen' | 'setIsWidgetModalOpen' | 'setIsNotificationDrawerOpen' | 'setIsInstallModalOpen'
+  | 'setIsSidebarCollapsed' | 'toggleSidebar'
+  | 'soundEngine' | 'haptics' | 'lockApp' | 'triggerManualSync' | 'updateUserProfile' | 'configureAppLock'
+  | 'showUndoSnackbar' | 'hideUndoSnackbar' | 'triggerUndo';
+
+export type AppActions = Pick<AppContextType, AppActionKey>;
+
+interface AppStore {
+  getSnapshot: () => AppContextType;
+  subscribe: (listener: () => void) => () => void;
+}
+
 const AppContext = createContext<AppContextType | undefined>(undefined);
+const AppActionsContext = createContext<AppActions | undefined>(undefined);
+const AppStoreContext = createContext<AppStore | undefined>(undefined);
+
+export function shallowEqual<T>(a: T, b: T): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) {
+    return false;
+  }
+  const recA = a as Record<string, unknown>;
+  const recB = b as Record<string, unknown>;
+  const keysA = Object.keys(recA);
+  const keysB = Object.keys(recB);
+  if (keysA.length !== keysB.length) return false;
+  for (let i = 0; i < keysA.length; i++) {
+    const key = keysA[i];
+    if (!Object.prototype.hasOwnProperty.call(recB, key) || !Object.is(recA[key], recB[key])) {
+      return false;
+    }
+  }
+  return true;
+}
 
 const LOCAL_STORAGE_KEY = 'jivanos_state_v1';
 
+interface IdleWorkHandle {
+  id: number;
+  isRic: boolean;
+}
+
+const scheduleIdleWork = (fn: () => void, timeoutMs = 1000): IdleWorkHandle => {
+  if (typeof window !== 'undefined' && typeof (window as any).requestIdleCallback === 'function') {
+    const id = (window as any).requestIdleCallback(fn, { timeout: timeoutMs });
+    return { id, isRic: true };
+  }
+  const id = setTimeout(fn, 0) as unknown as number;
+  return { id, isRic: false };
+};
+
+const cancelIdleWork = (handle: IdleWorkHandle | undefined) => {
+  if (!handle) return;
+  if (handle.isRic && typeof window !== 'undefined' && typeof (window as any).cancelIdleCallback === 'function') {
+    (window as any).cancelIdleCallback(handle.id);
+  } else {
+    clearTimeout(handle.id as unknown as ReturnType<typeof setTimeout>);
+  }
+};
+
+export const buildReminderSyncHash = (upcoming: ScheduledSystemReminder[], dateKey: string): string => {
+  if (upcoming.length === 0) return `${dateKey}|0`;
+  const parts = new Array<string>(upcoming.length + 2);
+  parts[0] = dateKey;
+  parts[1] = String(upcoming.length);
+  for (let i = 0; i < upcoming.length; i++) {
+    const r = upcoming[i];
+    parts[i + 2] = `${r.id}\x1f${r.entityId || ''}\x1f${r.targetTs}\x1f${r.scheduledTime || ''}\x1f${r.category}\x1f${r.isAlarm ? 1 : 0}\x1f${r.notificationStyle || ''}\x1f${r.sound || ''}\x1f${r.title}\x1f${r.body}`;
+  }
+  return parts.join('\x1e');
+};
+
 const initializedStorageKeys = new Set<string>();
 const pendingStorageTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+const pendingStorageIdleHandles: Record<string, IdleWorkHandle> = {};
 const pendingStorageValues: Record<string, unknown> = {};
+const lastSerializedByKey: Record<string, string> = {};
+const lastPersistedRefByKey: Record<string, unknown> = {};
+
+const commitStorageWrite = (key: string, value: unknown) => {
+  if (lastPersistedRefByKey[key] === value && key in lastSerializedByKey) {
+    return;
+  }
+  try {
+    const serialized = JSON.stringify(value);
+    if (lastSerializedByKey[key] === serialized) {
+      lastPersistedRefByKey[key] = value;
+      return;
+    }
+    localStorage.setItem(key, serialized);
+    lastSerializedByKey[key] = serialized;
+    lastPersistedRefByKey[key] = value;
+  } catch {}
+};
+
+export const __resetStorageWriteCacheForTest = () => {
+  for (const k of Object.keys(pendingStorageTimers)) {
+    clearTimeout(pendingStorageTimers[k]);
+    delete pendingStorageTimers[k];
+  }
+  for (const k of Object.keys(pendingStorageIdleHandles)) {
+    cancelIdleWork(pendingStorageIdleHandles[k]);
+    delete pendingStorageIdleHandles[k];
+  }
+  for (const k of Object.keys(pendingStorageValues)) delete pendingStorageValues[k];
+  for (const k of Object.keys(lastSerializedByKey)) delete lastSerializedByKey[k];
+  for (const k of Object.keys(lastPersistedRefByKey)) delete lastPersistedRefByKey[k];
+  initializedStorageKeys.clear();
+};
 
 export const flushPendingStorageWrites = () => {
-  const keys = Object.keys(pendingStorageTimers);
+  const keys = new Set<string>([
+    ...Object.keys(pendingStorageTimers),
+    ...Object.keys(pendingStorageIdleHandles),
+    ...Object.keys(pendingStorageValues),
+  ]);
   for (const key of keys) {
-    clearTimeout(pendingStorageTimers[key]);
-    delete pendingStorageTimers[key];
+    if (pendingStorageTimers[key]) {
+      clearTimeout(pendingStorageTimers[key]);
+      delete pendingStorageTimers[key];
+    }
+    if (pendingStorageIdleHandles[key]) {
+      cancelIdleWork(pendingStorageIdleHandles[key]);
+      delete pendingStorageIdleHandles[key];
+    }
     if (key in pendingStorageValues) {
       const value = pendingStorageValues[key];
       delete pendingStorageValues[key];
-      try {
-        localStorage.setItem(key, JSON.stringify(value));
-      } catch {}
+      commitStorageWrite(key, value);
     }
   }
 };
@@ -584,28 +725,49 @@ const bindStorageFlushListeners = () => {
   }
 };
 
-const scheduleStorageWrite = (key: string, value: unknown) => {
+export const scheduleStorageWrite = (key: string, value: unknown) => {
   // Skip redundant write on initial mount since state was just hydrated from localStorage
   if (!initializedStorageKeys.has(key)) {
     initializedStorageKeys.add(key);
+    lastPersistedRefByKey[key] = value;
+    return;
+  }
+  // Skip queuing/serialization when reference is unchanged and no write is pending
+  if (!(key in pendingStorageValues) && lastPersistedRefByKey[key] === value) {
     return;
   }
   bindStorageFlushListeners();
   pendingStorageValues[key] = value;
   if (pendingStorageTimers[key]) {
     clearTimeout(pendingStorageTimers[key]);
+    delete pendingStorageTimers[key];
+  }
+  if (pendingStorageIdleHandles[key]) {
+    cancelIdleWork(pendingStorageIdleHandles[key]);
+    delete pendingStorageIdleHandles[key];
   }
   pendingStorageTimers[key] = setTimeout(() => {
     delete pendingStorageTimers[key];
-    const latest = pendingStorageValues[key];
-    delete pendingStorageValues[key];
-    try {
-      localStorage.setItem(key, JSON.stringify(latest));
-    } catch {}
+    if (!(key in pendingStorageValues)) return;
+    pendingStorageIdleHandles[key] = scheduleIdleWork(() => {
+      delete pendingStorageIdleHandles[key];
+      if (!(key in pendingStorageValues)) return;
+      const latest = pendingStorageValues[key];
+      delete pendingStorageValues[key];
+      commitStorageWrite(key, latest);
+    }, 1000);
   }, 250);
 };
 
 export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  useEffect(() => {
+    return () => {
+      flushPendingStorageWrites();
+      for (const k of Object.keys(lastSerializedByKey)) delete lastSerializedByKey[k];
+      for (const k of Object.keys(lastPersistedRefByKey)) delete lastPersistedRefByKey[k];
+      initializedStorageKeys.clear();
+    };
+  }, []);
   const lastNotifRef = useRef<Record<string, number>>({});
   // Theme state
   const [theme, setThemeState] = useState<AppTheme>(() => {
@@ -3235,10 +3397,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [pushNotification]);
 
   // Synchronize upcoming due tasks/habits/meds/routines/schedule/bills with native Android AlarmManager & exact Web timers
-  const runReminderSyncRef = useRef<() => void>(() => {});
+  const runReminderSyncRef = useRef<(options?: { force?: boolean }) => void>(() => {});
+  const lastReminderSyncHashRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const runReminderSync = () => {
+    let idleHandle: IdleWorkHandle | undefined;
+    let cancelled = false;
+
+    const runReminderSync = (options?: { force?: boolean }) => {
+      if (cancelled && !options?.force) return;
       const upcoming = generateUpcomingReminders({
         tasks,
         medications,
@@ -3248,14 +3415,27 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         scheduleItems,
         bills,
       });
+      const dateKey = formatLocalDateStr(new Date());
+      const hash = buildReminderSyncHash(upcoming, dateKey);
+      if (!options?.force && hash === lastReminderSyncHashRef.current) {
+        return;
+      }
+      lastReminderSyncHashRef.current = hash;
       notificationService.syncScheduledReminders(upcoming);
     };
 
     runReminderSyncRef.current = runReminderSync;
-    const syncTimer = setTimeout(runReminderSync, 120);
+    const syncTimer = setTimeout(() => {
+      idleHandle = scheduleIdleWork(() => {
+        idleHandle = undefined;
+        runReminderSync();
+      }, 1000);
+    }, 1000);
 
     return () => {
+      cancelled = true;
       clearTimeout(syncTimer);
+      cancelIdleWork(idleHandle);
     };
   }, [tasks, medications, doseLogs, habits, routines, scheduleItems, bills]);
 
@@ -3268,7 +3448,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
       resumeDebounceTimer = setTimeout(() => {
         resumeDebounceTimer = null;
-        runReminderSyncRef.current();
+        runReminderSyncRef.current({ force: true });
       }, 400);
     };
 
@@ -7680,274 +7860,623 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return false;
   }, [setIsSidebarCollapsed]);
 
+  const rawHandlers: AppActions = {
+    setTheme,
+    setThemeStyle,
+    setAccentTone,
+    setAppLogo,
+    setActiveTab,
+    goBack,
+    setSelectedDate,
+    restoreFromTrash,
+    permanentlyDeleteFromTrash,
+    emptyTrashBin,
+    addInboxItem,
+    updateInboxItem,
+    deleteInboxItem,
+    toggleInboxItemComplete,
+    convertInboxItemToTask,
+    setProfile,
+    clearAuthError,
+    loginWithGoogle,
+    logout,
+    addMedication,
+    updateMedication,
+    deleteMedication,
+    deleteDoseLog,
+    logDose,
+    unlogDose,
+    refillPills,
+    addWater,
+    deleteHydrationLog,
+    setHydrationTarget,
+    setHydrationPreferredUnit,
+    setHydrationIntakePerClick,
+    toggleWaterReminder,
+    toggleAdaptiveWaterReminder,
+    flushStorageWritesNow: flushPendingStorageWrites,
+    reloadStateFromLocalStorage,
+    sendAdaptiveHydrationNotification,
+    setTasks,
+    setSelectedListId,
+    addListGroup,
+    updateListGroup,
+    deleteListGroup,
+    addTodoList,
+    updateTodoList,
+    deleteTodoList,
+    addTask,
+    batchAddTasks,
+    updateTask,
+    deleteTask,
+    toggleTask,
+    toggleStarTask,
+    toggleSubtask,
+    setTaskStatus,
+    setTaskQuadrant,
+    setScheduleStartHour,
+    setScheduleEndHour,
+    addEarlierScheduleHour,
+    removeEarlierScheduleHour,
+    addLaterScheduleHour,
+    removeLaterScheduleHour,
+    setScheduleTimingPreset,
+    addScheduleItem,
+    updateScheduleItem,
+    deleteScheduleItem,
+    toggleScheduleItem,
+    autoScheduleTasksForDate,
+    addGoal,
+    updateGoal,
+    deleteGoal,
+    toggleGoalMilestone,
+    linkTaskToGoal,
+    addProject,
+    addTag,
+    updateTag,
+    deleteTag,
+    setIsEntitiesModalOpen,
+    openEntitiesModal,
+    setCurrency,
+    formatCurrency,
+    resetBillsToIndianDefaults,
+    addBill,
+    updateBill,
+    deleteBill,
+    markBillPaid,
+    unmarkBillPaid,
+    toggleHabitDay,
+    addHabit,
+    updateHabit,
+    deleteHabit,
+    updateHabitCounter,
+    updateHabitSubSteps,
+    toggleRoutineItem,
+    addRoutineItem,
+    updateRoutineItem,
+    deleteRoutineItem,
+    addRoutine,
+    updateRoutine,
+    deleteRoutine,
+    reorderRoutineItems,
+    updateRoutineItemSubSteps,
+    addQuote,
+    addQuotes,
+    updateQuote,
+    deleteQuote,
+    resetQuotesToDefault,
+    toggleFavoriteQuote,
+    isQuoteFavorited,
+    addQuoteCategory,
+    updateQuoteCategory,
+    deleteQuoteCategory,
+    resetQuoteCategoriesToDefault,
+    getCategoryForQuote,
+    setWorkflowStages,
+    addWorkflowStage,
+    updateWorkflowStage,
+    deleteWorkflowStage,
+    deletePomodoroLog,
+    resetPomodoroLogs,
+    startPomodoro,
+    pausePomodoro,
+    resetPomodoro,
+    stopPomodoro,
+    clearTaskTimer,
+    switchPomodoroMode,
+    setPomodoroDuration,
+    completePomodoroSession,
+    setPomodoroTask,
+    incrementTaskPomodoro,
+    decrementTaskPomodoro,
+    getTaskTimerRemaining,
+    setMasterPassphrase,
+    updateAppLock,
+    lockAppNow,
+    unlockApp,
+    setIsAIChatOpen,
+    sendAIMessage,
+    applyActionableItem,
+    applyMultipleActionableItems,
+    clearAIChat,
+    verifyAIApiKey,
+    toggleWidget,
+    reorderWidgets,
+    resetWidgets,
+    setPinnedSidebarItemId,
+    pushNotification,
+    markNotificationRead,
+    dismissNotification,
+    clearAllNotifications,
+    clearNotificationHistory,
+    recordAlarmHistory,
+    clearAlarmHistory,
+    setSyncEmail,
+    addSyncEmail,
+    removeSyncEmail,
+    updateOpenSourceCloudConfig,
+    updateJoplinSyncSettings,
+    updateDriveConfig,
+    syncDriveNow,
+    checkDriveConfiguration,
+    pickLocalFolderForSync,
+    connectDriveOAuth,
+    setGDriveManualToken,
+    disconnectGDrive,
+    retryOfflineQueue,
+    syncWithCloud,
+    restoreCloudBackup,
+    exportEncryptedJSON,
+    downloadLocalBackupFile,
+    importBackupJSON,
+    replaceAllAppDataFromBackup,
+    setIsAuthModalOpen,
+    setIsBackupModalOpen,
+    setIsWidgetModalOpen,
+    setIsNotificationDrawerOpen,
+    setIsInstallModalOpen,
+    setIsSidebarCollapsed,
+    toggleSidebar,
+    soundEngine,
+    haptics,
+    lockApp: lockAppNow,
+    triggerManualSync: syncWithCloud,
+    updateUserProfile,
+    configureAppLock: updateAppLock,
+    showUndoSnackbar,
+    hideUndoSnackbar,
+    triggerUndo,
+  };
+
+  const latestHandlersRef = useRef<AppActions>(rawHandlers);
+  latestHandlersRef.current = rawHandlers;
+
+  const stableActions = useMemo<AppActions>(() => {
+    const fwd = <K extends Exclude<AppActionKey, 'soundEngine' | 'haptics'>>(
+      key: K
+    ): AppActions[K] =>
+      ((...args: any[]) => (latestHandlersRef.current[key] as (...a: any[]) => any)(...args)) as AppActions[K];
+
+    return {
+      setTheme: fwd('setTheme'),
+      setThemeStyle: fwd('setThemeStyle'),
+      setAccentTone: fwd('setAccentTone'),
+      setAppLogo: fwd('setAppLogo'),
+      setActiveTab: fwd('setActiveTab'),
+      goBack: fwd('goBack'),
+      setSelectedDate: fwd('setSelectedDate'),
+      restoreFromTrash: fwd('restoreFromTrash'),
+      permanentlyDeleteFromTrash: fwd('permanentlyDeleteFromTrash'),
+      emptyTrashBin: fwd('emptyTrashBin'),
+      addInboxItem: fwd('addInboxItem'),
+      updateInboxItem: fwd('updateInboxItem'),
+      deleteInboxItem: fwd('deleteInboxItem'),
+      toggleInboxItemComplete: fwd('toggleInboxItemComplete'),
+      convertInboxItemToTask: fwd('convertInboxItemToTask'),
+      setProfile: fwd('setProfile'),
+      clearAuthError: fwd('clearAuthError'),
+      loginWithGoogle: fwd('loginWithGoogle'),
+      logout: fwd('logout'),
+      addMedication: fwd('addMedication'),
+      updateMedication: fwd('updateMedication'),
+      deleteMedication: fwd('deleteMedication'),
+      deleteDoseLog: fwd('deleteDoseLog'),
+      logDose: fwd('logDose'),
+      unlogDose: fwd('unlogDose'),
+      refillPills: fwd('refillPills'),
+      addWater: fwd('addWater'),
+      deleteHydrationLog: fwd('deleteHydrationLog'),
+      setHydrationTarget: fwd('setHydrationTarget'),
+      setHydrationPreferredUnit: fwd('setHydrationPreferredUnit'),
+      setHydrationIntakePerClick: fwd('setHydrationIntakePerClick'),
+      toggleWaterReminder: fwd('toggleWaterReminder'),
+      toggleAdaptiveWaterReminder: fwd('toggleAdaptiveWaterReminder'),
+      flushStorageWritesNow: flushPendingStorageWrites,
+      reloadStateFromLocalStorage: fwd('reloadStateFromLocalStorage'),
+      sendAdaptiveHydrationNotification: fwd('sendAdaptiveHydrationNotification'),
+      setTasks: fwd('setTasks'),
+      setSelectedListId: fwd('setSelectedListId'),
+      addListGroup: fwd('addListGroup'),
+      updateListGroup: fwd('updateListGroup'),
+      deleteListGroup: fwd('deleteListGroup'),
+      addTodoList: fwd('addTodoList'),
+      updateTodoList: fwd('updateTodoList'),
+      deleteTodoList: fwd('deleteTodoList'),
+      addTask: fwd('addTask'),
+      batchAddTasks: fwd('batchAddTasks'),
+      updateTask: fwd('updateTask'),
+      deleteTask: fwd('deleteTask'),
+      toggleTask: fwd('toggleTask'),
+      toggleStarTask: fwd('toggleStarTask'),
+      toggleSubtask: fwd('toggleSubtask'),
+      setTaskStatus: fwd('setTaskStatus'),
+      setTaskQuadrant: fwd('setTaskQuadrant'),
+      setScheduleStartHour: fwd('setScheduleStartHour'),
+      setScheduleEndHour: fwd('setScheduleEndHour'),
+      addEarlierScheduleHour: fwd('addEarlierScheduleHour'),
+      removeEarlierScheduleHour: fwd('removeEarlierScheduleHour'),
+      addLaterScheduleHour: fwd('addLaterScheduleHour'),
+      removeLaterScheduleHour: fwd('removeLaterScheduleHour'),
+      setScheduleTimingPreset: fwd('setScheduleTimingPreset'),
+      addScheduleItem: fwd('addScheduleItem'),
+      updateScheduleItem: fwd('updateScheduleItem'),
+      deleteScheduleItem: fwd('deleteScheduleItem'),
+      toggleScheduleItem: fwd('toggleScheduleItem'),
+      autoScheduleTasksForDate: fwd('autoScheduleTasksForDate'),
+      addGoal: fwd('addGoal'),
+      updateGoal: fwd('updateGoal'),
+      deleteGoal: fwd('deleteGoal'),
+      toggleGoalMilestone: fwd('toggleGoalMilestone'),
+      linkTaskToGoal: fwd('linkTaskToGoal'),
+      addProject: fwd('addProject'),
+      addTag: fwd('addTag'),
+      updateTag: fwd('updateTag'),
+      deleteTag: fwd('deleteTag'),
+      setIsEntitiesModalOpen: fwd('setIsEntitiesModalOpen'),
+      openEntitiesModal: fwd('openEntitiesModal'),
+      setCurrency: fwd('setCurrency'),
+      formatCurrency: fwd('formatCurrency'),
+      resetBillsToIndianDefaults: fwd('resetBillsToIndianDefaults'),
+      addBill: fwd('addBill'),
+      updateBill: fwd('updateBill'),
+      deleteBill: fwd('deleteBill'),
+      markBillPaid: fwd('markBillPaid'),
+      unmarkBillPaid: fwd('unmarkBillPaid'),
+      toggleHabitDay: fwd('toggleHabitDay'),
+      addHabit: fwd('addHabit'),
+      updateHabit: fwd('updateHabit'),
+      deleteHabit: fwd('deleteHabit'),
+      updateHabitCounter: fwd('updateHabitCounter'),
+      updateHabitSubSteps: fwd('updateHabitSubSteps'),
+      toggleRoutineItem: fwd('toggleRoutineItem'),
+      addRoutineItem: fwd('addRoutineItem'),
+      updateRoutineItem: fwd('updateRoutineItem'),
+      deleteRoutineItem: fwd('deleteRoutineItem'),
+      addRoutine: fwd('addRoutine'),
+      updateRoutine: fwd('updateRoutine'),
+      deleteRoutine: fwd('deleteRoutine'),
+      reorderRoutineItems: fwd('reorderRoutineItems'),
+      updateRoutineItemSubSteps: fwd('updateRoutineItemSubSteps'),
+      addQuote: fwd('addQuote'),
+      addQuotes: fwd('addQuotes'),
+      updateQuote: fwd('updateQuote'),
+      deleteQuote: fwd('deleteQuote'),
+      resetQuotesToDefault: fwd('resetQuotesToDefault'),
+      toggleFavoriteQuote: fwd('toggleFavoriteQuote'),
+      isQuoteFavorited: fwd('isQuoteFavorited'),
+      addQuoteCategory: fwd('addQuoteCategory'),
+      updateQuoteCategory: fwd('updateQuoteCategory'),
+      deleteQuoteCategory: fwd('deleteQuoteCategory'),
+      resetQuoteCategoriesToDefault: fwd('resetQuoteCategoriesToDefault'),
+      getCategoryForQuote: fwd('getCategoryForQuote'),
+      setWorkflowStages: fwd('setWorkflowStages'),
+      addWorkflowStage: fwd('addWorkflowStage'),
+      updateWorkflowStage: fwd('updateWorkflowStage'),
+      deleteWorkflowStage: fwd('deleteWorkflowStage'),
+      deletePomodoroLog: fwd('deletePomodoroLog'),
+      resetPomodoroLogs: fwd('resetPomodoroLogs'),
+      startPomodoro: fwd('startPomodoro'),
+      pausePomodoro: fwd('pausePomodoro'),
+      resetPomodoro: fwd('resetPomodoro'),
+      stopPomodoro: fwd('stopPomodoro'),
+      clearTaskTimer: fwd('clearTaskTimer'),
+      switchPomodoroMode: fwd('switchPomodoroMode'),
+      setPomodoroDuration: fwd('setPomodoroDuration'),
+      completePomodoroSession: fwd('completePomodoroSession'),
+      setPomodoroTask: fwd('setPomodoroTask'),
+      incrementTaskPomodoro: fwd('incrementTaskPomodoro'),
+      decrementTaskPomodoro: fwd('decrementTaskPomodoro'),
+      getTaskTimerRemaining: fwd('getTaskTimerRemaining'),
+      setMasterPassphrase: fwd('setMasterPassphrase'),
+      updateAppLock: fwd('updateAppLock'),
+      lockAppNow: fwd('lockAppNow'),
+      unlockApp: fwd('unlockApp'),
+      setIsAIChatOpen: fwd('setIsAIChatOpen'),
+      sendAIMessage: fwd('sendAIMessage'),
+      applyActionableItem: fwd('applyActionableItem'),
+      applyMultipleActionableItems: fwd('applyMultipleActionableItems'),
+      clearAIChat: fwd('clearAIChat'),
+      verifyAIApiKey: fwd('verifyAIApiKey'),
+      toggleWidget: fwd('toggleWidget'),
+      reorderWidgets: fwd('reorderWidgets'),
+      resetWidgets: fwd('resetWidgets'),
+      setPinnedSidebarItemId: fwd('setPinnedSidebarItemId'),
+      pushNotification: fwd('pushNotification'),
+      markNotificationRead: fwd('markNotificationRead'),
+      dismissNotification: fwd('dismissNotification'),
+      clearAllNotifications: fwd('clearAllNotifications'),
+      clearNotificationHistory: fwd('clearNotificationHistory'),
+      recordAlarmHistory: fwd('recordAlarmHistory'),
+      clearAlarmHistory: fwd('clearAlarmHistory'),
+      setSyncEmail: fwd('setSyncEmail'),
+      addSyncEmail: fwd('addSyncEmail'),
+      removeSyncEmail: fwd('removeSyncEmail'),
+      updateOpenSourceCloudConfig: fwd('updateOpenSourceCloudConfig'),
+      updateJoplinSyncSettings: fwd('updateJoplinSyncSettings'),
+      updateDriveConfig: fwd('updateDriveConfig'),
+      syncDriveNow: fwd('syncDriveNow'),
+      checkDriveConfiguration: fwd('checkDriveConfiguration'),
+      pickLocalFolderForSync: fwd('pickLocalFolderForSync'),
+      connectDriveOAuth: fwd('connectDriveOAuth'),
+      setGDriveManualToken: fwd('setGDriveManualToken'),
+      disconnectGDrive: fwd('disconnectGDrive'),
+      retryOfflineQueue: fwd('retryOfflineQueue'),
+      syncWithCloud: fwd('syncWithCloud'),
+      restoreCloudBackup: fwd('restoreCloudBackup'),
+      exportEncryptedJSON: fwd('exportEncryptedJSON'),
+      downloadLocalBackupFile: fwd('downloadLocalBackupFile'),
+      importBackupJSON: fwd('importBackupJSON'),
+      replaceAllAppDataFromBackup: fwd('replaceAllAppDataFromBackup'),
+      setIsAuthModalOpen: fwd('setIsAuthModalOpen'),
+      setIsBackupModalOpen: fwd('setIsBackupModalOpen'),
+      setIsWidgetModalOpen: fwd('setIsWidgetModalOpen'),
+      setIsNotificationDrawerOpen: fwd('setIsNotificationDrawerOpen'),
+      setIsInstallModalOpen: fwd('setIsInstallModalOpen'),
+      setIsSidebarCollapsed: fwd('setIsSidebarCollapsed'),
+      toggleSidebar: fwd('toggleSidebar'),
+      soundEngine,
+      haptics,
+      lockApp: fwd('lockApp'),
+      triggerManualSync: fwd('triggerManualSync'),
+      updateUserProfile: fwd('updateUserProfile'),
+      configureAppLock: fwd('configureAppLock'),
+      showUndoSnackbar: fwd('showUndoSnackbar'),
+      hideUndoSnackbar: fwd('hideUndoSnackbar'),
+      triggerUndo: fwd('triggerUndo'),
+    };
+  }, []);
+
+  const isLoggedIn = Boolean(
+    googleUser || profile.identifier || joplinSyncSettings.primaryTarget !== 'none'
+  );
+
+  const contextValue = useMemo<AppContextType>(
+    () => ({
+      ...stableActions,
+      theme,
+      themeStyle,
+      accentTone,
+      appLogo,
+      activeTab,
+      tabHistory,
+      canGoBack,
+      showNavbarBackButton,
+      selectedDate,
+      inboxItems,
+      deletedIds,
+      trashBin,
+      profile,
+      isLoggedIn,
+      googleUser,
+      authError,
+      medications,
+      doseLogs,
+      hydration,
+      tasks,
+      listGroups,
+      todoLists,
+      selectedListId,
+      scheduleItems,
+      scheduleStartHour,
+      scheduleEndHour,
+      goals,
+      projects,
+      tags,
+      isEntitiesModalOpen,
+      entitiesModalDefaultTab,
+      bills,
+      currency,
+      currencySymbol,
+      pomodoro,
+      taskTimers,
+      pomodoroLogs,
+      habits,
+      routines,
+      quotes,
+      deletedQuoteIds,
+      favoriteQuoteIds,
+      quoteCategories,
+      quoteCategoriesRaw,
+      workflowStages,
+      masterPassphrase,
+      appLock,
+      isAIChatOpen,
+      aiMessages,
+      isAILoading,
+      widgets,
+      pinnedSidebarItemId,
+      notifications,
+      notificationHistory,
+      alarmHistory,
+      unreadNotificationsCount,
+      isOnline,
+      offlinePendingQueue,
+      syncStatus,
+      lastSyncTime,
+      syncEmail,
+      savedSyncEmails,
+      openSourceCloudConfig,
+      joplinSyncSettings,
+      isGDriveConnected,
+      isAuthModalOpen,
+      isBackupModalOpen,
+      isWidgetModalOpen,
+      isNotificationDrawerOpen,
+      isInstallModalOpen,
+      isSidebarCollapsed,
+      syncState,
+      userProfile: profile,
+      undoSnackbar,
+    }),
+    [
+      stableActions,
+      theme,
+      themeStyle,
+      accentTone,
+      appLogo,
+      activeTab,
+      tabHistory,
+      canGoBack,
+      showNavbarBackButton,
+      selectedDate,
+      inboxItems,
+      deletedIds,
+      trashBin,
+      profile,
+      isLoggedIn,
+      googleUser,
+      authError,
+      medications,
+      doseLogs,
+      hydration,
+      tasks,
+      listGroups,
+      todoLists,
+      selectedListId,
+      scheduleItems,
+      scheduleStartHour,
+      scheduleEndHour,
+      goals,
+      projects,
+      tags,
+      isEntitiesModalOpen,
+      entitiesModalDefaultTab,
+      bills,
+      currency,
+      currencySymbol,
+      pomodoro,
+      taskTimers,
+      pomodoroLogs,
+      habits,
+      routines,
+      quotes,
+      deletedQuoteIds,
+      favoriteQuoteIds,
+      quoteCategories,
+      quoteCategoriesRaw,
+      workflowStages,
+      masterPassphrase,
+      appLock,
+      isAIChatOpen,
+      aiMessages,
+      isAILoading,
+      widgets,
+      pinnedSidebarItemId,
+      notifications,
+      notificationHistory,
+      alarmHistory,
+      unreadNotificationsCount,
+      isOnline,
+      offlinePendingQueue,
+      syncStatus,
+      lastSyncTime,
+      syncEmail,
+      savedSyncEmails,
+      openSourceCloudConfig,
+      joplinSyncSettings,
+      isGDriveConnected,
+      isAuthModalOpen,
+      isBackupModalOpen,
+      isWidgetModalOpen,
+      isNotificationDrawerOpen,
+      isInstallModalOpen,
+      isSidebarCollapsed,
+      syncState,
+      undoSnackbar,
+    ]
+  );
+
+  const storeSnapshotRef = useRef<AppContextType>(contextValue);
+  const storeListenersRef = useRef<Set<() => void>>(new Set());
+  const appStore = useMemo<AppStore>(
+    () => ({
+      getSnapshot: () => storeSnapshotRef.current,
+      subscribe: (listener) => {
+        storeListenersRef.current.add(listener);
+        return () => {
+          storeListenersRef.current.delete(listener);
+        };
+      },
+    }),
+    []
+  );
+
+  useLayoutEffect(() => {
+    if (storeSnapshotRef.current !== contextValue) {
+      storeSnapshotRef.current = contextValue;
+      storeListenersRef.current.forEach(listener => listener());
+    }
+  }, [contextValue]);
+
   return (
-    <AppContext.Provider
-      value={{
-        theme,
-        setTheme,
-        themeStyle,
-        setThemeStyle,
-        accentTone,
-        setAccentTone,
-        appLogo,
-        setAppLogo,
-        activeTab,
-        setActiveTab,
-        tabHistory,
-        canGoBack,
-        showNavbarBackButton,
-        goBack,
-        inboxItems,
-        addInboxItem,
-        updateInboxItem,
-        deleteInboxItem,
-        toggleInboxItemComplete,
-        convertInboxItemToTask,
-        profile,
-        setProfile,
-        isLoggedIn: Boolean(googleUser || profile.identifier || joplinSyncSettings.primaryTarget !== 'none'),
-        googleUser,
-        authError,
-        clearAuthError,
-        loginWithGoogle,
-        logout,
-        medications,
-        doseLogs,
-        addMedication,
-        updateMedication,
-        deleteMedication,
-        logDose,
-        unlogDose,
-        refillPills,
-        hydration,
-        addWater,
-        setHydrationTarget,
-        setHydrationPreferredUnit,
-        setHydrationIntakePerClick,
-        toggleWaterReminder,
-        toggleAdaptiveWaterReminder,
-        sendAdaptiveHydrationNotification,
-        tasks,
-        setTasks,
-        listGroups,
-        todoLists,
-        selectedListId,
-        setSelectedListId,
-        addListGroup,
-        updateListGroup,
-        deleteListGroup,
-        addTodoList,
-        updateTodoList,
-        deleteTodoList,
-        addTask,
-        batchAddTasks,
-        updateTask,
-        deleteTask,
-        toggleTask,
-        toggleStarTask,
-        toggleSubtask,
-        setTaskStatus,
-        setTaskQuadrant,
-        scheduleItems,
-        scheduleStartHour,
-        setScheduleStartHour,
-        scheduleEndHour,
-        setScheduleEndHour,
-        addEarlierScheduleHour,
-        removeEarlierScheduleHour,
-        addLaterScheduleHour,
-        removeLaterScheduleHour,
-        setScheduleTimingPreset,
-        addScheduleItem,
-        updateScheduleItem,
-        deleteScheduleItem,
-        toggleScheduleItem,
-        autoScheduleTasksForDate,
-        goals,
-        addGoal,
-        updateGoal,
-        deleteGoal,
-        toggleGoalMilestone,
-        linkTaskToGoal,
-        projects,
-        addProject,
-        tags,
-        addTag,
-        updateTag,
-        deleteTag,
-        isEntitiesModalOpen,
-        setIsEntitiesModalOpen,
-        entitiesModalDefaultTab,
-        openEntitiesModal,
-        bills,
-        addBill,
-        updateBill,
-        deleteBill,
-        markBillPaid,
-        unmarkBillPaid,
-        pomodoro,
-        taskTimers,
-        pomodoroLogs,
-        deletePomodoroLog,
-        resetPomodoroLogs,
-        startPomodoro,
-        pausePomodoro,
-        resetPomodoro,
-        stopPomodoro,
-        clearTaskTimer,
-        switchPomodoroMode,
-        setPomodoroDuration,
-        completePomodoroSession,
-        setPomodoroTask,
-        incrementTaskPomodoro,
-        decrementTaskPomodoro,
-        getTaskTimerRemaining,
-        habits,
-        toggleHabitDay,
-        addHabit,
-        updateHabit,
-        deleteHabit,
-        updateHabitCounter,
-        updateHabitSubSteps,
-        routines,
-        toggleRoutineItem,
-        addRoutineItem,
-        updateRoutineItem,
-        deleteRoutineItem,
-        addRoutine,
-        updateRoutine,
-        deleteRoutine,
-        reorderRoutineItems,
-        updateRoutineItemSubSteps,
-        quotes,
-        deletedQuoteIds,
-        deletedIds,
-        addQuote,
-        addQuotes,
-        updateQuote,
-        deleteQuote,
-        resetQuotesToDefault,
-        favoriteQuoteIds,
-        toggleFavoriteQuote,
-        isQuoteFavorited,
-        quoteCategories,
-        quoteCategoriesRaw,
-        addQuoteCategory,
-        updateQuoteCategory,
-        deleteQuoteCategory,
-        resetQuoteCategoriesToDefault,
-        getCategoryForQuote,
-        workflowStages,
-        setWorkflowStages,
-        addWorkflowStage,
-        updateWorkflowStage,
-        deleteWorkflowStage,
-        masterPassphrase,
-        setMasterPassphrase,
-        appLock,
-        updateAppLock,
-        lockAppNow,
-        unlockApp,
-        isAIChatOpen,
-        setIsAIChatOpen,
-        aiMessages,
-        isAILoading,
-        sendAIMessage,
-        applyActionableItem,
-        applyMultipleActionableItems,
-        clearAIChat,
-        verifyAIApiKey,
-        widgets,
-        toggleWidget,
-        reorderWidgets,
-        resetWidgets,
-        pinnedSidebarItemId,
-        setPinnedSidebarItemId,
-        notifications,
-        notificationHistory,
-        alarmHistory,
-        unreadNotificationsCount,
-        pushNotification,
-        markNotificationRead,
-        dismissNotification,
-        clearAllNotifications,
-        clearNotificationHistory,
-        recordAlarmHistory,
-        clearAlarmHistory,
-        isOnline,
-        offlinePendingQueue,
-        retryOfflineQueue,
-        syncStatus,
-        lastSyncTime,
-        syncEmail,
-        savedSyncEmails,
-        setSyncEmail,
-        addSyncEmail,
-        removeSyncEmail,
-        openSourceCloudConfig,
-        updateOpenSourceCloudConfig,
-        joplinSyncSettings,
-        updateJoplinSyncSettings,
-        updateDriveConfig,
-        syncDriveNow,
-        checkDriveConfiguration,
-        pickLocalFolderForSync,
-        connectDriveOAuth,
-        isGDriveConnected,
-        setGDriveManualToken,
-        disconnectGDrive,
-        syncWithCloud,
-        restoreCloudBackup,
-        exportEncryptedJSON,
-        downloadLocalBackupFile,
-        importBackupJSON,
-        replaceAllAppDataFromBackup,
-        isAuthModalOpen,
-        setIsAuthModalOpen,
-        isBackupModalOpen,
-        setIsBackupModalOpen,
-        isWidgetModalOpen,
-        setIsWidgetModalOpen,
-        isNotificationDrawerOpen,
-        setIsNotificationDrawerOpen,
-        isInstallModalOpen,
-        setIsInstallModalOpen,
-        isSidebarCollapsed,
-        setIsSidebarCollapsed,
-        toggleSidebar,
-        soundEngine,
-        haptics,
-        lockApp: lockAppNow,
-        syncState,
-        triggerManualSync: syncWithCloud,
-        currency,
-        currencySymbol,
-        setCurrency,
-        formatCurrency,
-        resetBillsToIndianDefaults,
-        userProfile: profile,
-        updateUserProfile,
-        configureAppLock: updateAppLock,
-        undoSnackbar,
-        showUndoSnackbar,
-        hideUndoSnackbar,
-        triggerUndo,
-        selectedDate,
-        setSelectedDate,
-        trashBin,
-        restoreFromTrash,
-        permanentlyDeleteFromTrash,
-        emptyTrashBin,
-        deleteDoseLog,
-        deleteHydrationLog,
-        flushStorageWritesNow: flushPendingStorageWrites,
-        reloadStateFromLocalStorage,
-      }}
-    >
-      <AppLogoProvider logoId={appLogo}>{children}</AppLogoProvider>
-    </AppContext.Provider>
+    <AppActionsContext.Provider value={stableActions}>
+      <AppStoreContext.Provider value={appStore}>
+        <AppContext.Provider value={contextValue}>
+          <AppLogoProvider logoId={appLogo}>{children}</AppLogoProvider>
+        </AppContext.Provider>
+      </AppStoreContext.Provider>
+    </AppActionsContext.Provider>
   );
 };
+
+export const useAppActions = (): AppActions => {
+  const actions = useContext(AppActionsContext);
+  if (!actions) {
+    throw new Error('useAppActions must be used within an AppProvider');
+  }
+  return actions;
+};
+
+export function useAppSelector<T>(
+  selector: (state: AppContextType) => T,
+  equalityFn: (a: T, b: T) => boolean = Object.is
+): T {
+  const store = useContext(AppStoreContext);
+  if (!store) {
+    throw new Error('useAppSelector must be used within an AppProvider');
+  }
+  const lastSnapshotRef = useRef<AppContextType | null>(null);
+  const lastSelectedRef = useRef<{ hasValue: boolean; value: T }>({
+    hasValue: false,
+    value: undefined as unknown as T,
+  });
+
+  const getSelectedSnapshot = () => {
+    const snap = store.getSnapshot();
+    if (lastSelectedRef.current.hasValue && lastSnapshotRef.current === snap) {
+      return lastSelectedRef.current.value;
+    }
+    const nextSelected = selector(snap);
+    lastSnapshotRef.current = snap;
+    if (lastSelectedRef.current.hasValue && equalityFn(lastSelectedRef.current.value, nextSelected)) {
+      return lastSelectedRef.current.value;
+    }
+    lastSelectedRef.current = { hasValue: true, value: nextSelected };
+    return nextSelected;
+  };
+
+  return useSyncExternalStore(store.subscribe, getSelectedSnapshot, getSelectedSnapshot);
+}
 
 export const useApp = () => {
   const context = useContext(AppContext);

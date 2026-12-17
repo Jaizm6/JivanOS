@@ -22,7 +22,7 @@ import {
   ReminderType,
   NotificationDisplayStyle,
 } from '../../types';
-import { useApp } from '../../context/AppContext';
+import { useAppSelector, useAppActions } from '../../context/AppContext';
 import {
   UnifiedFormModal,
   UnifiedSubModal,
@@ -92,12 +92,13 @@ export interface MedicationFormModalProps {
   editingMed?: Medication | null;
 }
 
-export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
+export const MedicationFormModal: React.FC<MedicationFormModalProps> = React.memo(({
   isOpen,
   onClose,
   editingMed = null,
 }) => {
-  const { addMedication, updateMedication, deleteMedication, theme, soundEngine } = useApp();
+  const theme = useAppSelector(s => s.theme);
+  const { addMedication, updateMedication, deleteMedication, soundEngine } = useAppActions();
   const isDarkMode = theme === 'dark';
 
   const [name, setName] = useState('');
@@ -1118,4 +1119,4 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       </UnifiedSubModal>
     </>
   );
-};
+});

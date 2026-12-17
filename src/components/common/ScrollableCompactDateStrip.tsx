@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { formatLocalDate } from '../../utils/date';
 import { soundEngine } from '../../utils/audio';
-import { useApp } from '../../context/AppContext';
+import { useAppSelector, shallowEqual } from '../../context/AppContext';
 import { isScheduleItemOnDate } from '../../utils/scheduleRecurrence';
 import { isHabitScheduledForDate } from '../../utils/habitSchedule';
 import { SmoothCollapse } from './PetalExpressive';
@@ -574,7 +574,7 @@ const readStripPrefs = (
   return { finish, shape, theme };
 };
 
-export const ScrollableCompactDateStrip: React.FC<ScrollableCompactDateStripProps> = ({
+export const ScrollableCompactDateStrip: React.FC<ScrollableCompactDateStripProps> = React.memo(({
   selectedDateStr,
   onSelectDate,
   className = '',
@@ -585,7 +585,10 @@ export const ScrollableCompactDateStrip: React.FC<ScrollableCompactDateStripProp
   defaultTheme = 'cobalt',
   variant = 'card',
 }) => {
-  const { tasks, scheduleItems, habits } = useApp();
+  const { tasks, scheduleItems, habits } = useAppSelector(
+    s => ({ tasks: s.tasks, scheduleItems: s.scheduleItems, habits: s.habits }),
+    shallowEqual
+  );
   const rootRef = useRef<HTMLDivElement>(null);
   const uid = useId().replace(/:/g, '');
   const todayStr = formatLocalDate();
@@ -1778,4 +1781,4 @@ export const ScrollableCompactDateStrip: React.FC<ScrollableCompactDateStripProp
       </div>
     </div>
   );
-};
+});

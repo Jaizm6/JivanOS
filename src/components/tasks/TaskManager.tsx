@@ -59,7 +59,7 @@ import {
   CalendarDays,
   CalendarClock,
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
 import { useActiveSession } from '../../context/ActiveSessionContext';
 import { Priority, TaskItem, TaskStatus, EisenhowerQuadrant, DEFAULT_TASK_CATEGORIES, TaskCategory, ScheduleItem } from '../../types';
 import { compareTasksByDoPlanPassSkip, sortTasksByDoPlanPassSkip, getQuadrantLabel } from '../../utils/taskSorter';
@@ -83,6 +83,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
+import { TaskListRow, ScheduleEventListRow } from './TaskListRows';
 
 const TaskReportSection = lazyWithRetry(() => import('./TaskReportSection').then(m => ({ default: m.TaskReportSection })));
 const TaskFormModal = lazyWithRetry(() => import('./TaskFormModal').then(m => ({ default: m.TaskFormModal })));
@@ -171,15 +172,49 @@ export const WalkingTaskTitle: React.FC<{
   );
 });
 
-export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanban' | 'matrix' | 'reports' }> = ({
+export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanban' | 'matrix' | 'reports' }> = React.memo(({
   initialViewMode = 'list',
 }) => {
   const {
     tasks,
-    setTasks,
     listGroups,
     todoLists,
     selectedListId,
+    scheduleItems,
+    selectedDate,
+    pomodoro,
+    projects,
+    goals,
+    tags,
+    taskTimers,
+    workflowStages,
+    isOnline,
+    offlinePendingQueue,
+    joplinSyncSettings,
+    theme,
+  } = useAppSelector(
+    s => ({
+      tasks: s.tasks,
+      listGroups: s.listGroups,
+      todoLists: s.todoLists,
+      selectedListId: s.selectedListId,
+      scheduleItems: s.scheduleItems,
+      selectedDate: s.selectedDate,
+      pomodoro: s.pomodoro,
+      projects: s.projects,
+      goals: s.goals,
+      tags: s.tags,
+      taskTimers: s.taskTimers,
+      workflowStages: s.workflowStages,
+      isOnline: s.isOnline,
+      offlinePendingQueue: s.offlinePendingQueue,
+      joplinSyncSettings: s.joplinSyncSettings,
+      theme: s.theme,
+    }),
+    shallowEqual
+  );
+  const {
+    setTasks,
     setSelectedListId,
     addTask,
     batchAddTasks,
@@ -190,35 +225,23 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     toggleSubtask,
     setTaskStatus,
     setTaskQuadrant,
-    scheduleItems,
     toggleScheduleItem,
     updateScheduleItem,
     deleteScheduleItem,
-    selectedDate,
     startPomodoro,
     pausePomodoro,
     resetPomodoro,
     completePomodoroSession,
     incrementTaskPomodoro,
     decrementTaskPomodoro,
-    pomodoro,
     stopPomodoro,
-    projects,
-    goals,
     addProject,
-    tags,
-    taskTimers,
-    workflowStages,
     setActiveTab,
     soundEngine,
     openEntitiesModal,
     pushNotification,
-    isOnline,
-    offlinePendingQueue,
     retryOfflineQueue,
-    joplinSyncSettings,
-    theme,
-  } = useApp();
+  } = useAppActions();
   const isDarkMode = theme === 'dark';
   const { session, sessions } = useActiveSession();
 
@@ -236,6 +259,18 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   const [completingScheduleIds, setCompletingScheduleIds] = useState<Set<string>>(new Set());
   const [fadingScheduleIds, setFadingScheduleIds] = useState<Set<string>>(new Set());
   const activeAnimTimeoutsRef = useRef<Record<string, NodeJS.Timeout[]>>({});
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
+  const scheduleItemsRef = useRef(scheduleItems);
+  scheduleItemsRef.current = scheduleItems;
+  const completingTaskIdsRef = useRef(completingTaskIds);
+  completingTaskIdsRef.current = completingTaskIds;
+  const completingScheduleIdsRef = useRef(completingScheduleIds);
+  completingScheduleIdsRef.current = completingScheduleIds;
+  const goalsRef = useRef(goals);
+  goalsRef.current = goals;
+  const pomodoroRef = useRef(pomodoro);
+  pomodoroRef.current = pomodoro;
 
   // Cleanup timeouts on unmount
   useEffect(() => {
@@ -246,8 +281,8 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     };
   }, []);
 
-  const handleToggleTaskWithAnim = (taskId: string) => {
-    const task = tasks.find(t => t.id === taskId);
+  const handleToggleTaskWithAnim = useCallback((taskId: string) => {
+    const task = tasksRef.current.find(t => t.id === taskId);
     if (!task) return;
     const wasCompleted = task.completed || task.status === 'done';
 
@@ -275,7 +310,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     }
 
     // Prevent double-trigger while animation is already running
-    if (completingTaskIds.has(taskId)) return;
+    if (completingTaskIdsRef.current.has(taskId)) return;
 
     // Clear any previous timers for this task
     if (activeAnimTimeoutsRef.current[taskId]) {
@@ -318,10 +353,10 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     }, 760);
 
     activeAnimTimeoutsRef.current[taskId] = [fadeTimeout, commitTimeout];
-  };
+  }, [toggleTask, soundEngine]);
 
-  const handleToggleScheduleWithAnim = (schedId: string) => {
-    const sched = scheduleItems.find(s => s.id === schedId);
+  const handleToggleScheduleWithAnim = useCallback((schedId: string) => {
+    const sched = (scheduleItemsRef.current || []).find(s => s.id === schedId);
     if (!sched) return;
     const key = `sched_${schedId}`;
 
@@ -345,7 +380,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       return;
     }
 
-    if (completingScheduleIds.has(schedId)) return;
+    if (completingScheduleIdsRef.current.has(schedId)) return;
 
     try {
       soundEngine.playWaterDripNotification();
@@ -379,7 +414,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     }, 760);
 
     activeAnimTimeoutsRef.current[key] = [fadeTimeout, commitTimeout];
-  };
+  }, [toggleScheduleItem, soundEngine]);
 
   const sortedStages = [...(workflowStages || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const [selectedStageFilter, setSelectedStageFilter] = useState<string>('all');
@@ -409,7 +444,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     try {
       localStorage.setItem('jivanos_task_smart_sort', 'false');
     } catch {}
-  }, []);
+  }, [setTasks]);
 
   const dnd = useTaskDragAndDrop({
     tasks,
@@ -455,6 +490,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     draggedTaskTitle,
     wasDraggingRef,
     getTaskItemProps,
+    rowDragHandlers,
     getGripHandleProps,
     getStageDropProps,
     getQuadrantDropProps,
@@ -462,6 +498,8 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     getProjectDropProps,
     getGoalDropProps,
   } = dnd;
+  const draggedTaskIdRef = useRef(draggedTaskId);
+  draggedTaskIdRef.current = draggedTaskId;
 
   const moveTaskOrder = (taskId: string, direction: 'up' | 'down') => {
     setTasks(prev => {
@@ -563,10 +601,12 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
 
   const [expandedSubtasks, setExpandedSubtasks] = useState<Record<string, boolean>>({});
   const [inlineSubtaskText, setInlineSubtaskText] = useState<Record<string, string>>({});
+  const inlineSubtaskTextRef = useRef(inlineSubtaskText);
+  inlineSubtaskTextRef.current = inlineSubtaskText;
   const [isCompletedSectionOpen, setIsCompletedSectionOpen] = useState(false);
 
-  const handleAddInlineSubtask = (task: TaskItem) => {
-    const raw = (inlineSubtaskText[task.id] || '').trim();
+  const handleAddInlineSubtask = useCallback((task: TaskItem) => {
+    const raw = (inlineSubtaskTextRef.current[task.id] || '').trim();
     if (!raw) return;
     const existing = Array.isArray(task.subtasks) && task.subtasks.length > 0
       ? task.subtasks
@@ -586,7 +626,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     });
     setInlineSubtaskText(prev => ({ ...prev, [task.id]: '' }));
     soundEngine?.playClick?.();
-  };
+  }, [updateTask, soundEngine]);
 
   // Task Detail Modal
   const [detailTask, setDetailTask] = useState<TaskItem | null>(null);
@@ -703,20 +743,22 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     }
   };
 
-  const handleToggleBulkId = (id: string, e?: React.MouseEvent) => {
+  const handleToggleBulkId = useCallback((id: string, e?: React.MouseEvent | React.ChangeEvent<HTMLInputElement>) => {
     e?.stopPropagation();
-    const next = new Set(selectedBulkIds);
-    if (next.has(id)) {
-      next.delete(id);
-    } else {
-      next.add(id);
-    }
-    setSelectedBulkIds(next);
-  };
+    setSelectedBulkIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }, []);
 
   const isTaskArchived = (t: TaskItem) => Boolean(t.archived || t.status === 'archived');
 
-  const executeToggleArchiveTask = (task: TaskItem) => {
+  const executeToggleArchiveTask = useCallback((task: TaskItem) => {
     const wasArchived = isTaskArchived(task);
     updateTask({
       ...task,
@@ -732,15 +774,15 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
         : `"${task.title}" moved to Archive.`,
       'task'
     );
-  };
+  }, [updateTask, soundEngine, pushNotification]);
 
-  const handleToggleArchiveTask = (task: TaskItem) => {
+  const handleToggleArchiveTask = useCallback((task: TaskItem) => {
     if (isTaskArchived(task)) {
       executeToggleArchiveTask(task);
     } else {
       setPendingArchiveTarget({ kind: 'single', task });
     }
-  };
+  }, [executeToggleArchiveTask]);
 
   const executeBulkArchive = () => {
     const targets = tasks.filter(t => selectedBulkIds.has(t.id));
@@ -801,50 +843,50 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const openDetailTask = (task: TaskItem) => {
-    if (wasDraggingRef.current || draggedTaskId) return;
+  const openDetailTask = useCallback((task: TaskItem) => {
+    if (wasDraggingRef.current || draggedTaskIdRef.current) return;
     setDetailTask(task);
     setIsDetailModalOpen(true);
-  };
+  }, [wasDraggingRef]);
 
-  const openAddTask = (defaultSt?: string, defaultQuad?: EisenhowerQuadrant) => {
+  const openAddTask = useCallback((defaultSt?: string, defaultQuad?: EisenhowerQuadrant) => {
     setTaskToEdit(null);
     setEventToEdit(null);
     setTaskModalInitialMode('task');
     setTaskModalDefaultStatus(defaultSt);
     setTaskModalDefaultQuadrant(defaultQuad);
     setIsTaskModalOpen(true);
-  };
+  }, []);
 
-  const openAddEvent = () => {
+  const openAddEvent = useCallback(() => {
     setTaskToEdit(null);
     setEventToEdit(null);
     setTaskModalInitialMode('event');
     setTaskModalDefaultStatus(undefined);
     setTaskModalDefaultQuadrant(undefined);
     setIsTaskModalOpen(true);
-  };
+  }, []);
 
-  const openEditTask = (task: TaskItem) => {
+  const openEditTask = useCallback((task: TaskItem) => {
     setEventToEdit(null);
     setTaskToEdit(task);
     setTaskModalInitialMode('task');
     setTaskModalDefaultStatus(undefined);
     setTaskModalDefaultQuadrant(undefined);
     setIsTaskModalOpen(true);
-  };
+  }, []);
 
-  const openEditEvent = (item: ScheduleItem) => {
-    if (wasDraggingRef.current || draggedTaskId) return;
+  const openEditEvent = useCallback((item: ScheduleItem) => {
+    if (wasDraggingRef.current || draggedTaskIdRef.current) return;
     setTaskToEdit(null);
     setEventToEdit(item);
     setTaskModalInitialMode('event');
     setTaskModalDefaultStatus(undefined);
     setTaskModalDefaultQuadrant(undefined);
     setIsTaskModalOpen(true);
-  };
+  }, [wasDraggingRef]);
 
-  const handleCycleEisenhower = (task: TaskItem) => {
+  const handleCycleEisenhower = useCallback((task: TaskItem) => {
     const nextPriorityMap: Record<Priority, Priority> = {
       high: 'medium',
       medium: 'low',
@@ -862,7 +904,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       priority: nextP,
       quadrant: quadMap[nextP],
     });
-  };
+  }, [updateTask, soundEngine]);
 
   // Helper to format MM:SS
   const formatTimer = (seconds: number) => {
@@ -871,7 +913,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
-  const todayStr = formatLocalDate(new Date());
+  const todayStr = useMemo(() => formatLocalDate(new Date()), []);
 
   // Auto-reveal newly created tasks: whenever tasks count increases, ensure no active filter hides the new task!
   const prevTasksCountRef = useRef(tasks.length);
@@ -927,9 +969,75 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     return () => window.removeEventListener('jivanos-jump-to-task', handleJumpToTask);
   }, [tasks, filter, searchQuery, taskTypeFilter, selectedPriority, selectedCategory, selectedProject, selectedGoal]);
 
-  const toggleSubtasksView = (taskId: string) => {
+  const isBulkSelectModeRef = useRef(isBulkSelectMode);
+  isBulkSelectModeRef.current = isBulkSelectMode;
+
+  const toggleSubtasksView = useCallback((taskId: string) => {
     setExpandedSubtasks(prev => ({ ...prev, [taskId]: !prev[taskId] }));
-  };
+  }, []);
+
+  const handleRowClick = useCallback((task: TaskItem) => {
+    if (wasDraggingRef.current) return;
+    if (isBulkSelectModeRef.current) {
+      handleToggleBulkId(task.id);
+      return;
+    }
+    openDetailTask(task);
+  }, [wasDraggingRef, handleToggleBulkId, openDetailTask]);
+
+  const handleToggleSubtaskRow = useCallback((taskId: string, subId: string) => {
+    toggleSubtask(taskId, subId);
+    haptics.toggle();
+  }, [toggleSubtask]);
+
+  const handleInlineSubtaskChange = useCallback((taskId: string, value: string) => {
+    setInlineSubtaskText(prev => ({ ...prev, [taskId]: value }));
+  }, []);
+
+  const handleTagFilterClick = useCallback((cleanT: string) => {
+    setSearchQuery(prev =>
+      cleanTagName(prev).toLowerCase() === cleanT.toLowerCase() ? '' : `#${cleanT}`
+    );
+  }, []);
+
+  const handleUpdateTaskGoal = useCallback((task: TaskItem, val: string) => {
+    if (val) {
+      const matchedGoal = goalsRef.current.find(g => g.id === val);
+      updateTask({
+        ...task,
+        goalId: val,
+        projectId: val,
+        project: matchedGoal?.title || 'General',
+      });
+    } else {
+      updateTask({
+        ...task,
+        goalId: undefined,
+        projectId: undefined,
+        project: 'General',
+      });
+    }
+    soundEngine?.playClick?.();
+  }, [updateTask, soundEngine]);
+
+  const handleFocusAction = useCallback((task: TaskItem) => {
+    const curPom = pomodoroRef.current;
+    if (curPom.taskId === task.id) {
+      if (curPom.isRunning) {
+        pausePomodoro();
+        soundEngine?.playClick?.();
+        pushNotification('Focus Paused', `Paused focus timer for "${task.title}".`, 'task');
+      } else {
+        startPomodoro(task.id);
+        soundEngine?.playSuccessChime?.();
+        pushNotification('Focus Resumed', `Resumed focus timer for "${task.title}".`, 'task');
+      }
+    } else {
+      startPomodoro(task.id, 25);
+      soundEngine?.playSuccessChime?.();
+      pushNotification('Focus Started', `Started 25m focus timer for "${task.title}".`, 'task');
+    }
+  }, [pausePomodoro, startPomodoro, soundEngine, pushNotification]);
 
   const priorityOrder: Record<Priority, number> = {
     high: 1,
@@ -1575,7 +1683,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     return filteredTasks.map((task, idx) => {
       const explicit = typeof task.weight === 'number' && task.weight > 0 ? task.weight : typeof task.rank === 'number' && task.rank > 0 ? task.rank : typeof task.order === 'number' && task.order > 0 ? task.order : 0;
       const displayRank = explicit > 0 ? explicit : (taskGlobalRankMap.get(task.id) ?? (idx + 1));
-      return { ...task, _displayRank: displayRank };
+      return { task, displayRank };
     });
   }, [filteredTasks, taskGlobalRankMap]);
 
@@ -1609,20 +1717,28 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   };
 
   type UnifiedTaskListEntry =
-    | { kind: 'task'; id: string; task: TaskItem & { _displayRank: number } }
+    | { kind: 'task'; id: string; task: TaskItem; displayRank: number }
     | { kind: 'event'; id: string; event: ScheduleItem };
 
   const displayedListEntries = useMemo<UnifiedTaskListEntry[]>(() => {
-    const taskEntries: UnifiedTaskListEntry[] = displayedFilteredTasks.map(task => ({
+    const taskEntries: UnifiedTaskListEntry[] = displayedFilteredTasks.map(({ task, displayRank }) => ({
       kind: 'task',
       id: task.id,
       task,
+      displayRank,
     }));
     const eventEntries: UnifiedTaskListEntry[] = filteredScheduleItems.map(event => ({
       kind: 'event',
       id: event.id,
       event,
     }));
+    const withEffectiveRank = (entry: { kind: 'task'; task: TaskItem; displayRank: number }): TaskItem => {
+      const t = entry.task;
+      if ((t.weight && t.weight > 0) || (t.rank && t.rank > 0) || (t.order && t.order > 0)) {
+        return t;
+      }
+      return { ...t, _displayRank: entry.displayRank } as TaskItem;
+    };
     return [...taskEntries, ...eventEntries].sort((a, b) => {
       if (recentlyCreatedTaskId) {
         if (a.id === recentlyCreatedTaskId) return -1;
@@ -1631,7 +1747,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       const tierDiff = getUnifiedPriorityTier(a) - getUnifiedPriorityTier(b);
       if (tierDiff !== 0) return tierDiff;
       if (a.kind === 'task' && b.kind === 'task') {
-        return compareTasksByDoPlanPassSkip(a.task, b.task);
+        return compareTasksByDoPlanPassSkip(withEffectiveRank(a), withEffectiveRank(b));
       }
       const dateA = a.kind === 'task' ? (a.task.dueDate || '') : (a.event.date || '');
       const dateB = b.kind === 'task' ? (b.task.dueDate || '') : (b.event.date || '');
@@ -1653,16 +1769,23 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       .map((task, idx) => {
         const explicit = typeof task.weight === 'number' && task.weight > 0 ? task.weight : typeof task.rank === 'number' && task.rank > 0 ? task.rank : typeof task.order === 'number' && task.order > 0 ? task.order : 0;
         const displayRank = explicit > 0 ? explicit : (taskGlobalRankMap.get(task.id) ?? (idx + 1));
-        return { kind: 'task' as const, id: task.id, task: { ...task, _displayRank: displayRank } };
+        return { kind: 'task' as const, id: task.id, task, displayRank };
       });
     const overdueEvents: UnifiedTaskListEntry[] = standaloneScheduleItems
       .filter(s => matchesScheduleTab(s, 'overdue'))
       .map(event => ({ kind: 'event', id: event.id, event }));
+    const withEffectiveRank = (entry: { kind: 'task'; task: TaskItem; displayRank: number }): TaskItem => {
+      const t = entry.task;
+      if ((t.weight && t.weight > 0) || (t.rank && t.rank > 0) || (t.order && t.order > 0)) {
+        return t;
+      }
+      return { ...t, _displayRank: entry.displayRank } as TaskItem;
+    };
     return [...overdueTasks, ...overdueEvents].sort((a, b) => {
       const tierDiff = getUnifiedPriorityTier(a) - getUnifiedPriorityTier(b);
       if (tierDiff !== 0) return tierDiff;
       if (a.kind === 'task' && b.kind === 'task') {
-        return compareTasksByDoPlanPassSkip(a.task, b.task);
+        return compareTasksByDoPlanPassSkip(withEffectiveRank(a), withEffectiveRank(b));
       }
       const dateA = a.kind === 'task' ? (a.task.dueDate || '') : (a.event.date || '');
       const dateB = b.kind === 'task' ? (b.task.dueDate || '') : (b.event.date || '');
@@ -1700,8 +1823,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     let movedCount = 0;
     overdueListEntries.forEach(entry => {
       if (entry.kind === 'task') {
-        const { _displayRank: _ignored, ...cleanTask } = entry.task;
-        updateTask({ ...cleanTask, dueDate: targetDateStr });
+        updateTask({ ...entry.task, dueDate: targetDateStr });
         movedCount++;
       } else {
         updateScheduleItem({ ...entry.event, date: targetDateStr });
@@ -1740,6 +1862,22 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       .filter(s => Boolean(s.completed) && matchesScheduleContext(s))
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   }, [standaloneScheduleItems, matchesScheduleContext]);
+
+  const handleMatrixAddTask = useCallback((quad: EisenhowerQuadrant) => {
+    openAddTask(undefined, quad);
+  }, [openAddTask]);
+
+  const handleMatrixFilterCategory = useCallback((catId: string) => {
+    setSelectedCategory(prev => (prev === catId ? 'all' : catId));
+  }, []);
+
+  const handleMatrixFilterTag = useCallback((tag: string) => {
+    setSelectedTag(prev => (prev === tag ? 'all' : tag));
+  }, []);
+
+  const handleMatrixFilterProject = useCallback((proj: string) => {
+    setSelectedProject(prev => (prev === proj ? 'all' : proj));
+  }, []);
 
   return (
     <div className={`w-full min-w-0 max-w-full flex-1 min-h-0 flex flex-col ${viewMode === 'matrix' ? 'h-full overflow-hidden space-y-1' : 'space-y-2.5 sm:space-y-3 pb-4'}`}>
@@ -2290,23 +2428,15 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
 
       {/* Tasks List View (Includes Tasks + Time-Bounded Blocks/Events) */}
       {viewMode === 'list' && (() => {
-        const renderEntriesGroup = (groupEntries: UnifiedTaskListEntry[], groupKey: string) => (
+        const activeTagFilterLower = cleanTagName(searchQuery).toLowerCase();
+        const renderEntriesGroup = (groupEntries: UnifiedTaskListEntry[], groupKey: string) => {
+          const groupRowPerfClass = groupEntries.length > 150 ? 'cv-list-row' : '';
+          return (
           <div
             key={groupKey}
             className="animate-view-enter space-y-[3px]"
           >
             {groupEntries.map((entry, idx) => {
-              const formatCompactTime12h = (tStr?: string) => {
-                if (!tStr) return '';
-                const [hS, mS] = tStr.split(':');
-                const h = parseInt(hS, 10);
-                if (isNaN(h)) return tStr;
-                const period = h >= 12 ? 'pm' : 'am';
-                const h12 = h % 12 === 0 ? 12 : h % 12;
-                return `${h12}:${mS || '00'}${period}`;
-              };
-
-              // Petal Material 3 Expressive Grouped Containment geometry
               const petalPos = getPetalPosition(idx, groupEntries.length);
               const prevExpanded = idx > 0 && !!expandedSubtasks[groupEntries[idx - 1].id];
               const nextExpanded = idx < groupEntries.length - 1 && !!expandedSubtasks[groupEntries[idx + 1].id];
@@ -2322,875 +2452,90 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                 : `${prevExpanded ? 'rounded-t-[16px]' : 'rounded-t-[6px]'} ${nextExpanded ? 'rounded-b-[16px]' : 'rounded-b-[6px]'}`;
 
               if (entry.kind === 'event') {
-                  const sched = entry.event;
-                  const schedAnimKey = `sched_${sched.id}`;
-                  const isCompletingSched = completingScheduleIds.has(sched.id);
-                  const isFadingSched = fadingScheduleIds.has(sched.id);
-                  const isVisuallyDone = Boolean(sched.completed) || isCompletingSched;
-                  const rawP = (sched.priority || 'medium').toString().toUpperCase();
-                  const pDisplay = rawP === 'HIGH' ? 'P1' : rawP === 'MEDIUM' ? 'P2' : rawP === 'LOW' ? 'P4' : rawP;
-                  const pChipClass =
-                    pDisplay === 'P1'
-                      ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-800/70'
-                      : pDisplay === 'P2'
-                      ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/70'
-                      : pDisplay === 'P3'
-                      ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200/80 dark:border-blue-800/70'
-                      : 'bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border-violet-200/80 dark:border-violet-800/70';
-
-                  const timeWindowLabel = sched.isAllDay
-                    ? 'All day'
-                    : sched.startTime && sched.endTime && sched.endTime !== sched.startTime
-                    ? `${formatCompactTime12h(sched.startTime)}–${formatCompactTime12h(sched.endTime)}`
-                    : formatCompactTime12h(sched.startTime);
-
-                  const getEventDateLabel = () => {
-                    if (!sched.date) return timeWindowLabel;
-                    if (sched.date === todayStr) return timeWindowLabel ? `Today, ${timeWindowLabel}` : 'Today';
-                    const [, m, d] = sched.date.split('-').map(Number);
-                    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-                    const shortDate = `${d} ${months[(m || 1) - 1] || ''}`;
-                    return timeWindowLabel ? `${shortDate}, ${timeWindowLabel}` : shortDate;
-                  };
-
-                  const eventTone = !isVisuallyDone && sched.date < todayStr
-                    ? 'overdue'
-                    : sched.date === todayStr
-                    ? 'today'
-                    : 'upcoming';
-
-                  const hasEventAlarm = Boolean(sched.reminderType && sched.reminderType !== 'none');
-                  const hasEventRepeat = Boolean(sched.repeatType && sched.repeatType !== 'none');
-
-                  return (
-                    <div
-                      key={`event_${sched.id}`}
-                      onClick={() => openEditEvent(sched)}
-                      className={`group border relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-all duration-200 cursor-pointer select-none ${groupRadiusClass} ${
-                        isFadingSched
-                          ? 'opacity-0 translate-x-6 scale-[0.98] max-h-0 overflow-hidden py-0 my-0 border-transparent pointer-events-none'
-                          : ''
-                      } ${
-                        isCompletingSched
-                          ? 'border-emerald-400/80 dark:border-emerald-600/80 bg-emerald-50/75 dark:bg-emerald-950/30'
-                          : isVisuallyDone
-                          ? 'border-slate-200/60 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-900/40 hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                          : isExpanded
-                          ? 'border-indigo-200/90 dark:border-indigo-900/70 bg-white dark:bg-slate-900'
-                          : 'border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 w-full min-w-0">
-                        {/* Generous 46px touch/click zone centered on 26px Priority Check Circle */}
-                        <div className="relative flex items-center justify-center w-[26px] h-[26px] shrink-0">
-                          {celebratingTaskId === schedAnimKey && (
-                            <CheckmarkCelebration
-                              activeKey={taskCelebrationKey}
-                              badgeText="Done✔️"
-                              ringColor="border-blue-500"
-                              align="left"
-                            />
-                          )}
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.88 }}
-                            animate={animatingTaskId === schedAnimKey ? { scale: [1, 1.2, 0.94, 1] } : {}}
-                            transition={{ duration: 0.34, ease: 'easeOut' }}
-                            onPointerDown={e => e.stopPropagation()}
-                            onMouseDown={e => e.stopPropagation()}
-                            onTouchStart={e => e.stopPropagation()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleToggleScheduleWithAnim(sched.id);
-                            }}
-                            className="absolute -inset-2.5 flex items-center justify-center rounded-full cursor-pointer touch-manipulation z-10 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition-colors"
-                            title={`Time Block (${pDisplay}) — Click to toggle completion`}
-                            aria-label={isVisuallyDone ? 'Mark incomplete' : 'Mark complete'}
-                          >
-                            <span
-                              className={`w-[26px] h-[26px] rounded-full flex items-center justify-center transition-all duration-150 ${getTaskCheckboxPriorityClass({ priority: sched.priority, completed: sched.completed }, isVisuallyDone)}`}
-                            >
-                              {isVisuallyDone ? (
-                                <AnimatedCheckIcon
-                                  className="w-3.5 h-3.5 text-white"
-                                  strokeWidth={3}
-                                  animate={animatingTaskId === schedAnimKey}
-                                />
-                              ) : null}
-                            </span>
-                          </motion.button>
-                        </div>
-
-                        {/* Center Zone */}
-                        <div className="flex-1 min-w-0 min-h-[19px] flex flex-col justify-center">
-                          <h4
-                            className={`text-[14px] font-sans font-normal sm:font-medium tracking-normal leading-[19px] transition-colors duration-150 antialiased break-words w-full ${
-                              !isExpanded ? 'line-clamp-2' : ''
-                            } ${
-                              isVisuallyDone
-                                ? 'line-through text-slate-400 dark:text-slate-500 opacity-75'
-                                : 'text-slate-800 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400'
-                            }`}
-                          >
-                            <span>{sched.title}</span>
-                          </h4>
-
-                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11.5px] leading-[16px] font-sans">
-                            <span
-                              className={`whitespace-nowrap shrink-0 leading-[16px] tabular-nums ${
-                                isVisuallyDone
-                                  ? 'text-slate-400 dark:text-slate-500'
-                                  : eventTone === 'overdue'
-                                  ? 'text-rose-500 dark:text-rose-400 font-medium'
-                                  : eventTone === 'today'
-                                  ? 'text-indigo-600 dark:text-indigo-400 font-medium'
-                                  : 'text-slate-500 dark:text-slate-400 font-normal'
-                              }`}
-                            >
-                              {getEventDateLabel()}
-                            </span>
-
-                            {(hasEventAlarm || hasEventRepeat) && (
-                              <span className="inline-flex items-center gap-1.5 h-[16px] shrink-0 text-slate-500 dark:text-slate-400">
-                                {hasEventAlarm && <Bell className="w-[12px] h-[12px] stroke-[2.2]" />}
-                                {hasEventRepeat && <Repeat className="w-[12px] h-[12px] stroke-[2.2]" />}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Far-Right Expand Chevron */}
-                        <div className="shrink-0 flex items-center gap-1.5 h-[20px] self-start ml-1.5">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleSubtasksView(sched.id);
-                            }}
-                            className={`w-[20px] h-[20px] inline-flex items-center justify-center rounded-full transition-all shrink-0 cursor-pointer active:scale-95 ${
-                              isExpanded
-                                ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
-                                : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-                            }`}
-                            title={isExpanded ? 'Collapse details' : 'Expand details'}
-                          >
-                            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
-                          </button>
-                        </div>
-                      </div>
-
-                      <SmoothCollapse isOpen={isExpanded} onClick={e => e.stopPropagation()}>
-                        <div className="pt-2.5">
-                          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 space-y-2.5">
-                            {sched.notes && sched.notes.trim().length > 0 && (
-                              <div className="py-1.5 px-3 rounded-r-xl rounded-l-sm border-l-[3px] border-l-amber-400 bg-amber-50/60 dark:bg-amber-950/25 border border-amber-200/40 dark:border-amber-800/30 text-[11.5px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
-                                <MessageSquare className="w-3.5 h-3.5 shrink-0 text-amber-500 mt-0.5" />
-                                <span className="line-clamp-3 flex-1 min-w-0 leading-relaxed">{sched.notes}</span>
-                              </div>
-                            )}
-                            <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border text-[10.5px] font-bold ${pChipClass}`}>
-                                  <span className={`w-1.5 h-1.5 rounded-full ${getTaskPriorityBarClass({ priority: sched.priority })}`} />
-                                  <span>{pDisplay} · Time Block</span>
-                                </span>
-                                {sched.category && (
-                                  <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700 text-[10.5px] font-semibold capitalize">
-                                    {sched.category}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-1.5 ml-auto">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openEditEvent(sched);
-                                  }}
-                                  className="h-7 px-2.5 inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 text-[11px] font-semibold transition cursor-pointer"
-                                >
-                                  <Pencil className="w-3 h-3" />
-                                  <span>Edit</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    deleteScheduleItem(sched.id);
-                                  }}
-                                  className="h-7 px-2.5 inline-flex items-center gap-1 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800/70 text-[11px] font-semibold transition cursor-pointer"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                  <span>Delete</span>
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </SmoothCollapse>
-                    </div>
-                  );
-                }
-
-                const task = entry.task;
-                const qLabel = getQuadrantLabel(task.quadrant);
-                const linkedSched = linkedScheduleByTaskId.get(task.id);
-                const taskSubtasks = (Array.isArray(task.subtasks) && task.subtasks.length > 0)
-                  ? task.subtasks
-                  : (Array.isArray(task.checklist) && task.checklist.length > 0)
-                  ? task.checklist
-                  : [];
-                const completedSubs = taskSubtasks.filter(s => s.completed).length;
-                const hasChecklist = taskSubtasks.length > 0;
-                const allSubsDone = hasChecklist && completedSubs === taskSubtasks.length;
-                const subsProgressPct = hasChecklist ? Math.round((completedSubs / taskSubtasks.length) * 100) : 0;
-
-                const isFading = fadingTaskIds.has(task.id);
-                const isVisuallyDone = task.completed || completingTaskIds.has(task.id);
-                const isTaskRunningInPiP =
-                  pomodoro.taskId === task.id ||
-                  (session.activeId === task.id && session.type === 'task') ||
-                  (sessions && sessions.some(s => s.activeId === task.id && s.type === 'task'));
-
-                // Priority pill styling for expanded metadata strip
-                const priorityChipClass =
-                  qLabel.tag === 'DO'
-                    ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-800/70'
-                    : qLabel.tag === 'PLAN'
-                    ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/70'
-                    : qLabel.tag === 'PASS'
-                    ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200/80 dark:border-blue-800/70'
-                    : 'bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border-violet-200/80 dark:border-violet-800/70';
-
-                const hasAlarmSet = Boolean(
-                  task.dueTime ||
-                    (task.alerts && task.alerts.length > 0) ||
-                    (task.reminderType && task.reminderType !== 'none') ||
-                    (task.dateSchedules &&
-                      task.dateSchedules.some(ds => ds.dueTime || (ds.alerts && ds.alerts.length > 0)))
-                );
-                const hasRepeatSet = Boolean(
-                  (task.recurring && task.recurring !== 'none') ||
-                    (task.repeatType && task.repeatType !== 'none')
-                );
-
-                // Single-time TaskItems always show From time only (never a start–end time range)
-                const effectiveTimeLabel = formatCompactTime12h(
-                  task.dueTime || linkedSched?.startTime
-                );
-
-                const getBottomDateTimeDisplay = (): {
-                  label: string;
-                  tone: 'overdue' | 'today' | 'upcoming';
-                } | null => {
-                  const time12 = effectiveTimeLabel;
-                  if (!task.dueDate) {
-                    return time12 ? { label: time12, tone: 'today' } : null;
-                  }
-                  if (task.dueDate === todayStr) {
-                    if (task.dueTime || (linkedSched && linkedSched.startTime)) {
-                      const checkTime = task.dueTime || linkedSched?.startTime || '';
-                      const now = new Date();
-                      const nowHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-                      const isOverdueTime = !task.completed && checkTime < nowHm;
-                      return {
-                        label: `Today, ${time12}`,
-                        tone: isOverdueTime ? 'overdue' : 'today',
-                      };
-                    }
-                    return { label: 'Today', tone: 'today' };
-                  }
-                  const [y, m, d] = task.dueDate.split('-').map(Number);
-                  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-                  const shortDate = `${d} ${months[(m || 1) - 1] || ''}`;
-                  return {
-                    label: time12 ? `${shortDate}, ${time12}` : shortDate,
-                    tone: task.dueDate < todayStr ? 'overdue' : 'upcoming',
-                  };
-                };
-
-                const bottomDateTime = getBottomDateTimeDisplay();
-                const hasBottomMetaLine = Boolean(
-                  bottomDateTime || hasAlarmSet || hasRepeatSet || hasChecklist
-                );
-
+                const sched = entry.event;
+                const schedAnimKey = `sched_${sched.id}`;
+                const isCelebratingSched = celebratingTaskId === schedAnimKey;
                 return (
-                  <div
-                    key={task.id}
-                    {...getTaskItemProps(task.id, task.title)}
-                    onClick={() => {
-                      if (wasDraggingRef.current) return;
-                      if (isBulkSelectMode) {
-                        handleToggleBulkId(task.id);
-                        return;
-                      }
-                      openDetailTask(task);
-                    }}
-                    className={`group border relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-all duration-200 cursor-pointer select-none ${groupRadiusClass} ${
-                      isFading
-                        ? 'opacity-0 translate-x-6 scale-[0.98] max-h-0 overflow-hidden py-0 my-0 border-transparent pointer-events-none transition-all duration-250 ease-out'
-                        : ''
-                    } ${
-                      draggedTaskId === task.id
-                        ? 'opacity-30 scale-[0.98] border-2 border-dashed border-indigo-400 bg-indigo-50/20 dark:bg-indigo-950/20 shadow-none'
-                        : dragOverTaskId === task.id
-                        ? dropPosition === 'before'
-                          ? 'border-t-2 border-t-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/30'
-                          : 'border-b-2 border-b-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/30'
-                        : selectedBulkIds.has(task.id)
-                        ? 'bg-indigo-50/80 dark:indigo-950/40 ring-2 ring-indigo-500/70 border-indigo-400'
-                        : isTaskRunningInPiP
-                        ? 'border-amber-400 dark:border-amber-500/80 ring-2 ring-amber-400/50 shadow-md bg-amber-50/20 dark:bg-amber-950/20'
-                        : completingTaskIds.has(task.id)
-                        ? 'border-emerald-400/80 dark:border-emerald-600/80 bg-emerald-50/75 dark:bg-emerald-950/30 ring-1 ring-emerald-400/35'
-                        : isVisuallyDone
-                        ? 'border-slate-200/60 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-900/40 hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                        : recentlyCreatedTaskId === task.id
-                        ? 'border-emerald-500/70 dark:border-emerald-500/60 bg-emerald-50/50 dark:bg-emerald-950/30 ring-1 ring-emerald-500/40'
-                        : isExpanded
-                        ? 'border-indigo-200/90 dark:border-indigo-900/70 bg-white dark:bg-slate-900'
-                        : 'border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
-                    }`}
-                  >
-                    {/* Visual insertion indicator lines */}
-                    {dragOverTaskId === task.id && dropPosition === 'before' && (
-                      <div className="absolute -top-1 left-0 right-0 h-1 bg-indigo-600 rounded-full z-30 pointer-events-none shadow-sm animate-pulse" />
-                    )}
-                    {dragOverTaskId === task.id && dropPosition === 'after' && (
-                      <div className="absolute -bottom-1 left-0 right-0 h-1 bg-indigo-600 rounded-full z-30 pointer-events-none shadow-sm animate-pulse" />
-                    )}
-
-                    {/* Two-Line Clean Task Layout:
-                        Left: Balanced 26px Check Circle (46px tap target) centered vertically across title + metadata
-                        Center: [Task Title] + [Date & Time / Alarm / Repeat / Subtask Counter] */}
-                    <div className="flex items-center gap-2.5 w-full min-w-0">
-                      {/* Left Zone: Generous 46px tap target around uniform 26px Priority Check Circle (Tasks page only) */}
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {isBulkSelectMode && (
-                          <input
-                            type="checkbox"
-                            checked={selectedBulkIds.has(task.id)}
-                            onChange={(e) => handleToggleBulkId(task.id, e as any)}
-                            className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer shrink-0"
-                            onClick={(e) => e.stopPropagation()}
-                          />
-                        )}
-
-                        <div className="relative flex items-center justify-center w-[26px] h-[26px] shrink-0">
-                          {celebratingTaskId === task.id && (
-                            <CheckmarkCelebration
-                              activeKey={taskCelebrationKey}
-                              badgeText="Done✅"
-                              ringColor="border-emerald-500"
-                              align="left"
-                            />
-                          )}
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.88 }}
-                            animate={animatingTaskId === task.id ? { scale: [1, 1.2, 0.94, 1] } : {}}
-                            transition={{ duration: 0.36, ease: 'easeOut' }}
-                            onPointerDown={e => e.stopPropagation()}
-                            onMouseDown={e => e.stopPropagation()}
-                            onTouchStart={e => e.stopPropagation()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleToggleTaskWithAnim(task.id);
-                            }}
-                            className="absolute -inset-2.5 flex items-center justify-center rounded-full cursor-pointer touch-manipulation z-10 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition-colors"
-                            title={`Priority: ${qLabel.name} — Click to toggle completion`}
-                            aria-label={isVisuallyDone ? 'Mark task incomplete' : 'Mark task complete'}
-                          >
-                            <span
-                              className={`w-[26px] h-[26px] rounded-full flex items-center justify-center transition-all duration-150 ${getTaskCheckboxPriorityClass(task, isVisuallyDone)}`}
-                            >
-                              {isVisuallyDone ? (
-                                <AnimatedCheckIcon
-                                  className="w-3.5 h-3.5 text-white"
-                                  strokeWidth={3}
-                                  animate={animatingTaskId === task.id}
-                                />
-                              ) : null}
-                            </span>
-                          </motion.button>
-                        </div>
-                      </div>
-
-                      {/* Center Zone: Line 1 = Clean Title | Line 2 = Separate Bottom Line for Date, Time, Symbols & Subtask Count (1/3) */}
-                      <div className="flex-1 min-w-0 min-h-[19px] flex flex-col justify-center">
-                        <h4
-                          className={`text-[14px] font-sans font-normal sm:font-medium tracking-normal leading-[19px] transition-colors duration-150 antialiased break-words w-full ${
-                            !isExpanded ? 'line-clamp-2' : ''
-                          } ${
-                            isVisuallyDone
-                              ? 'line-through text-slate-400 dark:text-slate-500 opacity-75'
-                              : 'text-slate-800 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400'
-                          }`}
-                        >
-                          <span>{task.title}</span>
-                          {isTaskRunningInPiP && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-sans font-bold text-amber-600 dark:text-amber-400 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.2 rounded-full shrink-0 ml-1.5 align-middle">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping inline-block" />
-                              PiP
-                            </span>
-                          )}
-                        </h4>
-
-                        {/* Bottom Separate Line: Date, Time, Alarm Symbol, Repeat Symbol, and Subtask Number (1/3) */}
-                        {hasBottomMetaLine && (
-                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11.5px] leading-[16px] font-sans">
-                            {/* Date & Time */}
-                            {bottomDateTime && (
-                              <span
-                                className={`whitespace-nowrap shrink-0 leading-[16px] ${
-                                  isVisuallyDone
-                                    ? 'text-slate-400 dark:text-slate-500'
-                                    : bottomDateTime.tone === 'overdue'
-                                    ? 'text-rose-500 dark:text-rose-400 font-medium'
-                                    : bottomDateTime.tone === 'today'
-                                    ? 'text-indigo-600 dark:text-indigo-400 font-medium'
-                                    : 'text-slate-500 dark:text-slate-400 font-normal'
-                                }`}
-                              >
-                                {bottomDateTime.label}
-                              </span>
-                            )}
-
-                            {/* Tiny Alarm / Reminder Bell & Repeat Symbols — Unified Icon Color */}
-                            {(hasAlarmSet || hasRepeatSet) && (
-                              <span
-                                className={`inline-flex items-center gap-1.5 h-[16px] shrink-0 ${
-                                  isVisuallyDone
-                                    ? 'text-slate-400 dark:text-slate-500'
-                                    : 'text-slate-500 dark:text-slate-400'
-                                }`}
-                              >
-                                {hasAlarmSet && (
-                                  <span
-                                    className="inline-flex items-center justify-center h-[16px]"
-                                    title={task.dueTime ? `Reminder / Time: ${formatCompactTime12h(task.dueTime)}` : 'Reminder active'}
-                                  >
-                                    <Bell
-                                      className={`w-[12.5px] h-[12.5px] stroke-[2.2] shrink-0 ${
-                                        isVisuallyDone
-                                          ? 'text-slate-400 dark:text-slate-500'
-                                          : bottomDateTime?.tone === 'overdue'
-                                          ? 'text-rose-500 dark:text-rose-400'
-                                          : 'text-slate-500 dark:text-slate-400'
-                                      }`}
-                                    />
-                                  </span>
-                                )}
-                                {hasRepeatSet && (
-                                  <span
-                                    className="inline-flex items-center justify-center h-[16px]"
-                                    title={`Repeats: ${task.recurring || task.repeatType}`}
-                                  >
-                                    <Repeat className="w-[12.5px] h-[12.5px] stroke-[2.2] shrink-0" />
-                                  </span>
-                                )}
-                              </span>
-                            )}
-
-                            {/* Subtask Counter (e.g., 1/3) — Unified Icon & Badge Color */}
-                            {hasChecklist && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleSubtasksView(task.id);
-                                }}
-                                className={`inline-flex items-center gap-1 h-[16px] text-[11.5px] leading-[16px] font-sans transition-colors shrink-0 cursor-pointer ${
-                                  isVisuallyDone
-                                    ? 'text-slate-400 dark:text-slate-500'
-                                    : allSubsDone
-                                    ? 'text-emerald-600 dark:text-emerald-400 font-medium'
-                                    : 'text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 font-normal'
-                                }`}
-                                title={`Subtasks: ${completedSubs}/${taskSubtasks.length} completed`}
-                              >
-                                <SubtaskBranchIcon className="w-[13px] h-[13px] shrink-0" />
-                                <span className="tabular-nums leading-[16px]">{completedSubs}/{taskSubtasks.length}</span>
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Far-Right Zone: 1-tap Restore (when Archived) + Active Focus Timer + Clean 20x20 Expand Chevron */}
-                      <div className="shrink-0 flex items-center gap-1.5 h-[20px] self-start ml-1.5">
-                        {isTaskArchived(task) && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleToggleArchiveTask(task);
-                            }}
-                            className="h-[22px] px-2 inline-flex items-center gap-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70 text-[10.5px] font-bold transition cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
-                            title="Restore task to active list"
-                          >
-                            <ArchiveRestore className="w-3 h-3 shrink-0" />
-                            <span>Restore</span>
-                          </button>
-                        )}
-
-                        {/* Active Focus Timer if running */}
-                        {(() => {
-                          const isThisTaskFocused = pomodoro.taskId === task.id;
-                          const isPomRunning = isThisTaskFocused && pomodoro.isRunning;
-                          if (!isPomRunning) return null;
-                          const formattedFocusTimer = `${Math.floor(pomodoro.timeRemaining / 60)}:${String(pomodoro.timeRemaining % 60).padStart(2, '0')}`;
-                          return (
-                            <span className="h-[18px] px-1.5 inline-flex items-center gap-1 rounded-full bg-rose-500 text-white text-[9.5px] font-sans font-bold animate-pulse shadow-2xs shrink-0">
-                              <Timer className="w-2.5 h-2.5 text-white" />
-                              <span>{formattedFocusTimer}</span>
-                            </span>
-                          );
-                        })()}
-
-                        {/* Clean 20x20 Expand Chevron */}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleSubtasksView(task.id);
-                          }}
-                          className={`w-[20px] h-[20px] inline-flex items-center justify-center rounded-full transition-all shrink-0 cursor-pointer active:scale-95 ${
-                            isExpanded
-                              ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
-                              : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-                          }`}
-                          title={isExpanded ? 'Collapse details' : 'Expand details'}
-                        >
-                          <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${isExpanded ? 'rotate-180' : ''}`} />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Expandable Progressive-Disclosure Details Container: Subtasks, Notes, Metadata Chips & Action Bar */}
-                    <SmoothCollapse
-                      isOpen={isExpanded}
-                      onClick={e => e.stopPropagation()}
-                    >
-                      <div className="pt-2.5">
-                        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 space-y-2.5">
-                          {/* Checklist / Subtasks Box + Progress Strip + Inline Quick-Add Step */}
-                          <div className="rounded-2xl bg-slate-50/90 dark:bg-slate-800/45 border border-slate-200/70 dark:border-slate-800/90 p-2 space-y-1">
-                            {hasChecklist && (
-                              <div className="flex items-center justify-between gap-2 px-1.5 pb-1">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                                  Checklist ({completedSubs}/{taskSubtasks.length})
-                                </span>
-                                <div className="w-20 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                                  <div
-                                    className={`h-full rounded-full transition-all duration-300 ${
-                                      allSubsDone ? 'bg-emerald-500' : 'bg-indigo-500'
-                                    }`}
-                                    style={{ width: `${subsProgressPct}%` }}
-                                  />
-                                </div>
-                              </div>
-                            )}
-
-                            {hasChecklist && taskSubtasks.map(sub => (
-                              <button
-                                type="button"
-                                key={sub.id}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleSubtask(task.id, sub.id);
-                                  haptics.toggle();
-                                }}
-                                className="w-full flex items-start gap-2 px-2 py-1.5 rounded-xl hover:bg-white dark:hover:bg-slate-800/90 transition-colors cursor-pointer text-left group/sub"
-                              >
-                                <span className="h-[18px] flex items-center shrink-0">
-                                  <span
-                                    className={`w-[15px] h-[15px] rounded-full border-[1.75px] flex items-center justify-center transition-all shrink-0 ${
-                                      sub.completed
-                                        ? 'bg-emerald-500 border-emerald-500 text-white shadow-2xs'
-                                        : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 group-hover/sub:border-indigo-500'
-                                    }`}
-                                  >
-                                    {sub.completed && <Check className="w-2.5 h-2.5 text-white stroke-[3]" />}
-                                  </span>
-                                </span>
-                                <span
-                                  className={`text-[12.5px] font-sans leading-[18px] flex-1 min-w-0 break-words transition-colors ${
-                                    sub.completed
-                                      ? 'line-through text-slate-400 dark:text-slate-500'
-                                      : 'text-slate-700 dark:text-slate-200 font-normal'
-                                  }`}
-                                >
-                                  {sub.title}
-                                </span>
-                              </button>
-                            ))}
-
-                            {/* Inline Quick-Add Subtask Input */}
-                            <div className="flex items-center gap-2 px-2 py-1 rounded-xl bg-white/70 dark:bg-slate-900/50 border border-dashed border-slate-200/80 dark:border-slate-700/70">
-                              <Plus className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                              <input
-                                type="text"
-                                value={inlineSubtaskText[task.id] || ''}
-                                onChange={e => setInlineSubtaskText(prev => ({ ...prev, [task.id]: e.target.value }))}
-                                onKeyDown={e => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    handleAddInlineSubtask(task);
-                                  }
-                                }}
-                                placeholder="Add step or subtask..."
-                                className="w-full bg-transparent text-xs text-slate-700 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
-                              />
-                              {(inlineSubtaskText[task.id] || '').trim().length > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleAddInlineSubtask(task);
-                                  }}
-                                  className="px-2.5 py-0.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold shrink-0 cursor-pointer transition"
-                                >
-                                  Add
-                                </button>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Editorial Notes Callout (if present) */}
-                          {task.notes && task.notes.trim().length > 0 && (
-                            <div className="py-1.5 px-3 rounded-r-xl rounded-l-sm border-l-[3px] border-l-amber-400 bg-amber-50/60 dark:bg-amber-950/25 border border-amber-200/40 dark:border-amber-800/30 text-[11.5px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
-                              <MessageSquare className="w-3.5 h-3.5 shrink-0 text-amber-500 mt-0.5" />
-                              <span className="line-clamp-3 flex-1 min-w-0 leading-relaxed">{task.notes}</span>
-                            </div>
-                          )}
-
-                          {/* Cohesive Metadata Chips Row (Priority Pill, Schedule Pill, Recurrence Pill, Tag Pills) */}
-                          <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
-                            {/* Interactive Priority / Quadrant Pill */}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleCycleEisenhower(task);
-                              }}
-                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border text-[10.5px] font-bold transition cursor-pointer active:scale-95 shrink-0 ${priorityChipClass}`}
-                              title={`Eisenhower Matrix: ${qLabel.name} (Tap to cycle priority)`}
-                            >
-                              <span className={`w-1.5 h-1.5 rounded-full ${getTaskPriorityBarClass(task)}`} />
-                              <span>{qLabel.tag}</span>
-                              <span className="opacity-75 font-medium">
-                                · {qLabel.tag === 'DO' ? 'Urgent' : qLabel.tag === 'PLAN' ? 'Important' : qLabel.tag === 'PASS' ? 'Delegate' : 'Low'}
-                              </span>
-                            </button>
-
-                            {/* Due Date & Time Pill */}
-                            {task.dueDate && (
-                              <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10.5px] font-semibold shrink-0 ${
-                                  !task.completed && task.dueDate < todayStr
-                                    ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border-rose-200/80 dark:border-rose-800/70'
-                                    : 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200/70 dark:border-slate-700/70'
-                                }`}
-                              >
-                                <Calendar className="w-3 h-3 shrink-0 opacity-80" />
-                                <span>
-                                  {formatOSDate(task.dueDate, 'DDMonthYYYY')}
-                                  {task.dueTime ? `, ${task.dueTime}` : ''}
-                                </span>
-                              </span>
-                            )}
-
-                            {/* Recurring Pill */}
-                            {task.recurring && task.recurring !== 'none' && (
-                              <span
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50/80 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 text-[10.5px] font-semibold shrink-0"
-                                title={`Repeats: ${task.recurring}`}
-                              >
-                                <Repeat className="w-3 h-3 stroke-[2.2]" />
-                                <span className="capitalize">{task.recurring}</span>
-                              </span>
-                            )}
-
-                            {/* Material 3 Expressive Interactive Tag Chips */}
-                            {task.tags && task.tags.length > 0 && task.tags.map(t => {
-                              const cleanT = cleanTagName(t);
-                              const isActiveTagFilter = cleanTagName(searchQuery).toLowerCase() === cleanT.toLowerCase();
-                              return (
-                                <InteractiveTagButton
-                                  key={t}
-                                  tag={t}
-                                  selected={isActiveTagFilter}
-                                  appTags={tags}
-                                  variant="card"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setSearchQuery(prev =>
-                                      cleanTagName(prev).toLowerCase() === cleanT.toLowerCase() ? '' : `#${cleanT}`
-                                    );
-                                  }}
-                                />
-                              );
-                            })}
-                          </div>
-
-                          {/* Structured Bottom Action Bar (Left: Self-Contained Goal Selector Pill | Right: Edit, Calendar, Focus) */}
-                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/70">
-                            {/* Left: Clean Self-Contained Goal Pill (no stray external chevron) */}
-                            <div
-                              onClick={e => e.stopPropagation()}
-                              className="relative inline-flex items-center h-7 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/80 hover:border-indigo-300 dark:hover:border-indigo-700 transition min-w-0 max-w-[165px] sm:max-w-[200px]"
-                            >
-                              <Target className="w-3.5 h-3.5 text-indigo-500 shrink-0 ml-2.5 pointer-events-none" />
-                              <select
-                                value={task.goalId || task.projectId || ''}
-                                onChange={e => {
-                                  e.stopPropagation();
-                                  const val = e.target.value;
-                                  if (val) {
-                                    const matchedGoal = goals.find(g => g.id === val);
-                                    updateTask({
-                                      ...task,
-                                      goalId: val,
-                                      projectId: val,
-                                      project: matchedGoal?.title || 'General',
-                                    });
-                                  } else {
-                                    updateTask({
-                                      ...task,
-                                      goalId: undefined,
-                                      projectId: undefined,
-                                      project: 'General',
-                                    });
-                                  }
-                                  soundEngine?.playClick?.();
-                                }}
-                                className="w-full appearance-none bg-transparent pl-1.5 pr-6 h-full text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer truncate focus:outline-none"
-                                title="Link task to a Goal"
-                              >
-                                <option value="" className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200">Goal: None</option>
-                                {goals
-                                  .filter(g => !g.archived || g.id === task.goalId || g.id === task.projectId)
-                                  .map(g => (
-                                    <option key={g.id} value={g.id} className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200">
-                                      {g.title}
-                                    </option>
-                                  ))}
-                              </select>
-                              <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 pointer-events-none" />
-                            </div>
-
-                            {/* Right: Cohesive Quick Action Controls */}
-                            <div className="shrink-0 flex items-center gap-1.5 ml-auto flex-wrap justify-end">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleToggleArchiveTask(task);
-                                }}
-                                className={`h-7 px-2.5 inline-flex items-center justify-center gap-1 rounded-xl border text-[11px] font-semibold transition cursor-pointer active:scale-95 shadow-2xs whitespace-nowrap shrink-0 ${
-                                  isTaskArchived(task)
-                                    ? 'bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-800/80'
-                                    : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700'
-                                }`}
-                                title={isTaskArchived(task) ? 'Restore Task' : 'Archive Task'}
-                              >
-                                {isTaskArchived(task) ? (
-                                  <ArchiveRestore className="w-3 h-3 shrink-0" />
-                                ) : (
-                                  <Archive className="w-3 h-3 shrink-0" />
-                                )}
-                                <span>{isTaskArchived(task) ? 'Restore' : 'Archive'}</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openEditTask(task);
-                                }}
-                                className="h-7 px-2.5 inline-flex items-center justify-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 text-[11px] font-semibold transition cursor-pointer active:scale-95 shadow-2xs whitespace-nowrap shrink-0"
-                                title="Edit Task"
-                              >
-                                <Pencil className="w-3 h-3 shrink-0" />
-                                <span>Edit</span>
-                              </button>
-
-                              <CardCalendarButton
-                                className="h-7 px-2.5 rounded-xl text-[11px]"
-                                item={{
-                                  id: task.id,
-                                  title: task.title,
-                                  type: 'task',
-                                  dueDate: task.dueDate,
-                                  dueTime: task.dueTime,
-                                  isAllDay: task.isAllDay,
-                                  repeatType: task.repeatType || task.recurring,
-                                  repeatUntil: task.repeatUntil,
-                                  reminderType: task.reminderType || (task.dueDate ? 'notification' : 'none'),
-                                  reminderTiming: task.reminderTiming,
-                                }}
-                              />
-
-                              {(() => {
-                                const isThisTaskFocused = pomodoro.taskId === task.id;
-                                const isPomRunning = isThisTaskFocused && pomodoro.isRunning;
-                                const formattedFocusTimer = isThisTaskFocused
-                                  ? `${Math.floor(pomodoro.timeRemaining / 60)}:${String(pomodoro.timeRemaining % 60).padStart(2, '0')}`
-                                  : null;
-
-                                return (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      if (isThisTaskFocused) {
-                                        if (pomodoro.isRunning) {
-                                          pausePomodoro();
-                                          soundEngine?.playClick?.();
-                                          pushNotification('Focus Paused', `Paused focus timer for "${task.title}".`, 'task');
-                                        } else {
-                                          startPomodoro(task.id);
-                                          soundEngine?.playSuccessChime?.();
-                                          pushNotification('Focus Resumed', `Resumed focus timer for "${task.title}".`, 'task');
-                                        }
-                                      } else {
-                                        startPomodoro(task.id, 25);
-                                        soundEngine?.playSuccessChime?.();
-                                        pushNotification('Focus Started', `Started 25m focus timer for "${task.title}".`, 'task');
-                                      }
-                                    }}
-                                    className={`h-7 px-2.5 inline-flex items-center justify-center rounded-xl transition cursor-pointer shrink-0 active:scale-95 shadow-2xs text-[11px] font-semibold ${
-                                      isPomRunning
-                                        ? 'gap-1 bg-rose-500 hover:bg-rose-600 text-white border border-rose-400 font-mono font-bold'
-                                        : isThisTaskFocused && pomodoro.timeRemaining > 0
-                                        ? 'gap-1 bg-amber-500 hover:bg-amber-600 text-white border border-amber-400 font-mono font-bold'
-                                        : 'gap-1 bg-indigo-50/90 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80'
-                                    }`}
-                                    title={
-                                      isPomRunning
-                                        ? `Focus Clock Active: ${formattedFocusTimer} (click to pause)`
-                                        : isThisTaskFocused
-                                        ? `Focus Clock Paused: ${formattedFocusTimer} (click to resume)`
-                                        : 'Start 25m Focus Clock'
-                                    }
-                                  >
-                                    <Timer className={`w-3 h-3 shrink-0 ${isPomRunning ? 'animate-pulse text-white' : ''}`} />
-                                    <span>{isThisTaskFocused ? formattedFocusTimer : 'Focus'}</span>
-                                  </button>
-                                );
-                              })()}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </SmoothCollapse>
-                  </div>
+                  <ScheduleEventListRow
+                    key={`event_${sched.id}`}
+                    sched={sched}
+                    todayStr={todayStr}
+                    groupRadiusClass={groupRadiusClass}
+                    rowPerfClass={groupRowPerfClass}
+                    isExpanded={isExpanded}
+                    isCompletingSched={completingScheduleIds.has(sched.id)}
+                    isFadingSched={fadingScheduleIds.has(sched.id)}
+                    isAnimating={animatingTaskId === schedAnimKey}
+                    isCelebrating={isCelebratingSched}
+                    celebrationKey={isCelebratingSched ? taskCelebrationKey : 0}
+                    onOpenEditEvent={openEditEvent}
+                    onToggleScheduleWithAnim={handleToggleScheduleWithAnim}
+                    onToggleExpand={toggleSubtasksView}
+                    onDeleteScheduleItem={deleteScheduleItem}
+                  />
                 );
-              })}
-            </div>
+              }
+
+              const task = entry.task;
+              const isTaskRunningInPiP =
+                pomodoro.taskId === task.id ||
+                (session.activeId === task.id && session.type === 'task') ||
+                Boolean(sessions && sessions.some(s => s.activeId === task.id && s.type === 'task'));
+              const isThisTaskFocused = pomodoro.taskId === task.id;
+              const isCelebratingTask = celebratingTaskId === task.id;
+
+              return (
+                <TaskListRow
+                  key={task.id}
+                  task={task}
+                  linkedSched={linkedScheduleByTaskId.get(task.id)}
+                  todayStr={todayStr}
+                  groupRadiusClass={groupRadiusClass}
+                  rowPerfClass={groupRowPerfClass}
+                  isExpanded={isExpanded}
+                  inlineSubtaskDraft={isExpanded ? (inlineSubtaskText[task.id] || '') : ''}
+                  isCompleting={completingTaskIds.has(task.id)}
+                  isFading={fadingTaskIds.has(task.id)}
+                  isAnimating={animatingTaskId === task.id}
+                  isCelebrating={isCelebratingTask}
+                  celebrationKey={isCelebratingTask ? taskCelebrationKey : 0}
+                  isBulkSelectMode={isBulkSelectMode}
+                  isBulkSelected={selectedBulkIds.has(task.id)}
+                  isDraggingThis={draggedTaskId === task.id}
+                  dropPositionOnThis={dragOverTaskId === task.id ? dropPosition : null}
+                  isRecentlyCreated={recentlyCreatedTaskId === task.id}
+                  isTaskRunningInPiP={isTaskRunningInPiP}
+                  isThisTaskFocused={isThisTaskFocused}
+                  isPomRunning={isThisTaskFocused && pomodoro.isRunning}
+                  focusTimeRemaining={isThisTaskFocused ? pomodoro.timeRemaining : 0}
+                  isArchived={isTaskArchived(task)}
+                  activeTagFilterLower={isExpanded ? activeTagFilterLower : ''}
+                  goals={goals}
+                  tags={tags}
+                  onRowDragStart={rowDragHandlers.onDragStart}
+                  onRowDragEnd={rowDragHandlers.onDragEnd}
+                  onRowDragOver={rowDragHandlers.onDragOver}
+                  onRowDragLeave={rowDragHandlers.onDragLeave}
+                  onRowDrop={rowDragHandlers.onDrop}
+                  onRowClick={handleRowClick}
+                  onToggleBulkId={handleToggleBulkId}
+                  onToggleTaskWithAnim={handleToggleTaskWithAnim}
+                  onToggleExpand={toggleSubtasksView}
+                  onToggleArchiveTask={handleToggleArchiveTask}
+                  onToggleSubtask={handleToggleSubtaskRow}
+                  onInlineSubtaskChange={handleInlineSubtaskChange}
+                  onAddInlineSubtask={handleAddInlineSubtask}
+                  onCycleEisenhower={handleCycleEisenhower}
+                  onTagFilterClick={handleTagFilterClick}
+                  onUpdateTaskGoal={handleUpdateTaskGoal}
+                  onOpenEditTask={openEditTask}
+                  onFocusAction={handleFocusAction}
+                />
+              );
+            })}
+          </div>
           );
+        };
 
         const isTodayEmpty = displayedListEntries.length === 0 && (filter !== 'today' || overdueListEntries.length === 0);
 
@@ -3491,16 +2836,14 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
             onToggleStar={toggleStarTask}
             onOpenEditTask={openEditTask}
             onOpenDetailTask={openDetailTask}
-            onAddTask={quad => {
-              openAddTask(undefined, quad);
-            }}
-            onUpdateTaskQuadrant={(taskId, quad) => setTaskQuadrant(taskId, quad)}
+            onAddTask={handleMatrixAddTask}
+            onUpdateTaskQuadrant={setTaskQuadrant}
             matchesFilterTab={matchesFilterTab}
             onToggleSubtask={toggleSubtask}
             onCycleEisenhower={handleCycleEisenhower}
-            onFilterCategory={catId => setSelectedCategory(prev => prev === catId ? 'all' : catId)}
-            onFilterTag={tag => setSelectedTag(prev => prev === tag ? 'all' : tag)}
-            onFilterProject={proj => setSelectedProject(prev => prev === proj ? 'all' : proj)}
+            onFilterCategory={handleMatrixFilterCategory}
+            onFilterTag={handleMatrixFilterTag}
+            onFilterProject={handleMatrixFilterProject}
             dndProps={dnd}
             filter={filter}
             onFilterChange={setFilter}
@@ -3740,4 +3083,4 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       />
     </div>
   );
-};
+});

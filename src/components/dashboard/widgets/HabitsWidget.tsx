@@ -1,14 +1,18 @@
 import React from 'react';
 import { Flame, Check, Sparkles } from 'lucide-react';
-import { useApp } from '../../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
 import { IconRenderer } from '../../common/IconRenderer';
 import { getFontInlineStyle, getFontTypeClass, getCardThemeStyles, getSafeFontColor } from '../../../utils/activityStyles';
 import { isHabitScheduledForDate, getHabitFrequencyLabel } from '../../../utils/habitSchedule';
 import { PetalShapeBadge, getHabitExpressiveShape } from '../../common/PetalExpressive';
 import { formatTagLabel } from '../../common/TagVisuals';
 
-export const HabitsWidget: React.FC = () => {
-  const { habits, toggleHabitDay, setActiveTab, theme } = useApp();
+export const HabitsWidget: React.FC = React.memo(() => {
+  const { habits, theme } = useAppSelector(
+    s => ({ habits: s.habits, theme: s.theme }),
+    shallowEqual
+  );
+  const { toggleHabitDay, setActiveTab } = useAppActions();
   const isDarkMode = theme === 'dark';
   const todayStr = new Date().toISOString().split('T')[0];
   const activeHabits = habits.filter(h => !h.archived);
@@ -140,4 +144,4 @@ export const HabitsWidget: React.FC = () => {
       </div>
     </div>
   );
-};
+});

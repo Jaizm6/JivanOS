@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
 import { Target, ArrowUpRight, Settings2, Check, Plus, Minus } from 'lucide-react';
-import { useApp } from '../../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
 import { IconRenderer } from '../../common/IconRenderer';
 import { AnimatedStreakBadge } from '../../common/AnimatedStreakBadge';
 
-export const PinnedItemDashboard: React.FC = () => {
-  const { habits, tasks, pinnedSidebarItemId, setPinnedSidebarItemId, setActiveTab, toggleHabitDay, updateHabitCounter, updateTask } = useApp();
+export const PinnedItemDashboard: React.FC = React.memo(() => {
+  const { habits, tasks, pinnedSidebarItemId } = useAppSelector(
+    s => ({ habits: s.habits, tasks: s.tasks, pinnedSidebarItemId: s.pinnedSidebarItemId }),
+    shallowEqual
+  );
+  const { setPinnedSidebarItemId, setActiveTab, toggleHabitDay, updateHabitCounter, updateTask } = useAppActions();
   const [showSelector, setShowSelector] = useState(false);
   const [showFullTitle, setShowFullTitle] = useState(false);
 
@@ -216,4 +220,4 @@ export const PinnedItemDashboard: React.FC = () => {
       )}
     </div>
   );
-};
+});

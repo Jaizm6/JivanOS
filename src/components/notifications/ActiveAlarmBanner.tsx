@@ -25,7 +25,7 @@ import {
   SkipForward,
   Pill,
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
 import {
   soundEngine,
   AlarmPopupStyle,
@@ -133,10 +133,12 @@ const getCategoryActions = (source: ActiveAlarmData['source']): CategoryActionPr
 
 type AlarmPiPSizeMode = 'extended' | 'compact' | 'mini';
 
-export const ActiveAlarmBanner: React.FC = () => {
+export const ActiveAlarmBanner: React.FC = React.memo(() => {
+  const { tasks, habits } = useAppSelector(
+    s => ({ tasks: s.tasks, habits: s.habits }),
+    shallowEqual
+  );
   const {
-    tasks,
-    habits,
     toggleTask,
     updateTask,
     toggleHabitDay,
@@ -147,7 +149,7 @@ export const ActiveAlarmBanner: React.FC = () => {
     recordAlarmHistory,
     setActiveTab,
     startPomodoro,
-  } = useApp();
+  } = useAppActions();
 
   const [activeAlerts, setActiveAlerts] = useState<ActiveAlarmData[]>([]);
   const [isMuted, setIsMuted] = useState(false);
@@ -1711,5 +1713,5 @@ export const ActiveAlarmBanner: React.FC = () => {
       })}
     </div>
   );
-};
+});
 

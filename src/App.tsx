@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { MotionConfig } from 'framer-motion';
-import { AppProvider, useApp } from './context/AppContext';
+import { AppProvider, shallowEqual, useAppActions, useAppSelector } from './context/AppContext';
 import { ActiveSessionProvider } from './context/ActiveSessionContext';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar } from './components/layout/Sidebar';
@@ -33,6 +33,7 @@ import {
   applyVisualEffectsToDOM,
   getVisualEffectsState,
 } from './utils/visualEffects';
+import { syncLowEffectsAttribute } from './utils/effectCapabilities';
 import { AmbientShaderCanvas } from './components/common/AmbientShaderCanvas';
 import { GlobalMojsBurstOverlay } from './components/common/GlobalMojsBurstOverlay';
 import { lazyWithRetry } from './utils/lazyWithRetry';
@@ -108,26 +109,43 @@ const ActiveViewCanvas: React.FC<{ activeTab: ActiveTab }> = React.memo(({ activ
 const AppContent: React.FC = () => {
   const {
     activeTab,
-    setActiveTab,
     canGoBack,
-    goBack,
     isNotificationDrawerOpen,
-    setIsNotificationDrawerOpen,
     isAIChatOpen,
-    setIsAIChatOpen,
     isInstallModalOpen,
-    setIsInstallModalOpen,
     isWidgetModalOpen,
     isBackupModalOpen,
-    setIsBackupModalOpen,
     isAuthModalOpen,
     isSidebarCollapsed,
-    setIsSidebarCollapsed,
-    appLock,
-    exportEncryptedJSON,
+    isAppLocked,
     joplinSyncSettings,
+  } = useAppSelector(
+    s => ({
+      activeTab: s.activeTab,
+      canGoBack: s.canGoBack,
+      isNotificationDrawerOpen: s.isNotificationDrawerOpen,
+      isAIChatOpen: s.isAIChatOpen,
+      isInstallModalOpen: s.isInstallModalOpen,
+      isWidgetModalOpen: s.isWidgetModalOpen,
+      isBackupModalOpen: s.isBackupModalOpen,
+      isAuthModalOpen: s.isAuthModalOpen,
+      isSidebarCollapsed: s.isSidebarCollapsed,
+      isAppLocked: Boolean(s.appLock?.isLocked),
+      joplinSyncSettings: s.joplinSyncSettings,
+    }),
+    shallowEqual
+  );
+  const {
+    setActiveTab,
+    goBack,
+    setIsNotificationDrawerOpen,
+    setIsAIChatOpen,
+    setIsInstallModalOpen,
+    setIsBackupModalOpen,
+    setIsSidebarCollapsed,
+    exportEncryptedJSON,
     syncDriveNow,
-  } = useApp();
+  } = useAppActions();
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
 
   useBackHandler(isQuickAddOpen, () => setIsQuickAddOpen(false), {
@@ -138,8 +156,8 @@ const AppContent: React.FC = () => {
   // Keyboard (Alt+ArrowLeft), and Mouse Back Button (button 3).
   const goBackRef = useRef(goBack);
   goBackRef.current = goBack;
-  const isLockedRef = useRef(Boolean(appLock?.isLocked));
-  isLockedRef.current = Boolean(appLock?.isLocked);
+  const isLockedRef = useRef(isAppLocked);
+  isLockedRef.current = isAppLocked;
   const hasHistoryGuardRef = useRef(false);
   const lastRootBackPressRef = useRef(0);
 
@@ -231,7 +249,7 @@ const AppContent: React.FC = () => {
   }, []);
 
   const isDrawerSwipeDisabled = Boolean(
-    appLock?.isLocked ||
+    isAppLocked ||
       isAuthModalOpen ||
       isAIChatOpen ||
       isNotificationDrawerOpen ||
@@ -285,12 +303,30 @@ const AppContent: React.FC = () => {
       root.setAttribute('data-expressive-shapes', String(getSavedExpressiveShapes()));
       applyLiquidGlassAndMotionToCSS(getInitialLiquidGlassConfig(), getInitialMotionConfig());
       applyVisualEffectsToDOM(getVisualEffectsState());
+      syncLowEffectsAttribute();
       cancelRefreshProbe = detectDisplayRefreshHz();
     } catch {
       // Ignore initialization errors
     }
+    let mq: MediaQueryList | null = null;
+    const handleMotionChange = () => {
+      syncLowEffectsAttribute();
+    };
+    try {
+      if (typeof window.matchMedia === 'function') {
+        mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+        if (typeof mq.addEventListener === 'function') {
+          mq.addEventListener('change', handleMotionChange);
+        }
+      }
+    } catch {}
     return () => {
       cancelRefreshProbe?.();
+      try {
+        if (mq && typeof mq.removeEventListener === 'function') {
+          mq.removeEventListener('change', handleMotionChange);
+        }
+      } catch {}
     };
   }, []);
 
@@ -539,7 +575,7 @@ const AppContent: React.FC = () => {
         {isWidgetModalOpen && <WidgetCustomizerModal />}
         {isAuthModalOpen && <ProfileModal />}
         <AIChatDrawer isOpen={isAIChatOpen} onClose={() => setIsAIChatOpen(false)} />
-        {appLock?.isLocked && <AppLockScreen />}
+        {isAppLocked && <AppLockScreen />}
         {isNotificationDrawerOpen && (
           <NotificationDrawer
             isOpen={isNotificationDrawerOpen}

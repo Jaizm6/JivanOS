@@ -1,18 +1,25 @@
 import React from 'react';
 import { Menu } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
 import { QuoteBanner } from '../common/QuoteBanner';
 import { BackButton } from '../common/BackButton';
 
-export const Navbar: React.FC = () => {
+export const Navbar: React.FC = React.memo(() => {
   const {
     activeTab,
     isSidebarCollapsed,
-    toggleSidebar,
     unreadNotificationsCount,
     showNavbarBackButton,
-    goBack,
-  } = useApp();
+  } = useAppSelector(
+    s => ({
+      activeTab: s.activeTab,
+      isSidebarCollapsed: s.isSidebarCollapsed,
+      unreadNotificationsCount: s.unreadNotificationsCount,
+      showNavbarBackButton: s.showNavbarBackButton,
+    }),
+    shallowEqual
+  );
+  const { toggleSidebar, goBack } = useAppActions();
 
   return (
     <header className="sticky top-0 z-40 w-full max-w-full border-b border-slate-200/75 dark:border-zinc-900 bg-[var(--m3-surface-container-low,#f3f6fc)] dark:bg-black transition-colors">
@@ -60,6 +67,6 @@ export const Navbar: React.FC = () => {
       </div>
     </header>
   );
-};
+});
 
 

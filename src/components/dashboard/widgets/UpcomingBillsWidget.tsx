@@ -1,9 +1,10 @@
 import React from 'react';
 import { ReceiptText, Calendar, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
-import { useApp } from '../../../context/AppContext';
+import { useAppSelector, useAppActions } from '../../../context/AppContext';
 
-export const UpcomingBillsWidget: React.FC = () => {
-  const { bills, markBillPaid, setActiveTab } = useApp();
+export const UpcomingBillsWidget: React.FC = React.memo(() => {
+  const bills = useAppSelector(s => s.bills);
+  const { markBillPaid, setActiveTab } = useAppActions();
 
   const unpaidBills = bills
     .filter(b => !b.isPaid && !b.archived)
@@ -111,4 +112,4 @@ export const UpcomingBillsWidget: React.FC = () => {
       </div>
     </div>
   );
-};
+});

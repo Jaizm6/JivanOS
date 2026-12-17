@@ -1,21 +1,22 @@
 import React, { useState } from 'react';
 import { Timer, Play, Pause, RotateCcw, Briefcase, Check, History, Trash2, X } from 'lucide-react';
-import { useApp } from '../../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
 
-export const FocusTimerWidget: React.FC = () => {
+export const FocusTimerWidget: React.FC = React.memo(() => {
+  const { pomodoro, tasks, pomodoroLogs } = useAppSelector(
+    s => ({ pomodoro: s.pomodoro, tasks: s.tasks, pomodoroLogs: s.pomodoroLogs }),
+    shallowEqual
+  );
   const {
-    pomodoro,
     startPomodoro,
     pausePomodoro,
     resetPomodoro,
     switchPomodoroMode,
     completePomodoroSession,
     setPomodoroTask,
-    tasks,
-    pomodoroLogs,
     deletePomodoroLog,
     resetPomodoroLogs,
-  } = useApp();
+  } = useAppActions();
 
   const [showLogs, setShowLogs] = useState(false);
 
@@ -264,4 +265,4 @@ export const FocusTimerWidget: React.FC = () => {
       </div>
     </div>
   );
-};
+});

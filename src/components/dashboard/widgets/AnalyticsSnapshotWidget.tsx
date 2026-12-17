@@ -8,10 +8,11 @@ import {
   YAxis,
   Tooltip,
 } from 'recharts';
-import { useApp } from '../../../context/AppContext';
+import { useAppSelector, useAppActions } from '../../../context/AppContext';
 
-export const AnalyticsSnapshotWidget: React.FC = () => {
-  const { setActiveTab, theme } = useApp();
+export const AnalyticsSnapshotWidget: React.FC = React.memo(() => {
+  const theme = useAppSelector(s => s.theme);
+  const { setActiveTab } = useAppActions();
 
   // Synthetic 7-day trend data
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -106,4 +107,4 @@ export const AnalyticsSnapshotWidget: React.FC = () => {
       </div>
     </div>
   );
-};
+});

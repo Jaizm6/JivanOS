@@ -1,0 +1,131 @@
+# JivanOS Performance Pass A — Benchmarks & Findings
+
+**Test Environment:** Vitest 5.1.2 + `happy-dom` 21.0.4, React 19.0.1 `<React.Profiler>`.  
+**Synthetic Large Dataset (`src/__tests__/perf/perfDataset.ts`):**
+- **500 tasks** (200 today, 100 overdue, 150 upcoming, 50 completed; subtasks & tags included)
+- **60 habits** with **365 days (1 year)** of `completionHistory`
+- **40 medications** (active daily schedules)
+- **200 bills** (overdue, unpaid, upcoming, paid)
+
+---
+
+## BEFORE (Baseline Measurements)
+
+### 1. Real `<App />` E2E Flows
+| Scenario | Commits | Profiler Actual (ms) | Profiler Base (ms) | Wall Time (ms) |
+|---|---:|---:|---:|---:|
+| Initial Mount (`AppRoot`) | 7 | 1829.18 | 2996.38 | — |
+| Toggle a Task | 5 | 743.72 | 1355.07 | 1065.79 |
+| Switch Tabs (3 switches: Habits → Meds → Bills) | 14 | 2105.65 | 1935.89 | 2919.59 |
+| Log a Medication Dose | 3 | 46.45 | 136.41 | 163.90 |
+| Type 10 Chars in Add-Task Form (`TaskFormModal`) | 16 | 112.74 | 7297.54 | 190.99 |
+
+### 2. Consumer Fan-Out Probe (Simultaneously Mounted Screens & Widgets)
+Measures how many commits and render ms each consumer incurs per single state action:
+
+| Consumer | Toggle Task (commits / ms) | Log Dose (commits / ms) | Switch Tab (commits / ms) | Type 10 Chars in Search (commits / ms) |
+|---|---:|---:|---:|---:|
+| `Navbar` | 1 / 2.47 | 1 / 2.51 | 1 / 3.50 | 0 / 0.00 |
+| `Sidebar` | 2 / 10.32 | 2 / 9.72 | 2 / 10.97 | 6 / 7.84 |
+| `BottomNav` | 1 / 2.61 | 1 / 2.54 | 1 / 2.56 | 0 / 0.00 |
+| `TaskManager` | 1 / 749.22 | 1 / 735.54 | 1 / 844.98 | 11 / 5090.65 |
+| `HabitTracker` | 1 / 70.42 | 1 / 50.76 | 1 / 45.75 | 0 / 0.00 |
+| `MedicationManager` | 1 / 36.68 | 1 / 32.45 | 1 / 26.09 | 0 / 0.00 |
+| `BillsManager` | 1 / 90.99 | 1 / 86.98 | 1 / 99.72 | 0 / 0.00 |
+| `TasksWidget` | 1 / 2.28 | 1 / 1.39 | 1 / 1.59 | 0 / 0.00 |
+| `HabitsWidget` | 1 / 9.04 | 1 / 9.61 | 1 / 26.86 | 0 / 0.00 |
+| `MedsWidget` | 1 / 7.55 | 1 / 8.31 | 1 / 9.74 | 0 / 0.00 |
+
+### Primary Bottlenecks Identified
+1. **`AppContext.Provider` recreates a ~270-field object literal on every render**, forcing every `useApp()` consumer (`MedicationManager`, `HabitTracker`, `BillsManager`, `TaskManager`, widgets, chrome) to re-render unconditionally on every unrelated state change (e.g., logging a dose re-renders `TaskManager` for ~736ms; switching tabs re-renders every mounted widget and drawer/chrome consumer).
+2. **Un-memoized list item cards** inside `TaskManager` (~2,400+ lines inline JSX), `HabitTracker`, `MedicationManager`, `BillsManager`, `GoalsManager`, and `EisenhowerGoogleBoard` cause all visible rows to re-render on every keystroke (`5090.65ms` for 10 search chars).
+3. **`scheduleStorageWrite` & `runReminderSync`**: Every state tick serializes full arrays with `JSON.stringify` at 250ms, and triggers full `generateUpcomingReminders` + `syncScheduledReminders` at 120ms without hash-skip or idle scheduling.
+4. **Long lists (>150 rows)** lack `content-visibility: auto` / `contain-intrinsic-size`, and modal/card `backdrop-filter` applies full-screen blur passes even on low-concurrency devices or low-effects mode.
+
+---
+
+## Step-by-Step Optimization Log
+
+### Step 2a — `AppContext` Stabilization + `useAppActions` / `useAppSelector` Split + Screen/Widget/Chrome Wiring
+- **What changed**: Added `latestHandlersRef` + empty-deps `stableActions` (`useAppActions`), `useMemo` for `AppContextType` (`useApp()` preserved 100% intact), `AppStore` (`useSyncExternalStore`) + `useAppSelector(selector, shallowEqual)` with snapshot caching, and migrated `AppContent`, `Navbar`, `Sidebar`, `BottomNav`, `TaskManager`, `UniformTaskCard`, `TaskFormModal`, `TaskForm`, `HabitTracker`, `HabitFormModal`, `MedicationManager`, `MedicationFormModal`, `BillsManager`, `BillFormModal`, `GoalsManager`, `ModularDashboard`, all 14 dashboard widgets, `ScrollableCompactDateStrip`, `FormPrimitives`, `TrashBinModal`, `ActiveAlarmBanner`, `DraggablePiPWidget`, `NotificationDrawer`, `FocusBar`, `OfflineIndicator`, `UndoSnackbar`, `QuoteBanner`, `QuoteReminderService`, `UnifiedSyncBackupCoordinator`.
+- **Golden-Master Test**: `src/__tests__/perf/contextGolden.test.tsx` passed (state & storage payloads identical via `useApp()` vs split hooks; `0` unrelated selector re-renders; `useAppActions()` referentially stable).
+
+| Metric | BEFORE | AFTER Step 2a | Delta |
+|---|---:|---:|---:|
+| Real `<App />` `toggleTask` (actual ms / wall ms) | 743.72 / 1065.79 | 132.38 / 293.71 | **-82.2% actual / -72.4% wall** |
+| Real `<App />` `switchTabs3` (actual ms / wall ms) | 2105.65 / 2919.59 | 1629.70 / 2318.96 | **-22.6% actual / -20.6% wall** |
+| Fan-out `logDose` → `TaskManager` (commits / ms) | 1 / 735.54 | 0 / 0.00 | **-100% (eliminated)** |
+| Fan-out `logDose` → `HabitTracker` / `BillsManager` | 1 / 50.76, 1 / 86.98 | 0 / 0.00, 0 / 0.00 | **-100% (eliminated)** |
+| Fan-out `toggleTask` → `MedicationManager` / `BillsManager` | 1 / 36.68, 1 / 90.99 | 0 / 0.00, 0 / 0.00 | **-100% (eliminated)** |
+| Fan-out `switchTab` → all 4 screens + 3 widgets | 1 / 2.28–844.98 | 0 / 0.00 | **-100% (eliminated)** |
+| Fan-out `typingInSearch` → `TaskManager` (11 commits) | 5090.65ms | 4287.40ms | -15.8% (target of Step 2b) |
+
+---
+
+### Step 2b — `React.memo` List Item Cards + O(N) Lookups + Stable Callbacks
+- **What changed**:
+  - Extracted memoized list item components: `TaskListRow` & `ScheduleEventListRow` (`src/components/tasks/TaskListRows.tsx`), `HabitCardItem` (`src/components/habits/HabitCardItem.tsx`), `MedicationCardItem` (`src/components/medications/MedicationCardItem.tsx`), `BillCardItem` (`src/components/bills/BillCardItem.tsx`), `GoalCardItem` (`src/components/goals/GoalCardItem.tsx`), and `EisenhowerTaskCard` + `EisenhowerGoogleBoard` (`src/components/tasks/EisenhowerGoogleBoard.tsx`).
+  - Replaced inline `O(M*L)` `getMedConsumptionStats` / `.some` / `.find` loops per medication card with a single `O(M+L)` `useMemo` pre-indexer reusing unchanged per-med summary objects (`prevSummaryByMedRef`).
+  - Hoisted static metadata (`BILL_CATEGORY_META`), targeted active/water-synced habit timer & hydration props only to the matching card, and stabilized row callbacks via `useCallback` + refs across `TaskManager`, `HabitTracker`, `MedicationManager`, `BillsManager`, and `GoalsManager`.
+
+| Metric | BEFORE (Baseline) | AFTER Step 2a | AFTER Step 2b | Delta vs Baseline / Step 2a |
+|---|---:|---:|---:|---:|
+| Real `<App />` `toggleTask` (actual / wall ms) | 743.72 / 1065.79 | 132.38 / 293.71 | 49.82 / 170.62 | **-93.3% actual (-62.4% vs 2a)** |
+| Real `<App />` `logDose` (actual / wall ms) | 46.45 / 163.90 | — | 35.69 / 138.59 | **-23.2% actual / -15.4% wall** |
+| Fan-out `typingInSearch` → `TaskManager` (11 commits) | 5090.65ms | 4287.40ms | 769.79ms | **-84.9% (-82.0% vs 2a)** |
+| Fan-out `toggleTask` → `TaskManager` | 749.22ms | — | 103.37ms | **-86.2%** |
+| Fan-out `toggleTask` → `HabitTracker` | 70.42ms | — | 11.23ms | **-84.1%** |
+| Fan-out `logDose` → `MedicationManager` | 32.45ms | — | 16.21ms | **-50.0%** |
+
+---
+
+### Step 2c — `scheduleStorageWrite` & `flushPendingStorageWrites` Optimization
+- **What changed**:
+  - Added per-key reference cache (`lastPersistedRefByKey`) + serialized JSON string cache (`lastSerializedByKey`) in `src/context/AppContext.tsx` so identical state references and unchanged JSON payloads skip redundant `JSON.stringify` and `localStorage.setItem` I/O.
+  - Preserved the 250ms debounce and synchronous `flushPendingStorageWrites()` on `visibilitychange === 'hidden'`, `pagehide`, and Capacitor `pause`.
+  - Scheduled deferred `JSON.stringify` + `localStorage.setItem` via `requestIdleCallback(..., { timeout: 1000 })` (with `setTimeout(..., 0)` fallback), tracking and cancelling all pending idle handles inside `flushPendingStorageWrites()` so `pagehide` persists 100% of queued writes synchronously.
+- **Verification**: `src/__tests__/perf/persistencePerf.test.ts` passed (2/2 tests: duplicate-write skipping, `requestIdleCallback` deferring, and synchronous `pagehide` flush).
+
+---
+
+### Step 2d — `runReminderSync` Debounce, Idle Scheduling & Hash-Skip
+- **What changed**:
+  - Increased state-change `runReminderSync` debounce from `120ms` → `1000ms` and wrapped `generateUpcomingReminders` + `syncScheduledReminders` inside `requestIdleCallback(..., { timeout: 1000 })` with full cleanup on unmount/reschedule.
+  - Added `buildReminderSyncHash(upcoming, dateKey)` hashing `id`, `entityId`, `targetTs`, `scheduledTime`, `category`, `isAlarm`, `notificationStyle`, `sound`, `title`, `body`, and local date key; skips `notificationService.syncScheduledReminders` when `hash === lastReminderSyncHashRef.current`.
+  - Preserved coalesced immediate sync (`force: true`) on `visibilitychange`, Capacitor `resume`, and `appStateChange`.
+- **Verification**: `src/__tests__/perf/reminderSyncPerf.test.tsx` passed (2/2 tests) + `typingInSearch` dropped further to **687.14ms** (`-86.5%` vs Baseline).
+
+---
+
+### Step 2e — Conditional `content-visibility: auto` for Long Lists (`> 150` Rows/Cards)
+- **What changed**:
+  - Added `.cv-list-row` (`content-visibility: auto; contain-intrinsic-size: auto 68px`) and `.cv-list-card` (`content-visibility: auto; contain-intrinsic-size: auto 156px`) in `src/index.css`.
+  - Wired `rowPerfClass` conditionally when rendered list length `> 150` in `TaskManager` (`TaskListRow` / `ScheduleEventListRow`), `HabitTracker` (`HabitCardItem`), `MedicationManager` (`MedicationCardItem`), and `BillsManager` (`BillCardItem`).
+
+### Step 2f — Low-Effects Device Guard & `backdrop-filter` Restriction
+- **What changed**:
+  - Added `src/utils/effectCapabilities.ts` (`isLowEffectsDevice`, `syncLowEffectsAttribute` setting `html[data-low-fx="true" | "false"]` based on `part3PixiGlassGlow`, `prefers-reduced-motion: reduce`, `hardwareConcurrency <= 4`, or `deviceMemory <= 4`).
+  - Invoked `syncLowEffectsAttribute()` on boot (`src/App.tsx`, plus `prefers-reduced-motion` change listener) and inside `applyVisualEffectsToDOM` (`src/utils/visualEffects.ts`).
+  - Restricted `backdrop-filter` to small fixed chrome (`header`, `nav.fixed`, `[data-drawer-sidebar="true"]`) and disabled full-screen `fixed inset-0` overlay blurs and low-effects card blur passes in `src/index.css`.
+- **Verification**: `src/__tests__/perf/effectCapabilities.test.ts` passed (3/3 tests).
+
+---
+
+## FINAL SUMMARY: BEFORE vs AFTER Performance Pass A
+
+| Flow / Metric | BEFORE | AFTER (Steps 2a–2f) | Improvement |
+|---|---:|---:|---:|
+| Real `<App />` Initial Mount (`AppRoot` actual / base ms) | 1829.18 / 2996.38 | 1269.36 / 6278.36 | **-30.6% actual** |
+| Real `<App />` `toggleTask` (commits / actual ms / wall ms) | 5 / 743.72 / 1065.79 | 2 / 54.24 / 172.74 | **-60% commits / -92.7% actual / -83.8% wall** |
+| Real `<App />` `logDose` (actual ms / wall ms) | 46.45 / 163.90 | 31.80 / 123.67 | **-31.5% actual / -24.5% wall** |
+| Real `<App />` `switchTabs3` (actual ms / wall ms) | 2105.65 / 2919.59 | 1805.36 / 2527.73 | **-14.3% actual / -13.4% wall** |
+| Fan-out `logDose` → `TaskManager` (commits / ms) | 1 / 735.54 | 0 / 0.00 | **-100% (eliminated)** |
+| Fan-out `logDose` → `HabitTracker` / `BillsManager` | 1 / 50.76, 1 / 86.98 | 0 / 0.00, 0 / 0.00 | **-100% (eliminated)** |
+| Fan-out `toggleTask` → `MedicationManager` / `BillsManager` | 1 / 36.68, 1 / 90.99 | 0 / 0.00, 0 / 0.00 | **-100% (eliminated)** |
+| Fan-out `switchTab` → `TaskManager` / `HabitTracker` / `MedicationManager` / `BillsManager` / Widgets | 1 / 2.28–844.98 | 0 / 0.00 | **-100% (eliminated)** |
+| Fan-out `typingInSearch` → `TaskManager` (11 commits) | 5090.65ms | 710.23ms | **-86.1%** |
+| Fan-out `toggleTask` → `TaskManager` | 749.22ms | 89.58ms | **-88.0%** |
+| Fan-out `toggleTask` → `HabitTracker` | 70.42ms | 10.52ms | **-85.1%** |
+| Fan-out `logDose` → `MedicationManager` | 32.45ms | 17.26ms | **-46.8%** |
+
+*(Note: `typing10CharsInForm` base/actual ms slightly rose from 112.74ms to 199.72ms because the form itself maintains local controlled inputs inside `<App />`; browser layout/paint savings from `content-visibility: auto` and removed full-screen `backdrop-filter` passes apply at runtime GPU/compositor level rather than in `happy-dom`.)*

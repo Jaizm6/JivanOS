@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useApp } from '../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
 import {
   Bell,
   X,
@@ -33,23 +33,37 @@ interface NotificationDrawerProps {
   onClose: () => void;
 }
 
-export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, onClose }) => {
+export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(({ isOpen, onClose }) => {
   const {
     notifications,
     unreadNotificationsCount,
     notificationHistory,
-    clearNotificationHistory,
     alarmHistory,
-    clearAlarmHistory,
-    dismissNotification,
-    markNotificationRead,
     medications,
     tasks,
     bills,
     hydration,
+  } = useAppSelector(
+    s => ({
+      notifications: s.notifications,
+      unreadNotificationsCount: s.unreadNotificationsCount,
+      notificationHistory: s.notificationHistory,
+      alarmHistory: s.alarmHistory,
+      medications: s.medications,
+      tasks: s.tasks,
+      bills: s.bills,
+      hydration: s.hydration,
+    }),
+    shallowEqual
+  );
+  const {
+    clearNotificationHistory,
+    clearAlarmHistory,
+    dismissNotification,
+    markNotificationRead,
     addWater,
     setActiveTab,
-  } = useApp();
+  } = useAppActions();
 
   const [activeSubTab, setActiveSubTab] = useState<'reminders' | 'history' | 'alarm_history'>('reminders');
   const [historyFilter, setHistoryFilter] = useState<'all' | 'quote' | 'task' | 'medication'>('all');
@@ -1052,4 +1066,4 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, 
       />
     </div>
   );
-};
+});

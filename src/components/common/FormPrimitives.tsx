@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { ReminderType, NotificationDisplayStyle } from '../../types';
 import { getAvailableAccentColors } from '../../utils/activityStyles';
-import { useApp } from '../../context/AppContext';
+import { useAppActions } from '../../context/AppContext';
 import { PetalShapeBadge, PetalExpressiveShape } from './PetalExpressive';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 
@@ -971,7 +971,7 @@ export const CentralizedReminderPicker: React.FC<CentralizedReminderPickerProps>
   testTitle = 'Reminder Preview',
   testCategory = 'task',
 }) => {
-  const { soundEngine } = useApp();
+  const { soundEngine } = useAppActions();
   const [newTimeSlot, setNewTimeSlot] = React.useState('09:00');
   const effectiveStyle: NotificationDisplayStyle =
     notificationStyle || soundEngine.getNotificationDisplayStyle();

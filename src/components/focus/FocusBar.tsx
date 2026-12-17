@@ -8,20 +8,22 @@ import {
   Timer,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useApp } from '../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
 import { useActiveSession } from '../../context/ActiveSessionContext';
 
-export const FocusBar: React.FC = () => {
+export const FocusBar: React.FC = React.memo(() => {
+  const { pomodoro, tasks } = useAppSelector(
+    s => ({ pomodoro: s.pomodoro, tasks: s.tasks }),
+    shallowEqual
+  );
   const {
-    pomodoro,
-    tasks,
     pausePomodoro,
     startPomodoro,
     resetPomodoro,
     stopPomodoro,
     completePomodoroSession,
     setActiveTab,
-  } = useApp();
+  } = useAppActions();
 
   const { pauseSession, resumeSession, stopSession: stopActiveSession } = useActiveSession();
 
@@ -181,4 +183,4 @@ export const FocusBar: React.FC = () => {
       </div>
     </AnimatePresence>
   );
-};
+});

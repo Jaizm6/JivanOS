@@ -19,27 +19,43 @@ import {
   HelpCircle,
   Sparkles,
 } from 'lucide-react';
-import { useApp } from '../../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
 import { TaskSyncDiagnosticPanel } from '../../tasks/TaskSyncDiagnosticPanel';
 
-export const SyncStatusWidget: React.FC = () => {
+export const SyncStatusWidget: React.FC = React.memo(() => {
   const {
     syncStatus,
     lastSyncTime,
-    syncWithCloud,
-    restoreCloudBackup,
     userProfile,
     googleUser,
     joplinSyncSettings,
-    loginWithGoogle,
     isOnline,
     tasks,
     medications,
     habits,
     bills,
+  } = useAppSelector(
+    s => ({
+      syncStatus: s.syncStatus,
+      lastSyncTime: s.lastSyncTime,
+      userProfile: s.userProfile,
+      googleUser: s.googleUser,
+      joplinSyncSettings: s.joplinSyncSettings,
+      isOnline: s.isOnline,
+      tasks: s.tasks,
+      medications: s.medications,
+      habits: s.habits,
+      bills: s.bills,
+    }),
+    shallowEqual
+  );
+  const {
+    syncWithCloud,
+    restoreCloudBackup,
+    loginWithGoogle,
     pushNotification,
     setIsAuthModalOpen,
-  } = useApp();
+  } = useAppActions();
 
   const [isSyncingManual, setIsSyncingManual] = useState(false);
   const [isRestoringManual, setIsRestoringManual] = useState(false);
@@ -491,4 +507,4 @@ export const SyncStatusWidget: React.FC = () => {
       )}
     </div>
   );
-};
+});

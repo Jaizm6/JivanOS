@@ -1,14 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  CreditCard,
-  Zap,
-  Droplets,
-  Home,
-  Wifi,
-  Tv,
-  Shield,
   Plus,
   Check,
   AlertTriangle,
@@ -19,25 +12,19 @@ import {
   Users,
   MoreHorizontal,
   ChevronDown,
-  Edit2,
-  Trash2,
-  Copy,
-  ExternalLink,
   Search,
   X,
   Wallet,
   Archive,
-  ArchiveRestore,
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
 import { Bill, BillCategory } from '../../types';
-import { getSafeFontColor } from '../../utils/activityStyles';
 import { soundEngine } from '../../utils/audio';
 import { CurrencyConverterModal } from './CurrencyConverterModal';
 import { BillSplitterModal } from './BillSplitterModal';
 import { BillDetailModal } from './BillDetailModal';
 import { BillFormModal } from './BillFormModal';
-import { CardCalendarButton } from '../common/CardReminderCalendarModal';
+import { BillCardItem, BILL_CATEGORY_META } from './BillCardItem';
 import {
   PetalShapeBadge,
   getPetalGroupRadiusClass,
@@ -53,18 +40,23 @@ import {
   useModalScrollLock,
 } from '../common/FormPrimitives';
 
-export const BillsManager: React.FC = () => {
+export const BillsManager: React.FC = React.memo(() => {
+  const { bills, theme, currencySymbol } = useAppSelector(
+    s => ({
+      bills: s.bills,
+      theme: s.theme,
+      currencySymbol: s.currencySymbol,
+    }),
+    shallowEqual
+  );
   const {
-    bills,
     addBill,
     updateBill,
     deleteBill,
     markBillPaid,
     unmarkBillPaid,
     pushNotification,
-    theme,
-    currencySymbol,
-  } = useApp();
+  } = useAppActions();
   const isDarkMode = theme === 'dark';
   const isDesktopMd = useIsDesktopMd();
 
@@ -92,48 +84,7 @@ export const BillsManager: React.FC = () => {
   useModalScrollLock(Boolean(payingBill));
 
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
-
-  const categoryIcons: Record<
-    BillCategory,
-    { icon: React.ReactNode; label: string; defaultColor: string }
-  > = {
-    credit_card: {
-      icon: <CreditCard className="w-4 h-4" />,
-      label: 'Card',
-      defaultColor: '#2563eb',
-    },
-    electricity: {
-      icon: <Zap className="w-4 h-4" />,
-      label: 'Light',
-      defaultColor: '#f59e0b',
-    },
-    water: { icon: <Droplets className="w-4 h-4" />, label: 'Water', defaultColor: '#06b6d4' },
-    rent: {
-      icon: <Home className="w-4 h-4" />,
-      label: 'Rent',
-      defaultColor: '#8b5cf6',
-    },
-    internet: {
-      icon: <Wifi className="w-4 h-4" />,
-      label: 'WiFi',
-      defaultColor: '#10b981',
-    },
-    subscription: {
-      icon: <Tv className="w-4 h-4" />,
-      label: 'OTT',
-      defaultColor: '#ec4899',
-    },
-    insurance: {
-      icon: <Shield className="w-4 h-4" />,
-      label: 'Insure',
-      defaultColor: '#6366f1',
-    },
-    other: {
-      icon: <ReceiptText className="w-4 h-4" />,
-      label: 'Other',
-      defaultColor: '#64748b',
-    },
-  };
+  const categoryIcons = BILL_CATEGORY_META;
 
   const activeBills = useMemo(() => bills.filter(b => !b.archived), [bills]);
   const archivedBills = useMemo(() => bills.filter(b => Boolean(b.archived)), [bills]);
@@ -206,21 +157,21 @@ export const BillsManager: React.FC = () => {
     });
   }, [bills, selectedCategory, filterPaid, searchQuery, sortBy, todayStr]);
 
-  const openAddModal = (initialAmt?: number) => {
+  const openAddModal = useCallback((initialAmt?: number) => {
     setEditingBill(null);
     setPresetAmount(initialAmt);
     setShowAddModal(true);
-  };
+  }, []);
 
-  const openEditModal = (b: Bill) => {
+  const openEditModal = useCallback((b: Bill) => {
     setEditingBill(b);
     setPresetAmount(undefined);
     setShowAddModal(true);
     setActiveMenuBillId(null);
     setConfirmDeleteBillId(null);
-  };
+  }, []);
 
-  const handleDuplicateBill = (b: Bill) => {
+  const handleDuplicateBill = useCallback((b: Bill) => {
     const { id: _id, paymentHistory: _ph, ...rest } = b;
     addBill({
       ...rest,
@@ -231,26 +182,26 @@ export const BillsManager: React.FC = () => {
     try { soundEngine.playClick(); } catch {}
     pushNotification('Bill Duplicated', `Created a copy of ${b.title}`, 'system');
     setActiveMenuBillId(null);
-  };
+  }, [addBill, pushNotification]);
 
-  const handleConfirmDeleteBill = (id: string, title: string) => {
+  const handleConfirmDeleteBill = useCallback((id: string, title: string) => {
     deleteBill(id);
     try { soundEngine.playClick(); } catch {}
     pushNotification('Bill Deleted', `Removed ${title}`, 'system');
     setActiveMenuBillId(null);
     setConfirmDeleteBillId(null);
-  };
+  }, [deleteBill, pushNotification]);
 
-  const handleOpenSplitterForBill = (b: Bill) => {
+  const handleOpenSplitterForBill = useCallback((b: Bill) => {
     setSplitterPreset({ amount: b.amount, title: b.title });
     setShowSplitterModal(true);
     setActiveMenuBillId(null);
-  };
+  }, []);
 
-  const handleOpenPay = (b: Bill) => {
+  const handleOpenPay = useCallback((b: Bill) => {
     setPayingBill(b);
     setPayAmount(b.amount.toString());
-  };
+  }, []);
 
   const handleConfirmPayment = () => {
     if (payingBill) {
@@ -266,11 +217,11 @@ export const BillsManager: React.FC = () => {
     }
   };
 
-  const handleRevertPayment = (b: Bill) => {
+  const handleRevertPayment = useCallback((b: Bill) => {
     unmarkBillPaid(b.id);
-  };
+  }, [unmarkBillPaid]);
 
-  const executeToggleArchiveBill = (b: Bill) => {
+  const executeToggleArchiveBill = useCallback((b: Bill) => {
     const wasArchived = Boolean(b.archived);
     updateBill({
       ...b,
@@ -284,16 +235,34 @@ export const BillsManager: React.FC = () => {
       'system'
     );
     setActiveMenuBillId(null);
-  };
+  }, [updateBill, pushNotification]);
 
-  const handleToggleArchiveBill = (b: Bill) => {
+  const handleToggleArchiveBill = useCallback((b: Bill) => {
     setActiveMenuBillId(null);
     if (b.archived) {
       executeToggleArchiveBill(b);
     } else {
       setPendingArchiveBill(b);
     }
-  };
+  }, [executeToggleArchiveBill]);
+
+  const handleToggleMenu = useCallback((billId: string) => {
+    setConfirmDeleteBillId(null);
+    setActiveMenuBillId(prev => (prev === billId ? null : billId));
+  }, []);
+
+  const handleCloseMenu = useCallback(() => {
+    setActiveMenuBillId(null);
+    setConfirmDeleteBillId(null);
+  }, []);
+
+  const handleRequestConfirmDelete = useCallback((billId: string) => {
+    setConfirmDeleteBillId(billId);
+  }, []);
+
+  const handleCancelConfirmDelete = useCallback(() => {
+    setConfirmDeleteBillId(null);
+  }, []);
 
   const getDueBadgeInfo = (bill: Bill) => {
     if (bill.isPaid) {
@@ -672,288 +641,35 @@ export const BillsManager: React.FC = () => {
           </div>
         ) : (
           (() => {
+            const resolvedCurrency = currencySymbol || '₹';
             const renderBillCard = (bill: Bill, idx: number, colTotal: number) => {
               const badgeInfo = getDueBadgeInfo(bill);
-              const catMeta = categoryIcons[bill.category] || categoryIcons.other;
-              const accent = bill.color || catMeta.defaultColor;
-              const safeTitleColor = getSafeFontColor(bill.fontColor, isDarkMode);
-              const petalRadius = getPetalGroupRadiusClass(idx, colTotal, false);
-              const tonalTone = bill.archived ? 'archived' : 'neutral';
-
               return (
-                <div
+                <BillCardItem
                   key={bill.id}
-                  id={`bill-card-${bill.id}`}
-                  data-m3-tonal-card="true"
-                  data-tonal-tone={tonalTone}
-                  className={`group relative p-2.5 sm:p-3 ${petalRadius} flex flex-col justify-between gap-1.5 transition-colors`}
-                >
-                {/* Top Row: Petal Badge + Unboxed Details + Hero Tabular Amount */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-2 min-w-0 flex-1">
-                    <PetalShapeBadge
-                      shape={bill.isPaid ? 'cookie12' : 'arch'}
-                      sizeClass="w-8 h-8 mt-0.5"
-                      fillColor={`${accent}1f`}
-                      strokeColor={`${accent}45`}
-                    >
-                      <span style={{ color: accent }}>{catMeta.icon}</span>
-                    </PetalShapeBadge>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1 min-w-0">
-                        <h4
-                          onClick={() => setSelectedBillDetail(bill)}
-                          style={safeTitleColor ? { color: safeTitleColor } : undefined}
-                          className={`text-[14px] leading-snug tracking-tight cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors truncate ${
-                            bill.isBold ? 'font-extrabold' : 'font-bold'
-                          } text-slate-900 dark:text-white ${
-                            bill.fontType === 'mono'
-                              ? 'font-mono'
-                              : bill.fontType === 'serif'
-                              ? 'font-serif'
-                              : 'font-sans'
-                          }`}
-                          title="View bill details"
-                        >
-                          {bill.title}
-                        </h4>
-
-                        {bill.billUrl && (
-                          <a
-                            href={bill.billUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={e => e.stopPropagation()}
-                            className="p-0.5 rounded-full text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors shrink-0"
-                            title="Open payment portal"
-                          >
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
-                      </div>
-
-                      {/* Clean Unboxed Typographic Metadata Line */}
-                      <div className="flex items-center gap-1 flex-wrap mt-0.5 text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
-                        <span>{catMeta.label}</span>
-                        <span aria-hidden="true" className="opacity-50">·</span>
-                        <span className="capitalize">{bill.recurring.replace('_', ' ')}</span>
-                        {bill.accountNumberLast4 && (
-                          <>
-                            <span aria-hidden="true" className="opacity-50">·</span>
-                            <span className="font-mono text-[10.5px] tabular-nums">
-                              •••• {bill.accountNumberLast4}
-                            </span>
-                          </>
-                        )}
-                        {bill.autoPay && (
-                          <>
-                            <span aria-hidden="true" className="opacity-50">·</span>
-                            <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                              AutoPay
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Right Hero Amount + Semantic Status Text */}
-                  <div className="text-right shrink-0">
-                    <div className="text-[15.5px] sm:text-base font-extrabold text-slate-900 dark:text-white font-mono tracking-tight tabular-nums leading-tight">
-                      {bill.currency || currencySymbol || '₹'}
-                      {bill.amount.toLocaleString('en-IN')}
-                    </div>
-
-                    <div
-                      className={`mt-0.5 inline-flex items-center justify-end gap-1 text-[10.5px] font-bold ${
-                        badgeInfo.tone === 'paid'
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : badgeInfo.tone === 'overdue'
-                          ? 'text-rose-600 dark:text-rose-400'
-                          : badgeInfo.tone === 'today' || badgeInfo.tone === 'soon'
-                          ? 'text-amber-600 dark:text-amber-400'
-                          : 'text-slate-500 dark:text-zinc-400'
-                      }`}
-                    >
-                      {badgeInfo.tone === 'paid' ? (
-                        <Check className="w-3 h-3 stroke-[2.75]" />
-                      ) : badgeInfo.tone === 'overdue' ? (
-                        <AlertTriangle className="w-3 h-3 stroke-[2.5]" />
-                      ) : (
-                        <Clock className="w-3 h-3" />
-                      )}
-                      <span>{badgeInfo.label}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Footer Controls */}
-                <div className="pt-1.5 border-t border-slate-200/70 dark:border-zinc-800/80 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs min-w-0">
-                    <CardCalendarButton
-                      item={{
-                        id: bill.id,
-                        title: bill.title,
-                        type: 'bill',
-                        color: bill.color,
-                        dueDate: bill.dueDate,
-                        frequency: bill.recurring,
-                        reminderType: bill.reminderType || 'notification',
-                        reminderDaysBefore: bill.reminderDaysBefore,
-                      }}
-                    />
-                    <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium truncate tabular-nums">
-                      {bill.reminderType === 'none'
-                        ? 'Silent'
-                        : bill.reminderDaysBefore === 0
-                        ? 'Due day'
-                        : `${bill.reminderDaysBefore}d prior`}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenSplitterForBill(bill)}
-                      title="Split bill"
-                      className="w-7 h-7 rounded-full flex items-center justify-center bg-white/80 dark:bg-zinc-900/90 border border-slate-200/70 dark:border-zinc-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 transition-colors cursor-pointer"
-                    >
-                      <Users className="w-3.5 h-3.5" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(bill)}
-                      title="Edit Bill"
-                      className="w-7 h-7 rounded-full flex items-center justify-center bg-white/80 dark:bg-zinc-900/90 border border-slate-200/70 dark:border-zinc-800 hover:bg-slate-200/70 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-300 transition-colors cursor-pointer"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                    </button>
-
-                    <div className="relative">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setConfirmDeleteBillId(null);
-                          setActiveMenuBillId(activeMenuBillId === bill.id ? null : bill.id);
-                        }}
-                        title="More options"
-                        className="w-7 h-7 rounded-full flex items-center justify-center bg-white/80 dark:bg-zinc-900/90 border border-slate-200/70 dark:border-zinc-800 hover:bg-slate-200/70 dark:hover:bg-zinc-800 text-slate-500 dark:text-zinc-400 transition-colors cursor-pointer"
-                      >
-                        <MoreHorizontal className="w-3.5 h-3.5" />
-                      </button>
-
-                      {activeMenuBillId === bill.id && (
-                        <>
-                          <div
-                            className="fixed inset-0 z-30"
-                            onClick={() => {
-                              setActiveMenuBillId(null);
-                              setConfirmDeleteBillId(null);
-                            }}
-                          />
-                          <div className="absolute right-0 bottom-full mb-1.5 w-44 bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-[20px] shadow-xl z-40 p-1.5 text-xs space-y-0.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedBillDetail(bill);
-                                setActiveMenuBillId(null);
-                              }}
-                              className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f4f7fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-medium"
-                            >
-                              <ReceiptText className="w-3.5 h-3.5 text-slate-500" />
-                              <span>Full Details</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleDuplicateBill(bill)}
-                              className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f4f7fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-medium"
-                            >
-                              <Copy className="w-3.5 h-3.5 text-indigo-500" />
-                              <span>Duplicate</span>
-                            </button>
-
-                            {!bill.archived && (
-                              <button
-                                type="button"
-                                onClick={() => handleToggleArchiveBill(bill)}
-                                className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f4f7fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-medium"
-                              >
-                                <Archive className="w-3.5 h-3.5 text-amber-500" />
-                                <span>Archive Bill</span>
-                              </button>
-                            )}
-
-                            <div className="pt-0.5 border-t border-slate-100 dark:border-zinc-800">
-                              {confirmDeleteBillId === bill.id ? (
-                                <div className="flex items-center justify-between gap-1 px-2 py-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleConfirmDeleteBill(bill.id, bill.title)}
-                                    className="flex-1 py-1 rounded-full bg-rose-600 text-white text-[10.5px] font-bold cursor-pointer"
-                                  >
-                                    Delete
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmDeleteBillId(null)}
-                                    className="flex-1 py-1 rounded-full bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-[10.5px] font-semibold cursor-pointer"
-                                  >
-                                    Cancel
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteBillId(bill.id)}
-                                  className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors text-left cursor-pointer font-semibold"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                                  <span>Delete</span>
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </>
-                      )}
-                    </div>
-
-                    {bill.archived ? (
-                      <button
-                        type="button"
-                        onClick={() => handleToggleArchiveBill(bill)}
-                        className="h-7 px-2.5 rounded-full bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-300 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-                        title="Restore bill to active list"
-                      >
-                        <ArchiveRestore className="w-3.5 h-3.5" />
-                        <span>Restore</span>
-                      </button>
-                    ) : !bill.isPaid ? (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenPay(bill)}
-                        className="h-7 px-3 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold flex items-center gap-1 transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
-                        title="Record Payment"
-                      >
-                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                        <span>Pay</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleRevertPayment(bill)}
-                        className="h-7 px-2.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-                        title="Paid — tap to untick"
-                      >
-                        <Check className="w-3.5 h-3.5 stroke-[2.75]" />
-                        <span>Paid</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-                </div>
+                  bill={bill}
+                  idx={idx}
+                  colTotal={colTotal}
+                  badgeLabel={badgeInfo.label}
+                  badgeTone={badgeInfo.tone}
+                  isMenuOpen={activeMenuBillId === bill.id}
+                  isConfirmingDelete={confirmDeleteBillId === bill.id}
+                  isDarkMode={isDarkMode}
+                  currencySymbol={resolvedCurrency}
+                  rowPerfClass={filteredBills.length > 150 ? 'cv-list-card' : ''}
+                  onSelectDetail={setSelectedBillDetail}
+                  onOpenSplitter={handleOpenSplitterForBill}
+                  onOpenEdit={openEditModal}
+                  onToggleMenu={handleToggleMenu}
+                  onCloseMenu={handleCloseMenu}
+                  onDuplicate={handleDuplicateBill}
+                  onToggleArchive={handleToggleArchiveBill}
+                  onRequestConfirmDelete={handleRequestConfirmDelete}
+                  onCancelConfirmDelete={handleCancelConfirmDelete}
+                  onConfirmDelete={handleConfirmDeleteBill}
+                  onOpenPay={handleOpenPay}
+                  onRevertPayment={handleRevertPayment}
+                />
               );
             };
 
@@ -1153,4 +869,4 @@ export const BillsManager: React.FC = () => {
       />
     </div>
   );
-};
+});

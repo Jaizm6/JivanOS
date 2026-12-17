@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
 import { CheckSquare, Plus, ArrowRight, Play, Pause, Check, Calendar, Flag, Edit2 } from 'lucide-react';
-import { useApp } from '../../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
 import { Priority } from '../../../types';
 
-export const TasksWidget: React.FC = () => {
-  const { tasks, toggleTask, addTask, startPomodoro, pausePomodoro, pomodoro, setActiveTab } = useApp();
+export const TasksWidget: React.FC = React.memo(() => {
+  const { tasks, pomodoro } = useAppSelector(
+    s => ({ tasks: s.tasks, pomodoro: s.pomodoro }),
+    shallowEqual
+  );
+  const { toggleTask, addTask, startPomodoro, pausePomodoro, setActiveTab } = useAppActions();
   const [quickTitle, setQuickTitle] = useState('');
   const [quickPriority, setQuickPriority] = useState<Priority>('medium');
 
@@ -206,4 +210,4 @@ export const TasksWidget: React.FC = () => {
       </form>
     </div>
   );
-};
+});

@@ -24,7 +24,7 @@ import {
   ReceiptText,
   Trash2,
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
 import { ActiveTab } from '../../types';
 import { soundEngine } from '../../utils/audio';
 import { showAndroidToast } from '../common/AndroidToast';
@@ -41,37 +41,58 @@ import { SidebarClockCard } from './SidebarClockCard';
 import { TrashBinModal } from '../common/TrashBinModal';
 export { JivanLogoMark, useAppLogo };
 
-export const Sidebar: React.FC = () => {
+export const Sidebar: React.FC = React.memo(() => {
   const activeLogo = useAppLogo();
   const {
     activeTab,
-    setActiveTab,
     theme,
-    setTheme,
     isOnline,
     syncStatus,
-    syncWithCloud,
     medications,
     tasks,
     bills,
     notifications,
     pomodoro,
+    isSidebarCollapsed,
+    unreadNotificationsCount,
+    profile,
+    googleUser,
+    joplinSyncSettings,
+    trashBin,
+  } = useAppSelector(
+    s => ({
+      activeTab: s.activeTab,
+      theme: s.theme,
+      isOnline: s.isOnline,
+      syncStatus: s.syncStatus,
+      medications: s.medications,
+      tasks: s.tasks,
+      bills: s.bills,
+      notifications: s.notifications,
+      pomodoro: s.pomodoro,
+      isSidebarCollapsed: s.isSidebarCollapsed,
+      unreadNotificationsCount: s.unreadNotificationsCount,
+      profile: s.profile,
+      googleUser: s.googleUser,
+      joplinSyncSettings: s.joplinSyncSettings,
+      trashBin: s.trashBin,
+    }),
+    shallowEqual
+  );
+  const {
+    setActiveTab,
+    setTheme,
+    syncWithCloud,
     startPomodoro,
     pausePomodoro,
     resetPomodoro,
     switchPomodoroMode,
     setPomodoroDuration,
-    isSidebarCollapsed,
     setIsSidebarCollapsed,
     setIsAuthModalOpen,
-    unreadNotificationsCount,
     setIsNotificationDrawerOpen,
-    profile,
-    googleUser,
-    joplinSyncSettings,
     setIsAIChatOpen,
-    trashBin,
-  } = useApp();
+  } = useAppActions();
 
   const [isTrashBinOpen, setIsTrashBinOpen] = useState(false);
 
@@ -1071,4 +1092,4 @@ export const Sidebar: React.FC = () => {
       <TrashBinModal isOpen={isTrashBinOpen} onClose={() => setIsTrashBinOpen(false)} />
     </>
   );
-};
+});

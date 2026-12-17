@@ -41,7 +41,7 @@ import {
   ReminderType,
   NotificationDisplayStyle,
 } from '../../types';
-import { useApp } from '../../context/AppContext';
+import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
 import {
   UnifiedSubModal,
   FormHeroTitleCard,
@@ -308,13 +308,23 @@ export const TaskForm: React.FC<TaskFormProps> = ({
     goals,
     tags: availableTags,
     scheduleItems,
+  } = useAppSelector(
+    s => ({
+      tasks: s.tasks,
+      goals: s.goals,
+      tags: s.tags,
+      scheduleItems: s.scheduleItems,
+    }),
+    shallowEqual
+  );
+  const {
     updateTask,
     addScheduleItem,
     updateScheduleItem,
     deleteScheduleItem,
     pushNotification,
     soundEngine,
-  } = useApp();
+  } = useAppActions();
 
   // Inline Option Tab (anti-shrink tabbed inspector)
   const [inlineTab, setInlineTab] = useState<InlineOptionTab>('schedule');

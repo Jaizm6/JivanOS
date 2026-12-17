@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pill, Check, X, AlertTriangle, ArrowRight, Clock, Plus } from 'lucide-react';
-import { useApp } from '../../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
 import { MedIconRenderer } from '../../medications/MedicationFormModal';
 import { Medication } from '../../../types';
 import { formatLocalDate } from '../../../utils/date';
@@ -11,8 +11,12 @@ import {
   isMedicationRegularFrequencyDueOnDate,
 } from '../../../utils/medicationSchedule';
 
-export const MedsWidget: React.FC = () => {
-  const { medications, doseLogs, logDose, unlogDose, setActiveTab } = useApp();
+export const MedsWidget: React.FC = React.memo(() => {
+  const { medications, doseLogs } = useAppSelector(
+    s => ({ medications: s.medications, doseLogs: s.doseLogs }),
+    shallowEqual
+  );
+  const { logDose, unlogDose, setActiveTab } = useAppActions();
   const [pendingSpacingConfirm, setPendingSpacingConfirm] = useState<{
     medId: string;
     medName: string;
@@ -237,4 +241,4 @@ export const MedsWidget: React.FC = () => {
       )}
     </div>
   );
-};
+});

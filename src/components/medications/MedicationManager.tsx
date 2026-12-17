@@ -1,26 +1,25 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Pill,
   Plus,
-  Clock,
   AlertTriangle,
   Check,
   History,
   Package,
   Bell,
-  Edit2,
   CheckCircle2,
   Trash2,
   Archive,
   ArchiveRestore,
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
-import { Medication, MedicationFrequency } from '../../types';
+import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
+import { DoseLog, Medication, MedicationFrequency } from '../../types';
 import { soundEngine } from '../../utils/audio';
 import { MedicationDetailModal } from './MedicationDetailModal';
 import { MedicationFormModal, MedIconRenderer } from './MedicationFormModal';
+import { MedicationCardItem, MedTodaySummary } from './MedicationCardItem';
 import {
   PetalShapeBadge,
   getPetalGroupRadiusClass,
@@ -166,18 +165,23 @@ export const getMedConsumptionStats = (med: Medication, doseLogs: any[]): MedCon
   };
 };
 
-export const MedicationManager: React.FC = () => {
+export const MedicationManager: React.FC = React.memo(() => {
+  const { medications, doseLogs, theme } = useAppSelector(
+    s => ({
+      medications: s.medications,
+      doseLogs: s.doseLogs,
+      theme: s.theme,
+    }),
+    shallowEqual
+  );
   const {
-    medications,
     updateMedication,
     deleteMedication,
-    doseLogs,
     logDose,
     unlogDose,
     refillPills,
     pushNotification,
-    theme,
-  } = useApp();
+  } = useAppActions();
 
   const isDarkMode = theme === 'dark';
   const isDesktopMd = useIsDesktopMd();
@@ -199,9 +203,11 @@ export const MedicationManager: React.FC = () => {
   useModalScrollLock(Boolean(refillMedId));
 
   const todayStr = useMemo(() => formatLocalDate(new Date()), []);
+  const doseLogsRef = useRef(doseLogs);
+  doseLogsRef.current = doseLogs;
 
-  const attemptTakeDose = (med: Medication, scheduledTime: string) => {
-    const check = checkDoseSpacingWarning(med, doseLogs);
+  const attemptTakeDose = useCallback((med: Medication, scheduledTime: string) => {
+    const check = checkDoseSpacingWarning(med, doseLogsRef.current);
     if (check.tooClose && check.elapsedMinutes !== null) {
       setPendingSpacingConfirm({
         medId: med.id,
@@ -213,17 +219,26 @@ export const MedicationManager: React.FC = () => {
     }
     setPendingSpacingConfirm(null);
     logDose(med.id, scheduledTime, 'taken');
-  };
+  }, [logDose]);
 
-  const handleOpenAddModal = () => {
+  const handleConfirmSpacingLogAnyway = useCallback((medId: string, scheduledTime: string) => {
+    logDose(medId, scheduledTime, 'taken');
+    setPendingSpacingConfirm(null);
+  }, [logDose]);
+
+  const handleCancelSpacingConfirm = useCallback(() => {
+    setPendingSpacingConfirm(null);
+  }, []);
+
+  const handleOpenAddModal = useCallback(() => {
     setEditingMed(null);
     setShowModal(true);
-  };
+  }, []);
 
-  const handleOpenEditModal = (med: Medication) => {
+  const handleOpenEditModal = useCallback((med: Medication) => {
     setEditingMed(med);
     setShowModal(true);
-  };
+  }, []);
 
   const handleRefillSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -234,15 +249,15 @@ export const MedicationManager: React.FC = () => {
     }
   };
 
-  const handleSendRefillReminder = (med: Medication) => {
-    const stats = getMedConsumptionStats(med, doseLogs);
+  const handleSendRefillReminder = useCallback((med: Medication) => {
+    const stats = getMedConsumptionStats(med, doseLogsRef.current);
     pushNotification(
       `Refill Soon: ${med.name}`,
       `Remaining dosage: ${med.remainingPills} pills (~${stats.daysRemaining} days left at ${stats.dailyRate}/day). Please reorder by ${stats.recommendedRefillDateStr}.`,
       'medication'
     );
     soundEngine?.playSuccessChime?.();
-  };
+  }, [pushNotification]);
 
   const activeMedications = useMemo(
     () => medications.filter(m => !m.archived),
@@ -280,30 +295,137 @@ export const MedicationManager: React.FC = () => {
     }
   };
 
-  const refillSoonMeds = useMemo(
-    () => activeMedications.filter(m => getMedConsumptionStats(m, doseLogs).needsRefillSoon),
-    [activeMedications, doseLogs]
-  );
+  // Pre-index doseLogs once in O(M + L) so schedule cards & inventory do O(1) lookups
+  const prevSummaryByMedRef = useRef<Record<string, { med: Medication; summary: MedTodaySummary }>>({});
+  const medComputation = useMemo(() => {
+    const recentTakenByMed = new Map<string, DoseLog[]>();
+    const todayLogsByMed = new Map<string, DoseLog[]>();
+    const fourteenDaysAgoMs = Date.now() - 14 * 24 * 60 * 60 * 1000;
 
-  const doseSummary = useMemo(() => {
+    for (let i = 0; i < doseLogs.length; i++) {
+      const log = doseLogs[i];
+      if (!log || !log.medicationId) continue;
+      if (log.loggedAt.startsWith(todayStr)) {
+        let tList = todayLogsByMed.get(log.medicationId);
+        if (!tList) {
+          tList = [];
+          todayLogsByMed.set(log.medicationId, tList);
+        }
+        tList.push(log);
+      }
+      if (log.status === 'taken' && new Date(log.loggedAt).getTime() >= fourteenDaysAgoMs) {
+        let rList = recentTakenByMed.get(log.medicationId);
+        if (!rList) {
+          rList = [];
+          recentTakenByMed.set(log.medicationId, rList);
+        }
+        rList.push(log);
+      }
+    }
+
+    const summaryByMedId: Record<string, MedTodaySummary> = {};
+    const refillSoon: Medication[] = [];
     let totalToday = 0;
     let takenToday = 0;
-    activeMedications.forEach(med => {
-      if (!isMedicationDueOnDate(med, todayStr)) return;
-      med.schedules.forEach(sched => {
-        totalToday += 1;
-        const isTaken = doseLogs.some(
-          d =>
-            d.medicationId === med.id &&
-            d.scheduledTime === sched.time &&
-            d.loggedAt.startsWith(todayStr) &&
-            d.status === 'taken'
-        );
-        if (isTaken) takenToday += 1;
-      });
-    });
-    return { totalToday, takenToday };
+    const prevMap = prevSummaryByMedRef.current;
+    const nextCache: Record<string, { med: Medication; summary: MedTodaySummary }> = {};
+
+    for (let m = 0; m < activeMedications.length; m++) {
+      const med = activeMedications[m];
+      const medLogsRecent = recentTakenByMed.get(med.id) || [];
+      const stats = getMedConsumptionStats(med, medLogsRecent);
+      if (stats.needsRefillSoon) refillSoon.push(med);
+
+      const medSchedules = med.schedules || [];
+      const todayLogs = todayLogsByMed.get(med.id) || [];
+      const takenByTime: Record<string, boolean> = {};
+      const takenTimes: string[] = [];
+
+      let takenCountToday = 0;
+      let nextUntakenSchedTime: string | null = null;
+      let nextUntakenSchedLabel: string | null = null;
+
+      for (let s = 0; s < medSchedules.length; s++) {
+        const sched = medSchedules[s];
+        const found = todayLogs.find(d => d.scheduledTime === sched.time);
+        const isTaken = found?.status === 'taken';
+        if (isTaken) {
+          takenByTime[sched.time] = true;
+          takenTimes.push(sched.time);
+          takenCountToday += 1;
+        } else if (nextUntakenSchedTime === null) {
+          nextUntakenSchedTime = sched.time;
+          nextUntakenSchedLabel = sched.label || null;
+        }
+      }
+
+      const prnTakenToday =
+        medSchedules.length === 0
+          ? todayLogs.filter(d => d.status === 'taken').length
+          : 0;
+
+      const allTakenToday =
+        medSchedules.length > 0
+          ? takenCountToday >= medSchedules.length
+          : prnTakenToday > 0;
+      const hasPartialTaken =
+        medSchedules.length > 1 && takenCountToday > 0 && !allTakenToday;
+      const isDueToday = isMedicationDueOnDate(med, todayStr);
+
+      if (isDueToday) {
+        totalToday += medSchedules.length;
+        for (let s = 0; s < medSchedules.length; s++) {
+          const sched = medSchedules[s];
+          const hasTakenToday = todayLogs.some(
+            d => d.scheduledTime === sched.time && d.status === 'taken'
+          );
+          if (hasTakenToday) takenToday += 1;
+        }
+      }
+
+      const takenKeySignature = takenTimes.join('|');
+      const prev = prevMap[med.id];
+      const canReusePrev =
+        prev &&
+        prev.med === med &&
+        prev.summary.takenKeySignature === takenKeySignature &&
+        prev.summary.prnTakenToday === prnTakenToday &&
+        prev.summary.isDueToday === isDueToday &&
+        prev.summary.stats.dailyRate === stats.dailyRate &&
+        prev.summary.stats.daysRemaining === stats.daysRemaining &&
+        prev.summary.stats.needsRefillSoon === stats.needsRefillSoon &&
+        prev.summary.stats.recommendedRefillDateStr === stats.recommendedRefillDateStr;
+
+      const finalSummary: MedTodaySummary = canReusePrev
+        ? prev.summary
+        : {
+            takenCountToday,
+            prnTakenToday,
+            takenKeySignature,
+            takenByTime,
+            nextUntakenSchedTime,
+            nextUntakenSchedLabel,
+            allTakenToday,
+            hasPartialTaken,
+            isDueToday,
+            stats,
+          };
+
+      summaryByMedId[med.id] = finalSummary;
+      nextCache[med.id] = { med, summary: finalSummary };
+    }
+
+    prevSummaryByMedRef.current = nextCache;
+    return {
+      summaryByMedId,
+      refillSoonMeds: refillSoon,
+      doseSummary: { totalToday, takenToday },
+    };
   }, [activeMedications, doseLogs, todayStr]);
+
+  const refillSoonMeds = medComputation.refillSoonMeds;
+  const doseSummary = medComputation.doseSummary;
+  const summaryByMedId = medComputation.summaryByMedId;
 
   const refillTargetMed = useMemo(
     () => medications.find(m => m.id === refillMedId) || null,
@@ -521,402 +643,24 @@ export const MedicationManager: React.FC = () => {
           </div>
         ) : (
           (() => {
-            const renderMedCard = (med: Medication, medIdx: number, colTotal: number) => {
-              const stats = getMedConsumptionStats(med, doseLogs);
-              const isEmptyStock = !med.endDate && med.remainingPills <= 0;
-              const isLowStock = stats.needsRefillSoon;
-              const stockPct = Math.min(100, Math.round((med.remainingPills / Math.max(1, med.totalPills)) * 100));
-              const accent = med.color || '#3b82f6';
-              const medRadius = getPetalGroupRadiusClass(medIdx, colTotal, false);
-
-              const medSchedules = med.schedules || [];
-              const takenCountToday = medSchedules.filter(sched =>
-                doseLogs.some(
-                  d =>
-                    d.medicationId === med.id &&
-                    d.scheduledTime === sched.time &&
-                    d.loggedAt.startsWith(todayStr) &&
-                    d.status === 'taken'
-                )
-              ).length;
-              const prnTakenToday =
-                medSchedules.length === 0
-                  ? doseLogs.filter(
-                      d =>
-                        d.medicationId === med.id &&
-                        d.loggedAt.startsWith(todayStr) &&
-                        d.status === 'taken'
-                    ).length
-                  : 0;
-              const nextUntakenSched = medSchedules.find(
-                sched =>
-                  !doseLogs.some(
-                    d =>
-                      d.medicationId === med.id &&
-                      d.scheduledTime === sched.time &&
-                      d.loggedAt.startsWith(todayStr) &&
-                      d.status === 'taken'
-                  )
-              );
-              const allTakenToday =
-                medSchedules.length > 0
-                  ? takenCountToday >= medSchedules.length
-                  : prnTakenToday > 0;
-              const hasPartialTaken =
-                medSchedules.length > 1 && takenCountToday > 0 && !allTakenToday;
-
-              const isDueToday = isMedicationDueOnDate(med, todayStr);
-              const handleQuickSquircleTake = (e: React.MouseEvent) => {
-                e.stopPropagation();
-                if (allTakenToday) {
-                  unlogDose(med.id, medSchedules.length === 0 ? 'PRN' : 'ALL_TODAY', todayStr);
-                  return;
-                }
-                if (medSchedules.length === 0) {
-                  attemptTakeDose(med, 'PRN');
-                  return;
-                }
-                if (nextUntakenSched) {
-                  attemptTakeDose(med, nextUntakenSched.time);
-                }
-              };
-
-              return (
-                <div
-                  key={med.id}
-                  data-m3-tonal-card="true"
-                  data-tonal-tone="neutral"
-                  onClick={() => setSelectedMedDetail(med)}
-                  className={`p-2.5 sm:p-3 ${medRadius} flex flex-col justify-between gap-2 cursor-pointer`}
-                >
-                  {/* Header */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-start justify-between gap-2.5">
-                      <div className="flex items-start gap-2 min-w-0 flex-1">
-                        <PetalShapeBadge
-                          shape={isLowStock ? 'scallop' : 'cookie9'}
-                          sizeClass="w-8 h-8 mt-0.5"
-                          fillColor={`${accent}1c`}
-                          strokeColor={`${accent}40`}
-                        >
-                          <span style={{ color: accent }}>
-                            <MedIconRenderer
-                              icon={med.iconType}
-                              className="w-4 h-4"
-                            />
-                          </span>
-                        </PetalShapeBadge>
-
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-[14.5px] font-bold text-slate-900 dark:text-white leading-snug tracking-tight group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors truncate">
-                            {med.name}
-                          </h3>
-
-                          {/* Unboxed Metadata Line */}
-                          <div className="flex items-center gap-1 flex-wrap mt-0.5 text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
-                            <span>{med.dosage}</span>
-                            <span aria-hidden="true" className="opacity-50">·</span>
-                            <span className="font-semibold text-indigo-600 dark:text-indigo-400">
-                              {formatMedFrequency(med.frequency, med.customDays)}
-                            </span>
-                            {med.instructions && (
-                              <>
-                                <span aria-hidden="true" className="opacity-50">·</span>
-                                <span className="truncate">{med.instructions}</span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Large Thumb-Friendly Squircle Take / Tick Box */}
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.9 }}
-                        onClick={handleQuickSquircleTake}
-                        className={`relative w-[50px] h-[50px] sm:w-[54px] sm:h-[54px] rounded-[16px] sm:rounded-[17px] flex flex-col items-center justify-center gap-0.5 shrink-0 transition-all duration-200 touch-manipulation cursor-pointer ${
-                          allTakenToday
-                            ? 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-[0_4px_12px_-3px_rgba(16,185,129,0.5)]'
-                            : hasPartialTaken
-                            ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-[0_4px_12px_-3px_rgba(79,70,229,0.45)]'
-                            : 'bg-indigo-50/95 dark:bg-indigo-950/45 hover:bg-indigo-100/90 dark:hover:bg-indigo-900/55 text-indigo-600 dark:text-indigo-300 border-[1.75px] border-indigo-300/90 dark:border-indigo-700/80'
-                        }`}
-                        title={
-                          allTakenToday
-                            ? 'Taken today — tap to untick'
-                            : nextUntakenSched
-                            ? `Take ${nextUntakenSched.time} (${nextUntakenSched.label})`
-                            : 'Log dose taken'
-                        }
-                      >
-                        {allTakenToday ? (
-                          <Check className="w-6 h-6 stroke-[3]" />
-                        ) : hasPartialTaken ? (
-                          <>
-                            <Check className="w-4 h-4 stroke-[2.75]" />
-                            <span className="text-[9.5px] font-extrabold leading-none tabular-nums">
-                              {takenCountToday}/{medSchedules.length}
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <Check className="w-[18px] h-[18px] stroke-[2.5]" />
-                            <span className="text-[9.5px] font-extrabold leading-none">
-                              Take
-                            </span>
-                          </>
-                        )}
-                      </motion.button>
-                    </div>
-
-                    {/* Today's Scheduled Doses */}
-                    <div className="space-y-1">
-                      {medSchedules.length === 0 ? (
-                        <div className="px-2.5 py-1.5 rounded-[12px] bg-[#f5f7fb] dark:bg-[#171a24] border border-slate-200/80 dark:border-zinc-800 text-[11.5px] text-slate-500 dark:text-zinc-400 flex items-center justify-between">
-                          <span>Take as needed</span>
-                          {prnTakenToday > 0 && (
-                            <button
-                              type="button"
-                              onClick={e => {
-                                e.stopPropagation();
-                                unlogDose(med.id, 'PRN', todayStr);
-                              }}
-                              title="Tap to untick last dose"
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/12 hover:bg-emerald-500/22 active:scale-95 text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400 tabular-nums transition-colors cursor-pointer"
-                            >
-                              <Check className="w-3 h-3 stroke-[2.5]" />
-                              <span>{prnTakenToday} logged today</span>
-                            </button>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="space-y-[3px]">
-                          {medSchedules.map((sched, idx) => {
-                            const doseLog = doseLogs.find(
-                              d =>
-                                d.medicationId === med.id &&
-                                d.scheduledTime === sched.time &&
-                                d.loggedAt.startsWith(todayStr)
-                            );
-                            const isTaken = doseLog?.status === 'taken';
-                            const radiusCls = getPetalGroupRadiusClass(
-                              idx,
-                              medSchedules.length,
-                              true
-                            );
-
-                            return (
-                              <div
-                                key={`${sched.time}-${idx}`}
-                                className={`${radiusCls} px-2.5 py-1.5 flex items-center justify-between gap-2 border border-slate-200/80 dark:border-zinc-800/80 transition-colors ${
-                                  isTaken
-                                    ? 'bg-emerald-50/75 dark:bg-emerald-950/25'
-                                    : 'bg-[#f5f7fb] dark:bg-[#171a24]'
-                                }`}
-                              >
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  <Clock
-                                    className={`w-3 h-3 shrink-0 ${
-                                      isTaken ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-500'
-                                    }`}
-                                  />
-                                  <span className="font-mono font-bold text-[11.5px] text-slate-800 dark:text-zinc-100 tabular-nums">
-                                    {sched.time}
-                                  </span>
-                                  <span className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
-                                    {sched.label}
-                                  </span>
-                                </div>
-
-                                {isTaken ? (
-                                  <button
-                                    type="button"
-                                    onClick={e => {
-                                      e.stopPropagation();
-                                      unlogDose(med.id, sched.time, todayStr);
-                                    }}
-                                    title="Tap to untick dose"
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/12 hover:bg-emerald-500/22 active:scale-95 text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400 transition-colors cursor-pointer shrink-0"
-                                  >
-                                    <Check className="w-3 h-3 stroke-[2.5]" />
-                                    <span>Taken</span>
-                                  </button>
-                                ) : medSchedules.length > 1 ? (
-                                  <button
-                                    type="button"
-                                    onClick={e => {
-                                      e.stopPropagation();
-                                      attemptTakeDose(med, sched.time);
-                                    }}
-                                    className="px-2.5 py-0.5 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-[10.5px] transition-colors cursor-pointer shrink-0"
-                                  >
-                                    Take
-                                  </button>
-                                ) : (
-                                  <span className="text-[10.5px] font-semibold text-slate-400 dark:text-zinc-500 shrink-0">
-                                    {isDueToday ? 'Pending' : 'Off today'}
-                                  </span>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {pendingSpacingConfirm && pendingSpacingConfirm.medId === med.id && (
-                        <div
-                          onClick={e => e.stopPropagation()}
-                          className="p-2.5 rounded-[12px] bg-amber-50 dark:bg-amber-950/50 border border-amber-300/80 dark:border-amber-700/60 space-y-2"
-                        >
-                          <div className="flex items-start gap-2 text-[11px] font-semibold text-amber-900 dark:text-amber-200">
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                            <span>
-                              Last taken {formatMinutesCompact(pendingSpacingConfirm.elapsedMinutes)} ago (min gap {formatMinutesCompact(pendingSpacingConfirm.requiredGapMinutes)}). Log anyway?
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={e => {
-                                e.stopPropagation();
-                                logDose(pendingSpacingConfirm.medId, pendingSpacingConfirm.scheduledTime, 'taken');
-                                setPendingSpacingConfirm(null);
-                              }}
-                              className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
-                            >
-                              Log Anyway
-                            </button>
-                            <button
-                              type="button"
-                              onClick={e => {
-                                e.stopPropagation();
-                                setPendingSpacingConfirm(null);
-                              }}
-                              className="min-h-[44px] px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-amber-200 dark:border-zinc-700 text-xs font-bold text-slate-700 dark:text-zinc-200 cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Course Duration Block OR Compact Tonal Stock & Supply Block */}
-                  {med.endDate ? (() => {
-                    const startMs = new Date(`${med.startDate || todayStr}T00:00:00`).getTime();
-                    const endMs = new Date(`${med.endDate}T23:59:59`).getTime();
-                    const nowMs = Date.now();
-                    const totalCourseDays = Math.max(1, Math.ceil((endMs - startMs) / 86400000));
-                    const daysLeft = Math.max(0, Math.ceil((endMs - nowMs) / 86400000));
-                    const coursePct = Math.min(100, Math.max(5, Math.round(((totalCourseDays - daysLeft) / totalCourseDays) * 100)));
-                    return (
-                      <div
-                        data-m3-tonal-card="true"
-                        data-tonal-tone="subcard"
-                        className="px-2.5 py-1.5 rounded-[12px] space-y-1"
-                      >
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-bold text-violet-700 dark:text-violet-300">
-                            Course Deadline
-                          </span>
-                          <span className="font-bold tabular-nums text-slate-700 dark:text-zinc-200">
-                            Ends {med.endDate} · {daysLeft}d left
-                          </span>
-                        </div>
-                        <div className="w-full bg-slate-200/90 dark:bg-zinc-800 rounded-full h-1.5 overflow-hidden">
-                          <div
-                            className="h-full rounded-full transition-[width] duration-300"
-                            style={{
-                              width: `${coursePct}%`,
-                              backgroundColor: accent,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })() : (
-                    <div
-                      data-m3-tonal-card="true"
-                      data-tonal-tone="subcard"
-                      className="px-2.5 py-1.5 rounded-[12px] space-y-1"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="font-bold text-slate-700 dark:text-zinc-200">
-                            Supply
-                          </span>
-                          {isEmptyStock ? (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded-full text-[9.5px] font-bold bg-rose-500/12 text-rose-600 dark:text-rose-400 border border-rose-500/25 shrink-0">
-                              <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                              Empty
-                            </span>
-                          ) : isLowStock ? (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded-full text-[9.5px] font-bold bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/25 shrink-0">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                              Low ≤{med.refillThreshold}
-                            </span>
-                          ) : null}
-                        </div>
-                        <span
-                          className={`font-bold tabular-nums shrink-0 ${
-                            isEmptyStock
-                              ? 'text-rose-600 dark:text-rose-400'
-                              : isLowStock
-                              ? 'text-amber-600 dark:text-amber-400'
-                              : 'text-slate-700 dark:text-zinc-200'
-                          }`}
-                        >
-                          {med.remainingPills}/{med.totalPills} pills · ~{stats.daysRemaining}d left
-                        </span>
-                      </div>
-
-                      <div className="w-full bg-slate-200/90 dark:bg-zinc-800 rounded-full h-1.5 overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-[width] duration-300"
-                          style={{
-                            width: `${stockPct}%`,
-                            backgroundColor: isEmptyStock ? '#ef4444' : isLowStock ? '#f59e0b' : accent,
-                          }}
-                        />
-                      </div>
-
-                      {isLowStock && (
-                        <div className="pt-1 border-t border-slate-200/70 dark:border-zinc-800/80 flex items-center justify-between gap-2">
-                          <span
-                            className={`text-[10.5px] font-semibold truncate ${
-                              isEmptyStock
-                                ? 'text-rose-600 dark:text-rose-400'
-                                : 'text-amber-700 dark:text-amber-300'
-                            }`}
-                          >
-                            {isEmptyStock
-                              ? 'Out of stock — Refill now'
-                              : `Reorder by ${stats.recommendedRefillDateStr}`}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={e => {
-                              e.stopPropagation();
-                              handleSendRefillReminder(med);
-                            }}
-                            className={`px-2 py-0.5 rounded-full font-bold text-[10px] transition-colors cursor-pointer shrink-0 flex items-center gap-1 whitespace-nowrap border ${
-                              isEmptyStock
-                                ? 'bg-rose-500/12 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border-rose-500/25'
-                                : 'bg-amber-500/12 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/25'
-                            }`}
-                            title="Send notification reminder to refill"
-                          >
-                            <Bell className="w-2.5 h-2.5" />
-                            <span>Remind</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            };
+            const renderMedCard = (med: Medication, medIdx: number, colTotal: number) => (
+              <MedicationCardItem
+                key={med.id}
+                med={med}
+                medIdx={medIdx}
+                colTotal={colTotal}
+                todayStr={todayStr}
+                summary={summaryByMedId[med.id]}
+                pendingSpacingConfirm={pendingSpacingConfirm && pendingSpacingConfirm.medId === med.id ? pendingSpacingConfirm : null}
+                rowPerfClass={activeMedications.length > 150 ? 'cv-list-card' : ''}
+                onSelectDetail={setSelectedMedDetail}
+                onAttemptTakeDose={attemptTakeDose}
+                onUnlogDose={unlogDose}
+                onConfirmSpacingLogAnyway={handleConfirmSpacingLogAnyway}
+                onCancelSpacingConfirm={handleCancelSpacingConfirm}
+                onSendRefillReminder={handleSendRefillReminder}
+              />
+            );
 
             if (isDesktopMd && activeMedications.length > 1) {
               const [leftMeds, rightMeds] = distributeIntoTwoColumns(activeMedications);
@@ -962,7 +706,7 @@ export const MedicationManager: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/80">
                 {activeMedications.map(med => {
-                  const stats = getMedConsumptionStats(med, doseLogs);
+                  const stats = summaryByMedId[med.id]?.stats || getMedConsumptionStats(med, doseLogs);
                   return (
                     <tr
                       key={med.id}
@@ -1409,4 +1153,4 @@ export const MedicationManager: React.FC = () => {
       />
     </div>
   );
-};
+});

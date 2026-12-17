@@ -1,11 +1,15 @@
 import React from 'react';
 import { Target, ArrowRight, CheckCircle2, Check } from 'lucide-react';
-import { useApp } from '../../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
 import { PetalShapeBadge, getPetalGroupRadiusClass } from '../../common/PetalExpressive';
 import { InlineTagMeta } from '../../common/TagVisuals';
 
-export const ActiveGoalsWidget: React.FC = () => {
-  const { goals, tasks, habits = [], tags = [], toggleTask, toggleHabitDay, setActiveTab } = useApp();
+export const ActiveGoalsWidget: React.FC = React.memo(() => {
+  const { goals, tasks, habits = [], tags = [] } = useAppSelector(
+    s => ({ goals: s.goals, tasks: s.tasks, habits: s.habits, tags: s.tags }),
+    shallowEqual
+  );
+  const { toggleTask, toggleHabitDay, setActiveTab } = useAppActions();
 
   const activeGoals = goals.filter(g => !g.archived && g.status !== 'completed');
   const todayStr = new Date().toISOString().split('T')[0];
@@ -210,4 +214,4 @@ export const ActiveGoalsWidget: React.FC = () => {
       </div>
     </div>
   );
-};
+});

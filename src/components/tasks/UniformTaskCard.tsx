@@ -15,7 +15,7 @@ import {
   Bell,
   Repeat,
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
 import { TaskItem, DEFAULT_TASK_CATEGORIES } from '../../types';
 import { getQuadrantLabel, getSingleTaskDateReminder } from '../../utils/taskSorter';
 import { formatOSDate, formatLocalDate } from '../../utils/date';
@@ -80,7 +80,12 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
   className = '',
   isCompact = false,
 }) => {
-  const { pomodoro, startPomodoro, pausePomodoro, stopPomodoro, pushNotification } = useApp();
+  const activeTaskPomodoro = useAppSelector(
+    s => (s.pomodoro.taskId === task.id ? s.pomodoro : null),
+    shallowEqual
+  );
+  const pomodoro = activeTaskPomodoro ?? { taskId: null, timeRemaining: 0, isRunning: false, mode: 'work' as const, initialDuration: 1500 };
+  const { startPomodoro, pausePomodoro, stopPomodoro, pushNotification } = useAppActions();
   const [isAnimating, setIsAnimating] = useState(false);
   const [isFading, setIsFading] = useState(false);
   const [isSuccessScale, setIsSuccessScale] = useState(false);

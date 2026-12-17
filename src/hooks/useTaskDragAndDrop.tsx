@@ -527,6 +527,54 @@ export function useTaskDragAndDrop({
     onDrop: (e: React.DragEvent) => handleDropOnGoal(e, goalId),
   }), [dragOverGoalId, handleDropOnGoal]);
 
+  const dragFnsRef = useRef({
+    handleDragStart,
+    resetDragState,
+    handleDragOverTask,
+    handleDragLeaveTask,
+    handleDropOnTask,
+  });
+  dragFnsRef.current = {
+    handleDragStart,
+    resetDragState,
+    handleDragOverTask,
+    handleDragLeaveTask,
+    handleDropOnTask,
+  };
+
+  const rowDragHandlers = React.useMemo(
+    () => ({
+      onDragStart: (e: React.DragEvent<HTMLElement>) => {
+        const taskId = e.currentTarget.dataset.taskId;
+        if (taskId) {
+          dragFnsRef.current.handleDragStart(e, taskId, e.currentTarget.dataset.taskTitle);
+        }
+      },
+      onDragEnd: () => {
+        dragFnsRef.current.resetDragState();
+      },
+      onDragOver: (e: React.DragEvent<HTMLElement>) => {
+        const taskId = e.currentTarget.dataset.taskId;
+        if (taskId) {
+          dragFnsRef.current.handleDragOverTask(e, taskId);
+        }
+      },
+      onDragLeave: (e: React.DragEvent<HTMLElement>) => {
+        const taskId = e.currentTarget.dataset.taskId;
+        if (taskId) {
+          dragFnsRef.current.handleDragLeaveTask(e, taskId);
+        }
+      },
+      onDrop: (e: React.DragEvent<HTMLElement>) => {
+        const taskId = e.currentTarget.dataset.taskId;
+        if (taskId) {
+          dragFnsRef.current.handleDropOnTask(e, taskId);
+        }
+      },
+    }),
+    []
+  );
+
   return {
     draggedTaskId,
     dragOverTaskId,
@@ -542,6 +590,7 @@ export function useTaskDragAndDrop({
     wasDraggingRef,
     resetDragState,
     getTaskItemProps,
+    rowDragHandlers,
     getGripHandleProps,
     getStageDropProps,
     getQuadrantDropProps,

@@ -16,7 +16,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { CURATED_QUOTES, QuoteItem } from '../../data/quotes';
-import { useApp } from '../../context/AppContext';
+import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
 import { formatQuoteForShare } from '../../utils/quoteText';
 import {
   UnifiedFormModal,
@@ -27,18 +27,29 @@ interface QuoteBannerProps {
   className?: string;
 }
 
-export const QuoteBanner: React.FC<QuoteBannerProps> = ({ className = '' }) => {
+export const QuoteBanner: React.FC<QuoteBannerProps> = React.memo(({ className = '' }) => {
   const {
     quotes,
     activeTab,
+    favoriteQuoteIds,
+    quoteCategories,
+  } = useAppSelector(
+    s => ({
+      quotes: s.quotes,
+      activeTab: s.activeTab,
+      favoriteQuoteIds: s.favoriteQuoteIds,
+      quoteCategories: s.quoteCategories,
+    }),
+    shallowEqual
+  );
+  const {
     setActiveTab,
     toggleFavoriteQuote,
     isQuoteFavorited,
     updateQuote,
-    quoteCategories,
     getCategoryForQuote,
     soundEngine,
-  } = useApp();
+  } = useAppActions();
   const allQuotes = quotes && quotes.length > 0 ? quotes : CURATED_QUOTES;
 
   const [quoteOffset, setQuoteOffset] = useState(() => {
@@ -514,4 +525,4 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = ({ className = '' }) => {
       </UnifiedFormModal>
     </>
   );
-};
+});

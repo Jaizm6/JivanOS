@@ -20,7 +20,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { Bill, BillCategory, BillRecurring, ReminderType, NotificationDisplayStyle } from '../../types';
-import { useApp } from '../../context/AppContext';
+import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
 import {
   UnifiedFormModal,
   UnifiedSubModal,
@@ -110,7 +110,7 @@ export interface BillFormModalProps {
   initialDueDate?: string;
 }
 
-export const BillFormModal: React.FC<BillFormModalProps> = ({
+export const BillFormModal: React.FC<BillFormModalProps> = React.memo(({
   isOpen,
   onClose,
   editingBill = null,
@@ -119,7 +119,11 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
   initialCategory = 'credit_card',
   initialDueDate,
 }) => {
-  const { addBill, updateBill, deleteBill, theme, currencySymbol, soundEngine } = useApp();
+  const { theme, currencySymbol } = useAppSelector(
+    s => ({ theme: s.theme, currencySymbol: s.currencySymbol }),
+    shallowEqual
+  );
+  const { addBill, updateBill, deleteBill, soundEngine } = useAppActions();
   const isDarkMode = theme === 'dark';
 
   const [title, setTitle] = useState('');
@@ -797,4 +801,4 @@ export const BillFormModal: React.FC<BillFormModalProps> = ({
       </UnifiedSubModal>
     </>
   );
-};
+});

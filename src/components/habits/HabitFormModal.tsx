@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Habit } from '../../types';
 import { HabitForm } from './HabitForm';
-import { useApp } from '../../context/AppContext';
+import { useAppActions } from '../../context/AppContext';
 import {
   FORM_EASE,
   FORM_SPRING,
@@ -30,7 +30,7 @@ export interface HabitFormModalProps {
   onCreatedHabit?: (habit: Habit) => void;
 }
 
-export const HabitFormModal: React.FC<HabitFormModalProps> = ({
+export const HabitFormModal: React.FC<HabitFormModalProps> = React.memo(({
   isOpen,
   onClose,
   habitToEdit = null,
@@ -45,7 +45,7 @@ export const HabitFormModal: React.FC<HabitFormModalProps> = ({
   zIndexClass = 'z-[200]',
   onCreatedHabit,
 }) => {
-  const { addHabit, updateHabit, deleteHabit } = useApp();
+  const { addHabit, updateHabit, deleteHabit } = useAppActions();
   const resolvedHabit = habitToEdit || editingHabit;
 
   useModalScrollLock(isOpen);
@@ -148,4 +148,4 @@ export const HabitFormModal: React.FC<HabitFormModalProps> = ({
     </AnimatePresence>,
     document.body
   );
-};
+});

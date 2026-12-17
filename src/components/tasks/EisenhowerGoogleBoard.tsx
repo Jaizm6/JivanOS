@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
 import {
   Plus,
   Check,
@@ -208,7 +208,263 @@ const formatTickTickMatrixDate = (
   }
 };
 
-export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = ({
+interface EisenhowerTaskCardProps {
+  task: TaskItem;
+  quadBadgeBg: string;
+  quadBorderColor: string;
+  prevQ: EisenhowerQuadrant | null;
+  nextQ: EisenhowerQuadrant | null;
+  todayStr: string;
+  isGridCompact: boolean;
+  isFocused: boolean;
+  isBeingDragged: boolean;
+  isDropTargetItem: boolean;
+  dropPosition: 'before' | 'after' | null;
+  isCompleting: boolean;
+  isFading: boolean;
+  celebrationActiveKey: number | null;
+  wasDraggingRef: React.MutableRefObject<boolean>;
+  rowDragHandlers: DragAndDropContextType['rowDragHandlers'];
+  onToggleWithAnim: (task: TaskItem) => void;
+  onOpenDetailTask: (task: TaskItem) => void;
+  onUpdateTaskQuadrant: (taskId: string, quadrant: EisenhowerQuadrant) => void;
+}
+
+const EisenhowerTaskCard: React.FC<EisenhowerTaskCardProps> = React.memo(({
+  task,
+  quadBadgeBg,
+  quadBorderColor,
+  prevQ,
+  nextQ,
+  todayStr,
+  isGridCompact,
+  isFocused,
+  isBeingDragged,
+  isDropTargetItem,
+  dropPosition,
+  isCompleting,
+  isFading,
+  celebrationActiveKey,
+  wasDraggingRef,
+  rowDragHandlers,
+  onToggleWithAnim,
+  onOpenDetailTask,
+  onUpdateTaskQuadrant,
+}) => {
+  const dateInfo = formatTickTickMatrixDate(task, todayStr);
+  const taskSubtasks = (Array.isArray(task.subtasks) && task.subtasks.length > 0)
+    ? task.subtasks
+    : (Array.isArray(task.checklist) && task.checklist.length > 0)
+    ? task.checklist
+    : [];
+  const hasSubtasks = taskSubtasks.length > 0;
+  const completedSubs = taskSubtasks.filter(s => s.completed).length;
+  const allSubsDone = hasSubtasks && completedSubs === taskSubtasks.length;
+  const hasAlarmSet = Boolean(
+    task.dueTime ||
+      (task.alerts && task.alerts.length > 0) ||
+      (task.reminderType && task.reminderType !== 'none') ||
+      (task.dateSchedules &&
+        task.dateSchedules.some(ds => ds.dueTime || (ds.alerts && ds.alerts.length > 0)))
+  );
+  const hasRepeatSet = Boolean(
+    (task.recurring && task.recurring !== 'none') ||
+      (task.repeatType && task.repeatType !== 'none')
+  );
+  const hasBottomMetaLine = Boolean(dateInfo || hasAlarmSet || hasRepeatSet || hasSubtasks);
+  const isVisuallyDone = task.completed || isCompleting;
+
+  return (
+    <div
+      id={`task-${task.id}`}
+      data-task-id={task.id}
+      data-task-title={task.title}
+      draggable={true}
+      {...rowDragHandlers}
+      onClick={() => {
+        if (wasDraggingRef.current) return;
+        onOpenDetailTask(task);
+      }}
+      className={`group relative flex items-center gap-2.5 py-1 rounded-md hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-[transform,opacity,background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer select-none ${
+        isFading ? 'opacity-0 translate-x-4 pointer-events-none' : ''
+      } ${
+        isBeingDragged ? 'opacity-40 scale-[0.98]' : ''
+      } ${
+        isCompleting
+          ? 'bg-emerald-50/70 dark:bg-emerald-950/25'
+          : task.completed
+          ? 'opacity-55'
+          : ''
+      } ${
+        isDropTargetItem
+          ? dropPosition === 'before'
+            ? 'border-t-2 border-indigo-500 bg-indigo-50/20 dark:bg-indigo-950/20'
+            : 'border-b-2 border-indigo-500 bg-indigo-50/20 dark:bg-indigo-950/20'
+          : ''
+      }`}
+    >
+      {/* Generous 44px tap target centered on thumb-friendly Quadrant Checkbox */}
+      <div
+        className={`relative flex items-center justify-center shrink-0 ${
+          isGridCompact ? 'w-[22px] h-[22px]' : 'w-[25px] h-[25px]'
+        }`}
+      >
+        {celebrationActiveKey !== null && (
+          <CheckmarkCelebration
+            activeKey={celebrationActiveKey}
+            badgeText="Done✅"
+            ringColor="border-emerald-500"
+            align="left"
+          />
+        )}
+        <button
+          type="button"
+          onPointerDown={e => e.stopPropagation()}
+          onMouseDown={e => e.stopPropagation()}
+          onTouchStart={e => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleWithAnim(task);
+          }}
+          className="absolute -inset-2.5 flex items-center justify-center rounded-full cursor-pointer touch-manipulation z-10 hover:bg-slate-100/70 dark:hover:bg-zinc-800/60 active:scale-90 transition"
+          title={isVisuallyDone ? 'Completed' : 'Mark complete'}
+          aria-label={isVisuallyDone ? 'Mark incomplete' : 'Mark complete'}
+        >
+          <span
+            className={`${
+              isGridCompact ? 'w-[22px] h-[22px] rounded-[6px]' : 'w-[25px] h-[25px] rounded-[7px]'
+            } flex items-center justify-center shrink-0 transition-[transform,background-color,border-color,color] duration-150 ${
+              isVisuallyDone
+                ? `${quadBadgeBg} border-[2px] ${quadBorderColor} text-white scale-105`
+                : `${quadBorderColor} border-[2px] bg-transparent`
+            }`}
+          >
+            {isVisuallyDone && (
+              <AnimatedCheckIcon
+                className="w-3.5 h-3.5 text-white"
+                strokeWidth={3}
+                animate={isCompleting}
+              />
+            )}
+          </span>
+        </button>
+      </div>
+
+      {/* Line 1: Clean Task Title | Line 2: Separate Bottom Line for Date/Time, Symbols & Subtask Counter (1/3) */}
+      <div className="flex-1 min-w-0">
+        <p
+          className={`text-[13px] leading-[18px] font-sans font-normal break-words antialiased transition-colors ${
+            isFocused ? '' : 'line-clamp-2'
+          } ${
+            isVisuallyDone
+              ? 'line-through text-slate-400 dark:text-zinc-500'
+              : 'text-slate-800 dark:text-zinc-100'
+          }`}
+        >
+          <span>{task.title}</span>
+        </p>
+
+        {hasBottomMetaLine && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] leading-[15px] font-sans">
+            {dateInfo && (
+              <span
+                className={`truncate leading-[15px] ${
+                  task.completed
+                    ? 'text-slate-400 dark:text-slate-500'
+                    : dateInfo.status === 'overdue'
+                    ? 'text-rose-500 dark:text-rose-400 font-medium'
+                    : dateInfo.status === 'today'
+                    ? 'text-indigo-600 dark:text-indigo-400 font-medium'
+                    : 'text-slate-500 dark:text-slate-400 font-normal'
+                }`}
+              >
+                {dateInfo.label}
+              </span>
+            )}
+
+            {(hasAlarmSet || hasRepeatSet) && (
+              <span
+                className={`inline-flex items-center gap-1 h-[15px] shrink-0 ${
+                  task.completed
+                    ? 'text-slate-400 dark:text-slate-500'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {hasAlarmSet && (
+                  <Bell
+                    className={`w-[12px] h-[12px] stroke-[2.2] shrink-0 ${
+                      !task.completed && dateInfo?.status === 'overdue'
+                        ? 'text-rose-500 dark:text-rose-400'
+                        : ''
+                    }`}
+                  />
+                )}
+                {hasRepeatSet && (
+                  <Repeat className="w-[12px] h-[12px] stroke-[2.2] shrink-0" />
+                )}
+              </span>
+            )}
+
+            {hasSubtasks && (
+              <span
+                className={`inline-flex items-center gap-1 h-[15px] leading-[15px] shrink-0 ${
+                  task.completed
+                    ? 'text-slate-400 dark:text-slate-500'
+                    : allSubsDone
+                    ? 'text-emerald-600 dark:text-emerald-400 font-medium'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <SubtaskBranchIcon className="w-[12.5px] h-[12.5px] shrink-0" />
+                <span className="tabular-nums leading-[15px]">{completedSubs}/{taskSubtasks.length}</span>
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Right Side: Locked to 18px first-line height */}
+      <div className="flex items-center gap-0.5 shrink-0 h-[18px]">
+        {hasSubtasks && (
+          <ChevronRight className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 shrink-0" />
+        )}
+
+        {(prevQ || nextQ) && (
+          <div className="hidden sm:group-hover:flex items-center gap-0.5 shrink-0">
+            {prevQ && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onUpdateTaskQuadrant(task.id, prevQ);
+                }}
+                className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 transition"
+                title={`Move to ${prevQ}`}
+              >
+                <ChevronLeft className="w-2.5 h-2.5" />
+              </button>
+            )}
+            {nextQ && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onUpdateTaskQuadrant(task.id, nextQ);
+                }}
+                className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 transition"
+                title={`Move to ${nextQ}`}
+              >
+                <ChevronRight className="w-2.5 h-2.5" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
+
+export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React.memo(({
   tasks,
   onToggleTask,
   onToggleStar,
@@ -240,14 +496,16 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = ({
   const [fadingIds, setFadingIds] = useState<Set<string>>(new Set());
   const [celebratingId, setCelebratingId] = useState<string | null>(null);
   const [celebrationKey, setCelebrationKey] = useState(0);
+  const completingIdsRef = useRef(completingIds);
+  completingIdsRef.current = completingIds;
 
-  const handleToggleWithAnim = (task: TaskItem) => {
+  const handleToggleWithAnim = useCallback((task: TaskItem) => {
     if (task.completed) {
       haptics.toggle();
       onToggleTask(task.id);
       return;
     }
-    if (completingIds.has(task.id)) return;
+    if (completingIdsRef.current.has(task.id)) return;
     try {
       soundEngine.playWaterDripNotification();
       haptics.complete();
@@ -272,7 +530,7 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = ({
       });
       setCelebratingId(prev => (prev === task.id ? null : prev));
     }, 680);
-  };
+  }, [onToggleTask]);
 
   const activeFilter = filter ?? localFilter;
 
@@ -825,223 +1083,30 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = ({
                     <span className="text-[12px] font-normal tracking-tight">No tasks</span>
                   </div>
                 ) : (
-                  quadTasks.map(task => {
-                    const isBeingDragged = dndProps.draggedTaskId === task.id;
-                    const isDropTargetItem = dndProps.dragOverTaskId === task.id;
-                    const nextQ = getNextQuad(quad.id);
-                    const prevQ = getPrevQuad(quad.id);
-                    const dateInfo = formatTickTickMatrixDate(task, todayStr);
-                    const taskSubtasks = (Array.isArray(task.subtasks) && task.subtasks.length > 0)
-                      ? task.subtasks
-                      : (Array.isArray(task.checklist) && task.checklist.length > 0)
-                      ? task.checklist
-                      : [];
-                    const hasSubtasks = taskSubtasks.length > 0;
-                    const completedSubs = taskSubtasks.filter(s => s.completed).length;
-                    const allSubsDone = hasSubtasks && completedSubs === taskSubtasks.length;
-                    const hasAlarmSet = Boolean(
-                      task.dueTime ||
-                        (task.alerts && task.alerts.length > 0) ||
-                        (task.reminderType && task.reminderType !== 'none') ||
-                        (task.dateSchedules &&
-                          task.dateSchedules.some(ds => ds.dueTime || (ds.alerts && ds.alerts.length > 0)))
-                    );
-                    const hasRepeatSet = Boolean(
-                      (task.recurring && task.recurring !== 'none') ||
-                        (task.repeatType && task.repeatType !== 'none')
-                    );
-                    const hasBottomMetaLine = Boolean(dateInfo || hasAlarmSet || hasRepeatSet || hasSubtasks);
-
-                    const isCompleting = completingIds.has(task.id);
-                    const isFading = fadingIds.has(task.id);
-                    const isVisuallyDone = task.completed || isCompleting;
-
-                    return (
-                      <div
-                        key={task.id}
-                        {...dndProps.getTaskItemProps(task.id, task.title)}
-                        onClick={() => {
-                          if (dndProps.wasDraggingRef.current) return;
-                          onOpenDetailTask(task);
-                        }}
-                        className={`group relative flex items-center gap-2.5 py-1 rounded-md hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-[transform,opacity,background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer select-none ${
-                          isFading ? 'opacity-0 translate-x-4 pointer-events-none' : ''
-                        } ${
-                          isBeingDragged ? 'opacity-40 scale-[0.98]' : ''
-                        } ${
-                          isCompleting
-                            ? 'bg-emerald-50/70 dark:bg-emerald-950/25'
-                            : task.completed
-                            ? 'opacity-55'
-                            : ''
-                        } ${
-                          isDropTargetItem
-                            ? dndProps.dropPosition === 'before'
-                              ? 'border-t-2 border-indigo-500 bg-indigo-50/20 dark:bg-indigo-950/20'
-                              : 'border-b-2 border-indigo-500 bg-indigo-50/20 dark:bg-indigo-950/20'
-                            : ''
-                        }`}
-                      >
-                        {/* Generous 44px tap target centered on thumb-friendly Quadrant Checkbox */}
-                        <div
-                          className={`relative flex items-center justify-center shrink-0 ${
-                            layoutMode === 'grid2x2' && !isFocused ? 'w-[22px] h-[22px]' : 'w-[25px] h-[25px]'
-                          }`}
-                        >
-                          {celebratingId === task.id && (
-                            <CheckmarkCelebration
-                              activeKey={celebrationKey}
-                              badgeText="Done✅"
-                              ringColor="border-emerald-500"
-                              align="left"
-                            />
-                          )}
-                          <button
-                            type="button"
-                            onPointerDown={e => e.stopPropagation()}
-                            onMouseDown={e => e.stopPropagation()}
-                            onTouchStart={e => e.stopPropagation()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleToggleWithAnim(task);
-                            }}
-                            className="absolute -inset-2.5 flex items-center justify-center rounded-full cursor-pointer touch-manipulation z-10 hover:bg-slate-100/70 dark:hover:bg-zinc-800/60 active:scale-90 transition"
-                            title={isVisuallyDone ? 'Completed' : 'Mark complete'}
-                            aria-label={isVisuallyDone ? 'Mark incomplete' : 'Mark complete'}
-                          >
-                            <span
-                              className={`${
-                                layoutMode === 'grid2x2' && !isFocused ? 'w-[22px] h-[22px] rounded-[6px]' : 'w-[25px] h-[25px] rounded-[7px]'
-                              } flex items-center justify-center shrink-0 transition-[transform,background-color,border-color,color] duration-150 ${
-                                isVisuallyDone
-                                  ? `${quad.badgeBg} border-[2px] ${quad.borderColor} text-white scale-105`
-                                  : `${quad.borderColor} border-[2px] bg-transparent`
-                              }`}
-                            >
-                              {isVisuallyDone && (
-                                <AnimatedCheckIcon
-                                  className="w-3.5 h-3.5 text-white"
-                                  strokeWidth={3}
-                                  animate={isCompleting}
-                                />
-                              )}
-                            </span>
-                          </button>
-                        </div>
-
-                        {/* Line 1: Clean Task Title | Line 2: Separate Bottom Line for Date/Time, Symbols & Subtask Counter (1/3) */}
-                        <div className="flex-1 min-w-0">
-                          <p
-                            className={`text-[13px] leading-[18px] font-sans font-normal break-words antialiased transition-colors ${
-                              isFocused ? '' : 'line-clamp-2'
-                            } ${
-                              isVisuallyDone
-                                ? 'line-through text-slate-400 dark:text-zinc-500'
-                                : 'text-slate-800 dark:text-zinc-100'
-                            }`}
-                          >
-                            <span>{task.title}</span>
-                          </p>
-
-                          {hasBottomMetaLine && (
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] leading-[15px] font-sans">
-                              {dateInfo && (
-                                <span
-                                  className={`truncate leading-[15px] ${
-                                    task.completed
-                                      ? 'text-slate-400 dark:text-slate-500'
-                                      : dateInfo.status === 'overdue'
-                                      ? 'text-rose-500 dark:text-rose-400 font-medium'
-                                      : dateInfo.status === 'today'
-                                      ? 'text-indigo-600 dark:text-indigo-400 font-medium'
-                                      : 'text-slate-500 dark:text-slate-400 font-normal'
-                                  }`}
-                                >
-                                  {dateInfo.label}
-                                </span>
-                              )}
-
-                              {(hasAlarmSet || hasRepeatSet) && (
-                                <span
-                                  className={`inline-flex items-center gap-1 h-[15px] shrink-0 ${
-                                    task.completed
-                                      ? 'text-slate-400 dark:text-slate-500'
-                                      : 'text-slate-500 dark:text-slate-400'
-                                  }`}
-                                >
-                                  {hasAlarmSet && (
-                                    <Bell
-                                      className={`w-[12px] h-[12px] stroke-[2.2] shrink-0 ${
-                                        !task.completed && dateInfo?.status === 'overdue'
-                                          ? 'text-rose-500 dark:text-rose-400'
-                                          : ''
-                                      }`}
-                                    />
-                                  )}
-                                  {hasRepeatSet && (
-                                    <Repeat className="w-[12px] h-[12px] stroke-[2.2] shrink-0" />
-                                  )}
-                                </span>
-                              )}
-
-                              {hasSubtasks && (
-                                <span
-                                  className={`inline-flex items-center gap-1 h-[15px] leading-[15px] shrink-0 ${
-                                    task.completed
-                                      ? 'text-slate-400 dark:text-slate-500'
-                                      : allSubsDone
-                                      ? 'text-emerald-600 dark:text-emerald-400 font-medium'
-                                      : 'text-slate-500 dark:text-slate-400'
-                                  }`}
-                                >
-                                  <SubtaskBranchIcon className="w-[12.5px] h-[12.5px] shrink-0" />
-                                  <span className="tabular-nums leading-[15px]">{completedSubs}/{taskSubtasks.length}</span>
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Right Side: Locked to 18px first-line height */}
-                        <div className="flex items-center gap-0.5 shrink-0 h-[18px]">
-                          {hasSubtasks && (
-                            <ChevronRight className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 shrink-0" />
-                          )}
-
-                          {(prevQ || nextQ) && (
-                            <div className="hidden sm:group-hover:flex items-center gap-0.5 shrink-0">
-                              {prevQ && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onUpdateTaskQuadrant(task.id, prevQ);
-                                  }}
-                                  className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 transition"
-                                  title={`Move to ${prevQ}`}
-                                >
-                                  <ChevronLeft className="w-2.5 h-2.5" />
-                                </button>
-                              )}
-                              {nextQ && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onUpdateTaskQuadrant(task.id, nextQ);
-                                  }}
-                                  className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 transition"
-                                  title={`Move to ${nextQ}`}
-                                >
-                                  <ChevronRight className="w-2.5 h-2.5" />
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })
+                  quadTasks.map(task => (
+                    <EisenhowerTaskCard
+                      key={task.id}
+                      task={task}
+                      quadBadgeBg={quad.badgeBg}
+                      quadBorderColor={quad.borderColor}
+                      prevQ={getPrevQuad(quad.id)}
+                      nextQ={getNextQuad(quad.id)}
+                      todayStr={todayStr}
+                      isGridCompact={layoutMode === 'grid2x2' && !isFocused}
+                      isFocused={isFocused}
+                      isBeingDragged={dndProps.draggedTaskId === task.id}
+                      isDropTargetItem={dndProps.dragOverTaskId === task.id}
+                      dropPosition={dndProps.dragOverTaskId === task.id ? dndProps.dropPosition : null}
+                      isCompleting={completingIds.has(task.id)}
+                      isFading={fadingIds.has(task.id)}
+                      celebrationActiveKey={celebratingId === task.id ? celebrationKey : null}
+                      wasDraggingRef={dndProps.wasDraggingRef}
+                      rowDragHandlers={dndProps.rowDragHandlers}
+                      onToggleWithAnim={handleToggleWithAnim}
+                      onOpenDetailTask={onOpenDetailTask}
+                      onUpdateTaskQuadrant={onUpdateTaskQuadrant}
+                    />
+                  ))
                 )}
               </div>
             </div>
@@ -1069,6 +1134,6 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = ({
       )}
     </div>
   );
-};
+});
 
 

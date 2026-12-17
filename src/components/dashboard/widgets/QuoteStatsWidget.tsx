@@ -1,10 +1,13 @@
 import React, { useMemo } from 'react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { Quote } from 'lucide-react';
-import { useApp } from '../../../context/AppContext';
+import { useAppSelector, shallowEqual } from '../../../context/AppContext';
 
-export const QuoteStatsWidget: React.FC = () => {
-  const { quotes, favoriteQuoteIds } = useApp();
+export const QuoteStatsWidget: React.FC = React.memo(() => {
+  const { quotes, favoriteQuoteIds } = useAppSelector(
+    s => ({ quotes: s.quotes, favoriteQuoteIds: s.favoriteQuoteIds }),
+    shallowEqual
+  );
 
   const totalQuotes = quotes.length;
   
@@ -59,4 +62,4 @@ export const QuoteStatsWidget: React.FC = () => {
       </div>
     </div>
   );
-};
+});
