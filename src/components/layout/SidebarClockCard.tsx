@@ -65,42 +65,45 @@ export const SidebarClockCard: React.FC = () => {
       aria-label="Live digital and analog clock"
       className="w-full grid grid-cols-[minmax(0,1fr)_1px_auto] items-center gap-x-2 sm:gap-x-2.5 px-2.5 py-1.5 sm:px-3 sm:py-2 overflow-hidden rounded-[22px] bg-gradient-to-br from-white via-white to-[#fbfdff] dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950/95 border border-slate-200/80 dark:border-zinc-800/80 shadow-[0_12px_28px_rgba(15,23,42,0.065),0_2px_6px_rgba(15,23,42,0.03)] dark:shadow-2xs select-none"
     >
-      {/* Left Section: Full-Width Digital Time (HH:MM:SS + Green-Tinted Squircle AM/PM) + Date Row */}
+      {/* Left Section: Full-Width Digital Time (Bold HH:MM + Stacked Seconds / AM-PM) + Date Row */}
       <div className="min-w-0 w-full pr-1" aria-label="Digital time and date">
-        <div className="flex items-center justify-between w-full min-w-0 gap-1 tabular-nums py-1">
+        <div className="flex items-center justify-between w-full min-w-0 gap-1.5 tabular-nums py-0.5">
           <div
-            className="inline-flex items-baseline gap-[1.05px] whitespace-nowrap text-[22px] sm:text-[23px] font-black leading-none tracking-[-0.011em] scale-y-[1.35] scale-x-[1.022] origin-left"
-            aria-label="Hours, minutes, and seconds"
+            data-clock-part="hm"
+            className="flex-1 min-w-0 inline-flex items-baseline justify-start gap-[1.5px] whitespace-nowrap text-[31px] sm:text-[34px] font-black leading-[0.95] tracking-[-0.03em] tabular-nums"
+            aria-label="Hours and minutes"
           >
-            <span className="text-[#c8102e] dark:text-[#ef233c]">
+            <span className="text-[#c8102e] dark:text-[#ef233c] font-black">
               {clock.hours}
             </span>
             <span
               aria-hidden="true"
-              className="text-[17px] sm:text-[18px] text-[#0f172a] dark:text-white font-extrabold -translate-y-[1px]"
+              className="text-[24px] sm:text-[26px] text-[#0f172a] dark:text-white font-black -translate-y-[2px]"
             >
               :
             </span>
-            <span className="text-[#0f172a] dark:text-white">
+            <span className="text-[#0f172a] dark:text-white font-black">
               {clock.minutes}
-            </span>
-            <span
-              aria-hidden="true"
-              className="text-[17px] sm:text-[18px] text-[#16a34a] dark:text-emerald-400 font-extrabold -translate-y-[1px]"
-            >
-              :
-            </span>
-            <span className="text-[#16a34a] dark:text-emerald-400">
-              {clock.seconds}
             </span>
           </div>
 
-          {/* Green-Tinted Squircle AM/PM Badge */}
+          {/* Right-hand stacked slot: Seconds on top, AM/PM directly below */}
           <div
-            className="shrink-0 px-2 h-[27px] sm:h-[28px] inline-flex items-center justify-center rounded-[9px] border border-[#dcefe2] dark:border-emerald-800/60 bg-[#f0fdf4] dark:bg-emerald-950/45 tabular-nums leading-none"
-            aria-label="AM or PM"
+            data-clock-part="side-stack"
+            className="shrink-0 flex flex-col items-center justify-center gap-0.5 px-2 py-1 min-w-[38px] rounded-[9px] border border-[#dcefe2] dark:border-emerald-800/60 bg-[#f0fdf4] dark:bg-emerald-950/45 tabular-nums leading-none"
           >
-            <span className="text-[#0f172a] dark:text-zinc-100 text-[11px] sm:text-[11.5px] font-black tracking-[0.06em]">
+            <span
+              data-clock-part="seconds"
+              aria-label="Seconds"
+              className="text-[#16a34a] dark:text-emerald-400 text-[13px] sm:text-[14px] font-black tracking-[0.02em] leading-none tabular-nums"
+            >
+              {clock.seconds}
+            </span>
+            <span
+              data-clock-part="ampm"
+              aria-label="AM or PM"
+              className="text-[#0f172a] dark:text-zinc-100 text-[9.5px] sm:text-[10px] font-black tracking-[0.08em] leading-none"
+            >
               {clock.ampm}
             </span>
           </div>

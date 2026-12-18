@@ -682,12 +682,6 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              {/* Simulated Animated Waveform & Camera Cutout Dot */}
-              <span className="inline-flex items-end gap-0.5 h-3">
-                <span className="w-0.5 h-2 bg-indigo-400 rounded-full animate-pulse" />
-                <span className="w-0.5 h-3 bg-emerald-400 rounded-full animate-pulse" />
-                <span className="w-0.5 h-1.5 bg-sky-400 rounded-full animate-pulse" />
-              </span>
               <span className="text-[10px] font-mono font-bold text-indigo-300 tabular-nums">
                 {currentAlert.dueTime || elapsedStr}
               </span>
@@ -812,7 +806,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
               <button
                 type="button"
                 onClick={() => handleSkip(currentAlert)}
-                className="py-2 px-3 rounded-full bg-white/[0.09] hover:bg-white/[0.15] active:scale-[0.98] text-zinc-200 font-bold text-[12.5px] flex items-center justify-center gap-1.5 transition cursor-pointer"
+                className="min-h-[48px] py-2 px-3 rounded-full bg-white/[0.09] hover:bg-white/[0.15] active:scale-[0.98] text-zinc-200 font-bold text-[12.5px] flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
                 <SkipForward className="w-3.5 h-3.5 text-zinc-400" />
                 <span>{catActions.skipLabel}</span>
@@ -821,7 +815,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
               <button
                 type="button"
                 onClick={() => handleMarkAsDone(currentAlert)}
-                className="py-2 px-3 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white font-bold text-[12.5px] flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/30 transition cursor-pointer"
+                className="min-h-[48px] py-2 px-3 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white font-bold text-[12.5px] flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/30 transition cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5 stroke-[2.6]" />
                 <span>{catActions.primaryLabel}</span>
@@ -1077,7 +1071,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
             <button
               type="button"
               onClick={() => handleSkip(currentAlert)}
-              className="py-3 px-4 rounded-[14px] bg-[#2c2c2e] hover:bg-[#363638] active:scale-[0.98] text-[#d1d1d6] font-semibold text-[14.5px] flex items-center justify-center gap-1.5 transition cursor-pointer"
+              className="min-h-[48px] py-3 px-4 rounded-[14px] bg-[#2c2c2e] hover:bg-[#363638] active:scale-[0.98] text-[#d1d1d6] font-semibold text-[14.5px] flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <SkipForward className="w-4 h-4 text-[#a1a1aa]" />
               <span>{catActions.skipLabel}</span>
@@ -1086,7 +1080,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
             <button
               type="button"
               onClick={() => handleMarkAsDone(currentAlert)}
-              className="py-3 px-4 rounded-[14px] bg-[#2c2c2e] hover:bg-[#363638] active:scale-[0.98] text-[#4c8df6] font-semibold text-[14.5px] flex items-center justify-center gap-1.5 transition cursor-pointer"
+              className="min-h-[48px] py-3 px-4 rounded-[14px] bg-[#2c2c2e] hover:bg-[#363638] active:scale-[0.98] text-[#4c8df6] font-semibold text-[14.5px] flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <Check className="w-4 h-4 stroke-[2.6]" />
               <span>{catActions.primaryLabel}</span>
@@ -1236,7 +1230,6 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
                   {activeBadgeLabel}
                 </span>
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[8.5px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-ping" />
                   {elapsedStr}
                 </span>
               </div>
@@ -1321,13 +1314,6 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
                     <span className="text-[9px] font-bold uppercase tracking-widest text-indigo-300">
                       {isAlarmAlert ? 'Active Alarm • PiP Monitor' : 'Scheduled Reminder • PiP'}
                     </span>
-                    {isAlarmAlert && !isMuted && (
-                      <span className="inline-flex items-end gap-0.5 h-2.5 px-1">
-                        <span className="w-0.5 h-2 bg-emerald-400 rounded-full animate-pulse" />
-                        <span className="w-0.5 h-2.5 bg-indigo-400 rounded-full animate-pulse" />
-                        <span className="w-0.5 h-1.5 bg-rose-400 rounded-full animate-pulse" />
-                      </span>
-                    )}
                   </div>
                   <h3 className="text-sm sm:text-[15px] font-extrabold text-white leading-snug">
                     {currentAlert.title}
@@ -1369,7 +1355,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
                   <button
                     type="button"
                     onClick={() => handleSkip(currentAlert)}
-                    className="py-2.5 px-3 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/10 active:scale-[0.98] text-zinc-200 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1 transition cursor-pointer"
+                    className="min-h-[48px] py-2.5 px-3 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/10 active:scale-[0.98] text-zinc-200 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1 transition cursor-pointer"
                   >
                     <SkipForward className="w-3.5 h-3.5" />
                     <span>{catActions.skipLabel}</span>
@@ -1377,7 +1363,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
                   <button
                     type="button"
                     onClick={() => handleMarkAsDone(currentAlert)}
-                    className="py-2.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-zinc-950 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/20 transition cursor-pointer"
+                    className="min-h-[48px] py-2.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-zinc-950 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/20 transition cursor-pointer"
                   >
                     <Check className="w-4 h-4 stroke-[3]" />
                     <span>{catActions.primaryLabel}</span>
@@ -1446,7 +1432,6 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
                       <Quote className="w-3.5 h-3.5" />
                     </span>
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 uppercase tracking-wider shrink-0">
-                      <span className="w-1 h-1 rounded-full bg-amber-500 animate-ping" />
                       Daily Wisdom
                     </span>
                   </div>
@@ -1554,16 +1539,16 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
                   <button
                     type="button"
                     onClick={() => handleMarkAsDone(alert)}
-                    className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-[10.5px] uppercase tracking-wider transition shadow-2xs cursor-pointer"
+                    className="min-h-[48px] flex-1 flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-[11px] uppercase tracking-wider transition shadow-2xs cursor-pointer"
                   >
-                    <Check className="w-3 h-3 stroke-[2.5]" />
+                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                     <span>{catActions.primaryLabel}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleSkip(alert)}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[10.5px] uppercase tracking-wider transition cursor-pointer"
+                    className="min-h-[48px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[11px] uppercase tracking-wider transition cursor-pointer"
                   >
                     {catActions.skipLabel}
                   </button>

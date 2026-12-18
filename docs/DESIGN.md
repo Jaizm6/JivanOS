@@ -52,3 +52,25 @@
   - Disables ambient shader canvas (`AmbientShaderCanvas`), particle bursts (`GlobalMojsBurstOverlay`, `triggerMojsBurst`), decorative animations, and expensive backdrop blurs (`src/index.css`).
   - Forces `MotionConfig reducedMotion="always"` and instant `CountUp` / zero-delay transitions.
 - **Control Location**: Top card of **Settings → Appearance** (`AppearanceSettingsSection.tsx`).
+
+---
+
+## 4. Mixed Design Foundation Tokens & Primitives (`src/index.css`, `src/ui/`)
+
+### CSS Custom Properties (Light / Dark Slate / AMOLED)
+- Surfaces & inks: `--ui-surface`, `--ui-surface-2`, `--ui-ink`, `--ui-muted`, `--ui-brand` (delegates to `--primary-accent` so user accent palettes continue overriding `brand`).
+- Cozy stitched accents: `--ui-cream`, `--ui-dusty-pink`, `--ui-sage`, `--ui-butter`, `--ui-lavender`, `--ui-peach`.
+- Stitch & texture: `--ui-stitch-border`, `--ui-stitch-border-strong`, `--ui-divider-dash`, `--ui-paper-tint` (plain CSS dot gradient, zero images, zero heavy blur).
+- Radius scale: `--ui-radius-sm` (`12px`), `--ui-radius-md` (`16px`), `--ui-radius-lg` (`24px`), `--ui-radius-pill` (`9999px`).
+- Spacing scale: `--ui-space-1` (`4px`) through `--ui-space-6` (`24px`).
+- Type scale: `--ui-font-display` (system rounded stack, no network fonts), `--ui-text-hero`, `--ui-text-title`, `--ui-text-body`, `--ui-text-label`.
+
+### Primitives (`src/ui/`)
+- `StitchChip` — soft pill chip with dashed border & paper tint in Funky mode, plain in Minimal.
+- `StitchButton` — `primary` / `secondary`, 48 px minimum height, subtle inner/outer stitch in Funky mode.
+- `HeroNumber` — label, chunky rounded `CountUp` number, optional sublabel.
+- `DashedDivider` — horizontal dashed stitch divider in Funky mode, solid rule in Minimal.
+- `ScallopBackButton` — inline-SVG scalloped circular back button (`48×48px` target, no images); plain rounded button in Minimal.
+- `BottomActionBar` — safe-area aware sticky/fixed action bar (`env(safe-area-inset-bottom)`).
+- `PriorityChip` — restrained `high` / `medium` / `low` / `none` dot + word indicator.
+- `SoftCard` — rounded (`24px`) tonal container with soft accent options (`default`, `cream`, `pink`, `sage`, `butter`, `lavender`, `peach`), dashed stitch + subtle paper tint in Funky mode.

@@ -2022,3 +2022,261 @@ html[data-ui-mode="minimal"] [data-drawer-sidebar="true"] {
   -webkit-backdrop-filter: none !important;
 }
 
+/* ==========================================================================
+   PART 7: MIXED DESIGN FOUNDATION TOKENS & STITCHED PRIMITIVES
+   Blends JivanOS lavender/indigo glass identity with cozy stitched accents.
+   Plain CSS only — zero network fonts, zero images, zero heavy blur.
+   User theme/accent selection keeps overriding --ui-brand via --primary-accent.
+   ========================================================================== */
+:root {
+  /* Semantic surfaces & inks (Light) */
+  --ui-surface: #ffffff;
+  --ui-surface-2: #f4f1fa;
+  --ui-ink: #181826;
+  --ui-muted: #5c5e75;
+  --ui-brand: var(--primary-accent, #4f46e5);
+  --ui-brand-hover: var(--primary-accent-hover, #4338ca);
+  --ui-brand-light: var(--primary-accent-light, #818cf8);
+  --ui-brand-subtle: var(--primary-accent-subtle, #eef2ff);
+  --ui-brand-rgb: var(--primary-accent-rgb, 79, 70, 229);
+
+  /* Cozy stitched soft accents (Light) */
+  --ui-cream: #fdf7ef;
+  --ui-dusty-pink: #f8dfe6;
+  --ui-sage: #dcefe3;
+  --ui-butter: #fcf2cf;
+  --ui-lavender: #eae6fa;
+  --ui-peach: #fce6da;
+
+  /* Stitch & subtle paper tint */
+  --ui-stitch-border: rgba(99, 102, 241, 0.28);
+  --ui-stitch-border-strong: rgba(79, 70, 229, 0.44);
+  --ui-divider-dash: rgba(100, 116, 139, 0.34);
+  --ui-paper-tint: radial-gradient(rgba(99, 102, 241, 0.045) 0.75px, transparent 0.75px);
+
+  /* Radius scale */
+  --ui-radius-sm: 12px;
+  --ui-radius-md: 16px;
+  --ui-radius-lg: 24px;
+  --ui-radius-pill: 9999px;
+
+  /* Spacing scale */
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-space-5: 20px;
+  --ui-space-6: 24px;
+
+  /* Type scale (system rounded stack, zero network fonts) */
+  --ui-font-display: ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', 'Quicksand', 'Nunito', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --ui-text-hero: clamp(2.125rem, 6vw, 3rem);
+  --ui-text-title: 1.25rem;
+  --ui-text-body: 0.875rem;
+  --ui-text-label: 0.6875rem;
+}
+
+/* Dark Slate mode (when AMOLED Pure Black is disabled) */
+html.dark[data-amoled="false"],
+[data-theme="dark"][data-amoled="false"] {
+  --ui-surface: #151c2c;
+  --ui-surface-2: #1e263b;
+  --ui-ink: #f4f6fb;
+  --ui-muted: #9aa3b8;
+  --ui-brand: var(--primary-accent-light, #818cf8);
+  --ui-brand-hover: var(--primary-accent, #6366f1);
+  --ui-brand-subtle: var(--primary-accent-subtle-dark, rgba(79, 70, 229, 0.22));
+
+  --ui-cream: #241f1a;
+  --ui-dusty-pink: #2c1d24;
+  --ui-sage: #182921;
+  --ui-butter: #2a2415;
+  --ui-lavender: #221f35;
+  --ui-peach: #2b201b;
+
+  --ui-stitch-border: rgba(165, 180, 252, 0.28);
+  --ui-stitch-border-strong: rgba(165, 180, 252, 0.46);
+  --ui-divider-dash: rgba(148, 163, 184, 0.28);
+  --ui-paper-tint: radial-gradient(rgba(165, 180, 252, 0.05) 0.75px, transparent 0.75px);
+}
+
+/* AMOLED Pure Black mode (default dark mode in JivanOS) */
+html.dark,
+html.dark[data-amoled="true"],
+[data-theme="dark"] {
+  --ui-surface: #0b0c12;
+  --ui-surface-2: #141622;
+  --ui-ink: #f8fafc;
+  --ui-muted: #94a3b8;
+  --ui-brand: var(--primary-accent-light, #818cf8);
+  --ui-brand-hover: var(--primary-accent, #6366f1);
+  --ui-brand-subtle: var(--primary-accent-subtle-dark, rgba(79, 70, 229, 0.22));
+
+  --ui-cream: #171310;
+  --ui-dusty-pink: #1d1217;
+  --ui-sage: #0f1b15;
+  --ui-butter: #1b170d;
+  --ui-lavender: #161426;
+  --ui-peach: #1c1410;
+
+  --ui-stitch-border: rgba(165, 180, 252, 0.24);
+  --ui-stitch-border-strong: rgba(165, 180, 252, 0.42);
+  --ui-divider-dash: rgba(148, 163, 184, 0.24);
+  --ui-paper-tint: radial-gradient(rgba(165, 180, 252, 0.04) 0.75px, transparent 0.75px);
+}
+
+/* Shared Part 7 primitive utilities */
+.ui-hero-display {
+  font-family: var(--ui-font-display);
+  font-size: var(--ui-text-hero);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-soft-card {
+  background-color: var(--ui-surface);
+  color: var(--ui-ink);
+  border-radius: var(--ui-radius-lg);
+  border: 1.5px solid var(--ui-stitch-border);
+}
+
+html:not([data-ui-mode="minimal"]) .ui-soft-card--funky {
+  border-style: dashed;
+  background-image: var(--ui-paper-tint);
+  background-size: 10px 10px;
+}
+
+html[data-ui-mode="minimal"] .ui-soft-card,
+.ui-soft-card--minimal {
+  border-style: solid;
+  border-width: 1px;
+  border-color: var(--ui-divider-dash);
+  background-image: none;
+  box-shadow: none;
+}
+
+.ui-stitch-chip {
+  border-radius: var(--ui-radius-pill);
+  border: 1.5px solid var(--ui-stitch-border);
+  background-color: var(--ui-surface);
+  color: var(--ui-ink);
+}
+
+html:not([data-ui-mode="minimal"]) .ui-stitch-chip--funky {
+  border-style: dashed;
+  background-image: var(--ui-paper-tint);
+  background-size: 8px 8px;
+}
+
+.ui-stitch-chip--active {
+  background-color: var(--ui-brand);
+  border-color: var(--ui-brand);
+  color: #ffffff;
+  border-style: solid;
+  background-image: none;
+}
+
+html.dark .ui-stitch-chip--active {
+  color: #0b0c12;
+}
+
+html[data-ui-mode="minimal"] .ui-stitch-chip,
+.ui-stitch-chip--minimal {
+  border-style: solid;
+  border-width: 1px;
+  background-image: none;
+}
+
+.ui-stitch-btn {
+  min-height: 48px;
+  border-radius: var(--ui-radius-pill);
+  font-weight: 700;
+  transition: transform 80ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.ui-stitch-btn--primary {
+  background-color: var(--ui-brand);
+  color: #ffffff;
+  border: 1.5px solid transparent;
+}
+
+html.dark .ui-stitch-btn--primary {
+  color: #0b0c12;
+}
+
+.ui-stitch-btn--primary:hover:not(:disabled) {
+  background-color: var(--ui-brand-hover);
+}
+
+html:not([data-ui-mode="minimal"]) .ui-stitch-btn--primary.ui-stitch-btn--funky {
+  outline: 1.5px dashed rgba(255, 255, 255, 0.55);
+  outline-offset: -4px;
+}
+
+html.dark:not([data-ui-mode="minimal"]) .ui-stitch-btn--primary.ui-stitch-btn--funky {
+  outline-color: rgba(11, 12, 18, 0.45);
+}
+
+.ui-stitch-btn--secondary {
+  background-color: var(--ui-surface-2);
+  color: var(--ui-ink);
+  border: 1.5px solid var(--ui-stitch-border-strong);
+}
+
+html:not([data-ui-mode="minimal"]) .ui-stitch-btn--secondary.ui-stitch-btn--funky {
+  border-style: dashed;
+  background-image: var(--ui-paper-tint);
+  background-size: 9px 9px;
+}
+
+html[data-ui-mode="minimal"] .ui-stitch-btn,
+.ui-stitch-btn--minimal {
+  outline: none;
+  background-image: none;
+  border-style: solid;
+}
+
+.ui-dashed-divider {
+  border: 0;
+  border-top: 1px solid var(--ui-divider-dash);
+  width: 100%;
+}
+
+html:not([data-ui-mode="minimal"]) .ui-dashed-divider--funky {
+  border-top-style: dashed;
+}
+
+html[data-ui-mode="minimal"] .ui-dashed-divider,
+.ui-dashed-divider--minimal {
+  border-top-style: solid;
+}
+
+.ui-bottom-action-bar {
+  background-color: var(--ui-surface);
+  color: var(--ui-ink);
+  border-top: 1.5px solid var(--ui-stitch-border);
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+html:not([data-ui-mode="minimal"]) .ui-bottom-action-bar--funky {
+  border-top-style: dashed;
+  background-image: var(--ui-paper-tint);
+  background-size: 10px 10px;
+}
+
+html[data-ui-mode="minimal"] .ui-bottom-action-bar,
+.ui-bottom-action-bar--minimal {
+  border-top-style: solid;
+  border-top-width: 1px;
+  border-top-color: var(--ui-divider-dash);
+  background-image: none;
+}
+
+.ui-scallop-btn {
+  min-width: 48px;
+  min-height: 48px;
+  color: var(--ui-ink);
+  background-color: transparent;
+}
