@@ -23,6 +23,8 @@ import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
 import { SubtaskBranchIcon } from '../common/SubtaskBranchIcon';
 import { formatOSDate } from '../../utils/date';
+import { getSpringTransition, MOTION_DURATIONS } from '../../ui/motion';
+import { isMinimalUiMode } from '../../ui/uiMode';
 
 const EMPTY_GOALS: Goal[] = [];
 const EMPTY_TAGS: AppTag[] = [];
@@ -198,9 +200,13 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
           )}
           <motion.button
             type="button"
-            whileTap={{ scale: 0.88 }}
-            animate={isAnimating ? { scale: [1, 1.2, 0.94, 1] } : undefined}
-            transition={{ duration: 0.34, ease: 'easeOut' }}
+            whileTap={isMinimalUiMode() ? undefined : { scale: 0.9 }}
+            animate={isAnimating && !isMinimalUiMode() ? { scale: [1, 1.16, 0.95, 1] } : undefined}
+            transition={
+              isAnimating
+                ? { ...getSpringTransition('pop'), duration: Math.min(0.24, MOTION_DURATIONS.base + 0.04) }
+                : getSpringTransition('tap')
+            }
             onPointerDown={e => e.stopPropagation()}
             onMouseDown={e => e.stopPropagation()}
             onTouchStart={e => e.stopPropagation()}
@@ -362,11 +368,7 @@ export interface TaskListRowProps {
   goals: Goal[];
   tags: AppTag[];
   rowPerfClass?: string;
-  onRowDragStart: (e: React.DragEvent<HTMLDivElement>) => void;
-  onRowDragEnd: () => void;
-  onRowDragOver: (e: React.DragEvent<HTMLDivElement>) => void;
-  onRowDragLeave: (e: React.DragEvent<HTMLDivElement>) => void;
-  onRowDrop: (e: React.DragEvent<HTMLDivElement>) => void;
+  onRowPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
   onRowClick: (task: TaskItem) => void;
   onToggleBulkId: (id: string, e?: React.ChangeEvent<HTMLInputElement>) => void;
   onToggleTaskWithAnim: (id: string) => void;
@@ -408,11 +410,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
   goals,
   tags,
   rowPerfClass = '',
-  onRowDragStart,
-  onRowDragEnd,
-  onRowDragOver,
-  onRowDragLeave,
-  onRowDrop,
+  onRowPointerDown,
   onRowClick,
   onToggleBulkId,
   onToggleTaskWithAnim,
@@ -512,12 +510,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
       id={`task-${task.id}`}
       data-task-id={task.id}
       data-task-title={task.title}
-      draggable
-      onDragStart={onRowDragStart}
-      onDragEnd={onRowDragEnd}
-      onDragOver={onRowDragOver}
-      onDragLeave={onRowDragLeave}
-      onDrop={onRowDrop}
+      onPointerDown={onRowPointerDown}
       onClick={() => onRowClick(task)}
       className={`group border relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-all duration-200 cursor-pointer select-none ${groupRadiusClass} ${rowPerfClass} ${
         isFading
@@ -575,9 +568,13 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
             )}
             <motion.button
               type="button"
-              whileTap={{ scale: 0.88 }}
-              animate={isAnimating ? { scale: [1, 1.2, 0.94, 1] } : undefined}
-              transition={{ duration: 0.36, ease: 'easeOut' }}
+              whileTap={isMinimalUiMode() ? undefined : { scale: 0.9 }}
+              animate={isAnimating && !isMinimalUiMode() ? { scale: [1, 1.16, 0.95, 1] } : undefined}
+              transition={
+                isAnimating
+                  ? { ...getSpringTransition('pop'), duration: Math.min(0.24, MOTION_DURATIONS.base + 0.04) }
+                  : getSpringTransition('tap')
+              }
               onPointerDown={e => e.stopPropagation()}
               onMouseDown={e => e.stopPropagation()}
               onTouchStart={e => e.stopPropagation()}

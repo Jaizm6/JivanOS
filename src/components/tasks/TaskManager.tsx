@@ -2493,11 +2493,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                   activeTagFilterLower={isExpanded ? activeTagFilterLower : ''}
                   goals={goals}
                   tags={tags}
-                  onRowDragStart={rowDragHandlers.onDragStart}
-                  onRowDragEnd={rowDragHandlers.onDragEnd}
-                  onRowDragOver={rowDragHandlers.onDragOver}
-                  onRowDragLeave={rowDragHandlers.onDragLeave}
-                  onRowDrop={rowDragHandlers.onDrop}
+                  onRowPointerDown={rowDragHandlers.onPointerDown}
                   onRowClick={handleRowClick}
                   onToggleBulkId={handleToggleBulkId}
                   onToggleTaskWithAnim={handleToggleTaskWithAnim}
@@ -2846,6 +2842,10 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
         <Suspense fallback={<div className="h-48 rounded-2xl bg-slate-200/50 dark:bg-slate-800/40 animate-pulse" />}>
           <TaskReportSection tasks={tasks} taskTimers={taskTimers} />
         </Suspense>
+      )}
+
+      {viewMode !== 'matrix' && (
+        <TouchDragGhost pos={touchGhostPos} title={draggedTaskTitle} />
       )}
 
       {/* Lazy-Loaded Task Modals */}

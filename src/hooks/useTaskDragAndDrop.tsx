@@ -1,5 +1,6 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { TaskItem, TaskStatus } from '../types';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { TaskItem } from '../types';
 import { soundEngine } from '../utils/audio';
 import { haptics } from '../utils/haptics';
 
@@ -15,6 +16,114 @@ export interface UseTaskDragAndDropOptions {
 }
 
 export type DragAndDropContextType = ReturnType<typeof useTaskDragAndDrop>;
+
+export const DRAG_LONG_PRESS_MS = 250;
+export const DRAG_EARLY_MOVE_CANCEL_PX = 8;
+
+interface PointerSession {
+  phase: 'pending' | 'dragging';
+  pointerId: number;
+  taskId: string;
+  taskTitle: string;
+  startX: number;
+  startY: number;
+  lastX: number;
+  lastY: number;
+  captureTarget: HTMLElement | null;
+  timerId: number | null;
+}
+
+function getInferQuad(t: TaskItem): string {
+  if (t.quadrant) return t.quadrant;
+  if (t.priority === 'high') return 'urgent_important';
+  if (t.priority === 'medium') return 'not_urgent_important';
+  return 'not_urgent_not_important';
+}
+
+function resolveElementsAtPoint(x: number, y: number): Element[] {
+  if (typeof document === 'undefined') return [];
+  const results: Element[] = [];
+  if (typeof document.elementsFromPoint === 'function') {
+    try {
+      const list = document.elementsFromPoint(x, y);
+      for (let i = 0; i < list.length; i++) {
+        const el = list[i];
+        if (el && !el.closest('[data-drag-ghost="true"]')) {
+          results.push(el);
+        }
+      }
+    } catch {
+      // Ignore synthetic coords errors
+    }
+  }
+  const hasDropMatch = results.some(
+    el => el.closest('[data-task-id], [data-drop-type]') !== null
+  );
+  if (!hasDropMatch && typeof document.elementFromPoint === 'function') {
+    try {
+      const single = document.elementFromPoint(x, y);
+      if (single && !single.closest('[data-drag-ghost="true"]') && !results.includes(single)) {
+        results.unshift(single);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+  return results;
+}
+
+function autoScrollContainersNearPointer(x: number, y: number) {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  const EDGE_PX = 44;
+  const SCROLL_Y_STEP = 8;
+  const SCROLL_X_STEP = 10;
+
+  const containers = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-drop-scroll="true"], [data-drop-type]')
+  );
+  for (let i = 0; i < containers.length; i++) {
+    const el = containers[i];
+    if (!el || typeof el.getBoundingClientRect !== 'function') continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+
+    // Check vertical scroll if pointer is horizontally near or within container
+    if (x >= rect.left - 24 && x <= rect.right + 24 && el.scrollHeight > el.clientHeight + 2) {
+      if (y >= rect.top - 12 && y <= rect.top + EDGE_PX && el.scrollTop > 0) {
+        el.scrollTop = Math.max(0, el.scrollTop - SCROLL_Y_STEP);
+      } else if (
+        y <= rect.bottom + 12 &&
+        y >= rect.bottom - EDGE_PX &&
+        el.scrollTop < el.scrollHeight - el.clientHeight
+      ) {
+        el.scrollTop = Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + SCROLL_Y_STEP);
+      }
+    }
+
+    // Check horizontal scroll if pointer is vertically near or within container
+    if (y >= rect.top - 24 && y <= rect.bottom + 24 && el.scrollWidth > el.clientWidth + 2) {
+      if (x >= rect.left - 12 && x <= rect.left + EDGE_PX && el.scrollLeft > 0) {
+        el.scrollLeft = Math.max(0, el.scrollLeft - SCROLL_X_STEP);
+      } else if (
+        x <= rect.right + 12 &&
+        x >= rect.right - EDGE_PX &&
+        el.scrollLeft < el.scrollWidth - el.clientWidth
+      ) {
+        el.scrollLeft = Math.min(el.scrollWidth - el.clientWidth, el.scrollLeft + SCROLL_X_STEP);
+      }
+    }
+  }
+
+  // Viewport edge auto-scroll
+  const winH = window.innerHeight || 0;
+  if (winH > 0) {
+    if (y < EDGE_PX && window.scrollY > 0) {
+      window.scrollBy?.(0, -SCROLL_Y_STEP);
+    } else if (y > winH - EDGE_PX) {
+      window.scrollBy?.(0, SCROLL_Y_STEP);
+    }
+  }
+}
 
 export function useTaskDragAndDrop({
   tasks,
@@ -34,543 +143,540 @@ export function useTaskDragAndDrop({
   const [dragOverCategory, setDragOverCategory] = useState<string | null>(null);
   const [dragOverProjectId, setDragOverProjectId] = useState<string | null>(null);
   const [dragOverGoalId, setDragOverGoalId] = useState<string | null>(null);
-
-  // Mobile Touch Drag State
   const [touchGhostPos, setTouchGhostPos] = useState<{ x: number; y: number } | null>(null);
   const [draggedTaskTitle, setDraggedTaskTitle] = useState<string | null>(null);
 
   const wasDraggingRef = useRef(false);
-  const touchSessionRef = useRef<{
-    active: boolean;
-    taskId: string;
-    startX: number;
-    startY: number;
-    hasMoved: boolean;
-  } | null>(null);
+  const wasDraggingClearTimerRef = useRef<number | null>(null);
+  const sessionRef = useRef<PointerSession | null>(null);
+  const autoScrollRafRef = useRef<number | null>(null);
 
-  const resetDragState = useCallback(() => {
-    setDraggedTaskId(null);
-    setDragOverTaskId(null);
-    setDropPosition('before');
-    setDragOverStageId(null);
-    setDragOverCategory(null);
-    setDragOverProjectId(null);
-    setDragOverGoalId(null);
-    setTouchGhostPos(null);
-    setDraggedTaskTitle(null);
-    touchSessionRef.current = null;
-    onDragStateChange?.(false);
-    setTimeout(() => {
-      wasDraggingRef.current = false;
-    }, 280);
-  }, [onDragStateChange]);
-
-  // HTML5 Native Drag & Drop Handlers (Desktop Mouse)
-  const handleDragStart = useCallback((e: React.DragEvent, taskId: string, taskTitle?: string) => {
-    wasDraggingRef.current = true;
-    e.dataTransfer.setData('text/plain', taskId);
-    e.dataTransfer.setData('text', taskId);
-    e.dataTransfer.effectAllowed = 'move';
-    setDraggedTaskId(taskId);
-    setDraggedTaskTitle(taskTitle || null);
-    onDragStateChange?.(true);
-    haptics.light?.();
-  }, [onDragStateChange]);
-
-  const handleDragOverTask = useCallback((e: React.DragEvent, targetId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!draggedTaskId || draggedTaskId === targetId) return;
-    e.dataTransfer.dropEffect = 'move';
-
-    const rect = e.currentTarget.getBoundingClientRect();
-    const midY = rect.top + rect.height / 2;
-    const pos = e.clientY < midY ? 'before' : 'after';
-
-    if (dragOverTaskId !== targetId || dropPosition !== pos) {
-      setDragOverTaskId(targetId);
-      setDropPosition(pos);
-    }
-  }, [draggedTaskId, dragOverTaskId, dropPosition]);
-
-  const handleDragLeaveTask = useCallback((e: React.DragEvent, targetId: string) => {
-    const currentTarget = e.currentTarget as HTMLElement;
-    const related = e.relatedTarget as Node | null;
-    if (!related || !currentTarget.contains(related)) {
-      if (dragOverTaskId === targetId) {
-        setDragOverTaskId(null);
-      }
-    }
-  }, [dragOverTaskId]);
-
-  const handleDropOnTask = useCallback((e: React.DragEvent, targetTaskId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const draggedId = e.dataTransfer.getData('text/plain') || e.dataTransfer.getData('text') || draggedTaskId;
-    if (draggedId && draggedId !== targetTaskId) {
-      const targetTask = tasks.find(t => t.id === targetTaskId);
-      const draggedTask = tasks.find(t => t.id === draggedId);
-      if (draggedTask && targetTask) {
-        if (targetTask.status && draggedTask.status !== targetTask.status) {
-          onDropOnStage?.(draggedId, targetTask.status);
-        }
-        const targetQuad = targetTask.quadrant || (targetTask.priority === 'high' ? 'urgent_important' : targetTask.priority === 'medium' ? 'not_urgent_important' : 'not_urgent_not_important');
-        const draggedQuad = draggedTask.quadrant || (draggedTask.priority === 'high' ? 'urgent_important' : draggedTask.priority === 'medium' ? 'not_urgent_important' : 'not_urgent_not_important');
-        if (draggedQuad !== targetQuad) {
-          onDropOnQuadrant?.(draggedId, targetQuad);
-        }
-      }
-      onReorderTasks(draggedId, targetTaskId, dropPosition);
-      soundEngine?.playClick?.();
-      haptics.toggle?.();
-    }
-    resetDragState();
-  }, [draggedTaskId, dropPosition, tasks, onReorderTasks, onDropOnStage, onDropOnQuadrant, resetDragState]);
-
-  const handleDropOnStage = useCallback((e: React.DragEvent, stageId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const draggedId = e.dataTransfer.getData('text/plain') || e.dataTransfer.getData('text') || draggedTaskId;
-    if (draggedId) {
-      onDropOnStage?.(draggedId, stageId);
-      soundEngine?.playSuccessChime?.();
-      haptics.complete?.();
-    }
-    resetDragState();
-  }, [draggedTaskId, onDropOnStage, resetDragState]);
-
-  const handleDropOnQuadrant = useCallback((e: React.DragEvent, quadId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const draggedId = e.dataTransfer.getData('text/plain') || e.dataTransfer.getData('text') || draggedTaskId;
-    if (draggedId) {
-      onDropOnQuadrant?.(draggedId, quadId);
-      soundEngine?.playSuccessChime?.();
-      haptics.complete?.();
-    }
-    resetDragState();
-  }, [draggedTaskId, onDropOnQuadrant, resetDragState]);
-
-  const handleDropOnCategory = useCallback((e: React.DragEvent, catId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const draggedId = e.dataTransfer.getData('text/plain') || e.dataTransfer.getData('text') || draggedTaskId;
-    if (draggedId) {
-      onDropOnCategory?.(draggedId, catId);
-      soundEngine?.playSuccessChime?.();
-      haptics.complete?.();
-    }
-    resetDragState();
-  }, [draggedTaskId, onDropOnCategory, resetDragState]);
-
-  const handleDropOnProject = useCallback((e: React.DragEvent, projId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const draggedId = e.dataTransfer.getData('text/plain') || e.dataTransfer.getData('text') || draggedTaskId;
-    if (draggedId) {
-      onDropOnProject?.(draggedId, projId);
-      soundEngine?.playSuccessChime?.();
-      haptics.complete?.();
-    }
-    resetDragState();
-  }, [draggedTaskId, onDropOnProject, resetDragState]);
-
-  const handleDropOnGoal = useCallback((e: React.DragEvent, goalId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const draggedId = e.dataTransfer.getData('text/plain') || e.dataTransfer.getData('text') || draggedTaskId;
-    if (draggedId) {
-      onDropOnGoal?.(draggedId, goalId);
-      soundEngine?.playSuccessChime?.();
-      haptics.complete?.();
-    }
-    resetDragState();
-  }, [draggedTaskId, onDropOnGoal, resetDragState]);
-
-  // Touch Drag-and-Drop Handlers (Mobile Devices & Touch Screens)
-  const handleTouchStart = useCallback((e: React.TouchEvent, taskId: string, taskTitle?: string) => {
-    const touch = e.touches[0];
-    if (!touch) return;
-
-    touchSessionRef.current = {
-      active: true,
-      taskId,
-      startX: touch.clientX,
-      startY: touch.clientY,
-      hasMoved: false,
-    };
-
-    setDraggedTaskId(taskId);
-    setDraggedTaskTitle(taskTitle || null);
-    setTouchGhostPos({ x: touch.clientX, y: touch.clientY });
-  }, []);
-
-  // Global Touch Move and Touch End listeners while dragging
-  useEffect(() => {
-    if (!draggedTaskId) return;
-
-    const onGlobalTouchMove = (e: TouchEvent) => {
-      const touch = e.touches[0];
-      if (!touch || !touchSessionRef.current?.active) return;
-
-      const deltaX = Math.abs(touch.clientX - touchSessionRef.current.startX);
-      const deltaY = Math.abs(touch.clientY - touchSessionRef.current.startY);
-
-      if (deltaX > 4 || deltaY > 4) {
-        touchSessionRef.current.hasMoved = true;
-        wasDraggingRef.current = true;
-        e.preventDefault(); // Prevent page scrolling during active item drag
-      }
-
-      setTouchGhostPos({ x: touch.clientX, y: touch.clientY });
-
-      // Identify element underneath touch pointer
-      const elem = document.elementFromPoint(touch.clientX, touch.clientY);
-      if (!elem) return;
-
-      // 1. Check for hovered task
-      const taskContainer = elem.closest('[data-task-id]') as HTMLElement | null;
-      if (taskContainer) {
-        const targetId = taskContainer.getAttribute('data-task-id');
-        if (targetId && targetId !== touchSessionRef.current.taskId) {
-          const rect = taskContainer.getBoundingClientRect();
-          const midY = rect.top + rect.height / 2;
-          const pos = touch.clientY < midY ? 'before' : 'after';
-
-          setDragOverTaskId(targetId);
-          setDropPosition(pos);
-          setDragOverStageId(null);
-          setDragOverCategory(null);
-          setDragOverProjectId(null);
-          setDragOverGoalId(null);
-          return;
-        }
-      }
-
-      // 2. Check for hovered quadrant (Eisenhower Matrix)
-      const quadContainer = elem.closest('[data-drop-type="quadrant"]') as HTMLElement | null;
-      if (quadContainer) {
-        const quadId = quadContainer.getAttribute('data-drop-id');
-        if (quadId) {
-          setDragOverQuadrantId(quadId);
-          setDragOverTaskId(null);
-          setDragOverStageId(null);
-          setDragOverCategory(null);
-          setDragOverProjectId(null);
-          setDragOverGoalId(null);
-          return;
-        }
-      }
-
-      // 3. Check for hovered stage (Kanban)
-      const stageContainer = elem.closest('[data-drop-type="stage"]') as HTMLElement | null;
-      if (stageContainer) {
-        const stageId = stageContainer.getAttribute('data-drop-id');
-        if (stageId) {
-          setDragOverStageId(stageId);
-          setDragOverTaskId(null);
-          setDragOverQuadrantId(null);
-          setDragOverCategory(null);
-          setDragOverProjectId(null);
-          setDragOverGoalId(null);
-          return;
-        }
-      }
-
-      // 4. Check for hovered category
-      const catContainer = elem.closest('[data-drop-type="category"]') as HTMLElement | null;
-      if (catContainer) {
-        const catId = catContainer.getAttribute('data-drop-id');
-        if (catId) {
-          setDragOverCategory(catId);
-          setDragOverTaskId(null);
-          setDragOverQuadrantId(null);
-          setDragOverStageId(null);
-          setDragOverProjectId(null);
-          setDragOverGoalId(null);
-          return;
-        }
-      }
-
-      // 5. Check for hovered project
-      const projContainer = elem.closest('[data-drop-type="project"]') as HTMLElement | null;
-      if (projContainer) {
-        const projId = projContainer.getAttribute('data-drop-id');
-        if (projId) {
-          setDragOverProjectId(projId);
-          setDragOverTaskId(null);
-          setDragOverQuadrantId(null);
-          setDragOverStageId(null);
-          setDragOverCategory(null);
-          setDragOverGoalId(null);
-          return;
-        }
-      }
-
-      // 6. Check for hovered goal
-      const goalContainer = elem.closest('[data-drop-type="goal"]') as HTMLElement | null;
-      if (goalContainer) {
-        const goalId = goalContainer.getAttribute('data-drop-id');
-        if (goalId) {
-          setDragOverGoalId(goalId);
-          setDragOverTaskId(null);
-          setDragOverQuadrantId(null);
-          setDragOverStageId(null);
-          setDragOverCategory(null);
-          setDragOverProjectId(null);
-          return;
-        }
-      }
-
-      // If over neutral background
-      setDragOverTaskId(null);
-      setDragOverQuadrantId(null);
-      setDragOverStageId(null);
-      setDragOverCategory(null);
-      setDragOverProjectId(null);
-      setDragOverGoalId(null);
-    };
-
-    const onGlobalTouchEnd = (e: TouchEvent) => {
-      const session = touchSessionRef.current;
-      if (!session || !session.active || !session.hasMoved) {
-        resetDragState();
-        return;
-      }
-
-      const draggedId = session.taskId;
-
-      if (dragOverTaskId && dragOverTaskId !== draggedId) {
-        const targetTask = tasks.find(t => t.id === dragOverTaskId);
-        const draggedTask = tasks.find(t => t.id === draggedId);
-        if (draggedTask && targetTask) {
-          if (targetTask.status && draggedTask.status !== targetTask.status) {
-            onDropOnStage?.(draggedId, targetTask.status);
-          }
-          const targetQuad = targetTask.quadrant || (targetTask.priority === 'high' ? 'urgent_important' : targetTask.priority === 'medium' ? 'not_urgent_important' : 'not_urgent_not_important');
-          const draggedQuad = draggedTask.quadrant || (draggedTask.priority === 'high' ? 'urgent_important' : draggedTask.priority === 'medium' ? 'not_urgent_important' : 'not_urgent_not_important');
-          if (draggedQuad !== targetQuad) {
-            onDropOnQuadrant?.(draggedId, targetQuad);
-          }
-        }
-        onReorderTasks(draggedId, dragOverTaskId, dropPosition);
-        soundEngine?.playClick?.();
-        haptics.toggle?.();
-      } else if (dragOverQuadrantId) {
-        onDropOnQuadrant?.(draggedId, dragOverQuadrantId);
-        soundEngine?.playSuccessChime?.();
-        haptics.complete?.();
-      } else if (dragOverStageId) {
-        onDropOnStage?.(draggedId, dragOverStageId);
-        soundEngine?.playSuccessChime?.();
-        haptics.complete?.();
-      } else if (dragOverCategory) {
-        onDropOnCategory?.(draggedId, dragOverCategory);
-        soundEngine?.playSuccessChime?.();
-        haptics.complete?.();
-      } else if (dragOverProjectId) {
-        onDropOnProject?.(draggedId, dragOverProjectId);
-        soundEngine?.playSuccessChime?.();
-        haptics.complete?.();
-      } else if (dragOverGoalId) {
-        onDropOnGoal?.(draggedId, dragOverGoalId);
-        soundEngine?.playSuccessChime?.();
-        haptics.complete?.();
-      }
-
-      resetDragState();
-    };
-
-    window.addEventListener('touchmove', onGlobalTouchMove, { passive: false });
-    window.addEventListener('touchend', onGlobalTouchEnd, { passive: true });
-    window.addEventListener('touchcancel', resetDragState, { passive: true });
-
-    return () => {
-      window.removeEventListener('touchmove', onGlobalTouchMove);
-      window.removeEventListener('touchend', onGlobalTouchEnd);
-      window.removeEventListener('touchcancel', resetDragState);
-    };
-  }, [
+  // Keep latest props and live drop target state in refs so global listeners never see stale closures
+  const latestRef = useRef({
+    tasks,
     draggedTaskId,
     dragOverTaskId,
     dropPosition,
     dragOverStageId,
+    dragOverQuadrantId,
     dragOverCategory,
     dragOverProjectId,
     dragOverGoalId,
     onReorderTasks,
     onDropOnStage,
+    onDropOnQuadrant,
     onDropOnCategory,
     onDropOnProject,
     onDropOnGoal,
-    resetDragState,
-  ]);
+    onDragStateChange,
+  });
+  latestRef.current = {
+    tasks,
+    draggedTaskId,
+    dragOverTaskId,
+    dropPosition,
+    dragOverStageId,
+    dragOverQuadrantId,
+    dragOverCategory,
+    dragOverProjectId,
+    dragOverGoalId,
+    onReorderTasks,
+    onDropOnStage,
+    onDropOnQuadrant,
+    onDropOnCategory,
+    onDropOnProject,
+    onDropOnGoal,
+    onDragStateChange,
+  };
 
-  // Prop Generators for uniform DX across all task cards & views
-  const [activeDragHandleId, setActiveDragHandleId] = useState<string | null>(null);
+  const clearDropTargets = useCallback(() => {
+    latestRef.current.dragOverTaskId = null;
+    latestRef.current.dragOverStageId = null;
+    latestRef.current.dragOverQuadrantId = null;
+    latestRef.current.dragOverCategory = null;
+    latestRef.current.dragOverProjectId = null;
+    latestRef.current.dragOverGoalId = null;
+    setDragOverTaskId(null);
+    setDragOverStageId(null);
+    setDragOverQuadrantId(null);
+    setDragOverCategory(null);
+    setDragOverProjectId(null);
+    setDragOverGoalId(null);
+  }, []);
+
+  const stopAutoScrollLoop = useCallback(() => {
+    if (autoScrollRafRef.current !== null && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(autoScrollRafRef.current);
+      autoScrollRafRef.current = null;
+    }
+  }, []);
+
+  const detachGlobalListenersRef = useRef<() => void>(() => {});
+
+  const resetDragState = useCallback(
+    (preserveWasDraggingBriefly = false) => {
+      const session = sessionRef.current;
+      if (session) {
+        if (session.timerId !== null && typeof window !== 'undefined') {
+          window.clearTimeout(session.timerId);
+          session.timerId = null;
+        }
+        if (session.captureTarget && typeof session.captureTarget.releasePointerCapture === 'function') {
+          try {
+            if (
+              typeof session.captureTarget.hasPointerCapture !== 'function' ||
+              session.captureTarget.hasPointerCapture(session.pointerId)
+            ) {
+              session.captureTarget.releasePointerCapture(session.pointerId);
+            }
+          } catch {
+            // Ignore release errors when pointer already ended
+          }
+        }
+        sessionRef.current = null;
+      }
+
+      detachGlobalListenersRef.current();
+      stopAutoScrollLoop();
+
+      const wasActive = Boolean(latestRef.current.draggedTaskId);
+      latestRef.current.draggedTaskId = null;
+      latestRef.current.dragOverTaskId = null;
+      latestRef.current.dragOverStageId = null;
+      latestRef.current.dragOverQuadrantId = null;
+      latestRef.current.dragOverCategory = null;
+      latestRef.current.dragOverProjectId = null;
+      latestRef.current.dragOverGoalId = null;
+
+      setDraggedTaskId(null);
+      setDragOverTaskId(null);
+      setDropPosition('before');
+      setDragOverStageId(null);
+      setDragOverQuadrantId(null);
+      setDragOverCategory(null);
+      setDragOverProjectId(null);
+      setDragOverGoalId(null);
+      setTouchGhostPos(null);
+      setDraggedTaskTitle(null);
+
+      if (wasActive) {
+        latestRef.current.onDragStateChange?.(false);
+      }
+
+      if (wasDraggingClearTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(wasDraggingClearTimerRef.current);
+        wasDraggingClearTimerRef.current = null;
+      }
+
+      if (preserveWasDraggingBriefly && typeof window !== 'undefined') {
+        wasDraggingClearTimerRef.current = window.setTimeout(() => {
+          wasDraggingRef.current = false;
+          wasDraggingClearTimerRef.current = null;
+        }, 180);
+      } else {
+        wasDraggingRef.current = false;
+      }
+    },
+    [stopAutoScrollLoop]
+  );
+
+  const updateHitTargetsAtPoint = useCallback(
+    (clientX: number, clientY: number, draggedId: string) => {
+      const elems = resolveElementsAtPoint(clientX, clientY);
+      if (elems.length === 0) {
+        clearDropTargets();
+        return;
+      }
+
+      let nextTaskId: string | null = null;
+      let nextPos: 'before' | 'after' = 'before';
+      let nextQuadId: string | null = null;
+      let nextStageId: string | null = null;
+      let nextCatId: string | null = null;
+      let nextProjId: string | null = null;
+      let nextGoalId: string | null = null;
+
+      for (let i = 0; i < elems.length; i++) {
+        const elem = elems[i];
+        if (!nextTaskId) {
+          const taskContainer = elem.closest('[data-task-id]') as HTMLElement | null;
+          if (taskContainer) {
+            const tId = taskContainer.getAttribute('data-task-id');
+            if (tId && tId !== draggedId && typeof taskContainer.getBoundingClientRect === 'function') {
+              const rect = taskContainer.getBoundingClientRect();
+              const midY = rect.top + rect.height / 2;
+              nextTaskId = tId;
+              nextPos = clientY < midY ? 'before' : 'after';
+            }
+          }
+        }
+        if (!nextQuadId) {
+          const quadEl = elem.closest('[data-drop-type="quadrant"]') as HTMLElement | null;
+          if (quadEl) nextQuadId = quadEl.getAttribute('data-drop-id');
+        }
+        if (!nextStageId) {
+          const stageEl = elem.closest('[data-drop-type="stage"]') as HTMLElement | null;
+          if (stageEl) nextStageId = stageEl.getAttribute('data-drop-id');
+        }
+        if (!nextCatId) {
+          const catEl = elem.closest('[data-drop-type="category"]') as HTMLElement | null;
+          if (catEl) nextCatId = catEl.getAttribute('data-drop-id');
+        }
+        if (!nextProjId) {
+          const projEl = elem.closest('[data-drop-type="project"]') as HTMLElement | null;
+          if (projEl) nextProjId = projEl.getAttribute('data-drop-id');
+        }
+        if (!nextGoalId) {
+          const goalEl = elem.closest('[data-drop-type="goal"]') as HTMLElement | null;
+          if (goalEl) nextGoalId = goalEl.getAttribute('data-drop-id');
+        }
+      }
+
+      latestRef.current.dragOverTaskId = nextTaskId;
+      latestRef.current.dropPosition = nextPos;
+      latestRef.current.dragOverQuadrantId = nextQuadId;
+      latestRef.current.dragOverStageId = nextStageId;
+      latestRef.current.dragOverCategory = nextCatId;
+      latestRef.current.dragOverProjectId = nextProjId;
+      latestRef.current.dragOverGoalId = nextGoalId;
+
+      setDragOverTaskId(prev => (prev === nextTaskId ? prev : nextTaskId));
+      setDropPosition(prev => (prev === nextPos ? prev : nextPos));
+      setDragOverQuadrantId(prev => (prev === nextQuadId ? prev : nextQuadId));
+      setDragOverStageId(prev => (prev === nextStageId ? prev : nextStageId));
+      setDragOverCategory(prev => (prev === nextCatId ? prev : nextCatId));
+      setDragOverProjectId(prev => (prev === nextProjId ? prev : nextProjId));
+      setDragOverGoalId(prev => (prev === nextGoalId ? prev : nextGoalId));
+    },
+    [clearDropTargets]
+  );
+
+  const startAutoScrollLoop = useCallback(() => {
+    if (typeof window === 'undefined' || autoScrollRafRef.current !== null) return;
+    const tick = () => {
+      const session = sessionRef.current;
+      if (!session || session.phase !== 'dragging') {
+        autoScrollRafRef.current = null;
+        return;
+      }
+      autoScrollContainersNearPointer(session.lastX, session.lastY);
+      autoScrollRafRef.current = window.requestAnimationFrame(tick);
+    };
+    autoScrollRafRef.current = window.requestAnimationFrame(tick);
+  }, []);
+
+  const activateSessionDrag = useCallback(
+    (session: PointerSession) => {
+      if (session.phase === 'dragging') return;
+      session.phase = 'dragging';
+      if (session.timerId !== null && typeof window !== 'undefined') {
+        window.clearTimeout(session.timerId);
+        session.timerId = null;
+      }
+
+      if (session.captureTarget && typeof session.captureTarget.setPointerCapture === 'function') {
+        try {
+          session.captureTarget.setPointerCapture(session.pointerId);
+        } catch {
+          // Ignore environments without live pointer capture
+        }
+      }
+
+      wasDraggingRef.current = true;
+      latestRef.current.draggedTaskId = session.taskId;
+      setDraggedTaskId(session.taskId);
+      setDraggedTaskTitle(session.taskTitle || 'Task');
+      setTouchGhostPos({ x: session.lastX, y: session.lastY });
+      latestRef.current.onDragStateChange?.(true);
+
+      updateHitTargetsAtPoint(session.lastX, session.lastY, session.taskId);
+      startAutoScrollLoop();
+
+      try {
+        haptics.select?.();
+      } catch {
+        // Ignore haptic errors
+      }
+    },
+    [startAutoScrollLoop, updateHitTargetsAtPoint]
+  );
+
+  const commitSessionDrop = useCallback(
+    (session: PointerSession) => {
+      // Refresh targets one final time at release coordinates so fast flings hit the exact element under pointer
+      updateHitTargetsAtPoint(session.lastX, session.lastY, session.taskId);
+
+      const cur = latestRef.current;
+      const draggedId = session.taskId;
+      const draggedTask = cur.tasks.find(t => t.id === draggedId);
+
+      let didMutate = false;
+
+      if (cur.dragOverQuadrantId) {
+        const targetQuad = cur.dragOverQuadrantId;
+        const currentQuad = draggedTask ? getInferQuad(draggedTask) : null;
+        if (currentQuad !== targetQuad) {
+          cur.onDropOnQuadrant?.(draggedId, targetQuad);
+          didMutate = true;
+        }
+        if (cur.dragOverTaskId && cur.dragOverTaskId !== draggedId) {
+          const targetTask = cur.tasks.find(t => t.id === cur.dragOverTaskId);
+          if (targetTask && getInferQuad(targetTask) === targetQuad) {
+            cur.onReorderTasks(draggedId, cur.dragOverTaskId, cur.dropPosition);
+            didMutate = true;
+          }
+        }
+      } else if (cur.dragOverTaskId && cur.dragOverTaskId !== draggedId) {
+        const targetTask = cur.tasks.find(t => t.id === cur.dragOverTaskId);
+        if (draggedTask && targetTask) {
+          if (targetTask.status && draggedTask.status !== targetTask.status) {
+            cur.onDropOnStage?.(draggedId, targetTask.status);
+          }
+          const targetQuad = getInferQuad(targetTask);
+          const draggedQuad = getInferQuad(draggedTask);
+          if (draggedQuad !== targetQuad) {
+            cur.onDropOnQuadrant?.(draggedId, targetQuad);
+          }
+        }
+        cur.onReorderTasks(draggedId, cur.dragOverTaskId, cur.dropPosition);
+        didMutate = true;
+      } else if (cur.dragOverStageId) {
+        cur.onDropOnStage?.(draggedId, cur.dragOverStageId);
+        didMutate = true;
+      } else if (cur.dragOverCategory) {
+        cur.onDropOnCategory?.(draggedId, cur.dragOverCategory);
+        didMutate = true;
+      } else if (cur.dragOverProjectId) {
+        cur.onDropOnProject?.(draggedId, cur.dragOverProjectId);
+        didMutate = true;
+      } else if (cur.dragOverGoalId) {
+        cur.onDropOnGoal?.(draggedId, cur.dragOverGoalId);
+        didMutate = true;
+      }
+
+      if (didMutate) {
+        try {
+          soundEngine?.playSuccessChime?.();
+          haptics.success?.();
+        } catch {
+          // Ignore feedback errors
+        }
+      }
+
+      resetDragState(true);
+    },
+    [resetDragState, updateHitTargetsAtPoint]
+  );
+
+  const attachGlobalListeners = useCallback(() => {
+    if (typeof window === 'undefined') return;
+
+    const onGlobalPointerMove = (e: PointerEvent) => {
+      const session = sessionRef.current;
+      if (!session || e.pointerId !== session.pointerId) return;
+
+      session.lastX = e.clientX;
+      session.lastY = e.clientY;
+
+      if (session.phase === 'pending') {
+        const dist = Math.hypot(e.clientX - session.startX, e.clientY - session.startY);
+        if (dist > DRAG_EARLY_MOVE_CANCEL_PX) {
+          // Movement >8px before 250ms long-press completes: cancel so scrolling works smoothly
+          resetDragState(false);
+        }
+        return;
+      }
+
+      if (e.cancelable) e.preventDefault();
+      setTouchGhostPos({ x: e.clientX, y: e.clientY });
+      updateHitTargetsAtPoint(e.clientX, e.clientY, session.taskId);
+    };
+
+    const onGlobalPointerUp = (e: PointerEvent) => {
+      const session = sessionRef.current;
+      if (!session || e.pointerId !== session.pointerId) return;
+
+      session.lastX = e.clientX;
+      session.lastY = e.clientY;
+
+      if (session.phase === 'pending') {
+        // Short press (<250ms): never starts a drag; tap opens the task cleanly
+        resetDragState(false);
+        return;
+      }
+
+      commitSessionDrop(session);
+    };
+
+    const onGlobalPointerCancel = (e: PointerEvent) => {
+      const session = sessionRef.current;
+      if (!session || e.pointerId !== session.pointerId) return;
+      resetDragState(true);
+    };
+
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && sessionRef.current) {
+        e.preventDefault();
+        resetDragState(false);
+      }
+    };
+
+    window.addEventListener('pointermove', onGlobalPointerMove, { passive: false, capture: true });
+    window.addEventListener('pointerup', onGlobalPointerUp, { capture: true });
+    window.addEventListener('pointercancel', onGlobalPointerCancel, { capture: true });
+    window.addEventListener('keydown', onGlobalKeyDown, { capture: true });
+
+    detachGlobalListenersRef.current = () => {
+      window.removeEventListener('pointermove', onGlobalPointerMove, { capture: true });
+      window.removeEventListener('pointerup', onGlobalPointerUp, { capture: true });
+      window.removeEventListener('pointercancel', onGlobalPointerCancel, { capture: true });
+      window.removeEventListener('keydown', onGlobalKeyDown, { capture: true });
+    };
+  }, [commitSessionDrop, resetDragState, updateHitTargetsAtPoint]);
+
+  useEffect(() => {
+    return () => {
+      resetDragState(false);
+      if (wasDraggingClearTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(wasDraggingClearTimerRef.current);
+      }
+    };
+  }, [resetDragState]);
+
+  const beginPointerTracking = useCallback(
+    (
+      e: React.PointerEvent<HTMLElement>,
+      taskId: string,
+      title: string | undefined,
+      immediate: boolean
+    ) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      const target = e.target as Element | null;
+      if (
+        !immediate &&
+        target &&
+        target.closest('button, a, input, textarea, select, [role="menu"], [data-no-drag="true"]')
+      ) {
+        return;
+      }
+
+      // Cancel any stale session first
+      if (sessionRef.current) {
+        resetDragState(false);
+      }
+
+      const pointerId = typeof e.pointerId === 'number' ? e.pointerId : 1;
+      const captureTarget = e.currentTarget;
+      const resolvedTitle =
+        title || latestRef.current.tasks.find(t => t.id === taskId)?.title || 'Task';
+
+      const session: PointerSession = {
+        phase: 'pending',
+        pointerId,
+        taskId,
+        taskTitle: resolvedTitle,
+        startX: e.clientX,
+        startY: e.clientY,
+        lastX: e.clientX,
+        lastY: e.clientY,
+        captureTarget,
+        timerId: null,
+      };
+      sessionRef.current = session;
+      attachGlobalListeners();
+
+      if (immediate) {
+        e.stopPropagation();
+        activateSessionDrag(session);
+      } else if (typeof window !== 'undefined') {
+        session.timerId = window.setTimeout(() => {
+          if (sessionRef.current === session && session.phase === 'pending') {
+            activateSessionDrag(session);
+          }
+        }, DRAG_LONG_PRESS_MS);
+      }
+    },
+    [activateSessionDrag, attachGlobalListeners, resetDragState]
+  );
+
+  const beginRef = useRef(beginPointerTracking);
+  beginRef.current = beginPointerTracking;
 
   const getTaskItemProps = useCallback((taskId: string, title?: string) => ({
     id: `task-${taskId}`,
     'data-task-id': taskId,
-    draggable: true,
-    onDragStart: (e: React.DragEvent) => handleDragStart(e, taskId, title),
-    onDragEnd: () => resetDragState(),
-    onDragOver: (e: React.DragEvent) => handleDragOverTask(e, taskId),
-    onDragLeave: (e: React.DragEvent) => handleDragLeaveTask(e, taskId),
-    onDrop: (e: React.DragEvent) => handleDropOnTask(e, taskId),
-  }), [handleDragStart, resetDragState, handleDragOverTask, handleDragLeaveTask, handleDropOnTask]);
+    'data-task-title': title || '',
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      beginRef.current(e, taskId, title, false);
+    },
+  }), []);
 
-  const getGripHandleProps = useCallback((taskId: string, title?: string) => ({
-    onMouseDown: (e: React.MouseEvent) => {
-      setActiveDragHandleId(taskId);
-    },
-    onMouseUp: () => {
-      setActiveDragHandleId(null);
-    },
-    onMouseLeave: () => {
-      if (!draggedTaskId) setActiveDragHandleId(null);
-    },
-    draggable: true,
-    onDragStart: (e: React.DragEvent) => {
-      e.stopPropagation();
-      handleDragStart(e, taskId, title);
-    },
-    onDragEnd: () => {
-      setActiveDragHandleId(null);
-      resetDragState();
-    },
-    onTouchStart: (e: React.TouchEvent) => {
-      e.stopPropagation();
-      setActiveDragHandleId(taskId);
-      handleTouchStart(e, taskId, title);
-    },
-    className: 'cursor-grab active:cursor-grabbing touch-none select-none flex items-center justify-center shrink-0 transition-all',
-    title: 'Hold grey border handle to drag & drop / reorder',
-  }), [handleDragStart, resetDragState, handleTouchStart, draggedTaskId]);
-
-  const getStageDropProps = useCallback((stageId: string) => ({
-    'data-drop-type': 'stage',
-    'data-drop-id': stageId,
-    onDragOver: (e: React.DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      e.dataTransfer.dropEffect = 'move';
-      if (dragOverStageId !== stageId) setDragOverStageId(stageId);
-    },
-    onDragLeave: () => {
-      if (dragOverStageId === stageId) setDragOverStageId(null);
-    },
-    onDrop: (e: React.DragEvent) => handleDropOnStage(e, stageId),
-  }), [dragOverStageId, handleDropOnStage]);
-
-  const getQuadrantDropProps = useCallback((quadId: string) => ({
-    'data-drop-type': 'quadrant',
-    'data-drop-id': quadId,
-    onDragOver: (e: React.DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      e.dataTransfer.dropEffect = 'move';
-      if (dragOverQuadrantId !== quadId) setDragOverQuadrantId(quadId);
-    },
-    onDragLeave: (e: React.DragEvent) => {
-      const currentTarget = e.currentTarget as HTMLElement;
-      const related = e.relatedTarget as Node | null;
-      if (!related || !currentTarget.contains(related)) {
-        if (dragOverQuadrantId === quadId) setDragOverQuadrantId(null);
-      }
-    },
-    onDrop: (e: React.DragEvent) => handleDropOnQuadrant(e, quadId),
-  }), [dragOverQuadrantId, handleDropOnQuadrant]);
-
-  const getCategoryDropProps = useCallback((catId: string) => ({
-    'data-drop-type': 'category',
-    'data-drop-id': catId,
-    onDragOver: (e: React.DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      e.dataTransfer.dropEffect = 'move';
-      if (dragOverCategory !== catId) setDragOverCategory(catId);
-    },
-    onDragLeave: () => {
-      if (dragOverCategory === catId) setDragOverCategory(null);
-    },
-    onDrop: (e: React.DragEvent) => handleDropOnCategory(e, catId),
-  }), [dragOverCategory, handleDropOnCategory]);
-
-  const getProjectDropProps = useCallback((projId: string) => ({
-    'data-drop-type': 'project',
-    'data-drop-id': projId,
-    onDragOver: (e: React.DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      e.dataTransfer.dropEffect = 'move';
-      if (dragOverProjectId !== projId) setDragOverProjectId(projId);
-    },
-    onDragLeave: () => {
-      if (dragOverProjectId === projId) setDragOverProjectId(null);
-    },
-    onDrop: (e: React.DragEvent) => handleDropOnProject(e, projId),
-  }), [dragOverProjectId, handleDropOnProject]);
-
-  const getGoalDropProps = useCallback((goalId: string) => ({
-    'data-drop-type': 'goal',
-    'data-drop-id': goalId,
-    onDragOver: (e: React.DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      e.dataTransfer.dropEffect = 'move';
-      if (dragOverGoalId !== goalId) setDragOverGoalId(goalId);
-    },
-    onDragLeave: () => {
-      if (dragOverGoalId === goalId) setDragOverGoalId(null);
-    },
-    onDrop: (e: React.DragEvent) => handleDropOnGoal(e, goalId),
-  }), [dragOverGoalId, handleDropOnGoal]);
-
-  const dragFnsRef = useRef({
-    handleDragStart,
-    resetDragState,
-    handleDragOverTask,
-    handleDragLeaveTask,
-    handleDropOnTask,
-  });
-  dragFnsRef.current = {
-    handleDragStart,
-    resetDragState,
-    handleDragOverTask,
-    handleDragLeaveTask,
-    handleDropOnTask,
-  };
-
-  const rowDragHandlers = React.useMemo(
+  const rowDragHandlers = useMemo(
     () => ({
-      onDragStart: (e: React.DragEvent<HTMLElement>) => {
+      onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
         const taskId = e.currentTarget.dataset.taskId;
         if (taskId) {
-          dragFnsRef.current.handleDragStart(e, taskId, e.currentTarget.dataset.taskTitle);
+          beginRef.current(e, taskId, e.currentTarget.dataset.taskTitle, false);
         }
       },
-      onDragEnd: () => {
-        dragFnsRef.current.resetDragState();
+    }),
+    []
+  );
+
+  const getGripHandleProps = useCallback(
+    (taskId: string, title?: string) => ({
+      'data-drag-grip': 'true',
+      onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+        beginRef.current(e, taskId, title, true);
       },
-      onDragOver: (e: React.DragEvent<HTMLElement>) => {
-        const taskId = e.currentTarget.dataset.taskId;
-        if (taskId) {
-          dragFnsRef.current.handleDragOverTask(e, taskId);
-        }
+      onClick: (e: React.MouseEvent<HTMLElement>) => {
+        e.stopPropagation();
       },
-      onDragLeave: (e: React.DragEvent<HTMLElement>) => {
-        const taskId = e.currentTarget.dataset.taskId;
-        if (taskId) {
-          dragFnsRef.current.handleDragLeaveTask(e, taskId);
-        }
-      },
-      onDrop: (e: React.DragEvent<HTMLElement>) => {
-        const taskId = e.currentTarget.dataset.taskId;
-        if (taskId) {
-          dragFnsRef.current.handleDropOnTask(e, taskId);
-        }
-      },
+      className:
+        'cursor-grab active:cursor-grabbing touch-none select-none flex items-center justify-center shrink-0 text-slate-300 dark:text-zinc-600 hover:text-slate-500 dark:hover:text-zinc-300 transition-colors',
+      title: 'Drag to move between quadrants',
+      'aria-label': `Drag ${title || 'task'}`,
+    }),
+    []
+  );
+
+  const getStageDropProps = useCallback(
+    (stageId: string) => ({
+      'data-drop-type': 'stage',
+      'data-drop-id': stageId,
+    }),
+    []
+  );
+
+  const getQuadrantDropProps = useCallback(
+    (quadId: string) => ({
+      'data-drop-type': 'quadrant',
+      'data-drop-id': quadId,
+    }),
+    []
+  );
+
+  const getCategoryDropProps = useCallback(
+    (catId: string) => ({
+      'data-drop-type': 'category',
+      'data-drop-id': catId,
+    }),
+    []
+  );
+
+  const getProjectDropProps = useCallback(
+    (projId: string) => ({
+      'data-drop-type': 'project',
+      'data-drop-id': projId,
+    }),
+    []
+  );
+
+  const getGoalDropProps = useCallback(
+    (goalId: string) => ({
+      'data-drop-type': 'goal',
+      'data-drop-id': goalId,
     }),
     []
   );
@@ -600,23 +706,27 @@ export function useTaskDragAndDrop({
   };
 }
 
-// Floating Touch Drag Ghost Component (Mobile & Touch Viewport)
+// Floating Pointer Drag Ghost rendered into a portal via GPU translate3d
 export const TouchDragGhost: React.FC<{
   pos: { x: number; y: number } | null;
   title: string | null;
 }> = ({ pos, title }) => {
-  if (!pos || !title) return null;
+  if (!pos || !title || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
+      data-drag-ghost="true"
+      aria-hidden="true"
       style={{
-        left: pos.x,
-        top: pos.y - 32,
+        left: 0,
+        top: 0,
+        transform: `translate3d(${pos.x}px, ${pos.y - 34}px, 0) translate3d(-50%, -50%, 0)`,
       }}
-      className="fixed z-9999 pointer-events-none -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-semibold text-xs shadow-2xl border border-indigo-400/80 flex items-center gap-2 max-w-[240px] truncate animate-in fade-in zoom-in-95 duration-100"
+      className="fixed z-[9999] pointer-events-none px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-semibold text-xs shadow-2xl border border-indigo-400/80 flex items-center gap-2 max-w-[240px] truncate will-change-transform"
     >
       <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
       <span className="truncate">{title}</span>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAppActions, useAppSelector } from '../../context/AppContext';
+import { MOTION_DURATIONS, MOTION_EASE, getMotionTransition } from '../../ui/motion';
 
 export interface UndoSnackbarProps {
   className?: string;
@@ -67,9 +68,19 @@ export const UndoSnackbar: React.FC<UndoSnackbarProps> = React.memo(({ className
         <motion.div
           key={undoSnackbar.id}
           initial={{ opacity: 0, y: 12, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 8, scale: 0.96, transition: { duration: 0.14 } }}
-          transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
+          animate={{
+            opacity: 1,
+            y: 0,
+            scale: 1,
+            transition: getMotionTransition({ duration: MOTION_DURATIONS.base, ease: MOTION_EASE.standard }),
+          }}
+          exit={{
+            opacity: 0,
+            y: 8,
+            scale: 0.96,
+            pointerEvents: 'none',
+            transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.exit }),
+          }}
           className={`fixed bottom-[76px] sm:bottom-6 left-1/2 -translate-x-1/2 z-[100000] pointer-events-none flex justify-center px-4 w-full max-w-[92vw] ${className}`}
           role="status"
           aria-live="polite"

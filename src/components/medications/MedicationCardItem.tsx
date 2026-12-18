@@ -5,6 +5,8 @@ import { Medication, MedicationFrequency } from '../../types';
 import { MedIconRenderer } from './MedicationFormModal';
 import { PetalShapeBadge, getPetalGroupRadiusClass } from '../common/PetalExpressive';
 import { formatMinutesCompact } from '../../utils/medicationSchedule';
+import { getSpringTransition } from '../../ui/motion';
+import { isMinimalUiMode } from '../../ui/uiMode';
 
 export interface MedConsumptionStatsView {
   dailyRate: number;
@@ -179,7 +181,8 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
           {/* Large Thumb-Friendly Squircle Take / Tick Box */}
           <motion.button
             type="button"
-            whileTap={{ scale: 0.9 }}
+            whileTap={isMinimalUiMode() ? undefined : { scale: 0.94 }}
+            transition={getSpringTransition('tap')}
             onClick={handleQuickSquircleTake}
             className={`relative w-[50px] h-[50px] sm:w-[54px] sm:h-[54px] rounded-[16px] sm:rounded-[17px] flex flex-col items-center justify-center gap-0.5 shrink-0 transition-all duration-200 touch-manipulation cursor-pointer ${
               allTakenToday

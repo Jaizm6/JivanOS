@@ -6,13 +6,14 @@ import { TaskForm } from './TaskForm';
 import { useAppActions } from '../../context/AppContext';
 import {
   FORM_EASE,
-  FORM_SPRING,
   FORM_EXIT_TRANSITION,
   CRISP_TRANSFORM_TEMPLATE,
   UNIFIED_MODAL_POSITION_CLASS,
   UNIFIED_FORM_SHEET_CLASS,
   useModalScrollLock,
 } from '../common/FormPrimitives';
+import { getMotionTransition, getSpringTransition, MOTION_DURATIONS } from '../../ui/motion';
+import { isMinimalUiMode } from '../../ui/uiMode';
 
 export interface TaskFormModalProps {
   isOpen: boolean;
@@ -182,8 +183,8 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
           <motion.div
             data-unified-modal="true"
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: { duration: 0.14, ease: FORM_EASE } }}
-            exit={{ opacity: 0, transition: FORM_EXIT_TRANSITION }}
+            animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
+            exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
             className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
             onClick={onClose}
           />
@@ -191,9 +192,9 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
           {/* Separate Composited Modal Sheet / Card */}
           <motion.div
             data-unified-modal="true"
-            initial={{ opacity: 0, y: 14, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: FORM_SPRING }}
-            exit={{ opacity: 0, y: 10, scale: 0.985, transition: FORM_EXIT_TRANSITION }}
+            initial={isMinimalUiMode() ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 14, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
+            exit={{ opacity: 0, y: 10, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
             transformTemplate={CRISP_TRANSFORM_TEMPLATE}
             onClick={e => e.stopPropagation()}
             className={UNIFIED_FORM_SHEET_CLASS}

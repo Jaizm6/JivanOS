@@ -34,6 +34,7 @@ import {
   getVisualEffectsState,
 } from './utils/visualEffects';
 import { syncLowEffectsAttribute } from './utils/effectCapabilities';
+import { startJankWatchdog, syncUiModeToDOM, useUiMode } from './ui/uiMode';
 import { AmbientShaderCanvas } from './components/common/AmbientShaderCanvas';
 import { GlobalMojsBurstOverlay } from './components/common/GlobalMojsBurstOverlay';
 import { lazyWithRetry } from './utils/lazyWithRetry';
@@ -363,13 +364,16 @@ const AppContent: React.FC = () => {
       applyLiquidGlassAndMotionToCSS(getInitialLiquidGlassConfig(), getInitialMotionConfig());
       applyVisualEffectsToDOM(getVisualEffectsState());
       syncLowEffectsAttribute();
+      syncUiModeToDOM();
       cancelRefreshProbe = detectDisplayRefreshHz();
     } catch {
       // Ignore initialization errors
     }
+    const stopJankWatchdog = startJankWatchdog();
     let mq: MediaQueryList | null = null;
     const handleMotionChange = () => {
       syncLowEffectsAttribute();
+      syncUiModeToDOM();
     };
     try {
       if (typeof window.matchMedia === 'function') {
@@ -381,6 +385,7 @@ const AppContent: React.FC = () => {
     } catch {}
     return () => {
       cancelRefreshProbe?.();
+      stopJankWatchdog();
       try {
         if (mq && typeof mq.removeEventListener === 'function') {
           mq.removeEventListener('change', handleMotionChange);
@@ -736,9 +741,11 @@ const AppContent: React.FC = () => {
 };
 
 export default function App() {
+  const { shouldReduceMotion } = useUiMode();
+
   return (
     <ErrorBoundary fallbackTitle="JivanOS Recovery">
-      <MotionConfig reducedMotion="user">
+      <MotionConfig reducedMotion={shouldReduceMotion ? 'always' : 'user'}>
         <AppProvider>
           <ActiveSessionProvider>
             <ErrorBoundary fallbackTitle="JivanOS Workspace Recovery">

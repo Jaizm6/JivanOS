@@ -1,5 +1,6 @@
 import React from 'react';
 import { useVisualEffects } from '../../utils/visualEffects';
+import { useUiMode } from '../../ui/uiMode';
 
 /**
  * Zero-blur-cost GPU-composited ambient shader aura inspired by PixiJS & VFX-js.
@@ -8,8 +9,9 @@ import { useVisualEffects } from '../../utils/visualEffects';
  */
 export const AmbientShaderCanvas: React.FC = () => {
   const { part3PixiGlassGlow } = useVisualEffects();
+  const { isMinimal } = useUiMode();
 
-  if (!part3PixiGlassGlow) return null;
+  if (isMinimal || !part3PixiGlassGlow) return null;
 
   return (
     <div

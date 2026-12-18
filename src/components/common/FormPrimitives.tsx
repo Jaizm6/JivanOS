@@ -19,25 +19,26 @@ import { getAvailableAccentColors } from '../../utils/activityStyles';
 import { useAppActions } from '../../context/AppContext';
 import { PetalShapeBadge, PetalExpressiveShape } from './PetalExpressive';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
+import {
+  MOTION_DURATIONS,
+  MOTION_EASE,
+  MOTION_SPRINGS,
+  getMotionTransition,
+  getSpringTransition,
+} from '../../ui/motion';
 
-// Material 3 Expressive snappy emphasized motion curves (zero lag, crisp settled frames)
-export const FORM_EASE: [number, number, number, number] = [0.2, 0.0, 0.0, 1.0];
-export const FORM_EXIT_EASE: [number, number, number, number] = [0.3, 0.0, 0.8, 0.15];
+// Unified Material 3 Expressive motion tokens
+export const FORM_EASE: [number, number, number, number] = MOTION_EASE.standard;
+export const FORM_EXIT_EASE: [number, number, number, number] = MOTION_EASE.exit;
 
-export const FORM_SPRING = {
-  duration: 0.17,
-  ease: FORM_EASE,
-};
+export const FORM_SPRING = MOTION_SPRINGS.sheet;
 
 export const FORM_EXIT_TRANSITION = {
-  duration: 0.12,
-  ease: FORM_EXIT_EASE,
+  duration: MOTION_DURATIONS.fast,
+  ease: MOTION_EASE.exit,
 };
 
-export const SUB_MODAL_SPRING = {
-  duration: 0.15,
-  ease: FORM_EASE,
-};
+export const SUB_MODAL_SPRING = MOTION_SPRINGS.sheet;
 
 /**
  * Removes GPU transform completely once a Framer Motion sheet settles at rest
@@ -184,8 +185,8 @@ export const UnifiedFormModal: React.FC<UnifiedFormModalProps> = ({
           <motion.div
             data-unified-modal="true"
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: { duration: 0.14, ease: FORM_EASE } }}
-            exit={{ opacity: 0, transition: FORM_EXIT_TRANSITION }}
+            animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.standard }) }}
+            exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
             className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
             onClick={onClose}
           />
@@ -194,8 +195,8 @@ export const UnifiedFormModal: React.FC<UnifiedFormModalProps> = ({
           <motion.div
             data-unified-modal="true"
             initial={{ opacity: 0, y: 14, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: FORM_SPRING }}
-            exit={{ opacity: 0, y: 10, scale: 0.985, transition: FORM_EXIT_TRANSITION }}
+            animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
+            exit={{ opacity: 0, y: 10, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
             transformTemplate={CRISP_TRANSFORM_TEMPLATE}
             onClick={e => e.stopPropagation()}
             className={`relative z-10 w-full ${maxWidthClass === 'sm:max-w-md' ? 'sm:max-w-lg' : maxWidthClass} h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto`}
@@ -333,8 +334,8 @@ export const UnifiedSubModal: React.FC<UnifiedSubModalProps> = ({
           <motion.div
             data-unified-modal="true"
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: { duration: 0.13, ease: FORM_EASE } }}
-            exit={{ opacity: 0, transition: FORM_EXIT_TRANSITION }}
+            animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.standard }) }}
+            exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
             className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
             onClick={onClose}
           />
@@ -342,8 +343,8 @@ export const UnifiedSubModal: React.FC<UnifiedSubModalProps> = ({
           <motion.div
             data-unified-modal="true"
             initial={{ opacity: 0, y: 12, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: SUB_MODAL_SPRING }}
-            exit={{ opacity: 0, y: 8, scale: 0.985, transition: FORM_EXIT_TRANSITION }}
+            animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
+            exit={{ opacity: 0, y: 8, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
             transformTemplate={CRISP_TRANSFORM_TEMPLATE}
             onClick={e => e.stopPropagation()}
             className={`relative z-10 w-full ${maxWidthClass} h-[76dvh] max-h-[92dvh] sm:h-[min(560px,86dvh)] sm:max-h-[86dvh] min-h-0 bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[26px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto`}

@@ -3,6 +3,8 @@ import { Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { showAndroidToast } from '../common/AndroidToast';
 import { soundEngine } from '../../utils/audio';
+import { haptics } from '../../utils/haptics';
+import { useUiMode, type UiModePreference } from '../../ui/uiMode';
 import {
   getVisualPaletteMode,
   setVisualPaletteMode,
@@ -38,6 +40,13 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
   onExpressiveShapesChange,
 }) => {
   const { theme, setTheme, accentTone, setAccentTone, appLogo, setAppLogo } = useApp();
+  const { preference: uiModePref, effectiveMode: uiModeEffective, setMode: setUiModePref } = useUiMode();
+
+  const UI_MODE_OPTIONS: { id: UiModePreference; label: string; desc: string }[] = [
+    { id: 'auto', label: 'Auto', desc: 'Adapts to device & system motion' },
+    { id: 'funky', label: 'Funky', desc: 'Expressive springs, haptics & glow' },
+    { id: 'minimal', label: 'Minimal', desc: 'Clean, zero-distraction & instant' },
+  ];
 
   const [paletteMode, setPaletteModeState] = useState<VisualPaletteMode>(() =>
     getVisualPaletteMode()
@@ -122,6 +131,60 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
 
   return (
     <div className="space-y-4 w-full min-w-0">
+      {/* Card 0: Visual Style & Motion Mode (Auto / Funky / Minimal) */}
+      <div className="rounded-[22px] bg-white dark:bg-zinc-900 border border-[#E5E7EB]/80 dark:border-zinc-800/90 overflow-hidden p-4 space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[15px] font-medium text-slate-900 dark:text-zinc-100">
+              Visual style &amp; motion
+            </div>
+            <p className="text-xs text-slate-500 dark:text-zinc-400">
+              Switch between expressive motion and calm minimal mode
+            </p>
+          </div>
+          <span className="text-[12px] font-semibold text-indigo-600 dark:text-indigo-400 capitalize shrink-0">
+            {uiModePref === 'auto' ? `Auto (${uiModeEffective})` : uiModePref}
+          </span>
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label="Visual style mode"
+          className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-zinc-800/80 border border-slate-200/70 dark:border-zinc-700/60"
+        >
+          {UI_MODE_OPTIONS.map((opt) => {
+            const selected = uiModePref === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setUiModePref(opt.id);
+                  haptics.select();
+                  try {
+                    soundEngine.playClick?.();
+                  } catch {}
+                  showAndroidToast(`Interface mode: ${opt.label}`);
+                }}
+                className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+                  selected
+                    ? 'bg-white dark:bg-zinc-900 text-indigo-700 dark:text-indigo-300 shadow-xs ring-1 ring-indigo-500/25'
+                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                }`}
+              >
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+          {UI_MODE_OPTIONS.find((o) => o.id === uiModePref)?.desc}
+        </p>
+      </div>
+
       {/* Card 1: Visual Light / Dark Mode Phone Preview + Core Display Toggles */}
       <div className="rounded-[22px] bg-white dark:bg-zinc-900 border border-[#E5E7EB]/80 dark:border-zinc-800/90 overflow-hidden">
         {/* Visual Light / Dark Device Previews */}

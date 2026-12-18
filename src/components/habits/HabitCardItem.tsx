@@ -33,6 +33,8 @@ import {
 } from '../../utils/habitSchedule';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
 import { SubtaskBranchIcon } from '../common/SubtaskBranchIcon';
+import { getSpringTransition, MOTION_DURATIONS } from '../../ui/motion';
+import { isMinimalUiMode } from '../../ui/uiMode';
 
 export interface WeekDayStripItem {
   dateStr: string;
@@ -513,9 +515,15 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
                   />
                   <motion.button
                     type="button"
-                    whileTap={{ scale: 0.9 }}
-                    animate={isAnimating ? { scale: [1, 1.14, 0.96, 1] } : {}}
-                    transition={{ duration: 0.32, ease: 'easeOut' }}
+                    whileTap={isMinimalUiMode() ? undefined : { scale: 0.92 }}
+                    animate={
+                      isAnimating && !isMinimalUiMode() ? { scale: [1, 1.14, 0.96, 1] } : undefined
+                    }
+                    transition={
+                      isAnimating
+                        ? { ...getSpringTransition('pop'), duration: Math.min(0.24, MOTION_DURATIONS.base + 0.04) }
+                        : getSpringTransition('tap')
+                    }
                     onClick={() => onToggleHabitDay(habit.id, selectedDateStr)}
                     style={
                       isCheckedToday

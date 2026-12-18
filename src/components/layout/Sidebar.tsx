@@ -27,6 +27,7 @@ import {
 import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
 import { ActiveTab } from '../../types';
 import { soundEngine } from '../../utils/audio';
+import { haptics } from '../../utils/haptics';
 import { showAndroidToast } from '../common/AndroidToast';
 import {
   getRealSyncOverview,
@@ -242,6 +243,7 @@ export const Sidebar: React.FC = React.memo(() => {
   };
 
   const handleNavigate = (tab: ActiveTab) => {
+    haptics.select();
     setIsAIChatOpen(false);
     setActiveTab(tab);
     setIsSidebarCollapsed(true);
@@ -419,6 +421,7 @@ export const Sidebar: React.FC = React.memo(() => {
                 type="button"
                 id="btn-notifications-drawer"
                 onClick={() => {
+                  haptics.select();
                   setIsNotificationDrawerOpen(true);
                   setIsSidebarCollapsed(true);
                 }}
@@ -619,6 +622,7 @@ export const Sidebar: React.FC = React.memo(() => {
                   type="button"
                   id="sidebar-btn-ai"
                   onClick={() => {
+                    haptics.select();
                     setIsAIChatOpen(true);
                     setIsSidebarCollapsed(true);
                   }}
@@ -1023,6 +1027,7 @@ export const Sidebar: React.FC = React.memo(() => {
                 type="button"
                 id="btn-sidebar-theme-toggle"
                 onClick={() => {
+                  haptics.select();
                   const nextTheme = theme === 'dark' ? 'light' : 'dark';
                   setTheme(nextTheme);
                   try {

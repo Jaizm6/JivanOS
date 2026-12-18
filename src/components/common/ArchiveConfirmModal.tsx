@@ -5,11 +5,16 @@ import { Archive } from 'lucide-react';
 import { PetalShapeBadge } from './PetalExpressive';
 import {
   FORM_EASE,
-  FORM_SPRING,
   FORM_EXIT_TRANSITION,
   CRISP_TRANSFORM_TEMPLATE,
   useModalScrollLock,
 } from './FormPrimitives';
+import {
+  MOTION_DURATIONS,
+  getMotionTransition,
+  getSpringTransition,
+} from '../../ui/motion';
+import { haptics } from '../../utils/haptics';
 
 export interface ArchiveConfirmModalProps {
   isOpen: boolean;
@@ -66,8 +71,8 @@ export const ArchiveConfirmModal: React.FC<ArchiveConfirmModalProps> = ({
           <motion.div
             data-unified-modal="true"
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: { duration: 0.14, ease: FORM_EASE } }}
-            exit={{ opacity: 0, transition: FORM_EXIT_TRANSITION }}
+            animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
+            exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
             className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none"
             onClick={e => {
               e.stopPropagation();
@@ -78,8 +83,8 @@ export const ArchiveConfirmModal: React.FC<ArchiveConfirmModalProps> = ({
           <motion.div
             data-unified-modal="true"
             initial={{ opacity: 0, scale: 0.98, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0, transition: FORM_SPRING }}
-            exit={{ opacity: 0, scale: 0.98, y: 8, transition: FORM_EXIT_TRANSITION }}
+            animate={{ opacity: 1, scale: 1, y: 0, transition: getSpringTransition('sheet') }}
+            exit={{ opacity: 0, scale: 0.98, y: 8, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
             transformTemplate={CRISP_TRANSFORM_TEMPLATE}
             onClick={e => e.stopPropagation()}
             className="relative z-10 w-full max-w-sm rounded-[28px] bg-white dark:bg-[#141418] text-zinc-900 dark:text-zinc-100 ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl p-6 space-y-4"
@@ -117,7 +122,10 @@ export const ArchiveConfirmModal: React.FC<ArchiveConfirmModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={onConfirm}
+                onClick={() => {
+                  haptics.warning();
+                  onConfirm();
+                }}
                 className="px-4 py-2 rounded-full bg-amber-600 hover:bg-amber-500 active:scale-95 text-white text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <Archive className="w-3.5 h-3.5" />

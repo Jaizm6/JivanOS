@@ -47,7 +47,8 @@ import {
   getNextScheduledDayInfo,
 } from '../../utils/habitSchedule';
 import { haptics } from '../../utils/haptics';
-import { motion, AnimatePresence } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
+import { CountUp } from '../../ui/MotionPrimitives';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
 import { AnimatedStreakBadge } from '../common/AnimatedStreakBadge';
 import { CircularProgress } from '../common/CircularProgress';
@@ -578,7 +579,7 @@ export const HabitTracker: React.FC = React.memo(() => {
             <span className={`text-[10px] px-1 py-0.1 rounded-full font-mono ${
               activeTab === 'habits' ? 'bg-white/25 text-white' : 'bg-slate-200 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400'
             }`}>
-              {completedTodayCount}/{totalHabitsCount}
+              <CountUp value={completedTodayCount} />/<CountUp value={totalHabitsCount} />
             </span>
           </button>
 

@@ -1967,3 +1967,58 @@ html[data-low-fx="true"] .jivan-glass-glow:not(header):not(nav.fixed):not([data-
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+
+/* ==========================================================================
+   PART 6: MINIMAL UI MODE (html[data-ui-mode="minimal"])
+   Disables decorative motion, ambient glow/particles, and backdrop blurs.
+   ========================================================================== */
+html[data-ui-mode="minimal"] [data-ambient-shader="true"],
+html[data-ui-mode="minimal"] .jivan-shader-orb {
+  display: none !important;
+  animation: none !important;
+}
+
+html[data-ui-mode="minimal"] .animate-page-enter,
+html[data-ui-mode="minimal"] .animate-page-enter[data-nav-dir="forward"],
+html[data-ui-mode="minimal"] .animate-page-enter[data-nav-dir="back"],
+html[data-ui-mode="minimal"] .animate-view-enter,
+html[data-ui-mode="minimal"] .animate-nav-pill,
+html[data-ui-mode="minimal"] .animate-m3-indicator,
+html[data-ui-mode="minimal"] .animate-pulse,
+html[data-ui-mode="minimal"] .animate-ping,
+html[data-ui-mode="minimal"] .jivan-mojs-ring,
+html[data-ui-mode="minimal"] .jivan-mojs-ray,
+html[data-ui-mode="minimal"] .jivan-mojs-particle,
+html[data-ui-mode="minimal"] [role="dialog"],
+html[data-ui-mode="minimal"] .modal-content {
+  animation: none !important;
+}
+
+html[data-ui-mode="minimal"] [data-drawer-sidebar="true"][data-open="true"],
+html[data-ui-mode="minimal"] [data-drawer-sidebar="true"][data-open="false"],
+html[data-ui-mode="minimal"] [data-drawer-backdrop="true"][data-open="true"],
+html[data-ui-mode="minimal"] [data-drawer-backdrop="true"][data-open="false"],
+html[data-ui-mode="minimal"] main [data-m3-tonal-card="true"],
+html[data-ui-mode="minimal"] main .group.border.cursor-pointer,
+html[data-ui-mode="minimal"] button:active:not(:disabled),
+html[data-ui-mode="minimal"] [role="button"]:active:not([aria-disabled="true"]) {
+  transition-duration: 0ms !important;
+}
+
+@media (hover: hover) {
+  html[data-ui-mode="minimal"] main [data-m3-tonal-card="true"]:hover,
+  html[data-ui-mode="minimal"] main .group.border.cursor-pointer:hover,
+  html[data-ui-mode="minimal"] button:active:not(:disabled),
+  html[data-ui-mode="minimal"] [role="button"]:active:not([aria-disabled="true"]) {
+    transform: none !important;
+  }
+}
+
+html[data-ui-mode="minimal"] [class*="backdrop-blur"],
+html[data-ui-mode="minimal"] header,
+html[data-ui-mode="minimal"] nav.fixed,
+html[data-ui-mode="minimal"] [data-drawer-sidebar="true"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+

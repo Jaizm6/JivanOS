@@ -21,6 +21,7 @@ import {
 } from '../common/PetalExpressive';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import { GoalCardItem, GoalCardMetrics, isGoalTaskDone } from './GoalCardItem';
+import { CountUp } from '../../ui/MotionPrimitives';
 
 export const GoalsManager: React.FC = React.memo(() => {
   const { goals, tasks, habits = [], tags = [], theme } = useAppSelector(
@@ -292,7 +293,7 @@ export const GoalsManager: React.FC = React.memo(() => {
               Total Goals
             </span>
             <span className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-tight tabular-nums">
-              {activeGoals.length}
+              <CountUp value={activeGoals.length} />
             </span>
           </div>
         </div>
@@ -315,7 +316,7 @@ export const GoalsManager: React.FC = React.memo(() => {
               Achieved
             </span>
             <span className="text-sm sm:text-base font-extrabold text-emerald-600 dark:text-emerald-400 leading-tight tabular-nums">
-              {completedGoalsCount}
+              <CountUp value={completedGoalsCount} />
             </span>
           </div>
         </div>

@@ -5,6 +5,7 @@ import {
   MojsBurstVariant,
   useVisualEffects,
 } from '../../utils/visualEffects';
+import { useUiMode } from '../../ui/uiMode';
 
 interface ActiveBurst {
   id: number;
@@ -84,7 +85,8 @@ export const GlobalMojsBurstOverlay: React.FC = () => {
     };
   }, []);
 
-  if (!part1MojsBurst || bursts.length === 0) return null;
+  const { isMinimal } = useUiMode();
+  if (isMinimal || !part1MojsBurst || bursts.length === 0) return null;
 
   return (
     <div

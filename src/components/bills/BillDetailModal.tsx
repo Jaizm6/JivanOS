@@ -22,12 +22,13 @@ import { PetalShapeBadge } from '../common/PetalExpressive';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import {
   FORM_EASE,
-  FORM_SPRING,
   FORM_EXIT_TRANSITION,
   CRISP_TRANSFORM_TEMPLATE,
   UNIFIED_MODAL_POSITION_CLASS,
   useModalScrollLock,
 } from '../common/FormPrimitives';
+import { getMotionTransition, getSpringTransition, MOTION_DURATIONS } from '../../ui/motion';
+import { isMinimalUiMode } from '../../ui/uiMode';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 
 interface BillDetailModalProps {
@@ -77,8 +78,8 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
       <motion.div
         data-unified-modal="true"
         initial={{ opacity: 0 }}
-        animate={{ opacity: 1, transition: { duration: 0.14, ease: FORM_EASE } }}
-        exit={{ opacity: 0, transition: FORM_EXIT_TRANSITION }}
+        animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
+        exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
         className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
         onClick={onClose}
       />
@@ -86,9 +87,9 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
       {/* Separate Composited Material 3 Expressive Sheet */}
       <motion.div
         data-unified-modal="true"
-        initial={{ opacity: 0, y: 14, scale: 0.985 }}
-        animate={{ opacity: 1, y: 0, scale: 1, transition: FORM_SPRING }}
-        exit={{ opacity: 0, y: 10, scale: 0.985, transition: FORM_EXIT_TRANSITION }}
+        initial={isMinimalUiMode() ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 14, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
+        exit={{ opacity: 0, y: 10, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
         transformTemplate={CRISP_TRANSFORM_TEMPLATE}
         onClick={e => e.stopPropagation()}
         className="relative z-10 w-full sm:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto"

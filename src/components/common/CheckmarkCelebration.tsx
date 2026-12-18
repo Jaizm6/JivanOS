@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { triggerMojsBurst, MojsBurstVariant } from '../../utils/visualEffects';
+import { INSTANT_TRANSITION, MOTION_DURATIONS, MOTION_EASE } from '../../ui/motion';
+import { useUiMode } from '../../ui/uiMode';
 
 export interface AnimatedCheckIconProps {
   className?: string;
@@ -16,6 +18,9 @@ export const AnimatedCheckIcon: React.FC<AnimatedCheckIconProps> = ({
   strokeWidth = 2.5,
   animate = true,
 }) => {
+  const { shouldReduceMotion } = useUiMode();
+  const shouldAnimate = animate && !shouldReduceMotion;
+
   return (
     <svg
       viewBox="0 0 24 24"
@@ -29,9 +34,13 @@ export const AnimatedCheckIcon: React.FC<AnimatedCheckIconProps> = ({
         strokeWidth={strokeWidth}
         strokeLinecap="round"
         strokeLinejoin="round"
-        initial={animate ? { pathLength: 0, opacity: 0 } : { pathLength: 1, opacity: 1 }}
+        initial={shouldAnimate ? { pathLength: 0, opacity: 0 } : { pathLength: 1, opacity: 1 }}
         animate={{ pathLength: 1, opacity: 1 }}
-        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+        transition={
+          shouldAnimate
+            ? { duration: MOTION_DURATIONS.base, ease: MOTION_EASE.enter }
+            : INSTANT_TRANSITION
+        }
       />
     </svg>
   );
@@ -64,10 +73,11 @@ export const CheckmarkCelebration: React.FC<CheckmarkCelebrationProps> = ({
   badgeY = -28,
   align = 'center',
 }) => {
+  const { isMinimal, shouldReduceMotion } = useUiMode();
   const anchorRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!activeKey) return;
+    if (!activeKey || isMinimal) return;
     const rect = anchorRef.current?.getBoundingClientRect();
     const variant: MojsBurstVariant = badgeText?.includes('🔥')
       ? 'habit'
@@ -83,9 +93,9 @@ export const CheckmarkCelebration: React.FC<CheckmarkCelebrationProps> = ({
     } else {
       triggerMojsBurst({ variant });
     }
-  }, [activeKey, badgeText]);
+  }, [activeKey, badgeText, isMinimal]);
 
-  if (!activeKey) return null;
+  if (!activeKey || isMinimal || shouldReduceMotion) return null;
 
   const defaultGradient = badgeText?.includes('🔥')
     ? 'bg-gradient-to-r from-[#ff5e00] via-[#ff7a00] to-[#ff9100] text-white shadow-lg shadow-orange-500/35 border border-white/25'

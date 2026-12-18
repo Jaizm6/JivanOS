@@ -34,11 +34,15 @@ import {
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import {
   FORM_EASE,
-  FORM_SPRING,
-  FORM_EXIT_TRANSITION,
   CRISP_TRANSFORM_TEMPLATE,
   useModalScrollLock,
 } from '../common/FormPrimitives';
+import { CountUp } from '../../ui/MotionPrimitives';
+import {
+  MOTION_DURATIONS,
+  getMotionTransition,
+  getSpringTransition,
+} from '../../ui/motion';
 
 export const BillsManager: React.FC = React.memo(() => {
   const { bills, theme, currencySymbol } = useAppSelector(
@@ -476,7 +480,10 @@ export const BillsManager: React.FC = React.memo(() => {
             </span>
             <div className="text-[13px] sm:text-sm font-extrabold text-slate-900 dark:text-white leading-tight truncate tabular-nums">
               {currencySymbol || '₹'}
-              {Math.round(totalUnpaidAmount).toLocaleString('en-IN')}
+              <CountUp
+                value={Math.round(totalUnpaidAmount)}
+                formatter={v => Math.round(v).toLocaleString('en-IN')}
+              />
             </div>
           </div>
         </div>
@@ -500,7 +507,10 @@ export const BillsManager: React.FC = React.memo(() => {
             </span>
             <div className="text-[13px] sm:text-sm font-extrabold text-slate-900 dark:text-white leading-tight truncate tabular-nums">
               {currencySymbol || '₹'}
-              {Math.round(totalPaidAmount).toLocaleString('en-IN')}
+              <CountUp
+                value={Math.round(totalPaidAmount)}
+                formatter={v => Math.round(v).toLocaleString('en-IN')}
+              />
             </div>
           </div>
         </div>
@@ -708,16 +718,16 @@ export const BillsManager: React.FC = React.memo(() => {
                 <motion.div
                   data-unified-modal="true"
                   initial={{ opacity: 0 }}
-                  animate={{ opacity: 1, transition: { duration: 0.14, ease: FORM_EASE } }}
-                  exit={{ opacity: 0, transition: FORM_EXIT_TRANSITION }}
+                  animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
+                  exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
                   className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
                   onClick={() => setPayingBill(null)}
                 />
                 <motion.div
                   data-unified-modal="true"
                   initial={{ opacity: 0, y: 12, scale: 0.985 }}
-                  animate={{ opacity: 1, y: 0, scale: 1, transition: FORM_SPRING }}
-                  exit={{ opacity: 0, y: 8, scale: 0.985, transition: FORM_EXIT_TRANSITION }}
+                  animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
+                  exit={{ opacity: 0, y: 8, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
                   transformTemplate={CRISP_TRANSFORM_TEMPLATE}
                   onClick={e => e.stopPropagation()}
                   className="relative z-10 w-full max-w-sm bg-white dark:bg-[#0d0d11] rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl p-5 sm:p-6 space-y-4"

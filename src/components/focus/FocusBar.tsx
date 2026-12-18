@@ -10,6 +10,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
 import { useActiveSession } from '../../context/ActiveSessionContext';
+import { getMotionTransition, getSpringTransition, MOTION_DURATIONS, MOTION_EASE } from '../../ui/motion';
 
 export const FocusBar: React.FC = React.memo(() => {
   const { pomodoro, tasks } = useAppSelector(
@@ -61,9 +62,14 @@ export const FocusBar: React.FC = React.memo(() => {
       >
         <motion.div
           initial={{ y: -40, opacity: 0, scale: 0.95 }}
-          animate={{ y: 0, opacity: 1, scale: 1 }}
-          exit={{ y: -40, opacity: 0, scale: 0.95 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 350 }}
+          animate={{ y: 0, opacity: 1, scale: 1, transition: getSpringTransition('sheet') }}
+          exit={{
+            y: -40,
+            opacity: 0,
+            scale: 0.95,
+            pointerEvents: 'none',
+            transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.exit }),
+          }}
           className="rounded-2xl border border-indigo-200/90 dark:border-indigo-800/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-2xl overflow-hidden"
         >
           {/* Subtle Progress Bar */}

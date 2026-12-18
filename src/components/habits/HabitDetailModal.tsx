@@ -26,6 +26,13 @@ import { getFontInlineStyle, getSafeFontColor } from '../../utils/activityStyles
 import { InlineTagMeta } from '../common/TagVisuals';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import { FORM_SPRING, FORM_EXIT_TRANSITION, CRISP_TRANSFORM_TEMPLATE } from '../common/FormPrimitives';
+import {
+  MOTION_DURATIONS,
+  MOTION_EASE,
+  getMotionTransition,
+  getSpringTransition,
+} from '../../ui/motion';
+import { isMinimalUiMode } from '../../ui/uiMode';
 import { showAndroidToast } from '../common/AndroidToast';
 import { BackButton } from '../common/BackButton';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
@@ -465,9 +472,9 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
       data-unified-modal="true"
       data-habit-detail-modal="true"
       data-dark-modal={isDark ? 'true' : undefined}
-      initial={{ opacity: 0, y: 12, scale: 0.99 }}
-      animate={{ opacity: 1, y: 0, scale: 1, transition: FORM_SPRING }}
-      exit={{ opacity: 0, y: 8, scale: 0.99, transition: FORM_EXIT_TRANSITION }}
+      initial={isMinimalUiMode() ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 12, scale: 0.99 }}
+      animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
+      exit={{ opacity: 0, y: 8, scale: 0.99, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
       transformTemplate={CRISP_TRANSFORM_TEMPLATE}
       style={{ backgroundColor: themeStyles.backdrop, color: themeStyles.textColor }}
       className={`fixed inset-0 z-[100] h-[100dvh] flex flex-col overflow-hidden ${
@@ -631,9 +638,13 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
           ) : (
             <motion.button
               type="button"
-              whileTap={{ scale: 0.9 }}
-              animate={celebrationKey ? { scale: [1, 1.18, 0.95, 1] } : {}}
-              transition={{ duration: 0.3, ease: 'easeOut' }}
+              whileTap={isMinimalUiMode() ? undefined : { scale: 0.92 }}
+              animate={celebrationKey && !isMinimalUiMode() ? { scale: [1, 1.16, 0.96, 1] } : undefined}
+              transition={
+                celebrationKey
+                  ? { ...getSpringTransition('pop'), duration: Math.min(0.24, MOTION_DURATIONS.base + 0.04) }
+                  : getSpringTransition('tap')
+              }
               onClick={() => handleToggleDone(todayStr)}
               aria-label={isCheckedToday ? 'Mark incomplete for today' : 'Mark complete for today'}
               className="w-10 h-10 rounded-full border flex items-center justify-center transition-all cursor-pointer relative overflow-hidden"
@@ -1225,14 +1236,14 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
         {showDeleteConfirm && (
           <motion.div
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[200] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+            animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.enter }) }}
+            exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.exit }) }}
+            className="fixed inset-0 z-[200] bg-black/75 flex items-center justify-center p-4"
           >
             <motion.div
-              initial={{ scale: 0.95, y: 15 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.95, y: 15 }}
+              initial={isMinimalUiMode() ? { scale: 1, y: 0, opacity: 1 } : { scale: 0.95, y: 15, opacity: 0 }}
+              animate={{ scale: 1, y: 0, opacity: 1, transition: getSpringTransition('sheet') }}
+              exit={{ scale: 0.95, y: 15, opacity: 0, pointerEvents: 'none', transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.exit }) }}
               className="w-full max-w-sm rounded-3xl p-6 shadow-2xl border flex flex-col text-center"
               style={{
                 backgroundColor: isDark ? '#18181b' : '#ffffff',
@@ -1291,8 +1302,8 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
         {toastMessage && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.enter }) }}
+            exit={{ opacity: 0, y: 20, pointerEvents: 'none', transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.exit }) }}
             className="fixed bottom-16 left-1/2 -translate-x-1/2 z-[210] px-4 py-2.5 rounded-2xl bg-slate-900/95 dark:bg-zinc-100/95 text-white dark:text-zinc-900 shadow-xl flex items-center gap-2 border border-white/10 dark:border-black/10 text-xs font-bold whitespace-nowrap"
           >
             <Check className="w-4 h-4 text-emerald-500 dark:text-emerald-600" />

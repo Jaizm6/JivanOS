@@ -3568,6 +3568,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const updateMedication = (med: Medication) => {
+    const existing = medications.find(m => m.id === med.id);
+    if (existing && !existing.archived && med.archived) {
+      haptics.warning();
+    }
     const nowIso = new Date().toISOString();
     Array.from(remindedScheduleKeysRef.current).forEach(k => {
       if (k.includes(med.id)) remindedScheduleKeysRef.current.delete(k);
@@ -3582,6 +3586,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (existing) {
       moveToTrashBin('medication', existing, existing.name, existing.dosage);
     }
+    haptics.warning();
     recordDeletedId(id);
     setMedications(prev => prev.filter(m => m.id !== id));
   };
@@ -3603,6 +3608,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setDoseLogs(prev => [newLog, ...prev]);
 
     if (status === 'taken') {
+      haptics.success();
       // Reduce pill count
       setMedications(prev =>
         prev.map(m =>
@@ -3618,6 +3624,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         `Logged ${targetMed.name} as taken. (${Math.max(0, targetMed.remainingPills - 1)} pills remaining)`,
         'medication'
       );
+    } else if (status === 'skipped') {
+      haptics.select();
+    } else if (status === 'snoozed') {
+      haptics.tap();
     }
   };
 
@@ -4267,6 +4277,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const updateTask = (task: TaskItem) => {
+    const existingTask = tasks.find(t => t.id === task.id);
+    if (existingTask && !existingTask.archived && task.archived) {
+      haptics.warning();
+    }
     const nowIso = new Date().toISOString();
     Array.from(remindedTaskKeysRef.current).forEach(k => {
       if (k.includes(task.id)) remindedTaskKeysRef.current.delete(k);
@@ -4328,6 +4342,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (existing) {
       moveToTrashBin('task', existing, existing.title, existing.dueDate || existing.project);
     }
+    haptics.warning();
     recordDeletedId(id);
     setTasks(prev => prev.filter(t => t.id !== id));
   };
@@ -4724,6 +4739,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const updateGoal = (goal: Goal) => {
+    const existingGoal = goals.find(g => g.id === goal.id);
+    if (existingGoal && !existingGoal.archived && goal.archived) {
+      haptics.warning();
+    }
     const completedCount = goal.milestones.filter(m => m.completed).length;
     const totalCount = goal.milestones.length;
     const progress = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : goal.progress;
@@ -4754,6 +4773,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (existing) {
       moveToTrashBin('goal', existing, existing.title, existing.targetDate);
     }
+    haptics.warning();
     recordDeletedId(id);
     const nowIso = new Date().toISOString();
     setGoals(prev => prev.filter(g => g.id !== id));
@@ -4873,12 +4893,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       })
     );
 
+    haptics.warning();
     soundEngine.playClick();
     pushNotification('Tag Deleted', `Tag #${trimmed} moved to Bin.`, 'task');
   }, [pushNotification, moveToTrashBin, recordDeletedId]);
 
   const toggleGoalMilestone = (goalId: string, milestoneId: string) => {
     const nowIso = new Date().toISOString();
+    const targetGoal = goals.find(g => g.id === goalId);
+    const targetMilestone = targetGoal?.milestones.find(m => m.id === milestoneId);
+    if (targetMilestone && !targetMilestone.completed) {
+      haptics.heavy();
+    } else if (targetMilestone) {
+      haptics.select();
+    }
     setGoals(prev =>
       prev.map(g => {
         if (g.id === goalId) {
@@ -4930,6 +4958,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const updateBill = (bill: Bill) => {
+    const existingBill = bills.find(b => b.id === bill.id);
+    if (existingBill && !existingBill.archived && bill.archived) {
+      haptics.warning();
+    }
     const nowIso = new Date().toISOString();
     Array.from(remindedScheduleKeysRef.current).forEach(k => {
       if (k.includes(bill.id)) remindedScheduleKeysRef.current.delete(k);
@@ -4942,12 +4974,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (existing) {
       moveToTrashBin('bill', existing, existing.title, existing.dueDate);
     }
+    haptics.warning();
     recordDeletedId(id);
     setBills(prev => prev.filter(b => b.id !== id));
   };
 
   const markBillPaid = (id: string, amount?: number) => {
     const nowIso = new Date().toISOString();
+    haptics.success();
     setBills(prev =>
       prev.map(b => {
         if (b.id === id) {
@@ -5457,6 +5491,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const updateHabit = (habit: Habit) => {
+    const existingHabit = habits.find(h => h.id === habit.id);
+    if (existingHabit && !existingHabit.archived && habit.archived) {
+      haptics.warning();
+    }
     Array.from(remindedScheduleKeysRef.current).forEach(k => {
       if (k.includes(habit.id)) remindedScheduleKeysRef.current.delete(k);
     });
@@ -5638,6 +5676,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (existing) {
       moveToTrashBin('habit', existing, existing.name, existing.category);
     }
+    haptics.warning();
     recordDeletedId(id);
     setHabits(prev => prev.filter(h => h.id !== id));
     setRoutines(prev =>

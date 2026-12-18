@@ -397,6 +397,7 @@ export const KanbanGoogleBoard: React.FC<KanbanGoogleBoardProps> = ({
                         task={task}
                         isCompact
                         {...dndProps.getTaskItemProps(task.id, task.title)}
+                        wasDraggingRef={dndProps.wasDraggingRef}
                         isBeingDragged={dndProps.draggedTaskId === task.id}
                         isDropTarget={dndProps.dragOverTaskId === task.id}
                         dropPosition={dndProps.dropPosition}

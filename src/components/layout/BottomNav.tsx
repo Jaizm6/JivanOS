@@ -13,6 +13,7 @@ import { ActiveTab } from '../../types';
 import { ActivityManager } from '../common/ActivityManager';
 import { UniversalAddMenu } from '../common/UniversalAddMenu';
 import { ScheduleEventModal } from '../schedule/ScheduleEventModal';
+import { haptics } from '../../utils/haptics';
 
 export const BottomNav: React.FC = React.memo(() => {
   const { activeTab, tasks, todoLists, medications, doseLogs, bills, isSidebarCollapsed, isAIChatOpen } = useAppSelector(
@@ -140,6 +141,7 @@ export const BottomNav: React.FC = React.memo(() => {
                   id={`tab-mobile-${tab.id}`}
                   type="button"
                   onClick={() => {
+                    haptics.select();
                     if (isAIChatOpen) setIsAIChatOpen(false);
                     if (!isTabSelected) setActiveTab(tab.id);
                   }}
@@ -184,7 +186,10 @@ export const BottomNav: React.FC = React.memo(() => {
             <button
               id="tab-mobile-ai"
               type="button"
-              onClick={() => setIsAIChatOpen(!isAIChatOpen)}
+              onClick={() => {
+                haptics.select();
+                setIsAIChatOpen(!isAIChatOpen);
+              }}
               title="Jivan AI"
               className="group relative isolate shrink-0 flex-1 max-w-[104px] flex flex-col items-center justify-center min-w-[48px] sm:min-w-[64px] h-13.5 min-h-[44px] px-0.5 text-xs font-medium transition-all duration-200 ease-[cubic-bezier(0.2,0,0,1)] select-none cursor-pointer"
             >
@@ -222,6 +227,7 @@ export const BottomNav: React.FC = React.memo(() => {
               id="tab-mobile-add"
               type="button"
               onClick={() => {
+                haptics.tap();
                 if (isAIChatOpen) setIsAIChatOpen(false);
                 setIsMenuOpen(prev => !prev);
               }}

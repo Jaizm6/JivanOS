@@ -29,11 +29,16 @@ import {
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import {
   FORM_EASE,
-  FORM_SPRING,
   FORM_EXIT_TRANSITION,
   CRISP_TRANSFORM_TEMPLATE,
   useModalScrollLock,
 } from '../common/FormPrimitives';
+import { CountUp } from '../../ui/MotionPrimitives';
+import {
+  MOTION_DURATIONS,
+  getMotionTransition,
+  getSpringTransition,
+} from '../../ui/motion';
 import { formatLocalDate } from '../../utils/date';
 import {
   checkDoseSpacingWarning,
@@ -526,7 +531,7 @@ export const MedicationManager: React.FC = React.memo(() => {
               Doses Today
             </span>
             <span className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-tight tabular-nums">
-              {doseSummary.takenToday}/{doseSummary.totalToday}
+              <CountUp value={doseSummary.takenToday} />/<CountUp value={doseSummary.totalToday} />
             </span>
           </div>
         </div>
@@ -1028,16 +1033,16 @@ export const MedicationManager: React.FC = React.memo(() => {
                 <motion.div
                   data-unified-modal="true"
                   initial={{ opacity: 0 }}
-                  animate={{ opacity: 1, transition: { duration: 0.14, ease: FORM_EASE } }}
-                  exit={{ opacity: 0, transition: FORM_EXIT_TRANSITION }}
+                  animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
+                  exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
                   className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
                   onClick={() => setRefillMedId(null)}
                 />
                 <motion.div
                   data-unified-modal="true"
                   initial={{ opacity: 0, y: 12, scale: 0.985 }}
-                  animate={{ opacity: 1, y: 0, scale: 1, transition: FORM_SPRING }}
-                  exit={{ opacity: 0, y: 8, scale: 0.985, transition: FORM_EXIT_TRANSITION }}
+                  animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
+                  exit={{ opacity: 0, y: 8, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
                   transformTemplate={CRISP_TRANSFORM_TEMPLATE}
                   onClick={e => e.stopPropagation()}
                   className="relative z-10 w-full max-w-sm rounded-[28px] bg-white dark:bg-[#0d0d11] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl p-5 sm:p-6 space-y-4"

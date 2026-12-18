@@ -27,6 +27,8 @@ import { haptics } from '../../utils/haptics';
 import { getFontInlineStyle, getFontSizeClass, getFontTypeClass } from '../../utils/activityStyles';
 import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { SmoothCollapse } from '../common/PetalExpressive';
+import { getSpringTransition, MOTION_DURATIONS } from '../../ui/motion';
+import { isMinimalUiMode } from '../../ui/uiMode';
 
 interface UniformTaskCardProps {
   task: TaskItem;
@@ -43,13 +45,12 @@ interface UniformTaskCardProps {
   onMoveNext?: () => void;
   prevLabel?: string;
   nextLabel?: string;
+  id?: string;
+  'data-task-id'?: string;
+  'data-task-title'?: string;
+  onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void;
+  wasDraggingRef?: React.MutableRefObject<boolean>;
   isDraggable?: boolean;
-  onDragStart?: (e: React.DragEvent) => void;
-  onDragEnd?: () => void;
-  onDragOver?: (e: React.DragEvent) => void;
-  onDragEnter?: (e: React.DragEvent) => void;
-  onDragLeave?: (e: React.DragEvent) => void;
-  onDrop?: (e: React.DragEvent) => void;
   isBeingDragged?: boolean;
   isDropTarget?: boolean;
   dropPosition?: 'before' | 'after' | null;
@@ -68,12 +69,11 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
   onMoveNext,
   prevLabel,
   nextLabel,
-  onDragStart,
-  onDragEnd,
-  onDragOver,
-  onDragEnter,
-  onDragLeave,
-  onDrop,
+  id,
+  'data-task-id': dataTaskId,
+  'data-task-title': dataTaskTitle,
+  onPointerDown,
+  wasDraggingRef,
   isBeingDragged = false,
   isDropTarget = false,
   dropPosition = null,
@@ -213,27 +213,16 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
 
   return (
     <motion.div
-      animate={isSuccessScale ? { scale: [1, 1.025, 1] } : { scale: 1 }}
-      transition={{ duration: 0.3, ease: 'easeOut' }}
-      draggable={true}
-      onDragStart={(e: any) => {
-        isDraggingRef.current = true;
-        if (e.dataTransfer) {
-          e.dataTransfer.setData('text/plain', task.id);
-          e.dataTransfer.setData('text', task.id);
-          e.dataTransfer.effectAllowed = 'move';
-        }
-        onDragStart?.(e);
-      }}
-      onDragEnd={() => {
-        setIsHandleActive(false);
-        setTimeout(() => { isDraggingRef.current = false; }, 250);
-        onDragEnd?.();
-      }}
-      onDragOver={(e: any) => onDragOver?.(e)}
-      onDragEnter={(e: any) => onDragEnter?.(e)}
-      onDragLeave={(e: any) => onDragLeave?.(e)}
-      onDrop={(e: any) => onDrop?.(e)}
+      id={id || `task-${task.id}`}
+      data-task-id={dataTaskId || task.id}
+      data-task-title={dataTaskTitle || task.title}
+      animate={isSuccessScale && !isMinimalUiMode() ? { scale: [1, 1.025, 1] } : { scale: 1 }}
+      transition={
+        isSuccessScale
+          ? { ...getSpringTransition('pop'), duration: Math.min(0.24, MOTION_DURATIONS.base + 0.04) }
+          : getSpringTransition('tap')
+      }
+      onPointerDown={onPointerDown}
       className={`relative group select-none transition-[transform,opacity,background-color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] w-full min-w-0 ${
         isFading ? 'opacity-0 translate-x-4 scale-[0.98] pointer-events-none' : ''
       } ${
@@ -268,9 +257,13 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
           />
           <motion.button
             type="button"
-            whileTap={{ scale: 0.88 }}
-            animate={isSuccessScale ? { scale: [1, 1.2, 1] } : { scale: 1 }}
-            transition={{ duration: 0.34, ease: 'easeOut' }}
+            whileTap={isMinimalUiMode() ? undefined : { scale: 0.9 }}
+            animate={isSuccessScale && !isMinimalUiMode() ? { scale: [1, 1.16, 1] } : { scale: 1 }}
+            transition={
+              isSuccessScale
+                ? { ...getSpringTransition('pop'), duration: Math.min(0.24, MOTION_DURATIONS.base + 0.04) }
+                : getSpringTransition('tap')
+            }
             onPointerDown={e => e.stopPropagation()}
             onMouseDown={e => e.stopPropagation()}
             onTouchStart={e => e.stopPropagation()}
@@ -291,7 +284,7 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
         <div
           className="flex-1 min-w-0 cursor-pointer overflow-hidden"
           onClick={() => {
-            if (isDraggingRef.current) return;
+            if (isDraggingRef.current || wasDraggingRef?.current) return;
             onOpenDetailTask(task);
           }}
         >

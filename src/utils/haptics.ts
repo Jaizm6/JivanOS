@@ -1,26 +1,45 @@
+import { isMinimalUiMode } from '../ui/uiMode';
+
 /**
  * Global Haptic Feedback Utility
- * Provides subtle, device-appropriate micro-vibrations (10ms)
- * to enhance tactile user feedback across completion, switches, and modal interactions.
+ * Unified semantic haptics API (tap, select, success, warning, heavy) with 30ms throttle,
+ * honoring the user setting, Minimal UI mode, and native Capacitor Haptics when present.
  */
+
+type SemanticKind = 'tap' | 'select' | 'success' | 'warning' | 'heavy';
+
+interface CapacitorHapticsPlugin {
+  impact?: (opts: { style: 'LIGHT' | 'MEDIUM' | 'HEAVY' }) => Promise<void>;
+  selectionChanged?: () => Promise<void>;
+  notification?: (opts: { type: 'SUCCESS' | 'WARNING' | 'ERROR' }) => Promise<void>;
+}
+
+function getCapacitorHapticsPlugin(): CapacitorHapticsPlugin | null {
+  if (typeof window === 'undefined') return null;
+  const cap = (window as unknown as {
+    Capacitor?: { Plugins?: { Haptics?: CapacitorHapticsPlugin } };
+  }).Capacitor;
+  return cap?.Plugins?.Haptics ?? null;
+}
 
 export class HapticFeedbackService {
   private isEnabled: boolean = true;
   private lastTriggerTime: number = 0;
-  private minIntervalMs: number = 40; // Throttle rapid multiple vibrations
+  private minIntervalMs: number = 30; // 30ms global throttle against overlapping vibrations
 
   constructor() {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('jivanos_haptics_enabled');
-      if (saved !== null) {
-        this.isEnabled = saved === 'true';
+      try {
+        const saved = localStorage.getItem('jivanos_haptics_enabled');
+        if (saved !== null) {
+          this.isEnabled = saved === 'true';
+        }
+      } catch {
+        // Ignore storage access errors
       }
     }
   }
 
-  /**
-   * Set haptics enabled/disabled preference
-   */
   public setEnabled(enabled: boolean) {
     this.isEnabled = enabled;
     if (typeof window !== 'undefined') {
@@ -34,64 +53,113 @@ export class HapticFeedbackService {
     return this.isEnabled;
   }
 
-  /**
-   * Core micro-vibration method. Supports duration in ms or pattern array [vibrate, pause, vibrate...].
-   */
-  public trigger(pattern: number | number[] = 10): boolean {
+  private canFireNow(): boolean {
     if (!this.isEnabled) return false;
-    if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
-
-    // Check navigator.vibrate support
-    if (!('vibrate' in navigator) || typeof navigator.vibrate !== 'function') {
-      return false;
-    }
+    if (isMinimalUiMode()) return false;
+    if (typeof window === 'undefined') return false;
 
     const now = Date.now();
     if (now - this.lastTriggerTime < this.minIntervalMs) {
       return false;
     }
     this.lastTriggerTime = now;
+    return true;
+  }
 
-    try {
-      return navigator.vibrate(pattern as any);
-    } catch {
-      return false;
+  private dispatchHardware(pattern: number | number[], kind: SemanticKind): boolean {
+    if (!this.canFireNow()) return false;
+
+    const plugin = getCapacitorHapticsPlugin();
+    if (plugin) {
+      try {
+        if (kind === 'select' && typeof plugin.selectionChanged === 'function') {
+          void plugin.selectionChanged().catch(() => {});
+          return true;
+        }
+        if (kind === 'success' && typeof plugin.notification === 'function') {
+          void plugin.notification({ type: 'SUCCESS' }).catch(() => {});
+          return true;
+        }
+        if (kind === 'warning' && typeof plugin.notification === 'function') {
+          void plugin.notification({ type: 'WARNING' }).catch(() => {});
+          return true;
+        }
+        if (typeof plugin.impact === 'function') {
+          const style = kind === 'heavy' ? 'HEAVY' : kind === 'tap' ? 'LIGHT' : 'MEDIUM';
+          void plugin.impact({ style }).catch(() => {});
+          return true;
+        }
+      } catch {
+        // Fall through to navigator.vibrate
+      }
     }
+
+    if (
+      typeof navigator !== 'undefined' &&
+      'vibrate' in navigator &&
+      typeof navigator.vibrate === 'function'
+    ) {
+      try {
+        return Boolean(navigator.vibrate(pattern));
+      } catch {
+        return false;
+      }
+    }
+
+    return false;
   }
 
   /**
-   * TickTick snappy micro-tick (12ms) for task & subtask completion
+   * Core micro-vibration method (keeps backwards compatibility).
    */
+  public trigger(pattern: number | number[] = 10): boolean {
+    return this.dispatchHardware(pattern, 'tap');
+  }
+
+  /** Light tactile press (8ms / LIGHT impact) */
+  public tap(): boolean {
+    return this.dispatchHardware(8, 'tap');
+  }
+
+  /** Crisp selection/tab/toggle pulse (10ms / selectionChanged) */
+  public select(): boolean {
+    return this.dispatchHardware(10, 'select');
+  }
+
+  /** Distinct completion pulse ([10, 22, 12] / SUCCESS notification) */
+  public success(): boolean {
+    return this.dispatchHardware([10, 22, 12], 'success');
+  }
+
+  /** Delete / archive warning double pulse ([18, 28, 18] / WARNING notification) */
+  public warning(): boolean {
+    return this.dispatchHardware([18, 28, 18], 'warning');
+  }
+
+  /** Heavy milestone / drop / lock confirmation (24ms / HEAVY impact) */
+  public heavy(): boolean {
+    return this.dispatchHardware(24, 'heavy');
+  }
+
+  // Legacy aliases routed cleanly to semantic primitives
   public tick() {
-    this.trigger(12);
+    return this.success();
   }
 
-  /**
-   * Tickit bubble pop double micro-pulse [10ms, 25ms, 12ms] for habit check-off
-   */
   public pop() {
-    this.trigger([10, 25, 12]);
+    return this.success();
   }
 
-  /**
-   * Tickit coin clink sharp double tap [8ms, 15ms, 8ms]
-   */
   public coin() {
-    this.trigger([8, 15, 8]);
+    return this.success();
   }
 
-  /**
-   * Tickit wood knock crisp medium pulse (18ms)
-   */
   public knock() {
-    this.trigger(18);
+    return this.heavy();
   }
 
-  /**
-   * Streak celebration & milestone fanfare vibration [15ms, 35ms, 20ms, 45ms, 30ms]
-   */
   public celebration() {
-    this.trigger([15, 35, 20, 45, 30]);
+    return this.heavy();
   }
 
   /**
@@ -101,40 +169,23 @@ export class HapticFeedbackService {
     // Intentionally silent on vibration
   }
 
-  /**
-   * Context-aware complete haptic: selects pattern by type (task, habit, streak, etc.)
-   */
   public complete(type?: 'task' | 'habit' | 'streak' | 'medicine' | 'bill') {
     if (type === 'streak') {
-      this.celebration();
-    } else if (type === 'habit') {
-      this.pop();
-    } else if (type === 'bill') {
-      this.coin();
-    } else {
-      this.tick();
+      return this.heavy();
     }
+    return this.success();
   }
 
-  /**
-   * 10ms micro-vibration when toggling switches, filters, checkboxes or segmented tabs
-   */
   public toggle() {
-    this.trigger(10);
+    return this.select();
   }
 
-  /**
-   * 10ms micro-vibration when opening/closing modals, drawers, or dialogs
-   */
   public modal() {
-    this.trigger(10);
+    return this.tap();
   }
 
-  /**
-   * 8ms micro-vibration for general button clicks and actions
-   */
   public light() {
-    this.trigger(8);
+    return this.tap();
   }
 }
 

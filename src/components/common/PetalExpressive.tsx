@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Check } from 'lucide-react';
 import { useVisualEffects } from '../../utils/visualEffects';
+import { haptics } from '../../utils/haptics';
 
 /**
  * ============================================================================
@@ -840,7 +841,10 @@ export const M3Switch: React.FC<{
       disabled={disabled}
       onClick={(e) => {
         e.stopPropagation();
-        if (!disabled) onChange(!checked);
+        if (!disabled) {
+          haptics.select();
+          onChange(!checked);
+        }
       }}
       className={`relative inline-flex items-center rounded-full shrink-0 cursor-pointer select-none transition-colors duration-200 ease-[cubic-bezier(0.2,0,0,1)] ${
         isSm ? 'w-9 h-5' : 'w-11 h-6'

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { syncLowEffectsAttribute } from './effectCapabilities';
+import { isMinimalUiMode } from '../ui/uiMode';
 
 export interface VisualEffectsState {
   part1MojsBurst: boolean;
@@ -91,9 +92,10 @@ export function saveVisualEffectsState(
  */
 export function triggerMojsBurst(detail: MojsBurstEventDetail = {}): void {
   if (typeof window === 'undefined') return;
+  if (isMinimalUiMode()) return;
   if (!getVisualEffectsState().part1MojsBurst) return;
   const now = performance.now();
-  if (now - lastBurstTimestamp < 90) return;
+  if (lastBurstTimestamp > 0 && now >= lastBurstTimestamp && now - lastBurstTimestamp < 90) return;
   lastBurstTimestamp = now;
   window.dispatchEvent(
     new CustomEvent<MojsBurstEventDetail>(MOJS_BURST_EVENT, { detail })

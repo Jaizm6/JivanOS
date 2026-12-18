@@ -29,7 +29,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { ActionableItem } from '../../types';
-import { FORM_EASE, FORM_SPRING, FORM_EXIT_TRANSITION, CRISP_TRANSFORM_TEMPLATE } from '../common/FormPrimitives';
+import { FORM_EXIT_TRANSITION, CRISP_TRANSFORM_TEMPLATE } from '../common/FormPrimitives';
+import { MOTION_DURATIONS, MOTION_EASE, getMotionTransition, getSpringTransition } from '../../ui/motion';
 
 interface AIChatDrawerProps {
   isOpen: boolean;
@@ -330,8 +331,8 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
           <motion.div
             data-unified-modal="true"
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: { duration: 0.14, ease: FORM_EASE } }}
-            exit={{ opacity: 0, transition: FORM_EXIT_TRANSITION }}
+            animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.standard }) }}
+            exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
             onClick={handleBackdropClick}
             className={`fixed inset-0 touch-none ${
               isMaximized
@@ -342,8 +343,8 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
           <motion.div
             data-unified-modal="true"
             initial={{ opacity: 0, y: 12, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: FORM_SPRING }}
-            exit={{ opacity: 0, y: 10, scale: 0.985, transition: FORM_EXIT_TRANSITION }}
+            animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
+            exit={{ opacity: 0, y: 10, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
             transformTemplate={CRISP_TRANSFORM_TEMPLATE}
             onClick={e => e.stopPropagation()}
             className={`relative z-10 w-full ${

@@ -9,7 +9,8 @@ import {
   Target,
   X,
 } from 'lucide-react';
-import { FORM_EASE, FORM_EXIT_EASE, CRISP_TRANSFORM_TEMPLATE, useModalScrollLock } from './FormPrimitives';
+import { CRISP_TRANSFORM_TEMPLATE, useModalScrollLock } from './FormPrimitives';
+import { MOTION_DURATIONS, MOTION_EASE, getMotionTransition } from '../../ui/motion';
 import { haptics } from '../../utils/haptics';
 
 interface UniversalAddMenuProps {
@@ -96,11 +97,11 @@ export const UniversalAddMenu: React.FC<UniversalAddMenuProps> = ({
           <motion.div
             data-unified-modal="true"
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: { duration: 0.14, ease: FORM_EASE } }}
-            exit={{ opacity: 0, transition: { duration: 0.12, ease: FORM_EXIT_EASE } }}
+            animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.standard }) }}
+            exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.exit }) }}
             className="fixed inset-0 bg-slate-950/35 dark:bg-black/65 touch-none"
             onClick={() => {
-              haptics.light();
+              haptics.tap();
               onClose();
             }}
           />
@@ -123,26 +124,27 @@ export const UniversalAddMenu: React.FC<UniversalAddMenuProps> = ({
                         opacity: 1,
                         y: 0,
                         scale: 1,
-                        transition: {
-                          duration: 0.16,
-                          ease: FORM_EASE,
+                        transition: getMotionTransition({
+                          duration: MOTION_DURATIONS.fast,
+                          ease: MOTION_EASE.standard,
                           delay: reverseIdx * 0.014,
-                        },
+                        }),
                       }}
                       exit={{
                         opacity: 0,
                         y: 10,
                         scale: 0.94,
-                        transition: {
-                          duration: 0.11,
-                          ease: FORM_EXIT_EASE,
+                        pointerEvents: 'none',
+                        transition: getMotionTransition({
+                          duration: MOTION_DURATIONS.fast,
+                          ease: MOTION_EASE.exit,
                           delay: idx * 0.01,
-                        },
+                        }),
                       }}
                       whileTap={{ scale: 0.96 }}
                       transformTemplate={CRISP_TRANSFORM_TEMPLATE}
                       onClick={() => {
-                        haptics.light();
+                        haptics.select();
                         onSelectType(opt.id);
                         onClose();
                       }}
@@ -165,18 +167,19 @@ export const UniversalAddMenu: React.FC<UniversalAddMenuProps> = ({
                   opacity: 1,
                   scale: 1,
                   rotate: 0,
-                  transition: { duration: 0.15, ease: FORM_EASE },
+                  transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.standard }),
                 }}
                 exit={{
                   opacity: 0,
                   scale: 0.86,
                   rotate: -45,
-                  transition: { duration: 0.11, ease: FORM_EXIT_EASE, delay: 0.02 },
+                  pointerEvents: 'none',
+                  transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.exit }),
                 }}
                 whileTap={{ scale: 0.92 }}
                 transformTemplate={CRISP_TRANSFORM_TEMPLATE}
                 onClick={() => {
-                  haptics.light();
+                  haptics.tap();
                   onClose();
                 }}
                 aria-label="Close Quick Create"

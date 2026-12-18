@@ -62,6 +62,8 @@ import {
   UNIFIED_MODAL_POSITION_CLASS,
   useModalScrollLock,
 } from '../common/FormPrimitives';
+import { getMotionTransition, getSpringTransition, MOTION_DURATIONS } from '../../ui/motion';
+import { isMinimalUiMode } from '../../ui/uiMode';
 
 export interface RoutineWeekDay {
   dateStr: string;
@@ -1014,13 +1016,17 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                                     />
                                     <motion.button
                                       type="button"
-                                      whileTap={{ scale: 0.86 }}
+                                      whileTap={isMinimalUiMode() ? undefined : { scale: 0.9 }}
                                       animate={
-                                        animatingHabitId === habit.id
-                                          ? { scale: [1, 1.2, 0.94, 1] }
-                                          : {}
+                                        animatingHabitId === habit.id && !isMinimalUiMode()
+                                          ? { scale: [1, 1.16, 0.95, 1] }
+                                          : undefined
                                       }
-                                      transition={{ duration: 0.32, ease: 'easeOut' }}
+                                      transition={
+                                        animatingHabitId === habit.id
+                                          ? { ...getSpringTransition('pop'), duration: Math.min(0.24, MOTION_DURATIONS.base + 0.04) }
+                                          : getSpringTransition('tap')
+                                      }
                                       onClick={() =>
                                         handleToggleRoutineStep(
                                           routine.id,
@@ -1356,16 +1362,16 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                 <motion.div
                   data-unified-modal="true"
                   initial={{ opacity: 0 }}
-                  animate={{ opacity: 1, transition: { duration: 0.14, ease: FORM_EASE } }}
-                  exit={{ opacity: 0, transition: FORM_EXIT_TRANSITION }}
+                  animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
+                  exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
                   className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
                   onClick={() => setStepPickerRoutine(null)}
                 />
                 <motion.div
                   data-unified-modal="true"
-                  initial={{ opacity: 0, y: 12, scale: 0.985 }}
-                  animate={{ opacity: 1, y: 0, scale: 1, transition: FORM_SPRING }}
-                  exit={{ opacity: 0, y: 8, scale: 0.985, transition: FORM_EXIT_TRANSITION }}
+                  initial={isMinimalUiMode() ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 12, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
+                  exit={{ opacity: 0, y: 8, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
                   transformTemplate={CRISP_TRANSFORM_TEMPLATE}
                   onClick={e => e.stopPropagation()}
                   className="relative z-10 w-full sm:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[80svh] max-h-[100dvh] sm:h-[min(86dvh,720px)] sm:min-h-0 sm:max-h-[88dvh] bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-t-[28px] sm:rounded-[28px] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl space-y-3 flex flex-col"
@@ -1486,17 +1492,17 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                 <motion.div
                   data-unified-modal="true"
                   initial={{ opacity: 0 }}
-                  animate={{ opacity: 1, transition: { duration: 0.14, ease: FORM_EASE } }}
-                  exit={{ opacity: 0, transition: FORM_EXIT_TRANSITION }}
+                  animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
+                  exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
                   className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
                   onClick={onCloseCreateRoutine}
                 />
                 <motion.form
                   onSubmit={handleCreateRoutineSubmit}
                   data-unified-modal="true"
-                  initial={{ opacity: 0, y: 12, scale: 0.985 }}
-                  animate={{ opacity: 1, y: 0, scale: 1, transition: FORM_SPRING }}
-                  exit={{ opacity: 0, y: 8, scale: 0.985, transition: FORM_EXIT_TRANSITION }}
+                  initial={isMinimalUiMode() ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 12, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
+                  exit={{ opacity: 0, y: 8, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
                   transformTemplate={CRISP_TRANSFORM_TEMPLATE}
                   onClick={e => e.stopPropagation()}
                   className="relative z-10 w-full sm:max-w-md max-h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] sm:max-h-[88dvh] overflow-y-auto bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-t-[28px] sm:rounded-[24px] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl space-y-3"
