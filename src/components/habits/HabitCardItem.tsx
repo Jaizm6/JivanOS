@@ -35,6 +35,7 @@ import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCele
 import { SubtaskBranchIcon } from '../common/SubtaskBranchIcon';
 import { getSpringTransition, MOTION_DURATIONS } from '../../ui/motion';
 import { isMinimalUiMode } from '../../ui/uiMode';
+import { CompletionPop } from '../../ui/MotionPrimitives';
 
 export interface WeekDayStripItem {
   dateStr: string;
@@ -67,6 +68,7 @@ export interface HabitCardItemProps {
   hydrationTargetMl: number;
   hydrationPreferredUnit: string;
   rowPerfClass?: string;
+  uiMode?: 'funky' | 'minimal';
   onSelectDetail: (habit: Habit) => void;
   onToggleHabitDay: (habitId: string, dateStr: string) => void;
   onToggleExpandSubSteps: (habitId: string) => void;
@@ -104,6 +106,7 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
   hydrationTargetMl,
   hydrationPreferredUnit,
   rowPerfClass,
+  uiMode,
   onSelectDetail,
   onToggleHabitDay,
   onToggleExpandSubSteps,
@@ -147,10 +150,16 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
       : habitAccent;
   const doneCheckFg = isWhiteColor(doneCheckBg) ? '#090d16' : '#ffffff';
 
+  const resolvedUiMode = uiMode ?? (isMinimalUiMode() ? 'minimal' : 'funky');
+  const isMinimalCard = resolvedUiMode === 'minimal';
+  const popIncrementLabel = `+${isCounter || isQuit ? (habit.incrementStep || 1) : 1}`;
+
   return (
     <div
       id={`habit-${habit.id}`}
       data-habit-id={habit.id}
+      data-habit-type={isQuit ? 'quit' : 'normal'}
+      data-ui-mode={resolvedUiMode}
       data-m3-tonal-card="true"
       data-tonal-tone="neutral"
       draggable={canDrag}
@@ -165,10 +174,18 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
       style={{
         ...themeStyles.cardStyle,
         borderLeftWidth: '1.5px',
-        borderStyle: isRestShelfCard ? 'dashed' : 'solid',
+        borderStyle: isRestShelfCard
+          ? isMinimalCard
+            ? 'solid'
+            : 'dashed'
+          : isMinimalCard
+          ? 'solid'
+          : 'dashed',
         backgroundColor: isDarkMode ? '#161a24' : '#ffffff',
       }}
-      className={`group relative w-full min-w-0 max-w-full overflow-visible ${petalRadius} transition-[border-color,box-shadow] duration-150 px-2 pt-1.5 pb-1.5 sm:px-3 sm:pt-2 sm:pb-2 flex flex-col cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:shadow-xs opacity-100 ${
+      className={`group relative w-full min-w-0 max-w-full overflow-visible ${petalRadius} ${
+        isMinimalCard ? 'ui-soft-card--minimal' : 'ui-soft-card--funky'
+      } transition-[border-color,box-shadow] duration-150 px-2 pt-1.5 pb-1.5 sm:px-3 sm:pt-2 sm:pb-2 flex flex-col cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:shadow-xs opacity-100 ${
         isCelebrating ? 'z-40' : ''
       } ${
         isRunningInPiP
@@ -211,9 +228,19 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
                     PiP
                   </span>
                 )}
-                {isQuit && (
-                  <span className="text-[8px] font-extrabold uppercase px-1 py-0.2 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 shrink-0">
+                {isQuit ? (
+                  <span
+                    data-habit-type-badge="quit"
+                    className="text-[8.5px] font-extrabold uppercase px-1.5 py-[1px] rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300/60 dark:border-amber-800/60 shrink-0"
+                  >
                     Quit
+                  </span>
+                ) : (
+                  <span
+                    data-habit-type-badge="normal"
+                    className="text-[8.5px] font-extrabold uppercase px-1.5 py-[1px] rounded-full bg-[var(--ui-sage)] text-[var(--ui-ink)] border border-[var(--ui-stitch-border)] shrink-0"
+                  >
+                    Normal
                   </span>
                 )}
                 {isRestShelfCard && isCheckedToday && (
@@ -507,6 +534,14 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
                 );
               })() : (
                 <div className="relative flex items-center justify-center">
+                  {isCelebrating && (
+                    <CompletionPop
+                      triggeredKey={celebrationKey}
+                      className="pointer-events-none absolute -top-3 right-0 z-20 px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[9.5px] font-extrabold tabular-nums shadow-sm"
+                    >
+                      <span data-habit-completion-pop="true">{popIncrementLabel}</span>
+                    </CompletionPop>
+                  )}
                   <CheckmarkCelebration
                     activeKey={isCelebrating ? celebrationKey : null}
                     badgeText={`Done🔥 ${Math.max(1, (habit.currentStreak || 0) + (isCheckedToday ? 0 : 1))}D`}

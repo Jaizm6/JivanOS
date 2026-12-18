@@ -84,6 +84,14 @@ import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import { TaskListRow, ScheduleEventListRow } from './TaskListRows';
+import {
+  HeroNumber,
+  StitchChip,
+  SoftCard,
+  DashedDivider,
+  StitchButton,
+} from '../../ui';
+import { useUiMode } from '../../ui/uiMode';
 
 const TaskReportSection = lazyWithRetry(() => import('./TaskReportSection').then(m => ({ default: m.TaskReportSection })));
 const TaskFormModal = lazyWithRetry(() => import('./TaskFormModal').then(m => ({ default: m.TaskFormModal })));
@@ -243,6 +251,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     retryOfflineQueue,
   } = useAppActions();
   const isDarkMode = theme === 'dark';
+  const { effectiveMode } = useUiMode();
   const { session, sessions } = useActiveSession();
 
   const [viewMode, setViewMode] = useState<'list' | 'events' | 'kanban' | 'matrix' | 'reports'>(initialViewMode);
@@ -2011,125 +2020,128 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
           (selectedListId !== 'all' ? 1 : 0) +
           (selectedGoal !== 'all' || selectedProject !== 'all' ? 1 : 0);
 
+        const todayLeftCount = countForFilter('today');
+        const overdueCount = countForFilter('overdue');
+        const upcomingCount = countForFilter('upcoming');
+        const dateCount = countForFilter('date');
+        const allCount = countForFilter('all');
+        const completedCount = countForFilter('completed');
+        const archivedCount = countForFilter('archived');
+
         return (
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800/90 p-1.5 sm:px-2.5 sm:py-1.5 shadow-2xs w-full min-w-0 max-w-full shrink-0 relative z-20">
-            <div className="flex items-center justify-between gap-1 min-w-0 w-full flex-nowrap">
-              {/* Left: Primary Time Filter Tabs (Active tab always shows label on mobile) */}
-              <div className="flex items-center gap-1 overflow-x-auto scrollbar-none min-w-0">
-                {/* Today */}
-                <button
-                  type="button"
-                  onClick={() => setFilter('today')}
-                  title={`Today (${countForFilter('today')})`}
-                  className={`inline-flex items-center gap-1.5 px-2.5 h-7 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                    filter === 'today'
-                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
+          <div className="space-y-2 w-full min-w-0 max-w-full shrink-0 relative z-20">
+            {/* Compact HeroNumber Header */}
+            <SoftCard
+              tone="lavender"
+              padding="sm"
+              className="flex items-center justify-between gap-3 flex-wrap rounded-[24px]"
+            >
+              <HeroNumber
+                label="Today"
+                value={todayLeftCount}
+                durationMs={0}
+                sublabel={
+                  overdueCount > 0
+                    ? `${todayLeftCount === 1 ? 'task' : 'tasks'} left today · ${overdueCount} overdue`
+                    : `${todayLeftCount === 1 ? 'task' : 'tasks'} left today · ${completedCount} done`
+                }
+              />
+              <div className="flex items-center gap-2 ml-auto shrink-0">
+                <StitchButton
+                  variant="primary"
+                  onClick={() => openAddTask()}
+                  className="px-4 min-h-[42px] text-xs"
+                  title="Add New Task"
                 >
-                  <Sun className={`w-3.5 h-3.5 shrink-0 ${filter === 'today' ? 'text-amber-300 dark:text-amber-500' : 'text-amber-500'}`} />
-                  <span className={filter === 'today' ? 'inline' : 'hidden sm:inline'}>Today</span>
-                  <span className="opacity-80 font-sans tabular-nums text-[11px]">{countForFilter('today')}</span>
-                </button>
-
-                {/* Overdue (Dedicated tab whenever overdue items exist) */}
-                {(countForFilter('overdue') > 0 || filter === 'overdue') && (
-                  <button
-                    type="button"
-                    onClick={() => setFilter('overdue')}
-                    title={`Overdue (${countForFilter('overdue')})`}
-                    className={`inline-flex items-center gap-1.5 px-2.5 h-7 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                      filter === 'overdue'
-                        ? 'bg-rose-600 text-white shadow-2xs'
-                        : 'bg-rose-50/90 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200/70 dark:border-rose-800/60'
-                    }`}
-                  >
-                    <OverdueIcon className={`w-3.5 h-3.5 shrink-0 ${filter === 'overdue' ? 'text-white' : 'text-rose-500'}`} />
-                    <span className={filter === 'overdue' ? 'inline' : 'hidden sm:inline'}>Overdue</span>
-                    <span className="font-sans tabular-nums text-[11px] font-bold">{countForFilter('overdue')}</span>
-                  </button>
-                )}
-
-                {/* Upcoming */}
-                <button
-                  type="button"
-                  onClick={() => setFilter('upcoming')}
-                  title={`Upcoming (${countForFilter('upcoming')})`}
-                  className={`inline-flex items-center gap-1.5 px-2.5 h-7 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                    filter === 'upcoming'
-                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <CalendarDays className={`w-3.5 h-3.5 shrink-0 ${filter === 'upcoming' ? 'text-blue-300 dark:text-blue-500' : 'text-blue-500'}`} />
-                  <span className={filter === 'upcoming' ? 'inline' : 'hidden sm:inline'}>Upcoming</span>
-                  <span className="opacity-80 font-sans tabular-nums text-[11px]">{countForFilter('upcoming')}</span>
-                </button>
-
-                {/* By Date */}
-                <button
-                  type="button"
-                  onClick={() => setFilter('date')}
-                  title={`By Date (${countForFilter('date')})`}
-                  className={`inline-flex items-center gap-1.5 px-2.5 h-7 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                    filter === 'date'
-                      ? 'bg-rose-600 text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <Calendar className={`w-3.5 h-3.5 shrink-0 ${filter === 'date' ? 'text-white' : 'text-rose-500'}`} />
-                  <span className={filter === 'date' ? 'inline' : 'hidden md:inline'}>Date</span>
-                  <span className="opacity-80 font-sans tabular-nums text-[11px]">{countForFilter('date')}</span>
-                </button>
-
-                {/* All Active */}
-                <button
-                  type="button"
-                  onClick={() => setFilter('all')}
-                  title={`All Active Tasks (${countForFilter('all')})`}
-                  className={`inline-flex items-center gap-1.5 px-2.5 h-7 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                    filter === 'all'
-                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <Layers className={`w-3.5 h-3.5 shrink-0 ${filter === 'all' ? 'text-indigo-300 dark:text-indigo-500' : 'text-indigo-500'}`} />
-                  <span className={filter === 'all' ? 'inline' : 'hidden sm:inline'}>All</span>
-                  <span className="opacity-80 font-sans tabular-nums text-[11px]">{countForFilter('all')}</span>
-                </button>
-
-                {/* Done */}
-                <button
-                  type="button"
-                  onClick={() => setFilter('completed')}
-                  title={`Completed Tasks (${countForFilter('completed')})`}
-                  className={`inline-flex items-center gap-1.5 px-2.5 h-7 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                    filter === 'completed'
-                      ? 'bg-emerald-600 text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <Check className={`w-3.5 h-3.5 shrink-0 ${filter === 'completed' ? 'text-white' : 'text-emerald-500'}`} />
-                  <span className={filter === 'completed' ? 'inline' : 'hidden sm:inline'}>Done</span>
-                  <span className="opacity-80 font-sans tabular-nums text-[11px]">{countForFilter('completed')}</span>
-                </button>
-
-                {/* Archived */}
-                <button
-                  type="button"
-                  onClick={() => setFilter('archived')}
-                  title={`Archived Tasks (${countForFilter('archived')})`}
-                  className={`inline-flex items-center gap-1.5 px-2.5 h-7 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                    filter === 'archived'
-                      ? 'bg-slate-700 dark:bg-zinc-200 text-white dark:text-zinc-900 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <Archive className={`w-3.5 h-3.5 shrink-0 ${filter === 'archived' ? 'text-white dark:text-zinc-900' : 'text-slate-500 dark:text-zinc-400'}`} />
-                  <span className={filter === 'archived' ? 'inline' : 'hidden sm:inline'}>Archived</span>
-                  <span className="opacity-80 font-sans tabular-nums text-[11px]">{countForFilter('archived')}</span>
-                </button>
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <span>Add Task</span>
+                </StitchButton>
               </div>
+            </SoftCard>
+
+            {/* Unified Single-Row StitchChip Filter Toolbar */}
+            <div className="bg-[var(--ui-surface)] rounded-2xl border border-[var(--ui-divider-dash)] p-1.5 sm:px-2.5 sm:py-1.5 w-full min-w-0 max-w-full shrink-0 relative z-20">
+              <div className="flex items-center justify-between gap-1.5 min-w-0 w-full flex-nowrap">
+                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none min-w-0 py-0.5">
+                  <StitchChip
+                    active={filter === 'today'}
+                    tone="butter"
+                    onClick={() => setFilter('today')}
+                    title={`Today (${todayLeftCount})`}
+                    count={todayLeftCount}
+                    icon={<Sun className={`w-3.5 h-3.5 shrink-0 ${filter === 'today' ? 'text-current' : 'text-amber-500'}`} />}
+                  >
+                    Today
+                  </StitchChip>
+
+                  {(overdueCount > 0 || filter === 'overdue') && (
+                    <StitchChip
+                      active={filter === 'overdue'}
+                      tone="pink"
+                      onClick={() => setFilter('overdue')}
+                      title={`Overdue (${overdueCount})`}
+                      count={overdueCount}
+                      icon={<OverdueIcon className={`w-3.5 h-3.5 shrink-0 ${filter === 'overdue' ? 'text-current' : 'text-rose-500'}`} />}
+                    >
+                      Overdue
+                    </StitchChip>
+                  )}
+
+                  <StitchChip
+                    active={filter === 'upcoming'}
+                    tone="lavender"
+                    onClick={() => setFilter('upcoming')}
+                    title={`Upcoming (${upcomingCount})`}
+                    count={upcomingCount}
+                    icon={<CalendarDays className={`w-3.5 h-3.5 shrink-0 ${filter === 'upcoming' ? 'text-current' : 'text-indigo-500'}`} />}
+                  >
+                    Upcoming
+                  </StitchChip>
+
+                  <StitchChip
+                    active={filter === 'date'}
+                    tone="peach"
+                    onClick={() => setFilter('date')}
+                    title={`By Date (${dateCount})`}
+                    count={dateCount}
+                    icon={<Calendar className={`w-3.5 h-3.5 shrink-0 ${filter === 'date' ? 'text-current' : 'text-rose-500'}`} />}
+                  >
+                    Date
+                  </StitchChip>
+
+                  <StitchChip
+                    active={filter === 'all'}
+                    tone="cream"
+                    onClick={() => setFilter('all')}
+                    title={`All Active Tasks (${allCount})`}
+                    count={allCount}
+                    icon={<Layers className={`w-3.5 h-3.5 shrink-0 ${filter === 'all' ? 'text-current' : 'text-indigo-500'}`} />}
+                  >
+                    All
+                  </StitchChip>
+
+                  <StitchChip
+                    active={filter === 'completed'}
+                    tone="sage"
+                    onClick={() => setFilter('completed')}
+                    title={`Completed Tasks (${completedCount})`}
+                    count={completedCount}
+                    icon={<Check className={`w-3.5 h-3.5 shrink-0 ${filter === 'completed' ? 'text-current' : 'text-emerald-600 dark:text-emerald-400'}`} />}
+                  >
+                    Done
+                  </StitchChip>
+
+                  <StitchChip
+                    active={filter === 'archived'}
+                    tone="default"
+                    onClick={() => setFilter('archived')}
+                    title={`Archived Tasks (${archivedCount})`}
+                    count={archivedCount}
+                    icon={<Archive className={`w-3.5 h-3.5 shrink-0 ${filter === 'archived' ? 'text-current' : 'text-slate-500 dark:text-zinc-400'}`} />}
+                  >
+                    Archived
+                  </StitchChip>
+                </div>
 
               {/* Right: Search Toggle + Progressive-Disclosure Filter Popover */}
               <div className="flex items-center gap-1 shrink-0 ml-auto">
@@ -2346,6 +2358,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                 </div>
               </div>
             </SmoothCollapse>
+            </div>
           </div>
         );
       })()}
@@ -2473,6 +2486,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                   todayStr={todayStr}
                   groupRadiusClass={groupRadiusClass}
                   rowPerfClass={groupRowPerfClass}
+                  uiMode={effectiveMode}
                   isExpanded={isExpanded}
                   inlineSubtaskDraft={isExpanded ? (inlineSubtaskText[task.id] || '') : ''}
                   isCompleting={completingTaskIds.has(task.id)}
@@ -2519,26 +2533,57 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
         return (
           <div className="space-y-3">
             {isTodayEmpty ? (
-              <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 p-10 text-center text-slate-400 bg-white dark:bg-slate-900">
-                <CheckSquare className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-700" />
-                <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-                  {searchQuery
-                    ? `No tasks or time blocks found matching "${searchQuery}".`
-                    : filter === 'overdue'
-                    ? 'Zero overdue tasks — you are all caught up!'
-                    : 'No tasks or time blocks found matching this filter.'}
-                </p>
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="mt-3 inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200/50 dark:border-indigo-800/50 transition cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    <span>Clear Search</span>
-                  </button>
-                )}
-              </div>
+              <SoftCard
+                tone="cream"
+                padding="lg"
+                className="text-center space-y-3 rounded-[24px]"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-[var(--ui-surface)] border border-dashed border-[var(--ui-stitch-border)] text-[var(--ui-brand)] mx-auto flex items-center justify-center">
+                  <CheckSquare className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="text-sm font-extrabold text-[var(--ui-ink)]">
+                    {searchQuery
+                      ? `No matches for "${searchQuery}"`
+                      : filter === 'overdue'
+                      ? 'All caught up!'
+                      : filter === 'archived'
+                      ? 'No archived tasks'
+                      : filter === 'completed'
+                      ? 'No completed tasks yet'
+                      : 'Nothing scheduled here'}
+                  </h4>
+                  <p className="text-xs text-[var(--ui-muted)] max-w-xs mx-auto leading-relaxed">
+                    {searchQuery
+                      ? 'Try a different keyword or clear the search filter.'
+                      : filter === 'overdue'
+                      ? 'Zero overdue tasks right now — enjoy the breathing room.'
+                      : filter === 'archived'
+                      ? 'Archived tasks stay tucked away here whenever you need them.'
+                      : filter === 'completed'
+                      ? 'Check off a task to celebrate your progress here.'
+                      : 'Add your first task for this view to get momentum going.'}
+                  </p>
+                </div>
+                <div className="pt-1 flex justify-center">
+                  {searchQuery ? (
+                    <StitchButton variant="secondary" onClick={() => setSearchQuery('')}>
+                      <X className="w-4 h-4" />
+                      <span>Clear Search</span>
+                    </StitchButton>
+                  ) : filter === 'overdue' || filter === 'archived' || filter === 'completed' ? (
+                    <StitchButton variant="secondary" onClick={() => setFilter('all')}>
+                      <Layers className="w-4 h-4" />
+                      <span>View All Tasks</span>
+                    </StitchButton>
+                  ) : (
+                    <StitchButton variant="primary" onClick={() => openAddTask()}>
+                      <Plus className="w-4 h-4 stroke-[2.5]" />
+                      <span>Add Task</span>
+                    </StitchButton>
+                  )}
+                </div>
+              </SoftCard>
             ) : filter === 'today' ? (
               <div className="space-y-3">
                 {/* 1. Unified Overdue Container: Header AND Overdue Items enclosed together inside one card shell */}
@@ -2679,7 +2724,8 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
 
           {/* Google Tasks / TickTick Collapsible Completed Tasks & Blocks Drawer */}
           {filter !== 'completed' && filter !== 'archived' && (completedTasks.length + completedScheduleItems.length) > 0 && (
-            <div className="mt-3 pt-2 border-t border-slate-200/70 dark:border-slate-800/70">
+            <div className="mt-3 space-y-2">
+              <DashedDivider />
               <button
                 type="button"
                 id="btn-toggle-completed-tasks"

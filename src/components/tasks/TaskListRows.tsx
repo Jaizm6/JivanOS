@@ -25,6 +25,8 @@ import { SubtaskBranchIcon } from '../common/SubtaskBranchIcon';
 import { formatOSDate } from '../../utils/date';
 import { getSpringTransition, MOTION_DURATIONS } from '../../ui/motion';
 import { isMinimalUiMode } from '../../ui/uiMode';
+import { PriorityChip, mapTaskPriorityLevel } from '../../ui/PriorityChip';
+export { mapTaskPriorityLevel };
 
 const EMPTY_GOALS: Goal[] = [];
 const EMPTY_TAGS: AppTag[] = [];
@@ -368,6 +370,7 @@ export interface TaskListRowProps {
   goals: Goal[];
   tags: AppTag[];
   rowPerfClass?: string;
+  uiMode?: 'funky' | 'minimal';
   onRowPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
   onRowClick: (task: TaskItem) => void;
   onToggleBulkId: (id: string, e?: React.ChangeEvent<HTMLInputElement>) => void;
@@ -410,6 +413,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
   goals,
   tags,
   rowPerfClass = '',
+  uiMode,
   onRowPointerDown,
   onRowClick,
   onToggleBulkId,
@@ -505,14 +509,27 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
   const activeGoals = goals.length > 0 ? goals : EMPTY_GOALS;
   const activeTags = tags.length > 0 ? tags : EMPTY_TAGS;
 
+  const effectiveMode = uiMode ?? (isMinimalUiMode() ? 'minimal' : 'funky');
+  const isMinimal = effectiveMode === 'minimal';
+  const mappedPriority = mapTaskPriorityLevel(task);
+  const isOverdueRow = !isVisuallyDone && bottomDateTime?.tone === 'overdue';
+  const rowSoftSurfaceClass =
+    !isDraggingThis && !dropPositionOnThis && !isBulkSelected && !isTaskRunningInPiP && !isCompleting && !isRecentlyCreated
+      ? isMinimal
+        ? 'ui-soft-card--minimal'
+        : 'ui-soft-card--funky'
+      : '';
+
   return (
     <div
       id={`task-${task.id}`}
       data-task-id={task.id}
       data-task-title={task.title}
+      data-ui-primitive="soft-card"
+      data-ui-mode={effectiveMode}
       onPointerDown={onRowPointerDown}
       onClick={() => onRowClick(task)}
-      className={`group border relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-all duration-200 cursor-pointer select-none ${groupRadiusClass} ${rowPerfClass} ${
+      className={`group border relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-all duration-200 cursor-pointer select-none ${groupRadiusClass} ${rowPerfClass} ${rowSoftSurfaceClass} ${
         isFading
           ? 'opacity-0 translate-x-6 scale-[0.98] max-h-0 overflow-hidden py-0 my-0 border-transparent pointer-events-none transition-all duration-250 ease-out'
           : ''
@@ -535,7 +552,9 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
           ? 'border-emerald-500/70 dark:border-emerald-500/60 bg-emerald-50/50 dark:bg-emerald-950/30 ring-1 ring-emerald-500/40'
           : isExpanded
           ? 'border-indigo-200/90 dark:border-indigo-900/70 bg-white dark:bg-slate-900'
-          : 'border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
+          : isMinimal
+          ? 'border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
+          : 'border-[var(--ui-stitch-border)] border-dashed bg-[var(--ui-surface)] hover:border-[var(--ui-stitch-border-strong)]'
       }`}
     >
       {dropPositionOnThis === 'before' && (
@@ -638,6 +657,15 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                 </span>
               )}
 
+              {isOverdueRow && (
+                <span
+                  data-task-overdue-chip="true"
+                  className="inline-flex items-center px-1.5 py-[1px] rounded-full text-[9.5px] font-bold leading-tight bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/70 shrink-0 whitespace-nowrap"
+                >
+                  Overdue
+                </span>
+              )}
+
               {(hasAlarmSet || hasRepeatSet) && (
                 <span
                   className={`inline-flex items-center gap-1.5 h-[16px] shrink-0 ${
@@ -680,7 +708,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                     e.stopPropagation();
                     onToggleExpand(task.id);
                   }}
-                  className={`inline-flex items-center gap-1 h-[16px] text-[11.5px] leading-[16px] font-sans transition-colors shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 h-[16px] text-[11.5px] leading-[16px] font-sans transition-colors shrink-0 cursor-pointer ${
                     isVisuallyDone
                       ? 'text-slate-400 dark:text-slate-500'
                       : allSubsDone
@@ -691,8 +719,30 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                 >
                   <SubtaskBranchIcon className="w-[13px] h-[13px] shrink-0" />
                   <span className="tabular-nums leading-[16px]">{completedSubs}/{taskSubtasks.length}</span>
+                  <span
+                    aria-hidden="true"
+                    data-checklist-progress-bar="true"
+                    className="w-10 h-1 rounded-full bg-slate-200/90 dark:bg-slate-700/80 overflow-hidden inline-flex shrink-0"
+                  >
+                    <span
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        allSubsDone ? 'bg-emerald-500' : 'bg-[var(--ui-brand)]'
+                      }`}
+                      style={{ width: `${subsProgressPct}%` }}
+                    />
+                  </span>
                 </button>
               )}
+
+              {mappedPriority !== 'none' && (
+                <PriorityChip priority={mappedPriority} uiMode={effectiveMode} className="scale-[0.9] origin-left" />
+              )}
+            </div>
+          )}
+
+          {!hasBottomMetaLine && mappedPriority !== 'none' && (
+            <div className="mt-0.5 flex items-center gap-1.5">
+              <PriorityChip priority={mappedPriority} uiMode={effectiveMode} className="scale-[0.9] origin-left" />
             </div>
           )}
         </div>

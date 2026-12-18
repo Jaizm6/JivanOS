@@ -3,6 +3,32 @@ import { useUiMode } from './uiMode';
 
 export type PriorityLevel = 'high' | 'medium' | 'low' | 'none';
 
+/**
+ * Maps a task's priority or Eisenhower quadrant into the restrained 4-level PriorityChip scale.
+ */
+export function mapTaskPriorityLevel(task?: {
+  priority?: string | null;
+  quadrant?: string | null;
+} | null): PriorityLevel {
+  if (!task) return 'none';
+  const q = (task.quadrant || '').toString().toLowerCase().trim();
+  if (q === 'urgent_important' || q === 'urgent-important') return 'high';
+  if (q === 'not_urgent_important' || q === 'not-urgent-important') return 'medium';
+  if (q === 'urgent_not_important' || q === 'urgent-not-important') return 'low';
+  if (
+    q === 'not_urgent_not_important' ||
+    q === 'not-urgent-not-important' ||
+    q === 'neither'
+  ) {
+    return 'none';
+  }
+  const p = (task.priority || '').toString().toLowerCase().trim();
+  if (p === 'high' || p === 'p1') return 'high';
+  if (p === 'medium' || p === 'p2') return 'medium';
+  if (p === 'low' || p === 'p3' || p === 'p4') return 'low';
+  return 'none';
+}
+
 const PRIORITY_META: Record<
   PriorityLevel,
   { label: string; dotClass: string; textClass: string }
@@ -31,14 +57,16 @@ const PRIORITY_META: Record<
 
 export interface PriorityChipProps {
   priority: PriorityLevel;
+  uiMode?: 'funky' | 'minimal';
   className?: string;
 }
 
-export const PriorityChip: React.FC<PriorityChipProps> = ({
-  priority,
-  className = '',
-}) => {
-  const { effectiveMode, isMinimal } = useUiMode();
+const PriorityChipInner: React.FC<{
+  priority: PriorityLevel;
+  effectiveMode: 'funky' | 'minimal';
+  className?: string;
+}> = ({ priority, effectiveMode, className = '' }) => {
+  const isMinimal = effectiveMode === 'minimal';
   const meta = PRIORITY_META[priority] || PRIORITY_META.none;
 
   return (
@@ -59,4 +87,29 @@ export const PriorityChip: React.FC<PriorityChipProps> = ({
       <span>{meta.label}</span>
     </span>
   );
+};
+
+const PriorityChipWithContext: React.FC<{
+  priority: PriorityLevel;
+  className?: string;
+}> = ({ priority, className }) => {
+  const { effectiveMode } = useUiMode();
+  return <PriorityChipInner priority={priority} effectiveMode={effectiveMode} className={className} />;
+};
+
+export const PriorityChip: React.FC<PriorityChipProps> = ({
+  priority,
+  uiMode,
+  className = '',
+}) => {
+  if (uiMode) {
+    return (
+      <PriorityChipInner
+        priority={priority}
+        effectiveMode={uiMode}
+        className={className}
+      />
+    );
+  }
+  return <PriorityChipWithContext priority={priority} className={className} />;
 };

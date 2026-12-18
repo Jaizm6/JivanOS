@@ -10,7 +10,7 @@ export { ScallopBackButton } from './ScallopBackButton';
 export type { ScallopBackButtonProps } from './ScallopBackButton';
 export { BottomActionBar } from './BottomActionBar';
 export type { BottomActionBarProps } from './BottomActionBar';
-export { PriorityChip } from './PriorityChip';
+export { PriorityChip, mapTaskPriorityLevel } from './PriorityChip';
 export type { PriorityChipProps, PriorityLevel } from './PriorityChip';
 export { SoftCard } from './SoftCard';
 export type { SoftCardProps, SoftCardTone } from './SoftCard';

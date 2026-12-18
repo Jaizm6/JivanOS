@@ -36,6 +36,12 @@ import { isMinimalUiMode } from '../../ui/uiMode';
 import { showAndroidToast } from '../common/AndroidToast';
 import { BackButton } from '../common/BackButton';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
+import {
+  computeHabitLastLoggedDate,
+  computeHabitWeekStrip,
+  computeHabitYearGrid,
+  computePeriodCompletionPct,
+} from '../../utils/habitStats';
 
 interface HabitDetailModalProps {
   habit: Habit;
@@ -60,7 +66,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
     soundEngine,
     theme,
   } = useApp();
-  const [historyTab, setHistoryTab] = useState<'month' | '13weeks' | '12months'>('month');
+  const [historyTab, setHistoryTab] = useState<'week' | 'month' | '13weeks' | '12months' | 'year'>('month');
   const [currentCalendarMonth, setCurrentCalendarMonth] = useState(() => new Date());
   const [celebrationKey, setCelebrationKey] = useState<number>(0);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -252,8 +258,11 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   };
 
   const createdDate = new Date(habit.createdAt || Date.now());
-  const now = new Date();
-  const daysActive = Math.max(1, Math.ceil((now.getTime() - createdDate.getTime()) / (1000 * 3600 * 24)));
+  const todayMidnightRef = useMemo(() => {
+    const [y, m, d] = todayStr.split('-').map(Number);
+    return new Date(y || 2025, (m || 1) - 1, d || 1);
+  }, [todayStr]);
+  const daysActive = Math.max(1, Math.ceil((todayMidnightRef.getTime() - createdDate.getTime()) / (1000 * 3600 * 24)));
   const successRate = Math.min(100, Math.round((completedTotal / daysActive) * 100));
   const todayProgress = isMeasurable
     ? Math.min(100, Math.round((currentMeasureVal / Math.max(1, targetMeasureVal)) * 100))
@@ -261,20 +270,27 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
     ? 100
     : 0;
 
-  const periodProgress = (days: number) => {
-    let done = 0;
-    for (let i = 0; i < days; i++) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      if (completionHistory[formatLocalDate(d)]) done++;
-    }
-    return Math.round((done / days) * 100);
-  };
+  const lastLoggedDate = useMemo(
+    () => computeHabitLastLoggedDate(completionHistory),
+    [completionHistory]
+  );
+  const lastLoggedLabel = useMemo(() => {
+    if (!lastLoggedDate) return 'Never';
+    if (lastLoggedDate === todayStr) return 'Today';
+    const [y, m, d] = lastLoggedDate.split('-').map(Number);
+    if (!y || !m || !d) return lastLoggedDate;
+    return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+    });
+  }, [lastLoggedDate, todayStr]);
 
-  const weekProgress = useMemo(() => periodProgress(7), [completionHistory]);
-  const monthProgress = useMemo(() => periodProgress(30), [completionHistory]);
-  const quarterProgress = useMemo(() => periodProgress(90), [completionHistory]);
-  const yearProgress = useMemo(() => periodProgress(365), [completionHistory]);
+  const weekProgress = useMemo(() => computePeriodCompletionPct(completionHistory, todayStr, 7), [completionHistory, todayStr]);
+  const monthProgress = useMemo(() => computePeriodCompletionPct(completionHistory, todayStr, 30), [completionHistory, todayStr]);
+  const quarterProgress = useMemo(() => computePeriodCompletionPct(completionHistory, todayStr, 90), [completionHistory, todayStr]);
+  const yearProgress = useMemo(() => computePeriodCompletionPct(completionHistory, todayStr, 365), [completionHistory, todayStr]);
+  const weekStrip = useMemo(() => computeHabitWeekStrip(completionHistory, todayStr), [completionHistory, todayStr]);
+  const yearHeatmapWeeks = useMemo(() => computeHabitYearGrid(completionHistory, todayStr), [completionHistory, todayStr]);
 
   const dayOfWeekStats = useMemo(() => {
     const counts = [0, 0, 0, 0, 0, 0, 0];
@@ -379,7 +395,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
       });
     }
 
-    const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const todayMidnight = todayMidnightRef;
     for (let i = 1; i <= daysInMonth; i++) {
       const curDate = new Date(year, month, i);
       const dStr = formatLocalDate(curDate);
@@ -396,7 +412,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
     }
 
     return days;
-  }, [currentCalendarMonth, completionHistory, todayStr, isCheckedToday, now]);
+  }, [currentCalendarMonth, completionHistory, todayStr, isCheckedToday, todayMidnightRef]);
 
   const calendarRowCount = Math.ceil(calendarDays.length / 7);
 
@@ -826,7 +842,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                 </div>
 
                 <div
-                  className="flex items-center gap-2 text-[11px] tabular-nums"
+                  className="flex items-center gap-2 flex-wrap text-[11px] tabular-nums"
                   style={{ color: themeStyles.subText }}
                 >
                   <span>
@@ -839,6 +855,10 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                   <span aria-hidden="true">·</span>
                   <span>
                     Rate <strong style={{ color: themeStyles.numberColor }}>{successRate}%</strong>
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span data-habit-last-logged={lastLoggedDate || 'never'}>
+                    Last <strong style={{ color: themeStyles.numberColor }}>{lastLoggedLabel}</strong>
                   </span>
                 </div>
               </div>
@@ -969,14 +989,16 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
               </div>
 
               <div
-                className="grid grid-cols-3 gap-0.5 p-0.5 rounded-xl border shrink-0"
+                className="flex items-center gap-0.5 p-0.5 rounded-xl border shrink-0 overflow-x-auto no-scrollbar"
                 style={{
                   backgroundColor: themeStyles.tabContainerBg,
                   borderColor: themeStyles.tabContainerBorder,
                 }}
               >
                 {[
+                  { id: 'week' as const, label: 'Week' },
                   { id: 'month' as const, label: 'Month' },
+                  { id: 'year' as const, label: 'Year' },
                   { id: '13weeks' as const, label: '13w' },
                   { id: '12months' as const, label: '12m' },
                 ].map(tab => {
@@ -986,7 +1008,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                       key={tab.id}
                       type="button"
                       onClick={() => setHistoryTab(tab.id)}
-                      className="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap"
+                      className="px-2 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap"
                       style={{
                         backgroundColor: active ? themeStyles.tabActiveBg : 'transparent',
                         color: active ? themeStyles.tabActiveText : themeStyles.tabInactiveText,
@@ -999,6 +1021,42 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                 })}
               </div>
             </div>
+
+            {/* Week Activity Strip */}
+            {historyTab === 'week' && (
+              <div
+                data-habit-history-view="week"
+                className="flex-1 flex flex-col justify-center gap-3 pt-2 min-h-[160px]"
+              >
+                <div className="grid grid-cols-7 gap-2">
+                  {weekStrip.map(day => (
+                    <button
+                      key={day.dateStr}
+                      type="button"
+                      onClick={() => handleToggleDone(day.dateStr)}
+                      aria-label={`${day.dayLabel} ${day.dayNum}: ${day.done ? 'Completed' : 'Not completed'}`}
+                      className={`flex flex-col items-center justify-center gap-1.5 py-2.5 rounded-2xl border transition cursor-pointer active:scale-95 ${
+                        day.isToday ? 'ring-2 ring-indigo-500/40' : ''
+                      }`}
+                      style={{
+                        backgroundColor: day.done ? themeStyles.calDoneBg : themeStyles.calDayBg,
+                        borderColor: day.done ? themeStyles.calDoneBg : themeStyles.calDayBorder,
+                        color: day.done ? themeStyles.calDoneText : themeStyles.calDayText,
+                      }}
+                    >
+                      <span className="text-[10px] font-bold uppercase opacity-80">{day.dayLabel}</span>
+                      <span className="text-sm font-extrabold tabular-nums">{day.dayNum}</span>
+                      <span className="w-4 h-4 rounded-full flex items-center justify-center">
+                        {day.done ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : <span className="w-1.5 h-1.5 rounded-full opacity-35 bg-current" />}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <div className="text-[11px] text-center font-medium" style={{ color: themeStyles.subText }}>
+                  Tap any day above to update this week
+                </div>
+              </div>
+            )}
 
             {/* Month Calendar View */}
             {historyTab === 'month' && (
@@ -1125,6 +1183,48 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
               </div>
             )}
 
+            {/* Year 52-Week Activity Heatmap Grid */}
+            {historyTab === 'year' && (
+              <div
+                data-habit-history-view="year"
+                className="flex-1 flex flex-col justify-center gap-2 pt-2 min-h-[160px]"
+              >
+                <div className="overflow-x-auto pb-1">
+                  <div className="inline-flex gap-[3px] min-w-full justify-start">
+                    {yearHeatmapWeeks.map((week, wIdx) => (
+                      <div key={wIdx} className="flex flex-col gap-[3px]">
+                        {week.map(cell => (
+                          <span
+                            key={cell.dateStr}
+                            data-heatmap-date={cell.dateStr}
+                            data-heatmap-done={cell.done ? 'true' : 'false'}
+                            title={`${cell.dateStr}: ${cell.isFuture ? 'Upcoming' : cell.done ? 'Completed' : 'Missed'}`}
+                            className={`w-2.5 h-2.5 rounded-[3px] block ${
+                              cell.isToday ? 'ring-1 ring-indigo-500' : ''
+                            }`}
+                            style={{
+                              backgroundColor: cell.isFuture
+                                ? 'transparent'
+                                : cell.done
+                                ? themeStyles.calDoneBg
+                                : themeStyles.barChartTrack,
+                              opacity: cell.isFuture ? 0 : cell.done ? 1 : 0.75,
+                            }}
+                          />
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-center justify-between text-[10.5px] font-medium tabular-nums" style={{ color: themeStyles.subText }}>
+                  <span>Trailing 52 weeks</span>
+                  <span>
+                    {yearProgress}% year completion · Last logged: {lastLoggedLabel}
+                  </span>
+                </div>
+              </div>
+            )}
+
             {/* 13 Weeks / 12 Months Real Completion Bars */}
             {(historyTab === '13weeks' || historyTab === '12months') && (
               <div className="flex-1 flex flex-col justify-center pt-2 space-y-2 min-h-[160px]">
@@ -1170,7 +1270,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
 
       {/* Docked Bottom Action Bar (Never covers calendar) */}
       <footer
-        className="shrink-0 w-full border-t px-3 sm:px-6 py-2 flex items-center justify-center backdrop-blur-md"
+        className="shrink-0 w-full border-t px-3 sm:px-6 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-center backdrop-blur-md"
         style={{
           backgroundColor: themeStyles.toolbarBg,
           borderColor: themeStyles.toolbarBorder,
@@ -1180,7 +1280,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
           <button
             type="button"
             onClick={() => onEdit(habit)}
-            className="h-10 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold transition cursor-pointer border active:scale-95"
+            className="min-h-[48px] rounded-2xl flex items-center justify-center gap-1.5 text-xs font-semibold transition cursor-pointer border active:scale-95"
             style={{
               backgroundColor: themeStyles.toolbarBtnBg,
               color: themeStyles.toolbarBtnColor,
@@ -1194,7 +1294,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
           <button
             type="button"
             onClick={handleShare}
-            className="h-10 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold transition cursor-pointer border active:scale-95"
+            className="min-h-[48px] rounded-2xl flex items-center justify-center gap-1.5 text-xs font-semibold transition cursor-pointer border active:scale-95"
             style={{
               backgroundColor: themeStyles.toolbarBtnBg,
               color: themeStyles.toolbarBtnColor,
@@ -1208,7 +1308,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
           <button
             type="button"
             onClick={handleArchive}
-            className="h-10 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold transition cursor-pointer border active:scale-95"
+            className="min-h-[48px] rounded-2xl flex items-center justify-center gap-1.5 text-xs font-semibold transition cursor-pointer border active:scale-95"
             style={{
               backgroundColor: themeStyles.toolbarBtnBg,
               color: themeStyles.toolbarBtnColor,
@@ -1222,7 +1322,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
           <button
             type="button"
             onClick={handleDelete}
-            className="h-10 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold text-white transition cursor-pointer active:scale-95"
+            className="min-h-[48px] rounded-2xl flex items-center justify-center gap-1.5 text-xs font-semibold text-white transition cursor-pointer active:scale-95"
             style={{ backgroundColor: '#dc2626' }}
             title="Delete Habit"
           >

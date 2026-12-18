@@ -49,6 +49,15 @@ import {
 import { haptics } from '../../utils/haptics';
 import { AnimatePresence } from 'framer-motion';
 import { CountUp } from '../../ui/MotionPrimitives';
+import {
+  HeroNumber,
+  SoftCard,
+  DashedDivider,
+  StitchButton,
+  StitchChip,
+} from '../../ui';
+import { useUiMode } from '../../ui/uiMode';
+import { computePerfectDaysAndRate } from '../../utils/habitStats';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
 import { AnimatedStreakBadge } from '../common/AnimatedStreakBadge';
 import { CircularProgress } from '../common/CircularProgress';
@@ -428,6 +437,11 @@ export const HabitTracker: React.FC = React.memo(() => {
   const totalHabitsCount = scheduledTodayHabits.length;
   const todayProgressPercent = totalHabitsCount > 0 ? Math.round((completedTodayCount / totalHabitsCount) * 100) : 0;
   const activeStreaksCount = activeHabits.filter(h => (h.currentStreak || 0) > 0).length;
+  const { effectiveMode } = useUiMode();
+  const { perfectDays, completionRatePct } = useMemo(
+    () => computePerfectDaysAndRate(activeHabits, selectedDateStr, 30),
+    [activeHabits, selectedDateStr]
+  );
 
   // Auto log habit when active habit session hits 0
   useEffect(() => {
@@ -766,48 +780,105 @@ export const HabitTracker: React.FC = React.memo(() => {
 
       {/* SEGMENTED TAB CONTENT VIEWS */}
       {activeTab === 'habits' && (
-        <div id="section-habits" className="space-y-1.5 w-full min-w-0 max-w-full">
-          {showArchivedHabits && (
-            <div
-              data-m3-tonal-card="true"
-              data-tonal-tone="archived"
-              className="px-3 py-1.5 rounded-[16px] flex items-center justify-between gap-2 text-xs"
+        <div id="section-habits" className="space-y-2 w-full min-w-0 max-w-full">
+          {/* Compact HeroNumber Header with real completionHistory stats */}
+          {!showArchivedHabits && (
+            <SoftCard
+              tone="sage"
+              padding="sm"
+              className="flex items-center justify-between gap-3 flex-wrap rounded-[24px]"
             >
-              <div className="flex items-center gap-2 min-w-0 text-slate-700 dark:text-zinc-200 font-semibold">
-                <Archive className="w-4 h-4 text-slate-500 dark:text-zinc-400 shrink-0" />
+              <HeroNumber
+                label="Habits Today"
+                value={completedTodayCount}
+                suffix={`/${totalHabitsCount}`}
+                sublabel={`${todayProgressPercent}% scheduled done · ${activeStreaksCount} active ${activeStreaksCount === 1 ? 'streak' : 'streaks'}`}
+              />
+              <div className="flex items-center gap-2 flex-wrap ml-auto shrink-0">
+                <StitchChip
+                  tone="butter"
+                  title="Days in the last 30 where every scheduled habit was completed"
+                  ariaLabel={`${perfectDays} perfect days in last 30 days`}
+                >
+                  <span data-habit-stat="perfect-days" className="tabular-nums">
+                    {perfectDays} perfect {perfectDays === 1 ? 'day' : 'days'}
+                  </span>
+                </StitchChip>
+                <StitchChip
+                  tone="lavender"
+                  title="30-day completion rate across scheduled habits"
+                  ariaLabel={`${completionRatePct}% 30-day completion rate`}
+                >
+                  <span data-habit-stat="completion-rate" className="tabular-nums">
+                    {completionRatePct}% 30d
+                  </span>
+                </StitchChip>
+                <StitchButton
+                  variant="primary"
+                  onClick={() => openAddModal()}
+                  className="px-4 min-h-[40px] text-xs"
+                  title="Add Habit"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <span>Add Habit</span>
+                </StitchButton>
+              </div>
+            </SoftCard>
+          )}
+
+          {showArchivedHabits && (
+            <SoftCard
+              tone="default"
+              padding="sm"
+              className="px-3 py-1.5 rounded-[18px] flex items-center justify-between gap-2 text-xs"
+            >
+              <div className="flex items-center gap-2 min-w-0 text-[var(--ui-ink)] font-semibold">
+                <Archive className="w-4 h-4 text-[var(--ui-muted)] shrink-0" />
                 <span className="truncate">Viewing Archived Habits · {archivedHabits.length}</span>
               </div>
-            </div>
+            </SoftCard>
           )}
 
           {/* Each Tag Group renders inside its own dedicated Card containing its linked habits */}
           <div className="space-y-1.5 w-full min-w-0">
             {filteredHabits.length === 0 ? (
-              <div
-                data-m3-tonal-card="true"
-                data-tonal-tone="neutral"
-                className="col-span-full py-10 text-center rounded-[22px] p-7 space-y-2.5"
+              <SoftCard
+                tone="cream"
+                padding="lg"
+                className="col-span-full text-center rounded-[24px] space-y-3"
               >
-                <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-500 mx-auto flex items-center justify-center">
-                  {showArchivedHabits ? <Archive className="w-6 h-6 text-slate-500" /> : <Flame className="w-6 h-6" />}
+                <div className="w-12 h-12 rounded-2xl bg-[var(--ui-surface)] border border-dashed border-[var(--ui-stitch-border)] text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center">
+                  {showArchivedHabits ? <Archive className="w-6 h-6 text-[var(--ui-muted)]" /> : <Flame className="w-6 h-6" />}
                 </div>
-                <h4 className="font-bold text-slate-900 dark:text-zinc-100">
-                  {showArchivedHabits ? 'No archived habits' : 'No habits found'}
-                </h4>
-                <p className="text-xs text-slate-500 dark:text-zinc-400 max-w-sm mx-auto">
-                  {showArchivedHabits
-                    ? 'Habits you archive because you achieved or paused them will appear here so you can restore them anytime.'
-                    : 'Start tracking small daily disciplines to build effortless positive momentum.'}
-                </p>
-                {!showArchivedHabits && (
-                  <button
-                    onClick={() => openAddModal()}
-                    className="px-4 py-2 rounded-full bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-500 transition shadow-xs cursor-pointer"
-                  >
-                    Create Habit
-                  </button>
-                )}
-              </div>
+                <div className="space-y-1">
+                  <h4 className="font-extrabold text-sm text-[var(--ui-ink)]">
+                    {showArchivedHabits ? 'No archived habits' : 'No habits yet'}
+                  </h4>
+                  <p className="text-xs text-[var(--ui-muted)] max-w-xs mx-auto leading-relaxed">
+                    {showArchivedHabits
+                      ? 'Habits you archive will appear here so you can restore them anytime.'
+                      : 'Start with one small daily habit to build steady momentum.'}
+                  </p>
+                </div>
+                <div className="pt-1 flex justify-center">
+                  {showArchivedHabits ? (
+                    <StitchButton
+                      variant="secondary"
+                      onClick={() => {
+                        setShowArchivedHabits(false);
+                        setSelectedCategory('all');
+                      }}
+                    >
+                      <span>View Active Habits</span>
+                    </StitchButton>
+                  ) : (
+                    <StitchButton variant="primary" onClick={() => openAddModal()}>
+                      <Plus className="w-4 h-4 stroke-[2.5]" />
+                      <span>Create Habit</span>
+                    </StitchButton>
+                  )}
+                </div>
+              </SoftCard>
             ) : (
               (() => {
                 const tagEntries = Object.entries(habitsByTag);
@@ -885,6 +956,7 @@ export const HabitTracker: React.FC = React.memo(() => {
                       hydrationTargetMl={isSyncedWaterHabit ? targetMl : 0}
                       hydrationPreferredUnit={isSyncedWaterHabit ? (hydration?.preferredUnit || 'ml') : 'ml'}
                       rowPerfClass={filteredHabits.length > 150 ? 'cv-list-card' : ''}
+                      uiMode={effectiveMode}
                       onSelectDetail={setSelectedDetailHabit}
                       onToggleHabitDay={handleToggleHabitWithAnimation}
                       onToggleExpandSubSteps={handleToggleExpandSubSteps}
@@ -983,7 +1055,8 @@ export const HabitTracker: React.FC = React.memo(() => {
 
                       {/* Option A Enhanced: Compact Collapsible Rest Shelf for Off-Day Habits */}
                       {restingHabits.length > 0 && (
-                        <div className="relative w-full min-w-0 overflow-visible">
+                        <div className="relative w-full min-w-0 overflow-visible space-y-1.5">
+                          {scheduledHabits.length > 0 && <DashedDivider />}
                           <button
                             type="button"
                             onClick={() => toggleRestGroupExpand(tagGroup)}

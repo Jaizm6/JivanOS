@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { isLowEffectsDevice } from '../utils/effectCapabilities';
 
 export type UiModePreference = 'minimal' | 'funky' | 'auto';
@@ -10,6 +10,91 @@ const JANK_SESSION_KEY = 'jivanos_watchdog_jank_v1';
 
 let runtimeJankDetected = false;
 let watchdogStarted = false;
+
+interface UiModeSnapshot {
+  preference: UiModePreference;
+  effectiveMode: EffectiveUiMode;
+  isMinimal: boolean;
+  shouldReduceMotion: boolean;
+}
+
+const listeners = new Set<() => void>();
+let globalListenersAttached = false;
+let cachedSnapshot: UiModeSnapshot | null = null;
+
+function notifyUiModeListeners(): void {
+  cachedSnapshot = null;
+  listeners.forEach(listener => {
+    try {
+      listener();
+    } catch {}
+  });
+}
+
+function attachGlobalListeners(): void {
+  if (globalListenersAttached || typeof window === 'undefined') return;
+  globalListenersAttached = true;
+
+  const onStorage = (e: StorageEvent) => {
+    if (!e.key || e.key === UI_MODE_STORAGE_KEY) {
+      syncUiModeToDOM();
+      notifyUiModeListeners();
+    }
+  };
+  const onUiModeEvent = () => notifyUiModeListeners();
+  const onMediaChange = () => {
+    syncUiModeToDOM();
+    notifyUiModeListeners();
+  };
+
+  window.addEventListener(UI_MODE_CHANGED_EVENT, onUiModeEvent);
+  window.addEventListener('storage', onStorage);
+  try {
+    if (typeof window.matchMedia === 'function') {
+      const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      mq.addEventListener?.('change', onMediaChange);
+    }
+  } catch {
+    // Ignore matchMedia listener errors
+  }
+}
+
+function subscribeUiMode(listener: () => void): () => void {
+  attachGlobalListeners();
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getUiModeSnapshot(): UiModeSnapshot {
+  const preference = getUiModePreference();
+  const reducedMotion = prefersReducedMotion();
+  const effectiveMode = resolveEffectiveUiMode(preference);
+  const shouldReduceMotion = reducedMotion || effectiveMode === 'minimal';
+  if (
+    cachedSnapshot &&
+    cachedSnapshot.preference === preference &&
+    cachedSnapshot.effectiveMode === effectiveMode &&
+    cachedSnapshot.shouldReduceMotion === shouldReduceMotion
+  ) {
+    return cachedSnapshot;
+  }
+  cachedSnapshot = {
+    preference,
+    effectiveMode,
+    isMinimal: effectiveMode === 'minimal',
+    shouldReduceMotion,
+  };
+  return cachedSnapshot;
+}
+
+const SERVER_SNAPSHOT: UiModeSnapshot = {
+  preference: 'auto',
+  effectiveMode: 'funky',
+  isMinimal: false,
+  shouldReduceMotion: false,
+};
 
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -45,6 +130,7 @@ export function reportJankDetected(): void {
       // Ignore storage errors
     }
     syncUiModeToDOM();
+    notifyUiModeListeners();
     window.dispatchEvent(new CustomEvent(UI_MODE_CHANGED_EVENT));
   }
 }
@@ -59,6 +145,7 @@ export function resetJankDetection(): void {
       // Ignore storage errors
     }
     syncUiModeToDOM();
+    notifyUiModeListeners();
     window.dispatchEvent(new CustomEvent(UI_MODE_CHANGED_EVENT));
   }
 }
@@ -162,6 +249,7 @@ export function setUiModePreference(mode: UiModePreference): UiModePreference {
       // Ignore storage quota errors
     }
     syncUiModeToDOM();
+    notifyUiModeListeners();
     window.dispatchEvent(new CustomEvent(UI_MODE_CHANGED_EVENT, { detail: mode }));
   }
   return mode;
@@ -176,67 +264,21 @@ export interface UseUiModeResult {
 }
 
 export function useUiMode(): UseUiModeResult {
-  const [preference, setPreference] = useState<UiModePreference>(() => getUiModePreference());
-  const [effectiveMode, setEffectiveMode] = useState<EffectiveUiMode>(() =>
-    resolveEffectiveUiMode()
+  const snap = useSyncExternalStore(
+    subscribeUiMode,
+    getUiModeSnapshot,
+    () => SERVER_SNAPSHOT
   );
-  const [reducedMotion, setReducedMotion] = useState<boolean>(() => prefersReducedMotion());
-
-  const refresh = useCallback(() => {
-    const nextPref = getUiModePreference();
-    const nextEffective = resolveEffectiveUiMode(nextPref);
-    setPreference(nextPref);
-    setEffectiveMode(nextEffective);
-    setReducedMotion(prefersReducedMotion());
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    syncUiModeToDOM();
-    refresh();
-
-    const onStorage = (e: StorageEvent) => {
-      if (!e.key || e.key === UI_MODE_STORAGE_KEY) {
-        syncUiModeToDOM();
-        refresh();
-      }
-    };
-    const onUiModeEvent = () => refresh();
-    window.addEventListener(UI_MODE_CHANGED_EVENT, onUiModeEvent);
-    window.addEventListener('storage', onStorage);
-
-    let mq: MediaQueryList | null = null;
-    const onMediaChange = () => {
-      syncUiModeToDOM();
-      refresh();
-    };
-    try {
-      if (typeof window.matchMedia === 'function') {
-        mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-        mq.addEventListener?.('change', onMediaChange);
-      }
-    } catch {
-      // Ignore matchMedia listener errors
-    }
-
-    return () => {
-      window.removeEventListener(UI_MODE_CHANGED_EVENT, onUiModeEvent);
-      window.removeEventListener('storage', onStorage);
-      try {
-        mq?.removeEventListener?.('change', onMediaChange);
-      } catch {}
-    };
-  }, [refresh]);
 
   const setMode = useCallback((mode: UiModePreference) => {
     setUiModePreference(mode);
   }, []);
 
   return {
-    preference,
-    effectiveMode,
-    isMinimal: effectiveMode === 'minimal',
-    shouldReduceMotion: reducedMotion || effectiveMode === 'minimal',
+    preference: snap.preference,
+    effectiveMode: snap.effectiveMode,
+    isMinimal: snap.isMinimal,
+    shouldReduceMotion: snap.shouldReduceMotion,
     setMode,
   };
 }
