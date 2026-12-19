@@ -207,6 +207,7 @@ export const Sidebar: React.FC = React.memo(() => {
 
   const [stackIndex, setStackIndex] = useState(0);
   const stackTouchStartYRef = useRef<number | null>(null);
+  const stackJustSwipedRef = useRef<number>(0);
 
   useEffect(() => {
     if (stackIndex >= alertStack.length) {
@@ -218,6 +219,7 @@ export const Sidebar: React.FC = React.memo(() => {
     (e?: React.MouseEvent) => {
       if (e) e.stopPropagation();
       if (alertStack.length <= 1) return;
+      haptics.select();
       setStackIndex(prev => (prev + 1) % alertStack.length);
     },
     [alertStack.length]
@@ -227,6 +229,7 @@ export const Sidebar: React.FC = React.memo(() => {
     (e?: React.MouseEvent) => {
       if (e) e.stopPropagation();
       if (alertStack.length <= 1) return;
+      haptics.select();
       setStackIndex(prev => (prev - 1 + alertStack.length) % alertStack.length);
     },
     [alertStack.length]
@@ -441,7 +444,10 @@ export const Sidebar: React.FC = React.memo(() => {
               <button
                 type="button"
                 id="btn-close-sidebar"
-                onClick={() => setIsSidebarCollapsed(true)}
+                onClick={() => {
+                  haptics.tap();
+                  setIsSidebarCollapsed(true);
+                }}
                 title="Close Panel (Ctrl+B)"
                 className="w-9 h-9 rounded-2xl bg-[#eef2fb] dark:bg-zinc-800/90 hover:bg-indigo-100/80 dark:hover:bg-zinc-700/80 text-slate-700 dark:text-zinc-300 flex items-center justify-center transition active:scale-95 cursor-pointer shrink-0"
               >
@@ -467,12 +473,17 @@ export const Sidebar: React.FC = React.memo(() => {
                   if (stackTouchStartYRef.current === null || e.changedTouches.length === 0) return;
                   const dy = e.changedTouches[0].clientY - stackTouchStartYRef.current;
                   stackTouchStartYRef.current = null;
-                  if (Math.abs(dy) >= 18) {
+                  if (Math.abs(dy) >= 18 && alertStack.length > 1) {
+                    stackJustSwipedRef.current = Date.now();
                     if (dy < 0) cycleStackNext();
                     else cycleStackPrev();
                   }
                 }}
-                onClick={currentAlertCard.onClick}
+                onClick={() => {
+                  if (Date.now() - stackJustSwipedRef.current < 350) return;
+                  haptics.tap();
+                  currentAlertCard.onClick();
+                }}
                 className="relative group cursor-pointer select-none pt-0.5 pb-1"
                 title="Swipe up/down or tap arrows to cycle notifications"
               >
@@ -979,6 +990,7 @@ export const Sidebar: React.FC = React.memo(() => {
                       type="button"
                       id="btn-sidebar-focus-timer"
                       onClick={() => {
+                        haptics.select();
                         if (pomodoro.isRunning) {
                           pausePomodoro();
                         } else {
@@ -1008,7 +1020,10 @@ export const Sidebar: React.FC = React.memo(() => {
 
                     <button
                       type="button"
-                      onClick={() => resetPomodoro({ restart: false, clearTask: true })}
+                      onClick={() => {
+                        haptics.tap();
+                        resetPomodoro({ restart: false, clearTask: true });
+                      }}
                       title="Reset Focus Clock"
                       className="p-2 rounded-xl bg-[#eef2fb] dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-600 dark:text-zinc-300 transition active:scale-95 cursor-pointer shrink-0"
                     >
@@ -1073,7 +1088,10 @@ export const Sidebar: React.FC = React.memo(() => {
               <button
                 type="button"
                 id="btn-sidebar-bin"
-                onClick={() => setIsTrashBinOpen(true)}
+                onClick={() => {
+                  haptics.tap();
+                  setIsTrashBinOpen(true);
+                }}
                 title={
                   trashBin.length > 0
                     ? `Bin (${trashBin.length} deleted item${trashBin.length === 1 ? '' : 's'} · kept 30 days)`

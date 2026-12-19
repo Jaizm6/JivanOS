@@ -12,6 +12,7 @@
 - Hydrators treat `[]` (all-deleted) cleanly and never overwrite user bills or reset USD/normalized currencies back to seeded defaults.
 - Release APK CI requires explicit signing secrets (`KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) with zero fallback to debug keystores.
 - Vitest + `happy-dom` used strictly as `devDependencies` so runtime bundle size and dependencies stay unchanged.
+- Clock digit sizing done here: Part 7 item 3 needs no further clock work.
 
 ## BLOCKED
 - (None currently)
@@ -94,3 +95,10 @@
 - **Done**: Ran full QA audit (`224` files scanned): broke `visualEffects.ts <-> effectCapabilities.ts` import cycle (2 lazy desktop OAuth cycles noted safe), removed dead `console.log`/`console.table` from `perfBench.ts`, confirmed `0` TODOs and `0` fake UI numbers; aligned version `4.5.0` across `package.json`, `appVersion.ts`, `dataMigrations.ts`, `coreCheck.ts`, and `About JivanOS` (displaying version + build ID) while leaving CI `versionCode`/`versionName` untouched; added `src/__tests__/perf/part12CoreFlows.test.tsx` (task CRUD, Eisenhower move, 3-day habit, med taken/skipped, bill paid, goal, timeline, backup round-trip stripping `appLock`, mocked WebDAV sync/conflict/tombstone, old-version update migration snapshot, 14-day reminders); updated `README.md`, `CHANGELOG.md`, `docs/PERF.md` (final bundle report; `vendor-charts` `0.10 kB`), and added `docs/RELEASE_CHECKLIST.md`. Verified CI signing fail-fast, `com.jaiz.jivanos`, `allowBackup="false"`, and notification/boot receivers. `BLOCKED` remained empty (`None currently`). Verified via `npm run selfcheck` (25 files / 124 tests passing, `vite build` 18.53s).
 - **Decisions**: Derived `APP_BASE_BUILD_VERSION` from `APP_VERSION` for a single source of truth; kept `server.ts` startup/shutdown logs intact and left lazy desktop OAuth function references untouched to avoid risky auth refactors.
 - **Device-Only Unverified**: See `docs/RELEASE_CHECKLIST.md` (reboot alarms, in-place APK update, battery/OEM kills, lock-screen repeat cancellation, WebDAV/MEGA on APK, app-switcher masking, 120Hz/haptics/safe-area).
+
+## HOTFIX 1 — CLOCK FILL + STACK CARD HAPTICS — COMPLETE
+- **Root Cause (Part B)**: No `.git` repo exists in this sandbox for `git log -S`; live source inspection found `cycleStackNext`, `cycleStackPrev`, stacked-card `onClick`, `#btn-close-sidebar`, `#btn-sidebar-bin`, `#btn-sidebar-focus-timer`, and Focus Reset had **no `haptics` calls at all**, plus `haptics.ts` had no skip diagnostics and could stay throttled after backward clock jumps.
+- **Done**: Scaled `SidebarClockCard` `HH:MM` via pure-CSS container queries (`.clock-hm-slot` / `.clock-hm-digits`, `clamp(26px, 36cqw, 68px)` with `vw` fallback, zero per-second JS measure), fixed `gap-[9px]`, fixed-width tabular slots (`w-[1.2em]`, `side-stack` `w-[42px]`), wrapped in `React.memo` for isolated 1s ticks, and preserved all colors/analog size/date text. Restored synchronous `haptics.select()`/`tap()` on stacked card chevrons, swipe (once per real page change, `stackJustSwipedRef` click guard, silent on 1-card stack), tap-to-review, and missing home panel controls while keeping alarms silent. Added `haptic_skipped` diagnostics (`category: 'ui'`, 60s cooldown/reason), `userActivation` check, backward-clock throttle guard, `getDiagnostics()`, and the `Haptics:` line in `runCoreCheck()`.
+- **Verified**: `src/__tests__/perf/hotfix1ClockHaptics.test.tsx` (5 tests) and `npm run selfcheck` passed (26 files / 129 tests, `vite build` 16.90s).
+- **Device-Only Unverified**: pixel fit: device-only unverified (Playwright/Chromium unavailable in sandbox; verify 320/360/390/412 px and font scale 1.0/1.3 plus physical haptic feel on Android WebView).
+

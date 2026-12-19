@@ -2325,3 +2325,19 @@ html:not([data-ui-mode="minimal"]) .ui-analytics-bar--animate {
   }
 }
 
+/* HOTFIX 1 — Digital clock container-query fill (zero per-second JS measure, no overflow/wrap) */
+.clock-hm-slot {
+  container-type: inline-size;
+}
+
+.clock-hm-digits {
+  font-size: clamp(32px, 10.5vw, 44px);
+}
+
+@supports (font-size: 1cqw) {
+  .clock-hm-digits {
+    font-size: clamp(26px, 36cqw, 68px);
+  }
+}
+
+

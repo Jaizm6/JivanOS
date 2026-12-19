@@ -17,7 +17,7 @@ const MONTH_NAMES = [
 ] as const;
 const DIAL_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
 
-export const SidebarClockCard: React.FC = () => {
+export const SidebarClockCard: React.FC = React.memo(() => {
   const [now, setNow] = useState<Date>(() => new Date());
 
   useEffect(() => {
@@ -65,51 +65,65 @@ export const SidebarClockCard: React.FC = () => {
       aria-label="Live digital and analog clock"
       className="w-full grid grid-cols-[minmax(0,1fr)_1px_auto] items-center gap-x-2 sm:gap-x-2.5 px-2.5 py-1.5 sm:px-3 sm:py-2 overflow-hidden rounded-[22px] bg-gradient-to-br from-white via-white to-[#fbfdff] dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950/95 border border-slate-200/80 dark:border-zinc-800/80 shadow-[0_12px_28px_rgba(15,23,42,0.065),0_2px_6px_rgba(15,23,42,0.03)] dark:shadow-2xs select-none"
     >
-      {/* Left Section: Full-Width Digital Time (Bold HH:MM + Stacked Seconds / AM-PM) + Date Row */}
-      <div className="min-w-0 w-full pr-1" aria-label="Digital time and date">
-        <div className="flex items-center justify-between w-full min-w-0 gap-1.5 tabular-nums py-0.5">
+      {/* Left Section: Full-Width Digital Time (Container-Query HH:MM + Stacked Seconds / AM-PM) + Date Row */}
+      <div className="min-w-0 w-full" aria-label="Digital time and date">
+        <div
+          data-clock-part="digital-row"
+          className="flex items-center w-full min-w-0 gap-[9px] tabular-nums py-0.5 min-h-[42px]"
+        >
           <div
-            data-clock-part="hm"
-            className="flex-1 min-w-0 inline-flex items-baseline justify-start gap-[1.5px] whitespace-nowrap text-[31px] sm:text-[34px] font-black leading-[0.95] tracking-[-0.03em] tabular-nums"
-            aria-label="Hours and minutes"
+            data-clock-part="hm-slot"
+            className="clock-hm-slot flex-1 min-w-0 overflow-hidden"
           >
-            <span className="text-[#c8102e] dark:text-[#ef233c] font-black">
-              {clock.hours}
-            </span>
-            <span
-              aria-hidden="true"
-              className="text-[24px] sm:text-[26px] text-[#0f172a] dark:text-white font-black -translate-y-[2px]"
+            <div
+              data-clock-part="hm"
+              className="clock-hm-digits flex items-baseline justify-between w-full min-w-0 whitespace-nowrap font-black leading-[0.95] tracking-[-0.04em] tabular-nums"
+              aria-label="Hours and minutes"
             >
-              :
-            </span>
-            <span className="text-[#0f172a] dark:text-white font-black">
-              {clock.minutes}
-            </span>
+              <span
+                data-clock-part="hours"
+                className="inline-block w-[1.2em] text-center text-[#c8102e] dark:text-[#ef233c] font-black tabular-nums"
+              >
+                {clock.hours}
+              </span>
+              <span
+                aria-hidden="true"
+                className="inline-block text-[0.78em] text-[#0f172a] dark:text-white font-black -translate-y-[0.06em] shrink-0"
+              >
+                :
+              </span>
+              <span
+                data-clock-part="minutes"
+                className="inline-block w-[1.2em] text-center text-[#0f172a] dark:text-white font-black tabular-nums"
+              >
+                {clock.minutes}
+              </span>
+            </div>
           </div>
 
-          {/* Right-hand stacked slot: Seconds on top, AM/PM directly below */}
+          {/* Right-hand stacked slot: fixed-width Seconds on top, AM/PM directly below */}
           <div
             data-clock-part="side-stack"
-            className="shrink-0 flex flex-col items-center justify-center gap-0.5 px-2 py-1 min-w-[38px] rounded-[9px] border border-[#dcefe2] dark:border-emerald-800/60 bg-[#f0fdf4] dark:bg-emerald-950/45 tabular-nums leading-none"
+            className="shrink-0 flex flex-col items-center justify-center gap-0.5 px-1.5 py-1 w-[42px] min-w-[42px] min-h-[38px] rounded-[9px] border border-[#dcefe2] dark:border-emerald-800/60 bg-[#f0fdf4] dark:bg-emerald-950/45 tabular-nums leading-none"
           >
             <span
               data-clock-part="seconds"
               aria-label="Seconds"
-              className="text-[#16a34a] dark:text-emerald-400 text-[13px] sm:text-[14px] font-black tracking-[0.02em] leading-none tabular-nums"
+              className="inline-block min-w-[2ch] text-center text-[#16a34a] dark:text-emerald-400 text-[13px] sm:text-[14px] font-black tracking-[0.02em] leading-none tabular-nums"
             >
               {clock.seconds}
             </span>
             <span
               data-clock-part="ampm"
               aria-label="AM or PM"
-              className="text-[#0f172a] dark:text-zinc-100 text-[9.5px] sm:text-[10px] font-black tracking-[0.08em] leading-none"
+              className="inline-block min-w-[2.4ch] text-center text-[#0f172a] dark:text-zinc-100 text-[9.5px] sm:text-[10px] font-black tracking-[0.08em] leading-none"
             >
               {clock.ampm}
             </span>
           </div>
         </div>
 
-        {/* Date Row */}
+        {/* Date Row (untouched text and colors) */}
         <div
           className="flex items-baseline gap-[4.2px] mt-2 pt-2 border-t border-[#e2e8f0] dark:border-zinc-800 whitespace-nowrap leading-[1.1] tabular-nums"
           aria-label="Current date"
@@ -133,7 +147,7 @@ export const SidebarClockCard: React.FC = () => {
         className="w-px h-[74px] sm:h-[80px] bg-gradient-to-b from-transparent via-[#e2e8f0] to-transparent dark:via-zinc-800 shrink-0"
       />
 
-      {/* Right Section: Recessed Well + Crisp Analog Clock Face */}
+      {/* Right Section: Recessed Well + Crisp Analog Clock Face (unchanged size & colors) */}
       <div
         aria-hidden="true"
         className="grid place-items-center w-[76px] h-[76px] sm:w-[82px] sm:h-[82px] rounded-full bg-gradient-to-br from-[#f8fbff] to-[#edf3f9] dark:from-zinc-900 dark:to-zinc-950 border border-[#e8eef5] dark:border-zinc-800 shrink-0"
@@ -195,4 +209,6 @@ export const SidebarClockCard: React.FC = () => {
       </div>
     </section>
   );
-};
+});
+
+SidebarClockCard.displayName = 'SidebarClockCard';

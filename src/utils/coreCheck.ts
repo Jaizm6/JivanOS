@@ -10,6 +10,7 @@ import {
   NativeReminderDiagnostics,
   notificationService,
 } from './notifications';
+import { HapticDiagnostics, haptics } from './haptics';
 
 export interface CoreCheckReport {
   schemaVersion: string;
@@ -36,6 +37,7 @@ export interface CoreCheckReport {
   batteryOptimizationExempt: string;
   registeredVsStoredReminders: string;
   nativeDiagnostics: NativeReminderDiagnostics | null;
+  hapticsDiagnostics: HapticDiagnostics;
   text: string;
 }
 
@@ -194,6 +196,9 @@ export async function runCoreCheck(): Promise<CoreCheckReport> {
         ? 'none'
         : 'n/a';
 
+  const hapticsDiagnostics = haptics.getDiagnostics();
+  const hapticsLine = `Haptics: enabled=${hapticsDiagnostics.enabled}, supported=${hapticsDiagnostics.supported} (${hapticsDiagnostics.backend}), lastPulse=${hapticsDiagnostics.lastPulseAt ? formatTs(hapticsDiagnostics.lastPulseAt) : 'never'}, lastSkip=${hapticsDiagnostics.lastSkipReason ? `${hapticsDiagnostics.lastSkipReason} @ ${formatTs(hapticsDiagnostics.lastSkipAt ?? undefined)}` : 'none'}`;
+
   const lines = [
     `JivanOS Core Check (${new Date().toISOString()})`,
     `App Version: v${APP_VERSION} (build ${CURRENT_APP_BUILD_VERSION}, stored: ${installedBuildVersion})`,
@@ -204,6 +209,7 @@ export async function runCoreCheck(): Promise<CoreCheckReport> {
     `Corrupt state keys: ${corruptStateKeys.length === 0 ? 'none' : corruptStateKeys.join(', ')}`,
     `Snapshots (IDB): ${snapSummary.totalCount} total (${snapSummary.preUpdateCount} pre-update), newest=${newestSnapshotTime}`,
     `Storage Persistence: ${storagePersistent}`,
+    hapticsLine,
     `Scheduled Native Reminders: ${scheduledNativeReminders}`,
     `Native Reminders (registered/stored): ${registeredVsStoredReminders}`,
     `Exact Alarm Permission: ${exactAlarmPermission}`,
@@ -236,6 +242,7 @@ export async function runCoreCheck(): Promise<CoreCheckReport> {
     batteryOptimizationExempt,
     registeredVsStoredReminders,
     nativeDiagnostics,
+    hapticsDiagnostics,
     text: lines.join('\n'),
   };
 }

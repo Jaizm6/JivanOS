@@ -4,15 +4,34 @@ import { isMinimalUiMode } from '../ui/uiMode';
  * Global Haptic Feedback Utility
  * Unified semantic haptics API (tap, select, success, warning, heavy) with 30ms throttle,
  * honoring the user setting, Minimal UI mode, and native Capacitor Haptics when present.
+ * Records skip diagnostics (category: ui, code: haptic_skipped) rate-limited to once/minute per reason.
  */
 
 type SemanticKind = 'tap' | 'select' | 'success' | 'warning' | 'heavy';
+
+export type HapticSkipReason =
+  | 'disabled'
+  | 'minimal_mode'
+  | 'throttled'
+  | 'unsupported'
+  | 'not_user_gesture';
+
+export interface HapticDiagnostics {
+  enabled: boolean;
+  supported: boolean;
+  backend: 'capacitor' | 'vibrate' | 'none';
+  lastPulseAt: number | null;
+  lastSkipReason: HapticSkipReason | null;
+  lastSkipAt: number | null;
+}
 
 interface CapacitorHapticsPlugin {
   impact?: (opts: { style: 'LIGHT' | 'MEDIUM' | 'HEAVY' }) => Promise<void>;
   selectionChanged?: () => Promise<void>;
   notification?: (opts: { type: 'SUCCESS' | 'WARNING' | 'ERROR' }) => Promise<void>;
 }
+
+const SKIP_LOG_COOLDOWN_MS = 60_000;
 
 function getCapacitorHapticsPlugin(): CapacitorHapticsPlugin | null {
   if (typeof window === 'undefined') return null;
@@ -22,10 +41,31 @@ function getCapacitorHapticsPlugin(): CapacitorHapticsPlugin | null {
   return cap?.Plugins?.Haptics ?? null;
 }
 
+function hasNavigatorVibrate(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    'vibrate' in navigator &&
+    typeof navigator.vibrate === 'function'
+  );
+}
+
+function isUserGestureBlocked(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const activation = (navigator as unknown as { userActivation?: { isActive?: boolean } }).userActivation;
+  if (activation && typeof activation.isActive === 'boolean') {
+    return !activation.isActive;
+  }
+  return false;
+}
+
 export class HapticFeedbackService {
   private isEnabled: boolean = true;
   private lastTriggerTime: number = 0;
   private minIntervalMs: number = 30; // 30ms global throttle against overlapping vibrations
+  private lastPulseAt: number | null = null;
+  private lastSkipReason: HapticSkipReason | null = null;
+  private lastSkipAt: number | null = null;
+  private lastSkipLogByReason: Partial<Record<HapticSkipReason, number>> = {};
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -53,16 +93,59 @@ export class HapticFeedbackService {
     return this.isEnabled;
   }
 
-  private canFireNow(): boolean {
-    if (!this.isEnabled) return false;
-    if (isMinimalUiMode()) return false;
-    if (typeof window === 'undefined') return false;
+  public getDiagnostics(): HapticDiagnostics {
+    const hasCap = Boolean(getCapacitorHapticsPlugin());
+    const hasVib = hasNavigatorVibrate();
+    return {
+      enabled: this.isEnabled,
+      supported: hasCap || hasVib,
+      backend: hasCap ? 'capacitor' : hasVib ? 'vibrate' : 'none',
+      lastPulseAt: this.lastPulseAt,
+      lastSkipReason: this.lastSkipReason,
+      lastSkipAt: this.lastSkipAt,
+    };
+  }
 
+  private recordSkip(reason: HapticSkipReason): void {
     const now = Date.now();
-    if (now - this.lastTriggerTime < this.minIntervalMs) {
+    this.lastSkipReason = reason;
+    this.lastSkipAt = now;
+
+    const prevLogged = this.lastSkipLogByReason[reason] ?? 0;
+    if (prevLogged === 0 || now < prevLogged || now - prevLogged >= SKIP_LOG_COOLDOWN_MS) {
+      this.lastSkipLogByReason[reason] = now;
+      console.debug('[ui] haptic_skipped', {
+        category: 'ui',
+        code: 'haptic_skipped',
+        reason,
+        at: now,
+      });
+    }
+  }
+
+  private canFireNow(): boolean {
+    if (!this.isEnabled) {
+      this.recordSkip('disabled');
       return false;
     }
-    this.lastTriggerTime = now;
+    if (isMinimalUiMode()) {
+      this.recordSkip('minimal_mode');
+      return false;
+    }
+    if (typeof window === 'undefined') {
+      this.recordSkip('unsupported');
+      return false;
+    }
+
+    const now = Date.now();
+    if (
+      this.lastTriggerTime > 0 &&
+      now >= this.lastTriggerTime &&
+      now - this.lastTriggerTime < this.minIntervalMs
+    ) {
+      this.recordSkip('throttled');
+      return false;
+    }
     return true;
   }
 
@@ -73,19 +156,27 @@ export class HapticFeedbackService {
     if (plugin) {
       try {
         if (kind === 'select' && typeof plugin.selectionChanged === 'function') {
+          this.lastTriggerTime = Date.now();
+          this.lastPulseAt = this.lastTriggerTime;
           void plugin.selectionChanged().catch(() => {});
           return true;
         }
         if (kind === 'success' && typeof plugin.notification === 'function') {
+          this.lastTriggerTime = Date.now();
+          this.lastPulseAt = this.lastTriggerTime;
           void plugin.notification({ type: 'SUCCESS' }).catch(() => {});
           return true;
         }
         if (kind === 'warning' && typeof plugin.notification === 'function') {
+          this.lastTriggerTime = Date.now();
+          this.lastPulseAt = this.lastTriggerTime;
           void plugin.notification({ type: 'WARNING' }).catch(() => {});
           return true;
         }
         if (typeof plugin.impact === 'function') {
           const style = kind === 'heavy' ? 'HEAVY' : kind === 'tap' ? 'LIGHT' : 'MEDIUM';
+          this.lastTriggerTime = Date.now();
+          this.lastPulseAt = this.lastTriggerTime;
           void plugin.impact({ style }).catch(() => {});
           return true;
         }
@@ -94,18 +185,27 @@ export class HapticFeedbackService {
       }
     }
 
-    if (
-      typeof navigator !== 'undefined' &&
-      'vibrate' in navigator &&
-      typeof navigator.vibrate === 'function'
-    ) {
+    if (hasNavigatorVibrate()) {
+      if (isUserGestureBlocked()) {
+        this.recordSkip('not_user_gesture');
+        return false;
+      }
       try {
-        return Boolean(navigator.vibrate(pattern));
+        const ok = Boolean(navigator.vibrate(pattern));
+        if (ok) {
+          this.lastTriggerTime = Date.now();
+          this.lastPulseAt = this.lastTriggerTime;
+          return true;
+        }
+        this.recordSkip('not_user_gesture');
+        return false;
       } catch {
+        this.recordSkip('not_user_gesture');
         return false;
       }
     }
 
+    this.recordSkip('unsupported');
     return false;
   }
 
