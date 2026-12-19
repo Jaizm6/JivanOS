@@ -121,3 +121,89 @@ export async function hashPasscode(passcode: string): Promise<string> {
   const hashBuffer = await globalThis.crypto.subtle.digest('SHA-256', data);
   return bufferToBase64(hashBuffer);
 }
+
+export const PIN_PBKDF2_ITERATIONS = 120_000;
+
+export interface HashedPinPayload {
+  pinHash: string;
+  pinSalt: string;
+  pinIterations: number;
+}
+
+/**
+ * Constant-time string equality check using UTF-8 byte XOR accumulation
+ * to avoid early-return timing leaks.
+ */
+export function constantTimeEqual(a: string, b: string): boolean {
+  const encoder = new TextEncoder();
+  const aBytes = encoder.encode(a);
+  const bBytes = encoder.encode(b);
+  const maxLen = Math.max(aBytes.length, bBytes.length);
+  let diff = aBytes.length ^ bBytes.length;
+  for (let i = 0; i < maxLen; i++) {
+    const ab = i < aBytes.length ? aBytes[i] : 0;
+    const bb = i < bBytes.length ? bBytes[i] : 0;
+    diff |= ab ^ bb;
+  }
+  return diff === 0;
+}
+
+/**
+ * Derive a salted PBKDF2-SHA256 hash for an app-lock PIN (>= 100k iterations).
+ * Generates a fresh 16-byte cryptographic random salt when saltBase64 is omitted.
+ */
+export async function hashPin(
+  pin: string,
+  saltBase64?: string,
+  iterations: number = PIN_PBKDF2_ITERATIONS
+): Promise<HashedPinPayload> {
+  const safeIterations = Math.max(100_000, Math.floor(iterations) || PIN_PBKDF2_ITERATIONS);
+  const salt = saltBase64
+    ? new Uint8Array(base64ToBuffer(saltBase64))
+    : globalThis.crypto.getRandomValues(new Uint8Array(16));
+
+  const encoder = new TextEncoder();
+  const keyMaterial = await globalThis.crypto.subtle.importKey(
+    'raw',
+    encoder.encode(pin),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits']
+  );
+
+  const derivedBits = await globalThis.crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: salt as BufferSource,
+      iterations: safeIterations,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+
+  return {
+    pinHash: bufferToBase64(derivedBits),
+    pinSalt: bufferToBase64(salt.buffer),
+    pinIterations: safeIterations,
+  };
+}
+
+/**
+ * Verify a candidate PIN against a stored salted PBKDF2 hash in constant time.
+ */
+export async function verifyPinHash(
+  pin: string,
+  payload: HashedPinPayload
+): Promise<boolean> {
+  if (!pin || !payload?.pinHash || !payload?.pinSalt) {
+    return false;
+  }
+  try {
+    const derived = await hashPin(pin, payload.pinSalt, payload.pinIterations);
+    return constantTimeEqual(derived.pinHash, payload.pinHash);
+  } catch {
+    return false;
+  }
+}
+

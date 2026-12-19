@@ -476,7 +476,7 @@ const PRE_UPDATE_PREFIX = 'pre-update-';
 const MAX_PRE_UPDATE_SNAPSHOTS = 3;
 
 const SENSITIVE_SNAPSHOT_KEY_RE =
-  /(?:^|_)(?:api_?key|token|passphrase|password|passcode|secret|applock|vault|pin|auth|session|joplin_sync_settings|opensource_cloud)(?:$|_)/i;
+  /(?:^|_)(?:api_?key|token|passphrase|password|passcode|secret|app_?lock|vault|pin|pin_?hash|pin_?salt|lock_?throttle|failed_?attempts|lockout|pbkdf2|auth|session|joplin_sync_settings|opensource_cloud)(?:$|_)/i;
 
 export function isPreUpdateSnapshotKey(key: string): boolean {
   if (!key || key === LS_FALLBACK_KEY) return false;

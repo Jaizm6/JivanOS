@@ -60,6 +60,7 @@ import { dropboxSyncProvider } from './sync/providers/DropboxProvider';
 import { UnifiedSyncBackupCoordinator } from './sync/UnifiedSyncBackupCoordinator';
 import { BACK_PRIORITY, useBackHandler } from './utils/backNavigation';
 import { useDrawerSwipe } from './hooks/useDrawerSwipe';
+import { AppLockScreen } from './components/security/AppLockScreen';
 
 // Lazy-loaded secondary tabs and modals with automatic network retry
 const MedicationManager = lazyWithRetry(() => import('./components/medications/MedicationManager').then(m => ({ default: m.MedicationManager })));
@@ -70,7 +71,6 @@ const AnalyticsView = lazyWithRetry(() => import('./components/analytics/Analyti
 const QuotesManager = lazyWithRetry(() => import('./components/quotes/QuotesManager').then(m => ({ default: m.QuotesManager })));
 
 const WidgetCustomizerModal = lazyWithRetry(() => import('./components/dashboard/WidgetCustomizerModal').then(m => ({ default: m.WidgetCustomizerModal })));
-const AppLockScreen = lazyWithRetry(() => import('./components/security/AppLockScreen').then(m => ({ default: m.AppLockScreen })));
 const ProfileModal = lazyWithRetry(() => import('./components/common/ProfileModal').then(m => ({ default: m.ProfileModal })));
 const AIChatDrawer = lazyWithRetry(() => import('./components/ai/AIChatDrawer').then(m => ({ default: m.AIChatDrawer })));
 const TagsManager = lazyWithRetry(() => import('./components/tags/TagsManager').then(m => ({ default: m.TagsManager })));
@@ -643,7 +643,10 @@ const AppContent: React.FC = () => {
       {/* Main Viewport Container */}
       <div
         data-drawer-viewport="true"
-        className="relative z-10 min-h-[var(--app-height)] w-full max-w-full flex flex-col flex-1 touch-pan-y"
+        aria-hidden={isAppLocked ? 'true' : undefined}
+        className={`relative z-10 min-h-[var(--app-height)] w-full max-w-full flex flex-col flex-1 touch-pan-y ${
+          isAppLocked ? 'invisible pointer-events-none select-none' : ''
+        }`}
       >
         {/* Top Navigation */}
         <Navbar />
@@ -688,7 +691,6 @@ const AppContent: React.FC = () => {
         {shouldMountAIChat && (
           <AIChatDrawer isOpen={isAIChatOpen} onClose={() => setIsAIChatOpen(false)} />
         )}
-        {isAppLocked && <AppLockScreen />}
         {isNotificationDrawerOpen && (
           <NotificationDrawer
             isOpen={isNotificationDrawerOpen}
@@ -715,6 +717,9 @@ const AppContent: React.FC = () => {
           />
         )}
       </Suspense>
+
+      {/* Immediate Lock Screen Overlay (outside Suspense for zero flash on resume) */}
+      {isAppLocked && <AppLockScreen />}
 
       {/* Global Interactive Alarm & Action Banner (Audible chime, Snooze & Mark Done) */}
       <ActiveAlarmBanner />

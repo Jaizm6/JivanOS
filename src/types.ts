@@ -621,7 +621,14 @@ export interface AppLockConfig {
   isEnabled: boolean;
   lockType: 'passcode' | 'biometric' | 'both';
   type?: 'pin' | 'password' | 'biometric' | 'passcode' | 'both';
-  passcode: string; // PIN e.g. "1234"
+  passcode?: string; // Legacy plaintext PIN; migrated to pinHash on first successful unlock and removed
+  pinHash?: string; // Base64 PBKDF2-SHA256 derived hash
+  pinSalt?: string; // Base64 random per-install/per-PIN salt
+  pinIterations?: number; // PBKDF2 iteration count (>= 100000)
+  failedAttempts?: number; // Persisted consecutive failed PIN attempts
+  lockoutStage?: number; // Persisted exponential backoff stage
+  lockedUntil?: number; // Epoch ms until which PIN entry is throttled
+  lastBackgroundAt?: number; // Epoch ms when app entered background
   biometricAvailable: boolean;
   biometricEnabled: boolean;
   requireOnResume?: boolean;

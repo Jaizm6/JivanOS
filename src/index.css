@@ -2280,3 +2280,48 @@ html[data-ui-mode="minimal"] .ui-bottom-action-bar,
   color: var(--ui-ink);
   background-color: transparent;
 }
+
+/* Part 10 — Calm analytics SVG one-shot entrance (static in Minimal mode & reduced motion) */
+@keyframes uiAnalyticsLineDraw {
+  from {
+    stroke-dashoffset: 1000;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes uiAnalyticsBarGrow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.ui-analytics-line {
+  stroke-dasharray: 1000;
+  stroke-dashoffset: 0;
+}
+
+html:not([data-ui-mode="minimal"]) .ui-analytics-line--animate {
+  animation: uiAnalyticsLineDraw 550ms ease-out 1 both;
+}
+
+.ui-analytics-bar {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+html:not([data-ui-mode="minimal"]) .ui-analytics-bar--animate {
+  animation: uiAnalyticsBarGrow 420ms ease-out 1 both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-analytics-line--animate,
+  .ui-analytics-bar--animate {
+    animation: none !important;
+  }
+}
+

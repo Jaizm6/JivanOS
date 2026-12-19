@@ -1,110 +1,142 @@
-import React from 'react';
-import { BarChart3, TrendingUp, ArrowRight } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { ArrowRight, BarChart3 } from 'lucide-react';
+import { shallowEqual, useAppActions, useAppSelector } from '../../../context/AppContext';
+import { SoftCard } from '../../../ui';
+import { useUiMode } from '../../../ui/uiMode';
 import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-} from 'recharts';
-import { useAppSelector, useAppActions } from '../../../context/AppContext';
+  buildMedicationsMetric,
+  buildTasksMetric,
+  NOT_ENOUGH_DATA_MESSAGE,
+} from '../../../utils/analyticsData';
+import { formatLocalDate } from '../../../utils/date';
 
 export const AnalyticsSnapshotWidget: React.FC = React.memo(() => {
-  const theme = useAppSelector(s => s.theme);
+  const { isMinimal } = useUiMode();
   const { setActiveTab } = useAppActions();
+  const { tasks, doseLogs } = useAppSelector(
+    s => ({
+      tasks: s.tasks || [],
+      doseLogs: s.doseLogs || [],
+    }),
+    shallowEqual
+  );
 
-  // Synthetic 7-day trend data
-  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const chartData = [
-    { day: 'Mon', tasks: 5, meds: 100, hydration: 85 },
-    { day: 'Tue', tasks: 7, meds: 100, hydration: 90 },
-    { day: 'Wed', tasks: 4, meds: 66, hydration: 75 },
-    { day: 'Thu', tasks: 8, meds: 100, hydration: 100 },
-    { day: 'Fri', tasks: 6, meds: 100, hydration: 95 },
-    { day: 'Sat', tasks: 3, meds: 100, hydration: 80 },
-    { day: 'Sun', tasks: 5, meds: 100, hydration: 100 },
-  ];
+  const todayStr = formatLocalDate();
+
+  const tasksMetric = useMemo(() => buildTasksMetric(tasks, 'week', todayStr), [tasks, todayStr]);
+  const medsMetric = useMemo(
+    () => buildMedicationsMetric(doseLogs, 'week', todayStr),
+    [doseLogs, todayStr]
+  );
+
+  const maxTasks = useMemo(() => {
+    let max = 0;
+    for (const p of tasksMetric.points) {
+      if (p.value > max) max = p.value;
+    }
+    return max > 0 ? max : 1;
+  }, [tasksMetric.points]);
 
   return (
-    <div className="w-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs">
-      <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+    <SoftCard tone="default" padding="md" className="w-full" data-ui-mode={isMinimal ? 'minimal' : 'funky'}>
+      <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--ui-divider-dash)]" style={{ borderBottomStyle: isMinimal ? 'solid' : 'dashed' }}>
         <div className="flex items-center gap-2 min-w-0">
-          <div className="p-1 rounded-lg bg-violet-50 dark:bg-violet-950/70 text-violet-600 dark:text-violet-400 border border-violet-100/60 dark:border-violet-900/60 shrink-0">
-            <BarChart3 className="w-3.5 h-3.5" />
-          </div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5 truncate">
-            <span>7-Day Adherence & Task Velocity</span>
+          <BarChart3 className="w-4 h-4 text-[var(--ui-brand)] shrink-0" aria-hidden="true" />
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--ui-ink)] truncate">
+            7-Day Activity Snapshot
           </span>
         </div>
         <button
           id="btn-goto-analytics"
+          type="button"
           onClick={() => setActiveTab('analytics')}
-          className="text-xs font-semibold text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 flex items-center gap-1 cursor-pointer transition"
+          className="min-h-[44px] px-2 text-xs font-bold text-[var(--ui-brand)] flex items-center gap-1 cursor-pointer shrink-0"
         >
-          <span>Detailed Reports</span>
-          <ArrowRight className="w-3 h-3" />
+          <span>Reports</span>
+          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 lg:grid-cols-4 gap-4">
-        {/* Metric summary pills */}
-        <div className="space-y-2.5 flex flex-col justify-center">
-          <div className="p-3 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40">
-            <div className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold uppercase">
+      <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+        <div className="space-y-2.5">
+          <div className="p-3 rounded-[16px] bg-[var(--ui-surface-2)]">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--ui-muted)]">
               Medication Adherence
             </div>
-            <div className="text-xl font-bold text-slate-900 dark:text-white font-mono mt-0.5">
-              95.2%
+            <div className="text-xl font-extrabold text-[var(--ui-ink)] tabular-nums mt-0.5">
+              {medsMetric.valueLabel}
             </div>
-            <div className="text-[10px] text-emerald-600 font-medium flex items-center gap-0.5 mt-0.5">
-              <TrendingUp className="w-3 h-3" /> +4.1% vs last week
+            <div className="text-[11px] text-[var(--ui-muted)] mt-0.5">
+              {medsMetric.subtitle}
             </div>
           </div>
 
-          <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40">
-            <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold uppercase">
-              Weekly Tasks Completed
+          <div className="p-3 rounded-[16px] bg-[var(--ui-surface-2)]">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--ui-muted)]">
+              Tasks Completed (7d)
             </div>
-            <div className="text-xl font-bold text-slate-900 dark:text-white font-mono mt-0.5">
-              38 Tasks
+            <div className="text-xl font-extrabold text-[var(--ui-ink)] tabular-nums mt-0.5">
+              {tasksMetric.valueLabel}
             </div>
-            <div className="text-[10px] text-slate-500 mt-0.5">
-              Avg 5.4 tasks / day
+            <div className="text-[11px] text-[var(--ui-muted)] mt-0.5">
+              {tasksMetric.subtitle}
             </div>
           </div>
         </div>
 
-        {/* Chart representation */}
-        <div className="lg:col-span-3 h-48 sm:h-52 w-full pt-2">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-              <XAxis
-                dataKey="day"
-                tick={{ fontSize: 11, fill: theme === 'dark' ? '#94a3b8' : '#64748b' }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tick={{ fontSize: 10, fill: theme === 'dark' ? '#94a3b8' : '#64748b' }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: theme === 'dark' ? '#0f172a' : '#ffffff',
-                  borderColor: theme === 'dark' ? '#334155' : '#e2e8f0',
-                  borderRadius: '12px',
-                  fontSize: '12px',
-                  boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-                }}
-              />
-              <Bar dataKey="tasks" name="Tasks Done" fill="#10b981" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="hydration" name="Water %" fill="#06b6d4" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+        <div className="sm:col-span-2">
+          {tasksMetric.hasEnoughData ? (
+            <div>
+              <svg
+                viewBox="0 0 280 96"
+                className="w-full h-24 overflow-visible"
+                role="img"
+                aria-label="Tasks completed over the last 7 days"
+              >
+                <line
+                  x1={0}
+                  y1={84}
+                  x2={280}
+                  y2={84}
+                  stroke="var(--ui-divider-dash)"
+                  strokeWidth={1}
+                />
+                {tasksMetric.points.map((p, i) => {
+                  const slotW = 280 / tasksMetric.points.length;
+                  const barW = Math.min(22, slotW * 0.56);
+                  const ratio = p.value > 0 ? p.value / maxTasks : 0;
+                  const barH = p.value > 0 ? Math.max(4, Math.round(ratio * 70)) : 2;
+                  const x = i * slotW + (slotW - barW) / 2;
+                  const y = 84 - barH;
+                  return (
+                    <rect
+                      key={p.key}
+                      x={x}
+                      y={y}
+                      width={barW}
+                      height={barH}
+                      rx={3}
+                      fill={p.value > 0 ? 'var(--ui-brand)' : 'var(--ui-divider-dash)'}
+                      opacity={p.value > 0 ? 1 : 0.45}
+                    />
+                  );
+                })}
+              </svg>
+              <div className="flex justify-between text-[10px] font-semibold text-[var(--ui-muted)] mt-1 tabular-nums">
+                {tasksMetric.points.map(p => (
+                  <span key={p.key} className="flex-1 text-center">
+                    {p.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="h-28 flex items-center justify-center rounded-[16px] bg-[var(--ui-surface-2)] text-xs font-semibold text-[var(--ui-muted)] px-4 text-center">
+              {NOT_ENOUGH_DATA_MESSAGE}
+            </div>
+          )}
         </div>
       </div>
-    </div>
+    </SoftCard>
   );
 });

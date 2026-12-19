@@ -93,6 +93,18 @@ import {
   hydrateScheduleItemsFromStorage,
   hydrateTasksFromStorage,
 } from '../utils/appHydration';
+import { recordHydrationDailyTotal } from '../utils/hydrationHistory';
+import {
+  hasConfiguredPin,
+  isRealBiometricSupported,
+  mergeThrottleIntoAppLock,
+  persistAppLockConfig,
+  sanitizeAppLockForBackup,
+  shouldLockAfterBackground,
+  stripPlaintextPin,
+  verifyAndMigratePin,
+} from '../utils/appLockSecurity';
+import { hashPin } from '../utils/crypto';
 import { notificationService, ScheduledSystemReminder } from '../utils/notifications';
 import { soundEngine } from '../utils/audio';
 import { haptics } from '../utils/haptics';
@@ -397,11 +409,11 @@ export interface AppContextType {
   masterPassphrase: string | null;
   setMasterPassphrase: (pass: string | null) => void;
 
-  // Full App Lock & Biometrics
+  // Full App Lock (PIN only unless a native biometric plugin is present)
   appLock: AppLockConfig;
-  updateAppLock: (cfg: Partial<AppLockConfig>) => void;
+  updateAppLock: (cfg: Partial<AppLockConfig>) => Promise<void>;
   lockAppNow: () => void;
-  unlockApp: (passcode?: string, isBiometric?: boolean) => boolean;
+  unlockApp: (passcode?: string) => Promise<boolean>;
 
   // AI Assistant Chat & Item Generation
   isAIChatOpen: boolean;
@@ -513,7 +525,7 @@ export interface AppContextType {
   triggerManualSync: () => Promise<void>;
   userProfile: UserProfile;
   updateUserProfile: (p: Partial<UserProfile>) => void;
-  configureAppLock: (cfg: Partial<AppLockConfig>) => void;
+  configureAppLock: (cfg: Partial<AppLockConfig>) => Promise<void>;
 
   // Global Undo Snackbar
   undoSnackbar: UndoSnackbarData | null;
@@ -1262,11 +1274,28 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const saved = localStorage.getItem(`${LOCAL_STORAGE_KEY}_applock`);
       if (!saved) return initialAppLock;
       const parsed = JSON.parse(saved);
-      return parsed && typeof parsed === 'object' ? { ...initialAppLock, ...parsed } : initialAppLock;
+      const base =
+        parsed && typeof parsed === 'object' ? { ...initialAppLock, ...parsed } : initialAppLock;
+      const withThrottle = mergeThrottleIntoAppLock(base);
+      const bioSupported = isRealBiometricSupported();
+      const normalized: AppLockConfig = {
+        ...withThrottle,
+        biometricAvailable: bioSupported ? Boolean(withThrottle.biometricAvailable) : false,
+        biometricEnabled: bioSupported ? Boolean(withThrottle.biometricEnabled) : false,
+        lockType: bioSupported ? withThrottle.lockType : 'passcode',
+      };
+      // Enforce lock on cold start when enabled with a configured PIN so killing the app cannot bypass lock
+      if (normalized.isEnabled && hasConfiguredPin(normalized)) {
+        return { ...normalized, isLocked: true };
+      }
+      return { ...normalized, isLocked: false };
     } catch {
       return initialAppLock;
     }
   });
+  const appLockRef = useRef(appLock);
+  appLockRef.current = appLock;
+  const appBackgroundedAtRef = useRef<number | null>(null);
 
   const [habits, setHabits] = useState<Habit[]>(() =>
     hydrateHabitsFromStorage(localStorage, LOCAL_STORAGE_KEY)
@@ -2015,6 +2044,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [doseLogs]);
   useEffect(() => {
     scheduleStorageWrite(`${LOCAL_STORAGE_KEY}_hydration`, hydration);
+    const totalTodayMl = Math.max(
+      0,
+      Math.round((hydration.todayLogs || []).reduce((acc, curr) => acc + (curr?.amountMl || 0), 0))
+    );
+    recordHydrationDailyTotal(formatLocalDate(), totalTodayMl);
   }, [hydration]);
 
   // Bi-directional synchronization for Water habits and Hydration state
@@ -2095,8 +2129,90 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     scheduleStorageWrite(`${LOCAL_STORAGE_KEY}_bills`, bills);
   }, [bills]);
   useEffect(() => {
-    scheduleStorageWrite(`${LOCAL_STORAGE_KEY}_applock`, appLock);
+    scheduleStorageWrite(`${LOCAL_STORAGE_KEY}_applock`, stripPlaintextPin(appLock));
   }, [appLock]);
+
+  // Lock on background / resume after configured delay (no content flash on instant/resume lock)
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+
+    const handleBackground = () => {
+      const current = appLockRef.current;
+      if (!current.isEnabled || !hasConfiguredPin(current)) return;
+      appBackgroundedAtRef.current = Date.now();
+      if (current.requireOnResume || (current.autoLockDelayMinutes ?? 5) === 0) {
+        const lockedNext: AppLockConfig = {
+          ...stripPlaintextPin(current),
+          isLocked: true,
+          lastBackgroundAt: appBackgroundedAtRef.current,
+        };
+        appLockRef.current = lockedNext;
+        setAppLock(lockedNext);
+        persistAppLockConfig(lockedNext, localStorage, `${LOCAL_STORAGE_KEY}_applock`);
+      }
+    };
+
+    const handleForeground = () => {
+      const current = appLockRef.current;
+      if (!current.isEnabled || !hasConfiguredPin(current)) {
+        appBackgroundedAtRef.current = null;
+        return;
+      }
+      if (shouldLockAfterBackground(current, appBackgroundedAtRef.current, Date.now())) {
+        const lockedNext: AppLockConfig = {
+          ...stripPlaintextPin(current),
+          isLocked: true,
+          lastBackgroundAt: undefined,
+        };
+        appLockRef.current = lockedNext;
+        setAppLock(lockedNext);
+        persistAppLockConfig(lockedNext, localStorage, `${LOCAL_STORAGE_KEY}_applock`);
+      }
+      appBackgroundedAtRef.current = null;
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        handleBackground();
+      } else {
+        handleForeground();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    let removeCapListener: (() => void) | null = null;
+    const capApp = (window as unknown as {
+      Capacitor?: { Plugins?: { App?: { addListener?: (ev: string, cb: (s: { isActive?: boolean }) => void) => unknown } } };
+    })?.Capacitor?.Plugins?.App;
+    if (capApp && typeof capApp.addListener === 'function') {
+      try {
+        const maybe = capApp.addListener('appStateChange', (state: { isActive?: boolean }) => {
+          if (state?.isActive === false) {
+            handleBackground();
+          } else if (state?.isActive === true) {
+            handleForeground();
+          }
+        });
+        if (maybe && typeof (maybe as Promise<{ remove?: () => void }>).then === 'function') {
+          (maybe as Promise<{ remove?: () => void }>)
+            .then(handle => {
+              removeCapListener = () => handle?.remove?.();
+            })
+            .catch(() => {});
+        } else if (maybe && typeof (maybe as { remove?: () => void }).remove === 'function') {
+          removeCapListener = () => (maybe as { remove?: () => void }).remove?.();
+        }
+      } catch {
+        // Ignore if Capacitor App plugin is unavailable
+      }
+    }
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      removeCapListener?.();
+    };
+  }, []);
   useEffect(() => {
     scheduleStorageWrite(`${LOCAL_STORAGE_KEY}_habits`, habits);
   }, [habits]);
@@ -6387,29 +6503,82 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   // App-Wide Lock & Security Handlers
-  const updateAppLock = (cfg: Partial<AppLockConfig>) => {
-    setAppLock(prev => ({ ...prev, ...cfg }));
-    pushNotification('Security Config Updated', 'App encryption & lock preferences saved.', 'system');
+  const updateAppLock = async (cfg: Partial<AppLockConfig>): Promise<void> => {
+    const bioSupported = isRealBiometricSupported();
+    const incomingPin = typeof cfg.passcode === 'string' ? cfg.passcode.trim() : '';
+    const { passcode: _ignoredPlaintext, ...restCfg } = cfg;
+
+    let hashedFields: Partial<AppLockConfig> = {};
+    if (incomingPin.length > 0) {
+      const hashed = await hashPin(incomingPin);
+      hashedFields = {
+        pinHash: hashed.pinHash,
+        pinSalt: hashed.pinSalt,
+        pinIterations: hashed.pinIterations,
+        failedAttempts: 0,
+        lockoutStage: 0,
+        lockedUntil: 0,
+      };
+    }
+
+    setAppLock(prev => {
+      const next: AppLockConfig = {
+        ...prev,
+        ...restCfg,
+        ...hashedFields,
+        biometricAvailable: bioSupported ? Boolean(restCfg.biometricAvailable ?? prev.biometricAvailable) : false,
+        biometricEnabled: bioSupported ? Boolean(restCfg.biometricEnabled ?? prev.biometricEnabled) : false,
+        lockType: bioSupported ? (restCfg.lockType ?? prev.lockType) : 'passcode',
+      };
+      if (next.pinHash && next.pinSalt) {
+        delete next.passcode;
+      }
+      if (!next.isEnabled) {
+        next.isLocked = false;
+      }
+      appLockRef.current = next;
+      persistAppLockConfig(next, localStorage, `${LOCAL_STORAGE_KEY}_applock`);
+      return next;
+    });
+    pushNotification('Security Config Updated', 'App lock preferences saved.', 'system');
   };
 
   const lockAppNow = () => {
-    setAppLock(prev => ({ ...prev, isLocked: true }));
+    setAppLock(prev => {
+      if (!hasConfiguredPin(prev)) {
+        return prev;
+      }
+      const next: AppLockConfig = {
+        ...stripPlaintextPin(prev),
+        isEnabled: true,
+        isLocked: true,
+      };
+      appLockRef.current = next;
+      persistAppLockConfig(next, localStorage, `${LOCAL_STORAGE_KEY}_applock`);
+      return next;
+    });
     soundEngine.playLockSound();
-    pushNotification('App Locked', 'Passcode or biometric scan required to access Jivan.', 'system');
+    pushNotification('App Locked', 'PIN required to access JivanOS.', 'system');
   };
 
-  const unlockApp = (passcode?: string, isBiometric?: boolean): boolean => {
-    if (!appLock.isEnabled) {
-      setAppLock(prev => ({ ...prev, isLocked: false }));
+  const unlockApp = async (passcode?: string): Promise<boolean> => {
+    const current = appLockRef.current;
+    if (!current.isEnabled) {
+      const next = { ...current, isLocked: false };
+      appLockRef.current = next;
+      setAppLock(next);
+      persistAppLockConfig(next, localStorage, `${LOCAL_STORAGE_KEY}_applock`);
       return true;
     }
-    if (isBiometric && (appLock.lockType === 'biometric' || appLock.lockType === 'both')) {
-      setAppLock(prev => ({ ...prev, isLocked: false }));
-      soundEngine.playSuccessChime();
-      return true;
-    }
-    if (passcode && passcode === appLock.passcode) {
-      setAppLock(prev => ({ ...prev, isLocked: false }));
+
+    const result = await verifyAndMigratePin(current, passcode ?? '', {
+      storage: localStorage,
+    });
+    appLockRef.current = result.nextConfig;
+    setAppLock(result.nextConfig);
+    persistAppLockConfig(result.nextConfig, localStorage, `${LOCAL_STORAGE_KEY}_applock`);
+
+    if (result.ok) {
       soundEngine.playSuccessChime();
       return true;
     }
@@ -6945,7 +7114,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       tasks,
       goals,
       bills,
-      appLock,
+      appLock: sanitizeAppLockForBackup(appLock),
       habits,
       routines,
       widgets,
@@ -7275,9 +7444,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setBills(data.bills);
         try { localStorage.setItem(`${LOCAL_STORAGE_KEY}_bills`, JSON.stringify(data.bills)); } catch {}
       }
+      // Do not overwrite device-local PIN hash or lock state from backups/sync
       if (data.appLock && typeof data.appLock === 'object') {
-        setAppLock(data.appLock);
-        try { localStorage.setItem(`${LOCAL_STORAGE_KEY}_applock`, JSON.stringify(data.appLock)); } catch {}
+        setAppLock(prev => {
+          const next = stripPlaintextPin({
+            ...prev,
+            requireOnResume: data.appLock.requireOnResume ?? prev.requireOnResume,
+            autoLockDelayMinutes: data.appLock.autoLockDelayMinutes ?? prev.autoLockDelayMinutes,
+          });
+          persistAppLockConfig(next, localStorage, `${LOCAL_STORAGE_KEY}_applock`);
+          return next;
+        });
       }
       if (data.hydration && typeof data.hydration === 'object') {
         setHydration(data.hydration);
@@ -7463,12 +7640,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       setBills(nextBills);
       try { localStorage.setItem(`${LOCAL_STORAGE_KEY}_bills`, JSON.stringify(nextBills)); } catch {}
 
-      const nextAppLock: AppLockConfig =
-        data.appLock && typeof data.appLock === 'object'
-          ? { ...initialAppLock, ...data.appLock, isLocked: false }
-          : { ...initialAppLock, isLocked: false };
+      const nextAppLock: AppLockConfig = stripPlaintextPin({
+        ...initialAppLock,
+        requireOnResume:
+          data.appLock && typeof data.appLock === 'object'
+            ? Boolean(data.appLock.requireOnResume)
+            : false,
+        autoLockDelayMinutes:
+          data.appLock && typeof data.appLock === 'object' && Number.isFinite(data.appLock.autoLockDelayMinutes)
+            ? Number(data.appLock.autoLockDelayMinutes)
+            : initialAppLock.autoLockDelayMinutes,
+        isLocked: false,
+      });
       setAppLock(nextAppLock);
-      try { localStorage.setItem(`${LOCAL_STORAGE_KEY}_applock`, JSON.stringify(nextAppLock)); } catch {}
+      persistAppLockConfig(nextAppLock, localStorage, `${LOCAL_STORAGE_KEY}_applock`);
 
       const rawNextHabits: Habit[] = Array.isArray(data.habits) ? data.habits : [];
       const rawNextRoutines: Routine[] = Array.isArray(data.routines) ? data.routines : [];

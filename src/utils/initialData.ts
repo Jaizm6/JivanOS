@@ -30,9 +30,9 @@ export const initialProfile: UserProfile = {
 
 export const initialAppLock: AppLockConfig = {
   isEnabled: false,
-  lockType: 'both',
-  passcode: '1234',
-  biometricAvailable: true,
+  lockType: 'passcode',
+  passcode: '',
+  biometricAvailable: false,
   biometricEnabled: false,
   autoLockDelayMinutes: 5,
   isLocked: false,

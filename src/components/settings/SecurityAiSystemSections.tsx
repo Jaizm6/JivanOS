@@ -4,30 +4,56 @@ import { useApp } from '../../context/AppContext';
 import { playLockSound, soundEngine } from '../../utils/audio';
 import { M3Switch } from '../common/PetalExpressive';
 
+import {
+  APP_LOCK_HONEST_LABEL,
+  APP_LOCK_HONEST_NOTE,
+  hasConfiguredPin,
+  isRealBiometricSupported,
+} from '../../utils/appLockSecurity';
+
 /* ─────────────────────────────────────────────────────────────────────────── */
 /* 1. Security & Privacy                                                       */
 /* ─────────────────────────────────────────────────────────────────────────── */
 
 export const SecuritySettingsSection: React.FC = () => {
   const { appLock, configureAppLock, lockApp, setMasterPassphrase, pushNotification } = useApp();
+  const bioSupported = isRealBiometricSupported();
+  const pinAlreadySet = hasConfiguredPin(appLock);
 
   const [appLockEnabled, setAppLockEnabled] = useState(appLock.isEnabled);
-  const [lockType, setLockType] = useState(appLock.type || appLock.lockType || 'passcode');
-  const [lockPasscode, setLockPasscode] = useState(appLock.passcode);
+  const [lockPasscode, setLockPasscode] = useState('');
   const [requireOnResume, setRequireOnResume] = useState(appLock.requireOnResume ?? false);
+  const [autoLockDelayMinutes, setAutoLockDelayMinutes] = useState<number>(
+    Number.isFinite(appLock.autoLockDelayMinutes) ? appLock.autoLockDelayMinutes : 5
+  );
   const [saveLockMsg, setSaveLockMsg] = useState('');
+  const [pinError, setPinError] = useState('');
 
   const [showPassModal, setShowPassModal] = useState(false);
   const [newPassphrase, setNewPassphrase] = useState('');
 
-  const handleSaveAppLock = (e: React.FormEvent) => {
+  const handleSaveAppLock = async (e: React.FormEvent) => {
     e.preventDefault();
-    configureAppLock({
+    setPinError('');
+    const trimmed = lockPasscode.trim();
+
+    if (appLockEnabled && !pinAlreadySet && !/^\d{4,8}$/.test(trimmed)) {
+      setPinError('Enter a 4 to 8 digit PIN to enable app lock.');
+      return;
+    }
+    if (trimmed.length > 0 && !/^\d{4,8}$/.test(trimmed)) {
+      setPinError('PIN must be 4 to 8 digits.');
+      return;
+    }
+
+    await configureAppLock({
       isEnabled: appLockEnabled,
-      type: lockType,
-      passcode: lockPasscode || '1234',
+      lockType: bioSupported ? appLock.lockType : 'passcode',
+      ...(trimmed.length > 0 ? { passcode: trimmed } : {}),
       requireOnResume,
+      autoLockDelayMinutes,
     });
+    setLockPasscode('');
     setSaveLockMsg('Saved');
     setTimeout(() => setSaveLockMsg(''), 2500);
     pushNotification('Security Updated', 'App lock configuration saved.', 'system');
@@ -39,7 +65,7 @@ export const SecuritySettingsSection: React.FC = () => {
     setMasterPassphrase(newPassphrase.trim());
     setShowPassModal(false);
     setNewPassphrase('');
-    pushNotification('Security Updated', 'Master encryption passphrase updated.', 'system');
+    pushNotification('Security Updated', 'Backup encryption passphrase updated.', 'system');
   };
 
   return (
@@ -63,7 +89,7 @@ export const SecuritySettingsSection: React.FC = () => {
                 Enable app lock
               </div>
               <p className="text-xs text-slate-500 dark:text-zinc-400">
-                Require biometrics or PIN to open JivanOS
+                {APP_LOCK_HONEST_LABEL}
               </p>
             </div>
             <div onClick={(e) => e.stopPropagation()} className="shrink-0">
@@ -79,33 +105,46 @@ export const SecuritySettingsSection: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-500 dark:text-zinc-400 mb-1">
-                      Authentication method
+                      {pinAlreadySet ? 'Change PIN (optional, 4–8 digits)' : 'Set PIN (4–8 digits)'}
                     </label>
-                    <select
-                      value={lockType}
-                      onChange={(e) => setLockType(e.target.value as any)}
-                      className="w-full h-11 px-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-950 text-sm text-slate-900 dark:text-white cursor-pointer"
-                    >
-                      <option value="both">Biometrics &amp; PIN</option>
-                      <option value="biometric">Biometrics only</option>
-                      <option value="passcode">PIN passcode only</option>
-                    </select>
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={8}
+                      placeholder={pinAlreadySet ? 'PIN set (stored hashed)' : 'Enter 4–8 digit PIN'}
+                      value={lockPasscode}
+                      onChange={(e) => {
+                        setPinError('');
+                        setLockPasscode(e.target.value.replace(/\D/g, ''));
+                      }}
+                      className="w-full h-11 px-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-950 text-sm text-slate-900 dark:text-white font-mono tracking-widest"
+                    />
                   </div>
 
                   <div>
                     <label className="block text-xs font-medium text-slate-500 dark:text-zinc-400 mb-1">
-                      PIN passcode (4–8 digits)
+                      Auto-lock delay
                     </label>
-                    <input
-                      type="password"
-                      maxLength={8}
-                      placeholder="Enter PIN"
-                      value={lockPasscode}
-                      onChange={(e) => setLockPasscode(e.target.value)}
-                      className="w-full h-11 px-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-950 text-sm text-slate-900 dark:text-white font-mono tracking-widest"
-                    />
+                    <select
+                      value={autoLockDelayMinutes}
+                      onChange={(e) => setAutoLockDelayMinutes(Number(e.target.value))}
+                      className="w-full h-11 px-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-950 text-sm text-slate-900 dark:text-white cursor-pointer"
+                    >
+                      <option value={0}>Immediately</option>
+                      <option value={1}>After 1 minute</option>
+                      <option value={5}>After 5 minutes</option>
+                      <option value={15}>After 15 minutes</option>
+                    </select>
                   </div>
                 </div>
+
+                {pinError && (
+                  <p className="text-xs font-medium text-rose-600 dark:text-rose-400">{pinError}</p>
+                )}
+
+                <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-relaxed">
+                  {APP_LOCK_HONEST_NOTE}
+                </p>
               </div>
 
               <div className="mx-4 border-t border-slate-100 dark:border-zinc-800/80" />
@@ -134,11 +173,12 @@ export const SecuritySettingsSection: React.FC = () => {
           <div className="px-4 py-3 flex items-center justify-between gap-2.5">
             <button
               type="button"
+              disabled={!pinAlreadySet}
               onClick={() => {
                 playLockSound();
                 lockApp();
               }}
-              className="h-10 px-4 rounded-full border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-100 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+              className="min-h-[44px] px-4 rounded-full border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-800 dark:text-zinc-100 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
             >
               <Lock className="w-3.5 h-3.5 text-rose-500" />
               <span>Lock now</span>
@@ -153,7 +193,7 @@ export const SecuritySettingsSection: React.FC = () => {
               )}
               <button
                 type="submit"
-                className="h-10 px-5 rounded-full bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition cursor-pointer"
+                className="min-h-[44px] px-5 rounded-full bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition cursor-pointer"
               >
                 Save
               </button>
@@ -162,10 +202,10 @@ export const SecuritySettingsSection: React.FC = () => {
         </form>
       </div>
 
-      {/* Group 2: Encryption Vault */}
+      {/* Group 2: Backup Passphrase */}
       <div className="space-y-1.5">
         <div className="px-3 text-xs font-medium text-slate-500 dark:text-zinc-400">
-          Encryption vault
+          Backup passphrase
         </div>
 
         <div className="rounded-[22px] bg-white dark:bg-zinc-900 border border-[#E5E7EB]/80 dark:border-zinc-800/90 overflow-hidden">
@@ -176,14 +216,14 @@ export const SecuritySettingsSection: React.FC = () => {
           >
             <div className="min-w-0">
               <div className="text-[15px] font-medium text-slate-900 dark:text-zinc-100">
-                Client-side AES-256
+                Encrypted backup passphrase
               </div>
               <p className="text-xs text-slate-500 dark:text-zinc-400 truncate">
-                Local AES-GCM · Tap to change passphrase
+                Used only for password-protected backup exports
               </p>
             </div>
             <div className="flex items-center gap-1.5 text-[13px] shrink-0">
-              <span className="font-medium text-emerald-600 dark:text-emerald-400">Protected</span>
+              <span className="font-medium text-slate-500 dark:text-zinc-400">Manage</span>
               <ChevronRight className="w-4 h-4 text-slate-300 dark:text-zinc-600" />
             </div>
           </button>
