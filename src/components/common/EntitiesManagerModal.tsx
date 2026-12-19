@@ -11,6 +11,7 @@ import { useApp } from '../../context/AppContext';
 import { AppTag } from '../../types';
 import { PetalShapeBadge } from './PetalExpressive';
 import { TagLogoBadge, cleanTagName, formatTagLabel, getTagColor } from './TagVisuals';
+import { AddIconButton } from '../../ui';
 
 interface EntitiesManagerModalProps {
   isOpen: boolean;
@@ -141,21 +142,30 @@ export const EntitiesManagerModal: React.FC<EntitiesManagerModalProps> = ({
               className="w-full pl-9 pr-3.5 py-2 text-xs font-medium rounded-full bg-white dark:bg-[#18181e] text-slate-900 dark:text-white ring-1 ring-black/[0.05] dark:ring-white/[0.07] focus:outline-hidden focus:ring-2 focus:ring-indigo-500/40"
             />
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setIsAddingTag(!isAddingTag);
-              setEditingTag(null);
-            }}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer shadow-xs shrink-0 whitespace-nowrap ${
-              isAddingTag
-                ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200'
-                : 'bg-indigo-600 hover:bg-indigo-500 text-white'
-            }`}
-          >
-            <Plus className={`w-3.5 h-3.5 transition-transform ${isAddingTag ? 'rotate-45' : ''}`} />
-            <span>{isAddingTag ? 'Cancel' : 'New Tag'}</span>
-          </button>
+          {isAddingTag ? (
+            <button
+              type="button"
+              onClick={() => {
+                setIsAddingTag(false);
+                setEditingTag(null);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 min-h-[44px] rounded-full text-xs font-bold transition-all cursor-pointer shadow-xs shrink-0 whitespace-nowrap bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Cancel</span>
+            </button>
+          ) : (
+            <AddIconButton
+              onClick={() => {
+                setIsAddingTag(true);
+                setEditingTag(null);
+              }}
+              label="Add tag"
+              variant="indigo"
+              size="sm"
+              testId="add-context"
+            />
+          )}
         </div>
 
         {/* Content Body */}

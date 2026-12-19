@@ -50,11 +50,13 @@ import { haptics } from '../../utils/haptics';
 import { AnimatePresence } from 'framer-motion';
 import { CountUp } from '../../ui/MotionPrimitives';
 import {
+  AddIconButton,
   HeroNumber,
   SoftCard,
   DashedDivider,
   StitchButton,
   StitchChip,
+  ToolbarIconButton,
 } from '../../ui';
 import { useUiMode } from '../../ui/uiMode';
 import { computePerfectDaysAndRate } from '../../utils/habitStats';
@@ -666,19 +668,14 @@ export const HabitTracker: React.FC = React.memo(() => {
                   Reset
                 </button>
               )}
-              <button
-                type="button"
+              <ToolbarIconButton
+                testId="toolbar-filter"
+                active={isHabitFilterOpen}
+                hasDot={selectedCategory !== 'all' || habitSort !== 'custom'}
+                label="Filter by Tag, Sort & Manage Tags"
+                icon={<Sliders className="w-4 h-4" />}
                 onClick={() => setIsHabitFilterOpen(prev => !prev)}
-                className={`h-7 px-2 inline-flex items-center gap-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
-                  isHabitFilterOpen || selectedCategory !== 'all' || habitSort !== 'custom'
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white shadow-2xs'
-                    : 'bg-slate-50 dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200/80 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800'
-                }`}
-                title="Filter by Tag, Sort & Manage Tags"
-              >
-                <Sliders className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">Filter</span>
-              </button>
+              />
 
               {isHabitFilterOpen && (
                 <>
@@ -766,62 +763,94 @@ export const HabitTracker: React.FC = React.memo(() => {
             </>
           )}
 
-          <button
-            type="button"
+          <AddIconButton
             onClick={() => openAddModal()}
-            className="h-8 w-8 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white transition shadow-2xs cursor-pointer flex items-center justify-center shrink-0"
-            title="Add Habit"
-            aria-label="Add Habit"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-          </button>
+            label="Add habit"
+            variant="emerald"
+            size="sm"
+            id="btn-open-add-habit"
+          />
         </div>
       </div>
 
       {/* SEGMENTED TAB CONTENT VIEWS */}
       {activeTab === 'habits' && (
         <div id="section-habits" className="space-y-2 w-full min-w-0 max-w-full">
-          {/* Compact HeroNumber Header with real completionHistory stats */}
-          {!showArchivedHabits && (
+          {/* Compact Habits Today Summary Card (<=80px target on 390px phone) */}
+          {!showArchivedHabits && totalHabitsCount === 0 && (
             <SoftCard
               tone="sage"
-              padding="sm"
-              className="flex items-center justify-between gap-3 flex-wrap rounded-[24px]"
+              padding="none"
+              data-habits-summary="empty"
+              className="px-[14px] py-[12px] rounded-[20px] flex items-center min-w-0"
             >
-              <HeroNumber
-                label="Habits Today"
-                value={completedTodayCount}
-                suffix={`/${totalHabitsCount}`}
-                sublabel={`${todayProgressPercent}% scheduled done · ${activeStreaksCount} active ${activeStreaksCount === 1 ? 'streak' : 'streaks'}`}
-              />
-              <div className="flex items-center gap-2 flex-wrap ml-auto shrink-0">
-                <StitchChip
-                  tone="butter"
-                  title="Days in the last 30 where every scheduled habit was completed"
-                  ariaLabel={`${perfectDays} perfect days in last 30 days`}
+              <span className="text-xs font-semibold text-[var(--ui-muted)] truncate">
+                No habits yet — tap + to add a habit
+              </span>
+            </SoftCard>
+          )}
+          {!showArchivedHabits && totalHabitsCount > 0 && (
+            <SoftCard
+              tone="sage"
+              padding="none"
+              data-habits-summary="compact"
+              className="px-[14px] py-[12px] rounded-[20px] space-y-2 min-w-0"
+            >
+              {/* Row 1: 28px HH/TT + inline HABITS TODAY label | compact 12px chips */}
+              <div className="flex items-center justify-between gap-2 min-w-0 flex-wrap min-[340px]:flex-nowrap">
+                <HeroNumber
+                  label="Habits Today"
+                  value={completedTodayCount}
+                  suffix={`/${totalHabitsCount}`}
+                  compact
+                  inlineLabel
+                  className="shrink-0"
+                />
+                <div className="flex items-center gap-1.5 min-w-0 flex-wrap justify-end">
+                  <StitchChip
+                    tone="butter"
+                    title="Days in the last 30 where every scheduled habit was completed"
+                    ariaLabel={`${perfectDays} perfect days in last 30 days`}
+                    className="!text-[12px] !min-h-[24px] !px-2 !py-0.5 whitespace-nowrap"
+                  >
+                    <span data-habit-stat="perfect-days" className="tabular-nums">
+                      {perfectDays} perfect {perfectDays === 1 ? 'day' : 'days'}
+                    </span>
+                  </StitchChip>
+                  <StitchChip
+                    tone="lavender"
+                    title="30-day completion rate across scheduled habits"
+                    ariaLabel={`${completionRatePct}% 30-day completion rate`}
+                    className="!text-[12px] !min-h-[24px] !px-2 !py-0.5 whitespace-nowrap"
+                  >
+                    <span data-habit-stat="completion-rate" className="tabular-nums">
+                      {completionRatePct}% 30d
+                    </span>
+                  </StitchChip>
+                </div>
+              </div>
+
+              {/* Row 2: 4px progress bar + compact status text */}
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  role="progressbar"
+                  aria-valuenow={todayProgressPercent}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="Scheduled habits completed today"
+                  className="h-[4px] flex-1 min-w-0 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden"
                 >
-                  <span data-habit-stat="perfect-days" className="tabular-nums">
-                    {perfectDays} perfect {perfectDays === 1 ? 'day' : 'days'}
-                  </span>
-                </StitchChip>
-                <StitchChip
-                  tone="lavender"
-                  title="30-day completion rate across scheduled habits"
-                  ariaLabel={`${completionRatePct}% 30-day completion rate`}
+                  <div
+                    className="h-full rounded-full bg-emerald-600 dark:bg-emerald-400 transition-[width] duration-300"
+                    style={{ width: `${Math.max(0, Math.min(100, todayProgressPercent))}%` }}
+                  />
+                </div>
+                <span
+                  data-habit-stat="today-sublabel"
+                  className="text-[12px] font-semibold text-[var(--ui-muted)] whitespace-nowrap shrink-0 tabular-nums leading-none"
                 >
-                  <span data-habit-stat="completion-rate" className="tabular-nums">
-                    {completionRatePct}% 30d
-                  </span>
-                </StitchChip>
-                <StitchButton
-                  variant="primary"
-                  onClick={() => openAddModal()}
-                  className="px-4 min-h-[40px] text-xs"
-                  title="Add Habit"
-                >
-                  <Plus className="w-4 h-4 stroke-[2.5]" />
-                  <span>Add Habit</span>
-                </StitchButton>
+                  {todayProgressPercent}% done · {activeStreaksCount} {activeStreaksCount === 1 ? 'streak' : 'streaks'}
+                </span>
               </div>
             </SoftCard>
           )}
@@ -857,11 +886,11 @@ export const HabitTracker: React.FC = React.memo(() => {
                   <p className="text-xs text-[var(--ui-muted)] max-w-xs mx-auto leading-relaxed">
                     {showArchivedHabits
                       ? 'Habits you archive will appear here so you can restore them anytime.'
-                      : 'Start with one small daily habit to build steady momentum.'}
+                      : 'Tap + to add your first daily habit and build steady momentum.'}
                   </p>
                 </div>
-                <div className="pt-1 flex justify-center">
-                  {showArchivedHabits ? (
+                {showArchivedHabits && (
+                  <div className="pt-1 flex justify-center">
                     <StitchButton
                       variant="secondary"
                       onClick={() => {
@@ -871,13 +900,8 @@ export const HabitTracker: React.FC = React.memo(() => {
                     >
                       <span>View Active Habits</span>
                     </StitchButton>
-                  ) : (
-                    <StitchButton variant="primary" onClick={() => openAddModal()}>
-                      <Plus className="w-4 h-4 stroke-[2.5]" />
-                      <span>Create Habit</span>
-                    </StitchButton>
-                  )}
-                </div>
+                  </div>
+                )}
               </SoftCard>
             ) : (
               (() => {

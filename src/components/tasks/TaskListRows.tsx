@@ -176,18 +176,18 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
   return (
     <div
       onClick={() => onOpenEditEvent(sched)}
-      className={`group border relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-all duration-200 cursor-pointer select-none ${groupRadiusClass} ${rowPerfClass} ${
+      className={`group ui-list-card relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-all duration-200 cursor-pointer select-none ${groupRadiusClass} ${rowPerfClass} ${
         isFadingSched
           ? 'opacity-0 translate-x-6 scale-[0.98] max-h-0 overflow-hidden py-0 my-0 border-transparent pointer-events-none'
           : ''
       } ${
         isCompletingSched
-          ? 'border-emerald-400/80 dark:border-emerald-600/80 bg-emerald-50/75 dark:bg-emerald-950/30'
+          ? 'bg-emerald-50/75 dark:bg-emerald-950/30 ring-1 ring-emerald-400/50'
           : isVisuallyDone
-          ? 'border-slate-200/60 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-900/40 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+          ? 'bg-slate-50/50 dark:bg-slate-900/40 hover:bg-slate-50 dark:hover:bg-slate-800/50'
           : isExpanded
-          ? 'border-indigo-200/90 dark:border-indigo-900/70 bg-white dark:bg-slate-900'
-          : 'border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
+          ? 'bg-indigo-50/20 dark:bg-indigo-950/15 shadow-xs'
+          : 'bg-[var(--ui-surface)] hover:bg-[var(--ui-surface-2)]/40'
       }`}
     >
       <div className="flex items-center gap-2.5 w-full min-w-0">
@@ -513,48 +513,43 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
   const isMinimal = effectiveMode === 'minimal';
   const mappedPriority = mapTaskPriorityLevel(task);
   const isOverdueRow = !isVisuallyDone && bottomDateTime?.tone === 'overdue';
-  const rowSoftSurfaceClass =
-    !isDraggingThis && !dropPositionOnThis && !isBulkSelected && !isTaskRunningInPiP && !isCompleting && !isRecentlyCreated
-      ? isMinimal
-        ? 'ui-soft-card--minimal'
-        : 'ui-soft-card--funky'
-      : '';
 
   return (
     <div
       id={`task-${task.id}`}
       data-task-id={task.id}
       data-task-title={task.title}
-      data-ui-primitive="soft-card"
+      data-ui-primitive="list-card"
       data-ui-mode={effectiveMode}
+      data-overdue={isOverdueRow ? 'true' : 'false'}
       onPointerDown={onRowPointerDown}
       onClick={() => onRowClick(task)}
-      className={`group border relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-all duration-200 cursor-pointer select-none ${groupRadiusClass} ${rowPerfClass} ${rowSoftSurfaceClass} ${
+      className={`group ui-list-card relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-all duration-200 cursor-pointer select-none ${groupRadiusClass} ${rowPerfClass} ${
         isFading
           ? 'opacity-0 translate-x-6 scale-[0.98] max-h-0 overflow-hidden py-0 my-0 border-transparent pointer-events-none transition-all duration-250 ease-out'
           : ''
       } ${
         isDraggingThis
-          ? 'opacity-30 scale-[0.98] border-2 border-dashed border-indigo-400 bg-indigo-50/20 dark:bg-indigo-950/20 shadow-none'
+          ? 'opacity-30 scale-[0.98] ring-2 ring-indigo-400/70 bg-indigo-50/20 dark:bg-indigo-950/20 shadow-none'
           : dropPositionOnThis === 'before'
           ? 'border-t-2 border-t-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/30'
           : dropPositionOnThis === 'after'
           ? 'border-b-2 border-b-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/30'
           : isBulkSelected
-          ? 'bg-indigo-50/80 dark:bg-indigo-950/40 ring-2 ring-indigo-500/70 border-indigo-400'
+          ? 'bg-indigo-50/80 dark:bg-indigo-950/40 ring-2 ring-indigo-500/70'
           : isTaskRunningInPiP
-          ? 'border-amber-400 dark:border-amber-500/80 ring-2 ring-amber-400/50 shadow-md bg-amber-50/20 dark:bg-amber-950/20'
+          ? 'ring-2 ring-amber-400/60 shadow-md bg-amber-50/20 dark:bg-amber-950/20'
           : isCompleting
-          ? 'border-emerald-400/80 dark:border-emerald-600/80 bg-emerald-50/75 dark:bg-emerald-950/30 ring-1 ring-emerald-400/35'
+          ? 'bg-emerald-50/75 dark:bg-emerald-950/30 ring-1 ring-emerald-400/45'
           : isVisuallyDone
-          ? 'border-slate-200/60 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-900/40 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+          ? 'bg-slate-50/50 dark:bg-slate-900/40 hover:bg-slate-50 dark:hover:bg-slate-800/50'
           : isRecentlyCreated
-          ? 'border-emerald-500/70 dark:border-emerald-500/60 bg-emerald-50/50 dark:bg-emerald-950/30 ring-1 ring-emerald-500/40'
+          ? 'bg-emerald-50/50 dark:bg-emerald-950/30 ring-1 ring-emerald-500/45'
           : isExpanded
-          ? 'border-indigo-200/90 dark:border-indigo-900/70 bg-white dark:bg-slate-900'
-          : isMinimal
-          ? 'border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
-          : 'border-[var(--ui-stitch-border)] border-dashed bg-[var(--ui-surface)] hover:border-[var(--ui-stitch-border-strong)]'
+          ? 'bg-indigo-50/20 dark:bg-indigo-950/15 shadow-xs'
+          : isOverdueRow
+          ? 'bg-rose-50/30 dark:bg-rose-950/10 hover:bg-rose-50/45 dark:hover:bg-rose-950/20'
+          : 'bg-[var(--ui-surface)] hover:bg-[var(--ui-surface-2)]/40'
       }`}
     >
       {dropPositionOnThis === 'before' && (

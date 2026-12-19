@@ -23,6 +23,8 @@ import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import { GoalCardItem, GoalCardMetrics, isGoalTaskDone } from './GoalCardItem';
 import { CountUp } from '../../ui/MotionPrimitives';
 import {
+  AddIconButton,
+  FilterChip,
   HeroNumber,
   SoftCard,
   StitchButton,
@@ -209,85 +211,115 @@ export const GoalsManager: React.FC = React.memo(() => {
 
   return (
     <div className="space-y-1.5 animate-in fade-in duration-200 pb-6">
-      {/* 1. Hero Header + StitchChip Controls */}
-      <SoftCard
-        tone={isMinimal ? 'default' : 'sage'}
-        className={`p-3 sm:p-3.5 space-y-2.5 relative z-20 ${!isMinimal ? 'border-dashed' : ''}`}
-      >
-        <div className="flex items-start justify-between gap-2.5">
-          <div className="min-w-0 flex-1">
+      {/* 1. Unified Page Toolbar (icon-only FilterChips left, Tags + single icon-only + right) */}
+      <div className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-[18px] bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-1.5 w-full min-w-0 max-w-full relative z-20 shrink-0 flex-nowrap">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 flex-1">
+          <FilterChip
+            selected={filterMode === 'all'}
+            tone="sage"
+            label="All"
+            count={activeGoals.length}
+            icon={<Target className="w-4 h-4 shrink-0" />}
+            onSelect={() => setFilterMode('all')}
+          />
+          <FilterChip
+            selected={filterMode === 'linked'}
+            tone="lavender"
+            label="Linked"
+            count={linkedGoalsCount}
+            icon={<CheckSquare className="w-4 h-4 shrink-0" />}
+            onSelect={() => setFilterMode('linked')}
+          />
+          <FilterChip
+            selected={filterMode === 'completed'}
+            tone="butter"
+            label="Done"
+            count={completedGoalsCount}
+            icon={<Trophy className="w-4 h-4 shrink-0" />}
+            onSelect={() => setFilterMode('completed')}
+          />
+          <FilterChip
+            selected={filterMode === 'archived'}
+            tone="default"
+            label="Archived"
+            count={archivedGoals.length}
+            icon={<Archive className="w-4 h-4 shrink-0" />}
+            onSelect={() => setFilterMode('archived')}
+          />
+        </div>
+
+        <div className="flex items-center justify-end gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => openEntitiesModal('tags')}
+            className="min-h-[36px] px-2 rounded-xl bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-[var(--jivan-ink)] text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap shrink-0"
+            title="Manage Tags Hub"
+          >
+            <Tag className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+            <span className="hidden sm:inline text-[11px]">Tags</span>
+          </button>
+          <AddIconButton
+            id="btn-open-add-goal"
+            onClick={() => setShowGoalModal(true)}
+            label="Add goal"
+            variant="accent"
+            size="sm"
+          />
+        </div>
+      </div>
+
+      {/* 2. Compact Summary Card (no add buttons inside) */}
+      {activeGoals.length === 0 ? (
+        <SoftCard
+          tone={isMinimal ? 'default' : 'sage'}
+          padding="none"
+          data-goals-summary="empty"
+          className={`px-[14px] py-[12px] rounded-[20px] flex items-center min-w-0 ${!isMinimal ? 'border-dashed' : ''}`}
+        >
+          <span className="text-xs font-semibold text-[var(--ui-muted)] truncate">
+            No goals yet — tap + to add a goal
+          </span>
+        </SoftCard>
+      ) : (
+        <SoftCard
+          tone={isMinimal ? 'default' : 'sage'}
+          padding="none"
+          data-goals-summary="compact"
+          className={`px-[14px] py-[12px] rounded-[20px] space-y-2 min-w-0 ${!isMinimal ? 'border-dashed' : ''}`}
+        >
+          <div className="flex items-center justify-between gap-2 min-w-0 flex-wrap min-[340px]:flex-nowrap">
             <HeroNumber
               value={activeInProgressCount}
               durationMs={0}
+              compact
+              inlineLabel
               label="active"
-              sublabel={
-                activeGoals.length > 0
-                  ? `${averageProgressPct}% avg progress · ${completedGoalsCount} achieved`
-                  : 'Create your first goal to track progress'
-              }
+              className="shrink-0"
             />
+            <span className="text-[12px] font-semibold text-[var(--ui-muted)] truncate min-w-0 text-right tabular-nums">
+              {completedGoalsCount} achieved · {activeGoals.length} total
+            </span>
           </div>
-
-          <div className="flex items-center justify-end gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => openEntitiesModal('tags')}
-              className="min-h-[40px] px-2.5 rounded-full bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-[var(--jivan-ink)] text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap shrink-0"
-              title="Manage Tags Hub"
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              role="progressbar"
+              aria-valuenow={averageProgressPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Average goal progress"
+              className="h-[4px] flex-1 min-w-0 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden"
             >
-              <Tag className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-              <span className="hidden sm:inline text-[11px]">Tags</span>
-            </button>
-            <StitchButton
-              type="button"
-              variant="primary"
-              onClick={() => setShowGoalModal(true)}
-              aria-label="New Goal"
-              className="min-h-[40px] px-3 text-xs shrink-0"
-            >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span className="hidden sm:inline">Add</span>
-            </StitchButton>
+              <div
+                className="h-full rounded-full bg-emerald-600 dark:bg-emerald-400 transition-[width] duration-300"
+                style={{ width: `${Math.max(0, Math.min(100, averageProgressPct))}%` }}
+              />
+            </div>
+            <span className="text-[12px] font-semibold text-[var(--ui-muted)] whitespace-nowrap shrink-0 tabular-nums leading-none">
+              {averageProgressPct}% avg
+            </span>
           </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          <StitchChip
-            active={filterMode === 'all'}
-            tone="sage"
-            count={activeGoals.length}
-            onClick={() => setFilterMode('all')}
-          >
-            All
-          </StitchChip>
-          <StitchChip
-            active={filterMode === 'linked'}
-            tone="lavender"
-            count={linkedGoalsCount}
-            onClick={() => setFilterMode('linked')}
-          >
-            <CheckSquare className="w-3 h-3 shrink-0" />
-            <span>Linked</span>
-          </StitchChip>
-          <StitchChip
-            active={filterMode === 'completed'}
-            tone="butter"
-            count={completedGoalsCount}
-            onClick={() => setFilterMode('completed')}
-          >
-            Done
-          </StitchChip>
-          <StitchChip
-            active={filterMode === 'archived'}
-            tone="default"
-            count={archivedGoals.length}
-            onClick={() => setFilterMode('archived')}
-          >
-            <Archive className="w-3 h-3 shrink-0" />
-            <span>Archived</span>
-          </StitchChip>
-        </div>
-      </SoftCard>
+        </SoftCard>
+      )}
 
       {/* Compact KPI Summary Strip */}
       <div className="grid grid-cols-2 gap-1.5">
@@ -363,15 +395,10 @@ export const GoalsManager: React.FC = React.memo(() => {
             <p className="text-xs text-[var(--jivan-muted)] mt-0.5">
               {filterMode === 'archived'
                 ? 'Achieved or paused goals you archive will appear here for easy restoration.'
-                : 'Set a milestone and connect tasks or habits to track real progress.'}
+                : 'Tap + to add a goal and connect tasks or habits to track real progress.'}
             </p>
           </div>
-          {filterMode === 'all' ? (
-            <StitchButton type="button" variant="primary" onClick={() => setShowGoalModal(true)} className="min-h-[42px] px-4 text-xs">
-              <Plus className="w-4 h-4" />
-              <span>New Goal</span>
-            </StitchButton>
-          ) : (
+          {filterMode !== 'all' && (
             <StitchButton type="button" variant="secondary" onClick={() => setFilterMode('all')} className="min-h-[42px] px-4 text-xs">
               Show All Goals
             </StitchButton>

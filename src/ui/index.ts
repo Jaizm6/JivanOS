@@ -14,3 +14,11 @@ export { PriorityChip, mapTaskPriorityLevel } from './PriorityChip';
 export type { PriorityChipProps, PriorityLevel } from './PriorityChip';
 export { SoftCard } from './SoftCard';
 export type { SoftCardProps, SoftCardTone } from './SoftCard';
+export { AddIconButton } from './AddIconButton';
+export type { AddIconButtonProps, AddIconButtonSize, AddIconButtonVariant } from './AddIconButton';
+export { FilterChip } from './FilterChip';
+export type { FilterChipProps, FilterChipTone } from './FilterChip';
+export { ToolbarIconButton } from './ToolbarIconButton';
+export type { ToolbarIconButtonProps } from './ToolbarIconButton';
+
+

@@ -146,7 +146,7 @@ export const BillCardItem: React.FC<BillCardItemProps> = React.memo(({
       tone={cardTone}
       data-m3-tonal-card="true"
       data-tonal-tone={tonalTone}
-      className={`group relative p-2.5 sm:p-3 ${petalRadius} ${!isMinimal && !bill.isPaid && badgeTone === 'overdue' ? 'border-dashed' : ''} flex flex-col justify-between gap-1.5 transition-colors ${rowPerfClass || ''}`}
+      className={`group relative p-2.5 sm:p-3 ${petalRadius} ui-list-card flex flex-col justify-between gap-1.5 transition-colors ${rowPerfClass || ''}`}
     >
       {/* Top Row: Petal Badge + Unboxed Details + Hero Tabular Amount */}
       <div className="flex items-start justify-between gap-2">

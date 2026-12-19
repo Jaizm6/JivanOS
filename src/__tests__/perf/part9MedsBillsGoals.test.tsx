@@ -365,9 +365,16 @@ describe('PART 9 — Meds, Bills, Goals', () => {
       );
     });
 
-    expect(container.textContent).toContain('Add Medication');
-    expect(container.textContent).toContain('Add Bill');
-    expect(container.textContent).toContain('New Goal');
+    const medAdd = container.querySelector('[data-testid="add-entry"][aria-label="Add medication"]');
+    const billAdd = container.querySelector('[data-testid="add-entry"][aria-label="Add bill"]');
+    const goalAdd = container.querySelector('[data-testid="add-entry"][aria-label="Add goal"]');
+    expect(medAdd).toBeTruthy();
+    expect(billAdd).toBeTruthy();
+    expect(goalAdd).toBeTruthy();
+    expect(medAdd?.textContent?.trim()).toBe('');
+    expect(billAdd?.textContent?.trim()).toBe('');
+    expect(goalAdd?.textContent?.trim()).toBe('');
+    expect(container.textContent).toContain('tap + to add');
   });
 
   it('supports Take / Skip with haptics, spacing warning, and suppresses taken/skipped reminders', () => {

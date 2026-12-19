@@ -228,9 +228,9 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
       } ${
         isCompact
           ? 'px-2.5 py-1.5 min-h-[34px] hover:bg-slate-50/80 dark:hover:bg-slate-800/50 flex flex-col justify-center'
-          : 'rounded-xl border px-3 py-2 flex flex-col justify-between gap-1 shadow-2xs hover:shadow-xs bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800/90 hover:border-slate-300 dark:hover:border-slate-700'
+          : 'rounded-xl ui-list-card px-3 py-2 flex flex-col justify-between gap-1 shadow-2xs hover:shadow-xs'
       } ${
-        isBeingDragged ? 'opacity-40 scale-[0.98] border-dashed border-2 border-indigo-400 bg-indigo-50/20 dark:bg-indigo-950/20 shadow-none' : ''
+        isBeingDragged ? 'opacity-40 scale-[0.98] ring-2 ring-indigo-400/70 bg-indigo-50/20 dark:bg-indigo-950/20 shadow-none' : ''
       } ${
         isDropTarget && dropPosition === 'before'
           ? 'border-t-2 border-t-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/30'
@@ -239,7 +239,7 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
           : ''
       } ${
         isAnimating
-          ? 'border-emerald-400/80 dark:border-emerald-600/80 bg-emerald-50/75 dark:bg-emerald-950/30'
+          ? 'ring-1 ring-emerald-400/70 bg-emerald-50/75 dark:bg-emerald-950/30'
           : task.completed
           ? 'bg-slate-50/50 dark:bg-slate-900/40'
           : ''

@@ -228,7 +228,7 @@ describe('Performance Pass A Harness (500 tasks, 60 habits x 365d, 40 meds, 200 
     });
     await flushTicks(4, 20);
     const addTaskBtn = container.querySelector(
-      'button[aria-label="Add New Task"]'
+      '#btn-open-add-task, button[aria-label="Add task"]'
     ) as HTMLButtonElement | null;
     expect(addTaskBtn).not.toBeNull();
     await act(async () => {

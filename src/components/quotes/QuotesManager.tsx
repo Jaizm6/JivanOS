@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { CURATED_QUOTES, QuoteItem } from '../../data/quotes';
+import { AddIconButton } from '../../ui';
 import { notificationService } from '../../utils/notifications';
 import {
   UnifiedFormModal,
@@ -874,15 +875,13 @@ export const QuotesManager: React.FC = () => {
             <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
           </button>
 
-          <button
+          <AddIconButton
             id="btn-add-quote"
-            type="button"
             onClick={openAddModal}
-            className="h-8 w-8 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white shadow-2xs transition shrink-0 cursor-pointer flex items-center justify-center"
-            title="Add New Quote"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-          </button>
+            label="Add quote"
+            variant="indigo"
+            size="sm"
+          />
         </div>
 
         {/* Row 2: M3 Expressive Segmented Source Filter + Dynamic Topic Chips + Manage Categories */}
@@ -1062,17 +1061,9 @@ export const QuotesManager: React.FC = () => {
                 No Custom Quotes Yet
               </h3>
               <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5 max-w-sm mx-auto">
-                Add your own personal mottos, book highlights, or daily affirmations.
+                Tap + above to add your own personal mottos, book highlights, or daily affirmations.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={openAddModal}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Add First Quote</span>
-            </button>
           </div>
         ) : (
           <div

@@ -85,11 +85,14 @@ import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCele
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import { TaskListRow, ScheduleEventListRow } from './TaskListRows';
 import {
+  AddIconButton,
+  FilterChip,
   HeroNumber,
   StitchChip,
   SoftCard,
   DashedDivider,
   StitchButton,
+  ToolbarIconButton,
 } from '../../ui';
 import { useUiMode } from '../../ui/uiMode';
 
@@ -1869,12 +1872,20 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     setSelectedProject(prev => (prev === proj ? 'all' : proj));
   }, []);
 
+  const activeFilterCount =
+    (selectedCategory !== 'all' ? 1 : 0) +
+    (selectedListId !== 'all' ? 1 : 0) +
+    (selectedGoal !== 'all' || selectedProject !== 'all' ? 1 : 0);
+
   return (
     <div className={`w-full min-w-0 max-w-full flex-1 min-h-0 flex flex-col ${viewMode === 'matrix' ? 'h-full overflow-hidden space-y-1' : 'space-y-2.5 sm:space-y-3 pb-4'}`}>
-      {/* Compact Material 4 Unified View Switcher & Quick Add Bar */}
-      <div className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-[18px] bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-1.5 w-full min-w-0 max-w-full relative z-30 shrink-0">
-        {/* Left: Material 4 Connected Segmented View Switcher (List | Events | Matrix | Reports) */}
-        <div className="inline-flex items-center p-0.5 rounded-full bg-slate-100/95 dark:bg-slate-800/95 text-xs shrink-0 gap-[2px] border border-slate-200/60 dark:border-slate-700/60 overflow-x-auto scrollbar-none min-w-0">
+      {/* Single-Row Unified View Switcher & Right-Aligned Icon Controls (Search, Filter, Extra, +) */}
+      <div
+        data-testid="tasks-toolbar"
+        className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-[18px] bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-1.5 w-full min-w-0 max-w-full relative z-30 shrink-0 flex-nowrap"
+      >
+        {/* Left: Shrinkable / Scrollable Segmented View Switcher (List | Events | Matrix | Reports) */}
+        <div className="inline-flex items-center p-0.5 rounded-full bg-slate-100/95 dark:bg-slate-800/95 text-xs flex-1 min-w-0 gap-[2px] border border-slate-200/60 dark:border-slate-700/60 overflow-x-auto scrollbar-none max-w-fit">
           <button
             type="button"
             onClick={() => setViewMode('list')}
@@ -1942,8 +1953,11 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
           </button>
         </div>
 
-        {/* Right: Quick Bulk Exit (if active) + Direct 1-Click Add + Optional Batch Quick-Add */}
-        <div className="flex items-center justify-end gap-1.5 shrink-0 ml-auto">
+        {/* Right: Fixed Order Icon-Only Controls (Search, Filter, Extra/Batch, +) */}
+        <div
+          data-testid="tasks-toolbar-actions"
+          className="flex items-center justify-end gap-1 shrink-0 ml-auto flex-nowrap"
+        >
           {isBulkSelectMode && (
             <button
               type="button"
@@ -1951,7 +1965,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                 setIsBulkSelectMode(false);
                 setSelectedBulkIds(new Set());
               }}
-              className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-semibold shadow-2xs transition cursor-pointer flex items-center gap-1"
+              className="px-2.5 min-h-[44px] rounded-xl bg-indigo-600 text-white text-xs font-semibold shadow-2xs transition cursor-pointer flex items-center gap-1 shrink-0"
               title="Exit Bulk Selection Mode"
             >
               <CheckSquare className="w-3.5 h-3.5" />
@@ -1959,29 +1973,251 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
             </button>
           )}
 
-          {viewMode !== 'events' && viewMode !== 'reports' && (
-            <button
-              type="button"
-              onClick={() => setIsBatchModalOpen(true)}
-              className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition shrink-0 cursor-pointer flex items-center justify-center"
-              title="Batch Quick-Add Multiple Tasks"
-            >
-              <ListTodo className="w-4 h-4" />
-            </button>
+          {viewMode === 'list' && (
+            <ToolbarIconButton
+              id="btn-task-search-toggle"
+              testId="toolbar-search"
+              active={Boolean(isSearchExpanded || searchQuery)}
+              label={searchQuery ? `Search tasks (${filteredTasks.length} results)` : 'Search tasks by title or #tag'}
+              icon={<Search className="w-4 h-4" />}
+              onClick={() => {
+                setIsSearchExpanded(prev => {
+                  const next = !prev;
+                  if (next) {
+                    window.setTimeout(() => {
+                      document.getElementById('input-task-global-search')?.focus();
+                    }, 30);
+                  } else {
+                    setSearchQuery('');
+                  }
+                  return next;
+                });
+              }}
+            />
           )}
 
-          <button
+          {viewMode === 'list' && (
+            <div className="relative shrink-0">
+              <ToolbarIconButton
+                id="btn-task-filters-popover"
+                testId="toolbar-filter"
+                active={isFilterPopoverOpen}
+                hasDot={activeFilterCount > 0}
+                label={activeFilterCount > 0 ? `Filters & Smart Sort (${activeFilterCount} active)` : 'Filters & Smart Sort'}
+                icon={<Sliders className="w-4 h-4" />}
+                onClick={() => setIsFilterPopoverOpen(prev => !prev)}
+              />
+
+              {isFilterPopoverOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setIsFilterPopoverOpen(false)}
+                  />
+                  <div className="absolute right-0 top-full mt-1.5 w-72 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-xl z-50 p-3 space-y-3 text-xs animate-view-enter">
+                    <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800 pb-2">
+                      <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <Sliders className="w-3.5 h-3.5 text-indigo-500" />
+                        <span>Filters & Sort</span>
+                      </span>
+                      {activeFilterCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCategory('all');
+                            setSelectedListId('all');
+                            setSelectedPriority('all');
+                            setSelectedProject('all');
+                            setSelectedGoal('all');
+                            setTaskTypeFilter('all');
+                          }}
+                          className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                        >
+                          Reset all
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Filter by Tag */}
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                        Tag
+                      </label>
+                      <select
+                        id="select-task-category-filter"
+                        value={selectedCategory}
+                        onChange={e => {
+                          setSelectedCategory(e.target.value);
+                          setSelectedListId('all');
+                        }}
+                        className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 font-medium cursor-pointer focus:outline-none"
+                      >
+                        <option value="all">All Tags</option>
+                        {tags.map(t => (
+                          <option key={t.id || t.name} value={t.name}>
+                            {formatTagLabel(t.name)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Filter by Goal / Project */}
+                    {(goals || []).length > 0 && (
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                          Goal / Project
+                        </label>
+                        <select
+                          value={selectedGoal}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setSelectedGoal(val);
+                            if (val === 'all') {
+                              setSelectedProject('all');
+                            } else {
+                              const matched = goals.find(g => g.id === val);
+                              setSelectedProject(matched?.title || 'all');
+                            }
+                          }}
+                          className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 font-medium cursor-pointer focus:outline-none"
+                        >
+                          <option value="all">All Goals</option>
+                          {(goals || [])
+                            .filter(g => !g.archived || g.id === selectedGoal)
+                            .map(g => (
+                              <option key={g.id} value={g.id}>
+                                {g.title}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {/* Smart Sort & Quick Utilities */}
+                    <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-1">
+                      <button
+                        id="btn-task-smart-sort"
+                        type="button"
+                        onClick={toggleSmartSort}
+                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                          <span>Eisenhower Smart Sort</span>
+                        </span>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase ${
+                          isSmartSort
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                            : 'bg-slate-200 dark:bg-zinc-800 text-slate-500'
+                        }`}>
+                          {isSmartSort ? 'ON' : 'OFF'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsFilterPopoverOpen(false);
+                          openEntitiesModal('tags');
+                        }}
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
+                      >
+                        <Tag className="w-3.5 h-3.5 text-indigo-500" />
+                        <span>Manage Tags</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsFilterPopoverOpen(false);
+                          setIsBulkSelectMode(!isBulkSelectMode);
+                          if (isBulkSelectMode) setSelectedBulkIds(new Set());
+                        }}
+                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2">
+                          <CheckSquare className="w-3.5 h-3.5 text-indigo-500" />
+                          <span>Bulk Selection Mode</span>
+                        </span>
+                        {isBulkSelectMode && <span className="text-[10px] font-bold text-indigo-600">Active</span>}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsFilterPopoverOpen(false);
+                          setIsBatchModalOpen(true);
+                        }}
+                        className="min-[360px]:hidden w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
+                      >
+                        <ListTodo className="w-3.5 h-3.5 text-indigo-500" />
+                        <span>Batch Quick-Add Tasks</span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {viewMode !== 'events' && viewMode !== 'reports' && (
+            <ToolbarIconButton
+              testId="toolbar-bulk"
+              label="Batch Quick-Add Multiple Tasks"
+              icon={<ListTodo className="w-4 h-4" />}
+              onClick={() => setIsBatchModalOpen(true)}
+              className="hidden min-[360px]:inline-flex"
+            />
+          )}
+
+          <AddIconButton
             id="btn-open-add-task"
-            type="button"
             onClick={() => (viewMode === 'events' ? openAddEvent() : openAddTask())}
-            className="h-8 w-8 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white transition shadow-2xs shrink-0 cursor-pointer flex items-center justify-center"
-            title={viewMode === 'events' ? 'Add Scheduled Timeline Block' : 'Add New Task'}
-            aria-label={viewMode === 'events' ? 'Add Scheduled Timeline Block' : 'Add New Task'}
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-          </button>
+            label={viewMode === 'events' ? 'Add scheduled timeline block' : 'Add task'}
+            variant="indigo"
+            size="sm"
+          />
         </div>
       </div>
+
+      {/* Expandable Search Input Directly Below Toolbar */}
+      {viewMode === 'list' && (
+        <SmoothCollapse isOpen={Boolean(isSearchExpanded || searchQuery.length > 0)}>
+          <div className="bg-[var(--ui-surface)] rounded-2xl border border-[var(--ui-list-card-border)] p-2 flex items-center gap-2 shadow-2xs">
+            <div className="relative flex-1 flex items-center">
+              <Search className="absolute left-3 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+              <input
+                id="input-task-global-search"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setSearchQuery('');
+                    setIsSearchExpanded(false);
+                  }
+                }}
+                placeholder="Search tasks by title or #tag..."
+                className="w-full pl-8.5 pr-8 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/40"
+              />
+              {(searchQuery || isSearchExpanded) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setIsSearchExpanded(false);
+                  }}
+                  className="absolute right-2 p-0.5 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  title="Close search"
+                  aria-label="Close search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        </SmoothCollapse>
+      )}
 
       {/* Offline Pending Queue Summary Card (shown only when a sync target is configured) */}
       {(joplinSyncSettings.primaryTarget !== 'none' ||
@@ -2015,11 +2251,6 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
 
       {/* Unified Single-Row Tasks Toolbar (Strictly scoped to Tasks list view so Timeline & Reports never jump) */}
       {viewMode === 'list' && (() => {
-        const activeFilterCount =
-          (selectedCategory !== 'all' ? 1 : 0) +
-          (selectedListId !== 'all' ? 1 : 0) +
-          (selectedGoal !== 'all' || selectedProject !== 'all' ? 1 : 0);
-
         const todayLeftCount = countForFilter('today');
         const overdueCount = countForFilter('overdue');
         const upcomingCount = countForFilter('upcoming');
@@ -2030,334 +2261,111 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
 
         return (
           <div className="space-y-2 w-full min-w-0 max-w-full shrink-0 relative z-20">
-            {/* Compact HeroNumber Header */}
-            <SoftCard
-              tone="lavender"
-              padding="sm"
-              className="flex items-center justify-between gap-3 flex-wrap rounded-[24px]"
+            {/* Compact HeroNumber Header (no add button — toolbar + remains) */}
+            {allCount === 0 ? (
+              <SoftCard
+                tone="lavender"
+                padding="none"
+                data-tasks-summary="empty"
+                className="px-[14px] py-[12px] rounded-[20px] flex items-center min-w-0"
+              >
+                <span className="text-xs font-semibold text-[var(--ui-muted)] truncate">
+                  No tasks yet — tap + to add a task
+                </span>
+              </SoftCard>
+            ) : (
+              <SoftCard
+                tone="lavender"
+                padding="none"
+                data-tasks-summary="compact"
+                className="px-[14px] py-[12px] flex items-center justify-between gap-2 rounded-[20px]"
+              >
+                <HeroNumber
+                  label="Today"
+                  value={todayLeftCount}
+                  durationMs={0}
+                  compact
+                  inlineLabel
+                  sublabel={
+                    overdueCount > 0
+                      ? `${todayLeftCount === 1 ? 'task' : 'tasks'} left today · ${overdueCount} overdue`
+                      : `${todayLeftCount === 1 ? 'task' : 'tasks'} left today · ${completedCount} done`
+                  }
+                />
+              </SoftCard>
+            )}
+
+            {/* Full-Width Icon-Only FilterChip Row (Selected expands to icon + label + count) */}
+            <div
+              data-testid="tasks-chip-row"
+              className="bg-[var(--ui-surface)] rounded-2xl border border-[var(--ui-divider-dash)] p-1.5 w-full min-w-0 max-w-full shrink-0 relative z-20"
             >
-              <HeroNumber
-                label="Today"
-                value={todayLeftCount}
-                durationMs={0}
-                sublabel={
-                  overdueCount > 0
-                    ? `${todayLeftCount === 1 ? 'task' : 'tasks'} left today · ${overdueCount} overdue`
-                    : `${todayLeftCount === 1 ? 'task' : 'tasks'} left today · ${completedCount} done`
-                }
-              />
-              <div className="flex items-center gap-2 ml-auto shrink-0">
-                <StitchButton
-                  variant="primary"
-                  onClick={() => openAddTask()}
-                  className="px-4 min-h-[42px] text-xs"
-                  title="Add New Task"
-                >
-                  <Plus className="w-4 h-4 stroke-[2.5]" />
-                  <span>Add Task</span>
-                </StitchButton>
-              </div>
-            </SoftCard>
+              <div className="flex items-center gap-1 overflow-x-auto scrollbar-none min-w-0 flex-nowrap w-full">
+                <FilterChip
+                  selected={filter === 'today'}
+                  tone="butter"
+                  onSelect={() => setFilter('today')}
+                  label="Today"
+                  count={todayLeftCount}
+                  icon={<Sun className={`w-4 h-4 shrink-0 ${filter === 'today' ? 'text-current' : 'text-amber-500'}`} />}
+                />
 
-            {/* Unified Single-Row StitchChip Filter Toolbar */}
-            <div className="bg-[var(--ui-surface)] rounded-2xl border border-[var(--ui-divider-dash)] p-1.5 sm:px-2.5 sm:py-1.5 w-full min-w-0 max-w-full shrink-0 relative z-20">
-              <div className="flex items-center justify-between gap-1.5 min-w-0 w-full flex-nowrap">
-                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none min-w-0 py-0.5">
-                  <StitchChip
-                    active={filter === 'today'}
-                    tone="butter"
-                    onClick={() => setFilter('today')}
-                    title={`Today (${todayLeftCount})`}
-                    count={todayLeftCount}
-                    icon={<Sun className={`w-3.5 h-3.5 shrink-0 ${filter === 'today' ? 'text-current' : 'text-amber-500'}`} />}
-                  >
-                    Today
-                  </StitchChip>
-
-                  {(overdueCount > 0 || filter === 'overdue') && (
-                    <StitchChip
-                      active={filter === 'overdue'}
-                      tone="pink"
-                      onClick={() => setFilter('overdue')}
-                      title={`Overdue (${overdueCount})`}
-                      count={overdueCount}
-                      icon={<OverdueIcon className={`w-3.5 h-3.5 shrink-0 ${filter === 'overdue' ? 'text-current' : 'text-rose-500'}`} />}
-                    >
-                      Overdue
-                    </StitchChip>
-                  )}
-
-                  <StitchChip
-                    active={filter === 'upcoming'}
-                    tone="lavender"
-                    onClick={() => setFilter('upcoming')}
-                    title={`Upcoming (${upcomingCount})`}
-                    count={upcomingCount}
-                    icon={<CalendarDays className={`w-3.5 h-3.5 shrink-0 ${filter === 'upcoming' ? 'text-current' : 'text-indigo-500'}`} />}
-                  >
-                    Upcoming
-                  </StitchChip>
-
-                  <StitchChip
-                    active={filter === 'date'}
-                    tone="peach"
-                    onClick={() => setFilter('date')}
-                    title={`By Date (${dateCount})`}
-                    count={dateCount}
-                    icon={<Calendar className={`w-3.5 h-3.5 shrink-0 ${filter === 'date' ? 'text-current' : 'text-rose-500'}`} />}
-                  >
-                    Date
-                  </StitchChip>
-
-                  <StitchChip
-                    active={filter === 'all'}
-                    tone="cream"
-                    onClick={() => setFilter('all')}
-                    title={`All Active Tasks (${allCount})`}
-                    count={allCount}
-                    icon={<Layers className={`w-3.5 h-3.5 shrink-0 ${filter === 'all' ? 'text-current' : 'text-indigo-500'}`} />}
-                  >
-                    All
-                  </StitchChip>
-
-                  <StitchChip
-                    active={filter === 'completed'}
-                    tone="sage"
-                    onClick={() => setFilter('completed')}
-                    title={`Completed Tasks (${completedCount})`}
-                    count={completedCount}
-                    icon={<Check className={`w-3.5 h-3.5 shrink-0 ${filter === 'completed' ? 'text-current' : 'text-emerald-600 dark:text-emerald-400'}`} />}
-                  >
-                    Done
-                  </StitchChip>
-
-                  <StitchChip
-                    active={filter === 'archived'}
-                    tone="default"
-                    onClick={() => setFilter('archived')}
-                    title={`Archived Tasks (${archivedCount})`}
-                    count={archivedCount}
-                    icon={<Archive className={`w-3.5 h-3.5 shrink-0 ${filter === 'archived' ? 'text-current' : 'text-slate-500 dark:text-zinc-400'}`} />}
-                  >
-                    Archived
-                  </StitchChip>
-                </div>
-
-              {/* Right: Search Toggle + Progressive-Disclosure Filter Popover */}
-              <div className="flex items-center gap-1 shrink-0 ml-auto">
-                {/* Search Toggle Button */}
-                <button
-                  type="button"
-                  onClick={() => setIsSearchExpanded(prev => !prev)}
-                  className={`h-7 px-2 inline-flex items-center gap-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                    isSearchExpanded || searchQuery
-                      ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                  title="Search tasks by title or #tag"
-                >
-                  <Search className="w-3.5 h-3.5 shrink-0" />
-                  {searchQuery && <span className="font-sans tabular-nums text-[11px]">{filteredTasks.length}</span>}
-                </button>
-
-                {/* Filter Popover Trigger */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    id="btn-task-filters-popover"
-                    onClick={() => setIsFilterPopoverOpen(prev => !prev)}
-                    className={`h-7 px-2.5 inline-flex items-center gap-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                      isFilterPopoverOpen || activeFilterCount > 0
-                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white shadow-2xs'
-                        : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
-                    title="Filters & Smart Sort"
-                  >
-                    <Sliders className="w-3.5 h-3.5 shrink-0" />
-                    <span className="hidden sm:inline">Filter</span>
-                    {activeFilterCount > 0 && (
-                      <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10.5px] font-sans font-bold tabular-nums leading-none bg-indigo-500 text-white">
-                        {activeFilterCount}
-                      </span>
-                    )}
-                  </button>
-
-                  {isFilterPopoverOpen && (
-                    <>
-                      <div
-                        className="fixed inset-0 z-40"
-                        onClick={() => setIsFilterPopoverOpen(false)}
-                      />
-                      <div className="absolute right-0 top-full mt-1.5 w-72 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-xl z-50 p-3 space-y-3 text-xs animate-view-enter">
-                        <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800 pb-2">
-                          <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                            <Sliders className="w-3.5 h-3.5 text-indigo-500" />
-                            <span>Filters & Sort</span>
-                          </span>
-                          {activeFilterCount > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedCategory('all');
-                                setSelectedListId('all');
-                                setSelectedPriority('all');
-                                setSelectedProject('all');
-                                setSelectedGoal('all');
-                                setTaskTypeFilter('all');
-                              }}
-                              className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
-                            >
-                              Reset all
-                            </button>
-                          )}
-                        </div>
-
-                        {/* Filter by Tag */}
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                            Tag
-                          </label>
-                          <select
-                            id="select-task-category-filter"
-                            value={selectedCategory}
-                            onChange={e => {
-                              setSelectedCategory(e.target.value);
-                              setSelectedListId('all');
-                            }}
-                            className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 font-medium cursor-pointer focus:outline-none"
-                          >
-                            <option value="all">All Tags</option>
-                            {tags.map(t => (
-                              <option key={t.id || t.name} value={t.name}>
-                                {formatTagLabel(t.name)}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        {/* Filter by Goal / Project */}
-                        {(goals || []).length > 0 && (
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                              Goal / Project
-                            </label>
-                            <select
-                              value={selectedGoal}
-                              onChange={e => {
-                                const val = e.target.value;
-                                setSelectedGoal(val);
-                                if (val === 'all') {
-                                  setSelectedProject('all');
-                                } else {
-                                  const matched = goals.find(g => g.id === val);
-                                  setSelectedProject(matched?.title || 'all');
-                                }
-                              }}
-                              className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 font-medium cursor-pointer focus:outline-none"
-                            >
-                              <option value="all">All Goals</option>
-                              {(goals || [])
-                                .filter(g => !g.archived || g.id === selectedGoal)
-                                .map(g => (
-                                  <option key={g.id} value={g.id}>
-                                    {g.title}
-                                  </option>
-                                ))}
-                            </select>
-                          </div>
-                        )}
-
-                        {/* Smart Sort & Quick Utilities */}
-                        <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-1">
-                          <button
-                            id="btn-task-smart-sort"
-                            type="button"
-                            onClick={toggleSmartSort}
-                            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
-                          >
-                            <span className="flex items-center gap-2">
-                              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                              <span>Eisenhower Smart Sort</span>
-                            </span>
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase ${
-                              isSmartSort
-                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                                : 'bg-slate-200 dark:bg-zinc-800 text-slate-500'
-                            }`}>
-                              {isSmartSort ? 'ON' : 'OFF'}
-                            </span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsFilterPopoverOpen(false);
-                              openEntitiesModal('tags');
-                            }}
-                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
-                          >
-                            <Tag className="w-3.5 h-3.5 text-indigo-500" />
-                            <span>Manage Tags</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsFilterPopoverOpen(false);
-                              setIsBulkSelectMode(!isBulkSelectMode);
-                              if (isBulkSelectMode) setSelectedBulkIds(new Set());
-                            }}
-                            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
-                          >
-                            <span className="flex items-center gap-2">
-                              <CheckSquare className="w-3.5 h-3.5 text-indigo-500" />
-                              <span>Bulk Selection Mode</span>
-                            </span>
-                            {isBulkSelectMode && <span className="text-[10px] font-bold text-indigo-600">Active</span>}
-                          </button>
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Expandable Search Input Row (Revealed only when toggled or when searchQuery is active) */}
-            <SmoothCollapse isOpen={Boolean(isSearchExpanded || searchQuery.length > 0)}>
-              <div className="pt-1.5 mt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
-                <div className="relative flex-1 flex items-center">
-                  <Search className="absolute left-3 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-                  <input
-                    id="input-task-global-search"
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') {
-                        setSearchQuery('');
-                        setIsSearchExpanded(false);
-                      }
-                    }}
-                    placeholder="Search tasks by title or #tag..."
-                    className="w-full pl-8.5 pr-8 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/40"
+                {(overdueCount > 0 || filter === 'overdue') && (
+                  <FilterChip
+                    selected={filter === 'overdue'}
+                    tone="pink"
+                    onSelect={() => setFilter('overdue')}
+                    label="Overdue"
+                    count={overdueCount}
+                    icon={<OverdueIcon className={`w-4 h-4 shrink-0 ${filter === 'overdue' ? 'text-current' : 'text-rose-500'}`} />}
                   />
-                  {(searchQuery || isSearchExpanded) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchQuery('');
-                        setIsSearchExpanded(false);
-                      }}
-                      className="absolute right-2 p-0.5 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                      title="Close search"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
+                )}
+
+                <FilterChip
+                  selected={filter === 'upcoming'}
+                  tone="lavender"
+                  onSelect={() => setFilter('upcoming')}
+                  label="Upcoming"
+                  count={upcomingCount}
+                  icon={<Clock className={`w-4 h-4 shrink-0 ${filter === 'upcoming' ? 'text-current' : 'text-indigo-500'}`} />}
+                />
+
+                <FilterChip
+                  selected={filter === 'date'}
+                  tone="peach"
+                  onSelect={() => setFilter('date')}
+                  label="Date"
+                  count={dateCount}
+                  icon={<Calendar className={`w-4 h-4 shrink-0 ${filter === 'date' ? 'text-current' : 'text-rose-500'}`} />}
+                />
+
+                <FilterChip
+                  selected={filter === 'all'}
+                  tone="cream"
+                  onSelect={() => setFilter('all')}
+                  label="All"
+                  count={allCount}
+                  icon={<Layers className={`w-4 h-4 shrink-0 ${filter === 'all' ? 'text-current' : 'text-indigo-500'}`} />}
+                />
+
+                <FilterChip
+                  selected={filter === 'completed'}
+                  tone="sage"
+                  onSelect={() => setFilter('completed')}
+                  label="Done"
+                  count={completedCount}
+                  icon={<Check className={`w-4 h-4 shrink-0 ${filter === 'completed' ? 'text-current' : 'text-emerald-600 dark:text-emerald-400'}`} />}
+                />
+
+                <FilterChip
+                  selected={filter === 'archived'}
+                  tone="default"
+                  onSelect={() => setFilter('archived')}
+                  label="Archived"
+                  count={archivedCount}
+                  icon={<Archive className={`w-4 h-4 shrink-0 ${filter === 'archived' ? 'text-current' : 'text-slate-500 dark:text-zinc-400'}`} />}
+                />
               </div>
-            </SmoothCollapse>
             </div>
           </div>
         );
@@ -2428,7 +2436,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
           return (
           <div
             key={groupKey}
-            className="animate-view-enter space-y-[3px]"
+            className="animate-view-enter space-y-[3px] ui-list-stack--funky"
           >
             {groupEntries.map((entry, idx) => {
               const petalPos = getPetalPosition(idx, groupEntries.length);
@@ -2562,27 +2570,24 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                       ? 'Archived tasks stay tucked away here whenever you need them.'
                       : filter === 'completed'
                       ? 'Check off a task to celebrate your progress here.'
-                      : 'Add your first task for this view to get momentum going.'}
+                      : 'Tap + to add your first task for this view.'}
                   </p>
                 </div>
-                <div className="pt-1 flex justify-center">
-                  {searchQuery ? (
-                    <StitchButton variant="secondary" onClick={() => setSearchQuery('')}>
-                      <X className="w-4 h-4" />
-                      <span>Clear Search</span>
-                    </StitchButton>
-                  ) : filter === 'overdue' || filter === 'archived' || filter === 'completed' ? (
-                    <StitchButton variant="secondary" onClick={() => setFilter('all')}>
-                      <Layers className="w-4 h-4" />
-                      <span>View All Tasks</span>
-                    </StitchButton>
-                  ) : (
-                    <StitchButton variant="primary" onClick={() => openAddTask()}>
-                      <Plus className="w-4 h-4 stroke-[2.5]" />
-                      <span>Add Task</span>
-                    </StitchButton>
-                  )}
-                </div>
+                {(searchQuery || filter === 'overdue' || filter === 'archived' || filter === 'completed') && (
+                  <div className="pt-1 flex justify-center">
+                    {searchQuery ? (
+                      <StitchButton variant="secondary" onClick={() => setSearchQuery('')}>
+                        <X className="w-4 h-4" />
+                        <span>Clear Search</span>
+                      </StitchButton>
+                    ) : (
+                      <StitchButton variant="secondary" onClick={() => setFilter('all')}>
+                        <Layers className="w-4 h-4" />
+                        <span>View All Tasks</span>
+                      </StitchButton>
+                    )}
+                  </div>
+                )}
               </SoftCard>
             ) : filter === 'today' ? (
               <div className="space-y-3">

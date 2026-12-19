@@ -18,6 +18,7 @@ import { formatOSDate, formatLocalDate } from '../../utils/date';
 import { UniformTaskCard } from './UniformTaskCard';
 
 import { DragAndDropContextType } from '../../hooks/useTaskDragAndDrop';
+import { AddIconButton } from '../../ui';
 
 interface KanbanGoogleBoardProps {
   tasks: TaskItem[];
@@ -207,14 +208,12 @@ export const KanbanGoogleBoard: React.FC<KanbanGoogleBoardProps> = ({
             <span className="hidden sm:inline">Customize Kanban</span>
           </button>
 
-          <button
-            type="button"
+          <AddIconButton
             onClick={() => onAddTask(activeStageId)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>New Task</span>
-          </button>
+            label="Add task"
+            variant="indigo"
+            size="sm"
+          />
         </div>
       </div>
 
@@ -350,11 +349,13 @@ export const KanbanGoogleBoard: React.FC<KanbanGoogleBoardProps> = ({
                   {/* Add Task directly to this column */}
                   <button
                     type="button"
+                    data-testid="add-context"
                     onClick={() => onAddTask(col.id)}
                     className="p-1 rounded-md text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                    aria-label={`Add task to ${col.label}`}
                     title={`Add task to ${col.label}`}
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -374,16 +375,8 @@ export const KanbanGoogleBoard: React.FC<KanbanGoogleBoardProps> = ({
                       No tasks yet
                     </h5>
                     <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 max-w-[200px]">
-                      Add your to-dos and keep track of them in {col.label}.
+                      Tap + above to add a task to {col.label}.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => onAddTask(col.id)}
-                      className="mt-3.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 text-xs font-semibold border border-indigo-200/50 dark:border-indigo-800/50 transition cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add a task</span>
-                    </button>
                   </div>
                 ) : (
                   colTasks.map(task => {

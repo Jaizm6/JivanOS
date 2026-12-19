@@ -1159,11 +1159,16 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
                   {/* Add Task directly to this quadrant */}
                   <button
                     type="button"
-                    onClick={() => onAddTask(quad.id)}
+                    data-testid="add-context"
+                    onClick={() => {
+                      haptics.select();
+                      onAddTask(quad.id);
+                    }}
                     className="p-1 rounded-md text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition cursor-pointer"
+                    aria-label={`Add task to ${quad.title}`}
                     title={`Add task to ${quad.title}`}
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>

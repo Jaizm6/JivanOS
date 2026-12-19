@@ -62,6 +62,18 @@ summary,
   -webkit-tap-highlight-color: transparent;
 }
 
+input,
+textarea,
+select {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+input[type="time"],
+input[type="date"] {
+  cursor: pointer;
+}
+
 #root {
   overscroll-behavior-y: none;
 }
@@ -2053,6 +2065,8 @@ html[data-ui-mode="minimal"] [data-drawer-sidebar="true"] {
   --ui-stitch-border-strong: rgba(79, 70, 229, 0.44);
   --ui-divider-dash: rgba(100, 116, 139, 0.34);
   --ui-paper-tint: radial-gradient(rgba(99, 102, 241, 0.045) 0.75px, transparent 0.75px);
+  --task-card-border-style: solid;
+  --ui-list-card-border: rgba(148, 163, 184, 0.32);
 
   /* Radius scale */
   --ui-radius-sm: 12px;
@@ -2155,6 +2169,41 @@ html[data-ui-mode="minimal"] .ui-soft-card,
   border-color: var(--ui-divider-dash);
   background-image: none;
   box-shadow: none;
+}
+
+/* Uniform list-row card contract (HOTFIX 3):
+ * Single border style across all task/habit/med/bill/goal rows.
+ * Differences are shown via status circle, chips/icons, and subtle tint only.
+ */
+.ui-list-card,
+html:not([data-ui-mode="minimal"]) .ui-soft-card.ui-list-card,
+html[data-ui-mode="minimal"] .ui-soft-card.ui-list-card {
+  border-width: 1px;
+  border-style: var(--task-card-border-style, solid);
+  border-color: var(--ui-list-card-border, rgba(148, 163, 184, 0.32));
+  background-color: var(--ui-surface);
+}
+
+.dark .ui-list-card {
+  --ui-list-card-border: rgba(51, 65, 85, 0.72);
+}
+
+html:not([data-ui-mode="minimal"]) .ui-list-stack--funky > * + * {
+  position: relative;
+}
+
+html:not([data-ui-mode="minimal"]) .ui-list-stack--funky > * + *::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: 12px;
+  right: 12px;
+  border-top: 1px dashed var(--ui-divider-dash);
+  pointer-events: none;
+}
+
+html[data-ui-mode="minimal"] .ui-list-stack--funky > * + *::before {
+  display: none;
 }
 
 .ui-stitch-chip {

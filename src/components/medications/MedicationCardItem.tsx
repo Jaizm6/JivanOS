@@ -165,7 +165,7 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
       onClick={() => onSelectDetail(med)}
       data-m3-tonal-card="true"
       data-tonal-tone="neutral"
-      className={`p-2.5 sm:p-3 ${isMinimal ? 'rounded-[14px]' : medRadius} ${!isMinimal && !allTakenToday && isLowStock ? 'border-dashed' : ''} flex flex-col justify-between gap-2 cursor-pointer ${rowPerfClass || ''}`}
+      className={`p-2.5 sm:p-3 ${isMinimal ? 'rounded-[14px]' : medRadius} ui-list-card flex flex-col justify-between gap-2 cursor-pointer ${rowPerfClass || ''}`}
     >
       {/* Header */}
       <div className="space-y-1.5">

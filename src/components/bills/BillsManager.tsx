@@ -27,6 +27,7 @@ import { BillFormModal } from './BillFormModal';
 import { BillCardItem, BILL_CATEGORY_META } from './BillCardItem';
 import {
   PetalShapeBadge,
+  SmoothCollapse,
   getPetalGroupRadiusClass,
   useIsDesktopMd,
   distributeIntoTwoColumns,
@@ -44,10 +45,13 @@ import {
   getSpringTransition,
 } from '../../ui/motion';
 import {
+  AddIconButton,
+  FilterChip,
   HeroNumber,
   SoftCard,
   StitchButton,
   StitchChip,
+  ToolbarIconButton,
 } from '../../ui';
 import { useUiMode } from '../../ui/uiMode';
 import { haptics } from '../../utils/haptics';
@@ -79,6 +83,7 @@ export const BillsManager: React.FC = React.memo(() => {
   const [selectedCategory, setSelectedCategory] = useState<BillCategory | 'all'>('all');
   const [filterPaid, setFilterPaid] = useState<'all' | 'unpaid' | 'paid' | 'overdue' | 'soon' | 'archived'>('unpaid');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [sortBy, setSortBy] = useState<'dueDate' | 'amountDesc' | 'amountAsc' | 'title'>('dueDate');
 
   const [showAddModal, setShowAddModal] = useState(false);
@@ -350,139 +355,208 @@ export const BillsManager: React.FC = React.memo(() => {
 
   return (
     <div className="space-y-1.5 animate-in fade-in duration-200 pb-6">
-      {/* 1. Hero Header + StitchChip Controls */}
-      <SoftCard
-        tone={isMinimal ? 'default' : 'butter'}
-        className={`p-3 sm:p-3.5 space-y-2.5 relative z-20 ${!isMinimal ? 'border-dashed' : ''}`}
-      >
-        <div className="flex items-start justify-between gap-2.5">
-          <div className="min-w-0 flex-1">
-            <HeroNumber
-              value={Math.round(dueThisMonthInfo.primaryAmount)}
-              durationMs={0}
-              prefix={dueThisMonthInfo.primaryCurrency}
-              formatter={v => Math.round(v).toLocaleString('en-IN')}
-              label="due this month"
-              sublabel={[
-                dueThisMonthInfo.nextDueBill
-                  ? `Next: ${dueThisMonthInfo.nextDueBill.dueDate} · ${dueThisMonthInfo.nextDueBill.title}`
-                  : 'No unpaid bills scheduled',
-                dueThisMonthInfo.otherCurrencies.length > 0
-                  ? `+ ${dueThisMonthInfo.otherCurrencies.join(' · ')}`
-                  : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-1.5 shrink-0">
-            <div className="relative">
-              <button
-                id="btn-bills-more-tools"
-                onClick={() => setIsMoreActionsOpen(!isMoreActionsOpen)}
-                className="min-h-[40px] inline-flex items-center gap-1 px-2.5 text-xs font-semibold rounded-full bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-[var(--jivan-ink)] transition-colors cursor-pointer"
-                title="More bill utilities"
-              >
-                <MoreHorizontal className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline text-[11px]">Tools</span>
-                <ChevronDown className="w-3 h-3 text-slate-400" />
-              </button>
-
-              {isMoreActionsOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setIsMoreActionsOpen(false)}
-                  />
-                  <div className="absolute right-0 top-full mt-1.5 w-48 max-w-[calc(100vw-32px)] bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-[20px] shadow-xl z-50 p-1.5 text-xs origin-top-right space-y-0.5">
-                    <button
-                      id="btn-bill-splitter"
-                      onClick={() => {
-                        setSplitterPreset(null);
-                        setShowSplitterModal(true);
-                        setIsMoreActionsOpen(false);
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f3f6fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-semibold"
-                    >
-                      <Users className="w-3.5 h-3.5 text-indigo-500" />
-                      <span>Split Group Bill</span>
-                    </button>
-
-                    <button
-                      id="btn-currency-converter"
-                      onClick={() => {
-                        setShowConverterModal(true);
-                        setIsMoreActionsOpen(false);
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f3f6fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-semibold"
-                    >
-                      <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-500" />
-                      <span>Currency Converter</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-
-            <StitchButton
-              id="btn-add-bill"
-              type="button"
-              variant="primary"
-              onClick={() => openAddModal()}
-              aria-label="Add New Bill"
-              className="min-h-[40px] px-3 text-xs shrink-0"
-            >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span className="hidden sm:inline">Add</span>
-            </StitchButton>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          <StitchChip
-            active={filterPaid === 'unpaid'}
+      {/* 1. Unified Page Toolbar (icon-only FilterChips left, Search + Tools + Add right) */}
+      <div className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-[18px] bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-1.5 w-full min-w-0 max-w-full relative z-20 shrink-0 flex-nowrap">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 flex-1">
+          <FilterChip
+            selected={filterPaid === 'unpaid'}
             tone="butter"
+            label="Upcoming"
             count={unpaidBillsCount}
-            onClick={() => setFilterPaid('unpaid')}
-          >
-            Upcoming
-          </StitchChip>
-          <StitchChip
-            active={filterPaid === 'overdue'}
+            icon={<Clock className="w-4 h-4 shrink-0" />}
+            onSelect={() => setFilterPaid('unpaid')}
+          />
+          <FilterChip
+            selected={filterPaid === 'overdue'}
             tone="pink"
+            label="Overdue"
             count={overdueBills.length}
-            onClick={() => setFilterPaid('overdue')}
-          >
-            Overdue
-          </StitchChip>
-          <StitchChip
-            active={filterPaid === 'paid'}
+            icon={<AlertTriangle className="w-4 h-4 shrink-0" />}
+            onSelect={() => setFilterPaid('overdue')}
+          />
+          <FilterChip
+            selected={filterPaid === 'paid'}
             tone="sage"
+            label="Paid"
             count={paidBillsCount}
-            onClick={() => setFilterPaid('paid')}
-          >
-            Paid
-          </StitchChip>
-          <StitchChip
-            active={filterPaid === 'all'}
+            icon={<CheckCircle2 className="w-4 h-4 shrink-0" />}
+            onSelect={() => setFilterPaid('paid')}
+          />
+          <FilterChip
+            selected={filterPaid === 'all'}
             tone="lavender"
+            label="All"
             count={activeBills.length}
-            onClick={() => setFilterPaid('all')}
-          >
-            All
-          </StitchChip>
-          <StitchChip
-            active={filterPaid === 'archived'}
+            icon={<ReceiptText className="w-4 h-4 shrink-0" />}
+            onSelect={() => setFilterPaid('all')}
+          />
+          <FilterChip
+            selected={filterPaid === 'archived'}
             tone="default"
+            label="Archived"
             count={archivedBills.length}
-            onClick={() => setFilterPaid('archived')}
-          >
-            <Archive className="w-3 h-3 shrink-0" />
-            <span>Archived</span>
-          </StitchChip>
+            icon={<Archive className="w-4 h-4 shrink-0" />}
+            onSelect={() => setFilterPaid('archived')}
+          />
         </div>
-      </SoftCard>
+
+        <div className="flex items-center justify-end gap-1 shrink-0">
+          <ToolbarIconButton
+            id="btn-bills-search-toggle"
+            testId="toolbar-search"
+            active={Boolean(isSearchExpanded || searchQuery)}
+            label="Search bills, card last 4, ref"
+            icon={<Search className="w-4 h-4" />}
+            onClick={() => {
+              setIsSearchExpanded(prev => {
+                const next = !prev;
+                if (next) {
+                  window.setTimeout(() => {
+                    document.getElementById('input-bills-search')?.focus();
+                  }, 30);
+                } else {
+                  setSearchQuery('');
+                }
+                return next;
+              });
+            }}
+          />
+
+          <div className="relative">
+            <ToolbarIconButton
+              id="btn-bills-more-tools"
+              testId="toolbar-extra"
+              active={isMoreActionsOpen}
+              label="More bill utilities"
+              icon={<MoreHorizontal className="w-4 h-4" />}
+              onClick={() => setIsMoreActionsOpen(!isMoreActionsOpen)}
+            />
+
+            {isMoreActionsOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setIsMoreActionsOpen(false)}
+                />
+                <div className="absolute right-0 top-full mt-1.5 w-48 max-w-[calc(100vw-32px)] bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-[20px] shadow-xl z-50 p-1.5 text-xs origin-top-right space-y-0.5">
+                  <button
+                    id="btn-bill-splitter"
+                    onClick={() => {
+                      setSplitterPreset(null);
+                      setShowSplitterModal(true);
+                      setIsMoreActionsOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f3f6fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-semibold"
+                  >
+                    <Users className="w-3.5 h-3.5 text-indigo-500" />
+                    <span>Split Group Bill</span>
+                  </button>
+
+                  <button
+                    id="btn-currency-converter"
+                    onClick={() => {
+                      setShowConverterModal(true);
+                      setIsMoreActionsOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f3f6fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-semibold"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Currency Converter</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+
+          <AddIconButton
+            id="btn-add-bill"
+            onClick={() => openAddModal()}
+            label="Add bill"
+            variant="accent"
+            size="sm"
+          />
+        </div>
+      </div>
+
+      {/* Expandable Search Input Directly Below Toolbar */}
+      <SmoothCollapse isOpen={Boolean(isSearchExpanded || searchQuery.length > 0)}>
+        <div className="bg-[var(--ui-surface)] rounded-2xl border border-[var(--ui-list-card-border)] p-2 flex items-center gap-2 shadow-2xs">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            <input
+              id="input-bills-search"
+              type="text"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Escape') {
+                  setSearchQuery('');
+                  setIsSearchExpanded(false);
+                }
+              }}
+              placeholder="Search bills, card last 4, ref..."
+              className="w-full h-8 pl-8.5 pr-8 rounded-lg border border-slate-300/85 dark:border-zinc-700 bg-slate-50 dark:bg-[#111319] text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/35"
+            />
+            {(searchQuery || isSearchExpanded) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setIsSearchExpanded(false);
+                }}
+                aria-label="Close search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </SmoothCollapse>
+
+      {/* 2. Compact Summary Card (no add buttons inside) */}
+      {activeBills.length === 0 ? (
+        <SoftCard
+          tone={isMinimal ? 'default' : 'butter'}
+          padding="none"
+          data-bills-summary="empty"
+          className={`px-[14px] py-[12px] rounded-[20px] flex items-center min-w-0 ${!isMinimal ? 'border-dashed' : ''}`}
+        >
+          <span className="text-xs font-semibold text-[var(--ui-muted)] truncate">
+            No bills yet — tap + to add a bill
+          </span>
+        </SoftCard>
+      ) : (
+        <SoftCard
+          tone={isMinimal ? 'default' : 'butter'}
+          padding="none"
+          data-bills-summary="compact"
+          className={`px-[14px] py-[12px] rounded-[20px] flex items-center justify-between gap-2 min-w-0 flex-wrap min-[340px]:flex-nowrap ${!isMinimal ? 'border-dashed' : ''}`}
+        >
+          <HeroNumber
+            value={Math.round(dueThisMonthInfo.primaryAmount)}
+            durationMs={0}
+            compact
+            inlineLabel
+            prefix={dueThisMonthInfo.primaryCurrency}
+            formatter={v => Math.round(v).toLocaleString('en-IN')}
+            label="due this month"
+            className="shrink-0"
+          />
+          <span className="text-[12px] font-semibold text-[var(--ui-muted)] truncate min-w-0 text-right">
+            {[
+              dueThisMonthInfo.nextDueBill
+                ? `Next: ${dueThisMonthInfo.nextDueBill.dueDate} · ${dueThisMonthInfo.nextDueBill.title}`
+                : 'No unpaid bills scheduled',
+              dueThisMonthInfo.otherCurrencies.length > 0
+                ? `+ ${dueThisMonthInfo.otherCurrencies.join(' · ')}`
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </SoftCard>
+      )}
 
       {/* 2. Urgent / Overdue Tonal Notice */}
       {(overdueBills.length > 0 || soonDueBills.length > 0) && (
@@ -621,29 +695,9 @@ export const BillsManager: React.FC = React.memo(() => {
         </div>
       </div>
 
-      {/* 4. Search, Sort & Category Filter Strip */}
+      {/* 4. Sort & Category Filter Strip (Search lives in the top toolbar) */}
       <div className="space-y-1">
-        <div className="flex items-center gap-1.5">
-          <div className="relative flex-1 min-w-0">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search bills, card last 4, ref..."
-              className="w-full h-7.5 pl-8.5 pr-8 rounded-full border border-slate-300/85 dark:border-zinc-700 bg-white dark:bg-[#111319] text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/35"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
+        <div className="flex items-center justify-end gap-1.5">
           <select
             value={sortBy}
             onChange={e => setSortBy(e.target.value as 'dueDate' | 'amountDesc' | 'amountAsc' | 'title')}
@@ -716,9 +770,9 @@ export const BillsManager: React.FC = React.memo(() => {
               ? `No results for "${searchQuery}". Clear your search or filters.`
               : filterPaid === 'archived'
               ? 'Paid or unneeded bills you archive will appear here for safe keeping or restoration.'
-              : 'Add your utilities, subscriptions, rent, or credit cards to stay ahead.'}
+              : 'Tap + to add your utilities, subscriptions, rent, or credit cards.'}
           </p>
-          {searchQuery || selectedCategory !== 'all' || (filterPaid !== 'unpaid' && activeBills.length > 0) ? (
+          {(searchQuery || selectedCategory !== 'all' || (filterPaid !== 'unpaid' && activeBills.length > 0)) && (
             <StitchButton
               type="button"
               variant="secondary"
@@ -730,16 +784,6 @@ export const BillsManager: React.FC = React.memo(() => {
               className="min-h-[42px] px-4 text-xs"
             >
               Reset Filters
-            </StitchButton>
-          ) : (
-            <StitchButton
-              type="button"
-              variant="primary"
-              onClick={() => openAddModal()}
-              className="min-h-[42px] px-4 text-xs"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Bill</span>
             </StitchButton>
           )}
         </SoftCard>

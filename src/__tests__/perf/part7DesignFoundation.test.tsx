@@ -408,7 +408,8 @@ describe('Part 7 — Design Foundation, Home Clock & Notification Cleanup', () =
         expect(hero.textContent).toContain('Completed');
         expect(hero.textContent).toContain('42%');
         expect(hero.textContent).toContain('this week');
-        expect(hero.querySelector('.ui-hero-display')).toBeTruthy();
+        expect(hero.getAttribute('data-ui-variant')).toBe('compact');
+        expect(hero.innerHTML).toContain('text-[28px]');
 
         const divider = container.querySelector('[data-ui-primitive="dashed-divider"]')!;
         expect(divider.getAttribute('role')).toBe('separator');

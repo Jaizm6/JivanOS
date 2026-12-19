@@ -693,12 +693,17 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                   {!showArchived && (
                     <button
                       type="button"
-                      onClick={() => setStepPickerRoutine(routine)}
+                      data-testid="add-context"
+                      onClick={() => {
+                        haptics.select();
+                        setStepPickerRoutine(routine);
+                      }}
                       className="w-6.5 h-6.5 rounded-full flex items-center justify-center text-white transition active:scale-95 cursor-pointer shrink-0 shadow-2xs"
                       style={{ backgroundColor: accent }}
+                      aria-label={`Add or link habit to ${routine.name}`}
                       title={`Add or link habit to ${routine.name}`}
                     >
-                      <Plus className="w-3.5 h-3.5 stroke-[2.6]" />
+                      <Plus className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
                     </button>
                   )}
 
@@ -735,19 +740,8 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                     <p className="text-[11.5px] font-semibold text-slate-500 dark:text-zinc-400">
                       {showArchived
                         ? `No archived steps in ${routine.name}`
-                        : `No active steps in ${routine.name} yet`}
+                        : `No active steps yet — tap + on ${routine.name} to add one.`}
                     </p>
-                    {!showArchived && (
-                      <button
-                        type="button"
-                        onClick={() => setStepPickerRoutine(routine)}
-                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold text-white cursor-pointer active:scale-95 transition"
-                        style={{ backgroundColor: accent }}
-                      >
-                        <Plus className="w-3 h-3 stroke-[2.5]" />
-                        <span>Add or Link Habit</span>
-                      </button>
-                    )}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-[3px] sm:gap-1.5 w-full min-w-0">

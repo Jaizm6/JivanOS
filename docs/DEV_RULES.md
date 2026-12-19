@@ -41,3 +41,16 @@ Never change unless a task explicitly instructs otherwise:
   2. A concise `docs/PROGRESS.md` entry (`<= 10` lines appended).
   3. Final chat reply of `<= 5` lines.
 - If a fix fails after 3 attempts, revert that change and log it under `BLOCKED` in `docs/PROGRESS.md`.
+
+## 9. UI LAYOUT RULES
+All later parts must obey:
+- **TWO ADD PATHS PER MAIN PAGE**: Every main page has exactly TWO add paths: (1) one icon-only `+` in the page toolbar/header (same slot and style on every page, `data-testid="add-entry"`), and (2) the universal FAB (`data-testid="fab-add"`). NOTHING ELSE that creates a new item may appear inside a card, hero/summary card, list section, or empty state.
+- **PAGE-LEVEL ADD ICONS ARE ICON-ONLY**: `Plus` icon, no visible text, `aria-label` (e.g. `"Add habit"`), `title`, `>=44x44 px` hit area, tiny `haptics.select()`.
+- **ALLOWED EXCEPTIONS**: (1) buttons inside forms/sheets (`Save`, `Add`, `Done`, add subtask, add checklist item, add routine step, add alarm/time), (2) items of the universal add menu, and (3) context-adding buttons that pre-fill something different from the toolbar `+` (e.g. add to THIS Kanban column/quadrant/routine). Context adds must be icon-only, small (`data-testid="add-context"`), and must not duplicate the toolbar `+` without pre-filling context.
+- **EMPTY STATES ARE HINT TEXT ONLY**: Show a short hint text (e.g. `"Tap + to add a habit"`), never a button that creates a new item.
+- **SUMMARY/HERO CARDS ARE COMPACT**: At most ~80-96 px tall on a 390 px wide phone, padding `12px 14px`, big number ~28px, label ~11px uppercase, one row of small chips, a `4 px` progress bar, gaps `8px`. The shared `HeroNumber` primitive defaults to this compact variant.
+- **TOOLBAR SLOTS**: Each main page has ONE toolbar row. Right-aligned icon-only controls in this fixed order: Search, Filter, (page-specific extras such as bulk-select), then Add (`+`) last. All share `44x44 px` hit area, same icon size, instant `:active` feedback, and `haptics.select()`. Search and Filter live in the toolbar, never in a second row of chips.
+- **ACTIVE STATE ON ICONS**: Search shows a highlighted ring while a query is active or the search bar is open; Filter shows a small dot badge while any non-default filter is active. No text.
+- **FILTER CHIPS ARE ICON-ONLY**: Chips that show icon + label (+ count) become icon-only. The SELECTED chip expands to show icon + name + count; all others show only the icon. Every chip has `aria-label` (name and count), a `44 px` hit area, and a tooltip with name + count on long-press (400 ms). Text-only action chips stay text. The label fades in (opacity only); do not animate width or height.
+- **LIST CARDS**: Every row of the same list type uses ONE shared card class (`.ui-list-card`) with ONE border style controlled by `--task-card-border-style: solid`. Differences between items (priority, overdue, recurring, reminder, time block, selected, expanded) are shown only by the left status circle, small chips/icons, and subtle background tint, never by switching between dashed and solid borders. Dashed "stitch" is reserved for chips, buttons, and divider lines.
+

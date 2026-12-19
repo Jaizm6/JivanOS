@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { TaskItem, Habit, Goal } from '../../types';
+import { AddIconButton } from '../../ui';
 
 interface LinkEntitiesModalProps {
   isOpen: boolean;
@@ -138,31 +139,29 @@ export const LinkEntitiesModal: React.FC<LinkEntitiesModalProps> = ({
 
           {/* Quick Create Action */}
           {activeTab === 'tasks' && onOpenCreateTask && (
-            <button
-              type="button"
+            <AddIconButton
               onClick={() => {
                 onClose();
                 onOpenCreateTask();
               }}
-              className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>+ Create Task</span>
-            </button>
+              label="Create task"
+              variant="indigo"
+              size="sm"
+              testId="add-context"
+            />
           )}
 
           {activeTab === 'habits' && onOpenCreateHabit && (
-            <button
-              type="button"
+            <AddIconButton
               onClick={() => {
                 onClose();
                 onOpenCreateHabit();
               }}
-              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>+ Create Habit</span>
-            </button>
+              label="Create habit"
+              variant="emerald"
+              size="sm"
+              testId="add-context"
+            />
           )}
         </div>
 

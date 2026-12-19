@@ -154,7 +154,7 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
       tone={isMinimal ? 'default' : isCompleted ? 'sage' : 'default'}
       data-m3-tonal-card="true"
       data-tonal-tone={goal.archived ? 'archived' : isCompleted ? 'done' : 'neutral'}
-      className={`group relative w-full min-w-0 max-w-full overflow-hidden p-2.5 sm:p-3 ${isMinimal ? 'rounded-[14px]' : getPetalGroupRadiusClass(goalIdx, colTotal, false)} ${!isMinimal && isCompleted ? 'border-dashed' : ''} flex flex-col justify-between gap-2`}
+      className={`group relative w-full min-w-0 max-w-full overflow-hidden p-2.5 sm:p-3 ${isMinimal ? 'rounded-[14px]' : getPetalGroupRadiusClass(goalIdx, colTotal, false)} ui-list-card flex flex-col justify-between gap-2`}
     >
       {/* Compact Header: M3 Petal Badge, Title, Metadata & Quick Actions */}
       <div className="space-y-1.5 min-w-0 w-full">

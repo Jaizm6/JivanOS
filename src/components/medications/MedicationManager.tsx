@@ -54,7 +54,9 @@ import {
   groupTodayDosesByBucket,
 } from '../../utils/medicationStats';
 import {
+  AddIconButton,
   DashedDivider,
+  FilterChip,
   HeroNumber,
   SoftCard,
   StitchButton,
@@ -495,78 +497,114 @@ export const MedicationManager: React.FC = React.memo(() => {
 
   return (
     <div className="space-y-1.5 flex-1 flex flex-col min-h-full pb-6 animate-in fade-in duration-200">
-      {/* 1. Hero Header + StitchChip Controls */}
-      <SoftCard
-        tone={isMinimal ? 'default' : 'peach'}
-        className={`p-3 sm:p-3.5 space-y-2.5 ${!isMinimal ? 'border-dashed' : ''}`}
-      >
-        <div className="flex items-start justify-between gap-2.5">
-          <div className="min-w-0 flex-1">
+      {/* 1. Unified Page Toolbar (icon-only FilterChips left, single icon-only + right) */}
+      <div className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-[18px] bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-1.5 w-full min-w-0 max-w-full relative z-20 shrink-0">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
+          <FilterChip
+            selected={activeSubTab === 'schedule'}
+            tone="peach"
+            label="Schedule"
+            icon={<Clock className="w-4 h-4 shrink-0" />}
+            onSelect={() => setActiveSubTab('schedule')}
+          />
+          <FilterChip
+            selected={activeSubTab === 'inventory'}
+            tone="butter"
+            label="Inventory"
+            count={activeMedications.length}
+            icon={<Package className="w-4 h-4 shrink-0" />}
+            onSelect={() => setActiveSubTab('inventory')}
+          />
+          <FilterChip
+            selected={activeSubTab === 'history'}
+            tone="lavender"
+            label="Logs"
+            icon={<History className="w-4 h-4 shrink-0" />}
+            onSelect={() => setActiveSubTab('history')}
+          />
+          <FilterChip
+            selected={activeSubTab === 'archived'}
+            tone="default"
+            label="Archived"
+            count={archivedMedications.length}
+            icon={<Archive className="w-4 h-4 shrink-0" />}
+            onSelect={() => setActiveSubTab('archived')}
+          />
+        </div>
+
+        <AddIconButton
+          id="btn-open-add-med"
+          onClick={handleOpenAddModal}
+          label="Add medication"
+          variant="accent"
+          size="sm"
+        />
+      </div>
+
+      {/* 2. Compact Summary Card (no add buttons inside) */}
+      {activeMedications.length === 0 ? (
+        <SoftCard
+          tone={isMinimal ? 'default' : 'peach'}
+          padding="none"
+          data-meds-summary="empty"
+          className={`px-[14px] py-[12px] rounded-[20px] flex items-center min-w-0 ${!isMinimal ? 'border-dashed' : ''}`}
+        >
+          <span className="text-xs font-semibold text-[var(--ui-muted)] truncate">
+            No medications yet — tap + to add a medication
+          </span>
+        </SoftCard>
+      ) : (
+        <SoftCard
+          tone={isMinimal ? 'default' : 'peach'}
+          padding="none"
+          data-meds-summary="compact"
+          className={`px-[14px] py-[12px] rounded-[20px] space-y-2 min-w-0 ${!isMinimal ? 'border-dashed' : ''}`}
+        >
+          <div className="flex items-center justify-between gap-2 min-w-0 flex-wrap min-[340px]:flex-nowrap">
             <HeroNumber
               value={groupedToday.dueCount}
               durationMs={0}
-              label={`${groupedToday.dueCount === 1 ? 'dose due' : 'doses due'}`}
-              sublabel={
-                groupedToday.nextDose
-                  ? groupedToday.nextDose.status === 'missed'
-                    ? `Missed since ${groupedToday.nextDose.scheduledTime} · ${groupedToday.nextDose.med.name}`
-                    : `Next: ${groupedToday.nextDose.scheduledTime} · ${groupedToday.nextDose.med.name}`
-                  : groupedToday.totalScheduledToday > 0
-                  ? 'All caught up for today'
-                  : 'No doses scheduled today'
-              }
+              compact
+              inlineLabel
+              label={groupedToday.dueCount === 1 ? 'dose due' : 'doses due'}
+              className="shrink-0"
             />
+            <span className="text-[12px] font-semibold text-[var(--ui-muted)] truncate min-w-0 text-right">
+              {groupedToday.nextDose
+                ? groupedToday.nextDose.status === 'missed'
+                  ? `Missed ${groupedToday.nextDose.scheduledTime} · ${groupedToday.nextDose.med.name}`
+                  : `Next ${groupedToday.nextDose.scheduledTime} · ${groupedToday.nextDose.med.name}`
+                : groupedToday.totalScheduledToday > 0
+                ? 'All caught up today'
+                : 'None scheduled today'}
+            </span>
           </div>
-
-          <StitchButton
-            id="btn-open-add-med"
-            type="button"
-            variant="primary"
-            onClick={handleOpenAddModal}
-            aria-label="Add Medication"
-            className="min-h-[44px] px-3.5 text-xs shrink-0"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>Add</span>
-          </StitchButton>
-        </div>
-
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          <StitchChip
-            active={activeSubTab === 'schedule'}
-            tone="peach"
-            onClick={() => setActiveSubTab('schedule')}
-          >
-            <span>Schedule</span>
-          </StitchChip>
-          <StitchChip
-            active={activeSubTab === 'inventory'}
-            tone="butter"
-            count={activeMedications.length}
-            onClick={() => setActiveSubTab('inventory')}
-          >
-            <Package className="w-3.5 h-3.5 shrink-0" />
-            <span>Inventory</span>
-          </StitchChip>
-          <StitchChip
-            active={activeSubTab === 'history'}
-            tone="lavender"
-            onClick={() => setActiveSubTab('history')}
-          >
-            <History className="w-3.5 h-3.5 shrink-0" />
-            <span>Logs</span>
-          </StitchChip>
-          <StitchChip
-            active={activeSubTab === 'archived'}
-            tone="default"
-            count={archivedMedications.length}
-            onClick={() => setActiveSubTab('archived')}
-          >
-            <Archive className="w-3.5 h-3.5 shrink-0" />
-            <span>Archived</span>
-          </StitchChip>
-        </div>
-      </SoftCard>
+          {groupedToday.totalScheduledToday > 0 && (() => {
+            const takenTodayCount = Math.max(0, groupedToday.totalScheduledToday - groupedToday.dueCount);
+            const pct = Math.round((takenTodayCount / groupedToday.totalScheduledToday) * 100);
+            return (
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  role="progressbar"
+                  aria-valuenow={pct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="Today's doses completed"
+                  className="h-[4px] flex-1 min-w-0 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden"
+                >
+                  <div
+                    className="h-full rounded-full bg-[var(--ui-brand)] transition-[width] duration-300"
+                    style={{ width: `${Math.max(0, Math.min(100, pct))}%` }}
+                  />
+                </div>
+                <span className="text-[12px] font-semibold text-[var(--ui-muted)] whitespace-nowrap shrink-0 tabular-nums leading-none">
+                  {pct}% done · {takenTodayCount}/{groupedToday.totalScheduledToday}
+                </span>
+              </div>
+            );
+          })()}
+        </SoftCard>
+      )}
 
       {/* 2. Compact KPI Summary Strip */}
       <div className="grid grid-cols-2 gap-1.5">
@@ -698,13 +736,9 @@ export const MedicationManager: React.FC = React.memo(() => {
                 {archivedMedications.length > 0 ? 'No active medications' : 'No medications added yet'}
               </p>
               <p className="text-xs text-[var(--jivan-muted)] mt-0.5">
-                Track daily doses, reminders, and automatic refill forecasts.
+                Tap + to add your first medication and track daily doses and refills.
               </p>
             </div>
-            <StitchButton type="button" variant="primary" onClick={handleOpenAddModal} className="min-h-[44px] px-4 text-xs">
-              <Plus className="w-4 h-4" />
-              <span>Add Medication</span>
-            </StitchButton>
           </SoftCard>
         ) : (
           <div className="space-y-3">

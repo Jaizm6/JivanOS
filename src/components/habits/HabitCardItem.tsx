@@ -174,18 +174,10 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
       style={{
         ...themeStyles.cardStyle,
         borderLeftWidth: '1.5px',
-        borderStyle: isRestShelfCard
-          ? isMinimalCard
-            ? 'solid'
-            : 'dashed'
-          : isMinimalCard
-          ? 'solid'
-          : 'dashed',
+        borderStyle: 'var(--task-card-border-style, solid)',
         backgroundColor: isDarkMode ? '#161a24' : '#ffffff',
       }}
-      className={`group relative w-full min-w-0 max-w-full overflow-visible ${petalRadius} ${
-        isMinimalCard ? 'ui-soft-card--minimal' : 'ui-soft-card--funky'
-      } transition-[border-color,box-shadow] duration-150 px-2 pt-1.5 pb-1.5 sm:px-3 sm:pt-2 sm:pb-2 flex flex-col cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:shadow-xs opacity-100 ${
+      className={`group relative w-full min-w-0 max-w-full overflow-visible ${petalRadius} ui-list-card transition-[border-color,box-shadow] duration-150 px-2 pt-1.5 pb-1.5 sm:px-3 sm:pt-2 sm:pb-2 flex flex-col cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:shadow-xs opacity-100 ${
         isCelebrating ? 'z-40' : ''
       } ${
         isRunningInPiP

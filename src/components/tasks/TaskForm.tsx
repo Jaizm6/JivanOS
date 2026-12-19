@@ -59,6 +59,7 @@ import {
   toggleTagCaseInsensitive,
 } from '../common/TagVisuals';
 import { formatLocalDate } from '../../utils/date';
+import { TimePickerField, normalizeTimeHHMM } from '../common/TimePickerField';
 
 export interface TaskFormProps {
   initialTask?: Partial<TaskItem>;
@@ -365,18 +366,20 @@ export const TaskForm: React.FC<TaskFormProps> = ({
 
   // From Time (always set by default for single task reminder/time)
   const [eventStartTime, setEventStartTime] = useState<string>(() => {
-    if (initialEvent?.startTime) return initialEvent.startTime;
-    if (initialHour) return `${initialHour.padStart(2, '0')}:00`;
-    return initialTask?.dueTime || '09:00';
+    if (initialEvent?.startTime) return normalizeTimeHHMM(initialEvent.startTime) || '09:00';
+    if (initialHour) return normalizeTimeHHMM(`${initialHour.padStart(2, '0')}:00`) || '09:00';
+    return normalizeTimeHHMM(initialTask?.dueTime) || '09:00';
   });
 
   // To Time (Empty = Single Task; Filled alongside From = Timeline item!)
   const [eventEndTime, setEventEndTime] = useState<string>(() => {
-    if (initialEvent?.endTime) return initialEvent.endTime;
+    if (initialEvent?.endTime) return normalizeTimeHHMM(initialEvent.endTime);
     if (initialMode === 'event' || initialHour) {
       const startStr =
-        initialEvent?.startTime ||
-        (initialHour ? `${initialHour.padStart(2, '0')}:00` : initialTask?.dueTime || '09:00');
+        normalizeTimeHHMM(initialEvent?.startTime) ||
+        (initialHour ? normalizeTimeHHMM(`${initialHour.padStart(2, '0')}:00`) : '') ||
+        normalizeTimeHHMM(initialTask?.dueTime) ||
+        '09:00';
       const [hStr, mStr] = startStr.split(':');
       const endH = String(Math.min(23, (parseInt(hStr, 10) || 9) + 1)).padStart(2, '0');
       return `${endH}:${mStr || '00'}`;
@@ -1681,75 +1684,80 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                   />
                 </div>
 
-                {/* Side-by-Side FROM and TO Time Inputs */}
+                {/* Side-by-Side FROM and TO Time Pickers */}
                 <div className="grid grid-cols-2 gap-2 pt-0.5">
-                  <div className="flex items-center justify-between gap-1.5 bg-[#f3f5fa] dark:bg-[#111116] px-3 py-2 rounded-[16px]">
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                      From
-                    </span>
-                    <input
-                      type="time"
-                      value={eventStartTime}
-                      onChange={e => {
-                        const val = e.target.value;
-                        const prevStart = eventStartTime;
-                        setEventStartTime(val);
-                        const primary = selectedDates[0] || todayDefaultStr;
-                        setDateTimesMap(prev => ({
-                          ...prev,
-                          [primary]: val,
-                          ...(activeReminderDate ? { [activeReminderDate]: val } : {}),
-                        }));
-                        setDateAlertsMap(prev => {
-                          const next = { ...prev };
-                          Object.keys(next).forEach(dKey => {
-                            next[dKey] = (next[dKey] || []).map(a => {
-                              if (a.type === 'custom' && (!a.time || a.time === prevStart)) {
-                                return {
-                                  ...a,
-                                  time: val,
-                                  label: `${formatTime12(val)} (${val})`,
-                                  triggered: false,
-                                };
-                              }
-                              return { ...a, triggered: false };
-                            });
+                  <TimePickerField
+                    testId="task-form-from-time"
+                    label="From"
+                    dialogTitle="Set Start Time"
+                    accentTone="amber"
+                    value={eventStartTime}
+                    defaultOpenValue={eventStartTime || '09:00'}
+                    onChange={val => {
+                      const prevStart = eventStartTime;
+                      setEventStartTime(val);
+                      const primary = selectedDates[0] || todayDefaultStr;
+                      setDateTimesMap(prev => ({
+                        ...prev,
+                        [primary]: val,
+                        ...(activeReminderDate ? { [activeReminderDate]: val } : {}),
+                      }));
+                      setDateAlertsMap(prev => {
+                        const next = { ...prev };
+                        Object.keys(next).forEach(dKey => {
+                          next[dKey] = (next[dKey] || []).map(a => {
+                            if (a.type === 'custom' && (!a.time || a.time === prevStart)) {
+                              return {
+                                ...a,
+                                time: val,
+                                label: `${formatTime12(val)} (${val})`,
+                                triggered: false,
+                              };
+                            }
+                            return { ...a, triggered: false };
                           });
-                          return next;
                         });
-                      }}
-                      className="bg-transparent text-xs font-mono font-bold text-zinc-900 dark:text-zinc-100 outline-none ml-auto tabular-nums"
-                    />
-                  </div>
+                        return next;
+                      });
+                    }}
+                    className="bg-[#f3f5fa] dark:bg-[#111116] hover:bg-zinc-200/60 dark:hover:bg-zinc-800/70"
+                  />
 
                   <div
-                    className={`flex items-center justify-between gap-1.5 px-3 py-2 rounded-[16px] transition ${
+                    className={`flex items-center gap-1 rounded-[16px] transition ${
                       eventEndTime
-                        ? 'bg-indigo-50/90 dark:bg-indigo-950/45 ring-1 ring-indigo-500/35'
-                        : 'bg-[#f3f5fa] dark:bg-[#111116]'
+                        ? 'bg-indigo-50/90 dark:bg-indigo-950/45 ring-1 ring-indigo-500/35 pr-1.5'
+                        : 'bg-[#f3f5fa] dark:bg-[#111116] hover:bg-zinc-200/60 dark:hover:bg-zinc-800/70'
                     }`}
                   >
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                      To
-                    </span>
-                    <div className="flex items-center gap-1 ml-auto">
-                      <input
-                        type="time"
-                        value={eventEndTime}
-                        onChange={e => setEventEndTime(e.target.value)}
-                        className="bg-transparent text-xs font-mono font-bold text-zinc-900 dark:text-zinc-100 outline-none tabular-nums"
-                      />
-                      {eventEndTime && (
-                        <button
-                          type="button"
-                          onClick={() => setEventEndTime('')}
-                          title="Clear To time (save as single Task)"
-                          className="w-4 h-4 rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-rose-500 hover:text-white flex items-center justify-center text-[10px] font-bold transition cursor-pointer shrink-0"
-                        >
-                          ×
-                        </button>
-                      )}
-                    </div>
+                    <TimePickerField
+                      testId="task-form-to-time"
+                      label="To"
+                      placeholder="Set"
+                      dialogTitle="Set End Time"
+                      accentTone="indigo"
+                      allowClear
+                      value={eventEndTime}
+                      defaultOpenValue={(() => {
+                        const base = normalizeTimeHHMM(eventStartTime) || '09:00';
+                        const [hStr, mStr] = base.split(':');
+                        const nextH = (parseInt(hStr, 10) + 1) % 24;
+                        return `${String(nextH).padStart(2, '0')}:${mStr}`;
+                      })()}
+                      onChange={val => setEventEndTime(val)}
+                      className={`bg-transparent flex-1 min-w-0 ${eventEndTime ? 'pr-1' : ''}`}
+                    />
+                    {eventEndTime && (
+                      <button
+                        type="button"
+                        onClick={() => setEventEndTime('')}
+                        title="Clear To time (save as single Task)"
+                        aria-label="Clear end time"
+                        className="w-6 h-6 rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-rose-500 hover:text-white flex items-center justify-center text-xs font-bold transition cursor-pointer shrink-0"
+                      >
+                        ×
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -2750,36 +2758,39 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                   Task Time ({formatDateDisplay(activeReminderDate)})
                 </span>
               </div>
-              <input
-                type="time"
-                value={dateTimesMap[activeReminderDate] || eventStartTime || '09:00'}
-                onChange={e => {
-                  const newT = e.target.value;
-                  const prevT = dateTimesMap[activeReminderDate] || eventStartTime;
-                  setDateTimesMap(prev => ({ ...prev, [activeReminderDate]: newT }));
-                  if (activeReminderDate === (selectedDates[0] || todayDefaultStr)) {
-                    setEventStartTime(newT);
-                  }
-                  setDateAlertsMap(prev => {
-                    const next = { ...prev };
-                    if (activeReminderDate && next[activeReminderDate]) {
-                      next[activeReminderDate] = next[activeReminderDate].map(a => {
-                        if (a.type === 'custom' && (!a.time || a.time === prevT)) {
-                          return {
-                            ...a,
-                            time: newT,
-                            label: `${formatTime12(newT)} (${newT})`,
-                            triggered: false,
-                          };
-                        }
-                        return { ...a, triggered: false };
-                      });
+              <div className="shrink-0">
+                <TimePickerField
+                  testId="task-form-reminder-time"
+                  dialogTitle={`Task Time (${formatDateDisplay(activeReminderDate)})`}
+                  accentTone="orange"
+                  value={dateTimesMap[activeReminderDate] || eventStartTime || '09:00'}
+                  onChange={newT => {
+                    const prevT = dateTimesMap[activeReminderDate] || eventStartTime;
+                    setDateTimesMap(prev => ({ ...prev, [activeReminderDate]: newT }));
+                    if (activeReminderDate === (selectedDates[0] || todayDefaultStr)) {
+                      setEventStartTime(newT);
                     }
-                    return next;
-                  });
-                }}
-                className="px-2 py-1 text-xs font-mono font-bold rounded-[10px] bg-white dark:bg-[#18181e] text-zinc-900 dark:text-zinc-100 outline-none cursor-pointer tabular-nums"
-              />
+                    setDateAlertsMap(prev => {
+                      const next = { ...prev };
+                      if (activeReminderDate && next[activeReminderDate]) {
+                        next[activeReminderDate] = next[activeReminderDate].map(a => {
+                          if (a.type === 'custom' && (!a.time || a.time === prevT)) {
+                            return {
+                              ...a,
+                              time: newT,
+                              label: `${formatTime12(newT)} (${newT})`,
+                              triggered: false,
+                            };
+                          }
+                          return { ...a, triggered: false };
+                        });
+                      }
+                      return next;
+                    });
+                  }}
+                  className="bg-white dark:bg-[#18181e] rounded-[10px] px-2.5 py-1 min-h-[34px] w-auto ring-1 ring-black/[0.06] dark:ring-white/[0.08]"
+                />
+              </div>
             </div>
 
             <NotificationStyleSelector
@@ -3219,27 +3230,32 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                   <label className="block text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-1">
                     Start Time
                   </label>
-                  <input
-                    type="time"
+                  <TimePickerField
+                    testId="task-form-block-start-time"
+                    variant="field"
+                    dialogTitle="Set Start Time"
+                    accentTone="indigo"
                     value={eventStartTime}
-                    onChange={e => {
-                      const val = e.target.value;
+                    onChange={val => {
                       setEventStartTime(val);
                       const primary = selectedDates[0] || todayDefaultStr;
                       setDateTimesMap(prev => ({ ...prev, [primary]: val }));
                     }}
-                    className="w-full px-3 py-2 rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-xs font-mono font-bold text-zinc-900 dark:text-zinc-100 outline-none tabular-nums"
                   />
                 </div>
                 <div>
                   <label className="block text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-1">
                     End Time
                   </label>
-                  <input
-                    type="time"
+                  <TimePickerField
+                    testId="task-form-block-end-time"
+                    variant="field"
+                    dialogTitle="Set End Time"
+                    accentTone="indigo"
+                    allowClear
+                    placeholder="Set time"
                     value={eventEndTime}
-                    onChange={e => setEventEndTime(e.target.value)}
-                    className="w-full px-3 py-2 rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-xs font-mono font-bold text-zinc-900 dark:text-zinc-100 outline-none tabular-nums"
+                    onChange={val => setEventEndTime(val)}
                   />
                 </div>
               </div>

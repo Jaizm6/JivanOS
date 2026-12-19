@@ -109,7 +109,7 @@ export function useModalScrollLock(isOpen: boolean) {
  *   so that every single form and contextual menu opens at the EXACT same screen coordinates without vertical jumping.
  */
 export const UNIFIED_MODAL_POSITION_CLASS =
-  'fixed inset-0 z-[200] h-[100dvh] w-full flex items-end sm:items-start sm:pt-[4dvh] justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] overflow-hidden select-none touch-none overscroll-none';
+  'fixed inset-0 z-[200] h-[100dvh] w-full flex items-end sm:items-start sm:pt-[4dvh] justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] overflow-hidden touch-none overscroll-none';
 
 export const UNIFIED_CARD_SHELL_CLASS =
   'relative z-10 w-full sm:max-w-lg max-h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] sm:max-h-[90dvh] min-h-0 bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto';

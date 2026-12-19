@@ -225,6 +225,7 @@ export const BottomNav: React.FC = React.memo(() => {
           <div className="shrink-0 pl-1.5 sm:pl-2.5 border-l border-slate-200/80 dark:border-zinc-800/80 pr-1">
             <button
               id="tab-mobile-add"
+              data-testid="fab-add"
               type="button"
               onClick={() => {
                 haptics.tap();
@@ -232,6 +233,7 @@ export const BottomNav: React.FC = React.memo(() => {
                 setIsMenuOpen(prev => !prev);
               }}
               aria-expanded={isMenuOpen}
+              aria-label="Quick Create"
               className={`relative flex items-center justify-center w-10 h-10 rounded-[14px] bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-all duration-150 active:scale-92 active:rounded-full cursor-pointer ${
                 isMenuOpen ? 'opacity-0 pointer-events-none scale-90' : 'opacity-100'
               }`}

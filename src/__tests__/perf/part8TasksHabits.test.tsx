@@ -330,17 +330,17 @@ describe('Part 8 — Tasks and Habits', () => {
       expect(hero?.textContent).toContain('Today');
       expect(hero?.textContent).toContain('1');
 
-      const chips = Array.from(container.querySelectorAll('[data-ui-primitive="stitch-chip"]'));
-      const chipText = (label: string) =>
-        chips.find(c => c.textContent?.includes(label))?.textContent || '';
+      const chips = Array.from(container.querySelectorAll('[data-ui-primitive="filter-chip"]'));
+      const chipLabel = (label: string) =>
+        chips.find(c => (c.getAttribute('aria-label') || '').startsWith(label))?.getAttribute('aria-label') || '';
 
       // Exact legacy counts: Today=1, Overdue=1, Upcoming=1, All=3 active, Done=1, Archived=1
-      expect(chipText('Today')).toContain('1');
-      expect(chipText('Overdue')).toContain('1');
-      expect(chipText('Upcoming')).toContain('1');
-      expect(chipText('All')).toContain('3');
-      expect(chipText('Done')).toContain('1');
-      expect(chipText('Archived')).toContain('1');
+      expect(chipLabel('Today')).toBe('Today (1)');
+      expect(chipLabel('Overdue')).toBe('Overdue (1)');
+      expect(chipLabel('Upcoming')).toBe('Upcoming (1)');
+      expect(chipLabel('All')).toBe('All (3)');
+      expect(chipLabel('Done')).toBe('Done (1)');
+      expect(chipLabel('Archived')).toBe('Archived (1)');
 
       // Task rows have SoftCard mode attribute, PriorityChip, overdue chip, and checklist progress bar
       const todayRow = container.querySelector('[data-task-id="t_today_high"]')!;
@@ -351,13 +351,16 @@ describe('Part 8 — Tasks and Habits', () => {
       const overdueRow = container.querySelector('[data-task-id="t_overdue"]')!;
       expect(overdueRow.querySelector('[data-task-overdue-chip="true"]')?.textContent).toContain('Overdue');
 
-      // Empty state with one primary action
+      // Empty state shows hint text only; toolbar keeps the single icon-only Add button
       mockState = buildBaseState([], []);
       act(() => {
         root.render(<TaskManager key={`tasks-empty-${mode}`} />);
       });
       expect(container.textContent).toContain('Nothing scheduled here');
-      expect(container.textContent).toContain('Add Task');
+      expect(container.textContent).toContain('No tasks yet — tap + to add a task');
+      const taskAddBtn = container.querySelector('[data-testid="add-entry"][aria-label="Add task"]');
+      expect(taskAddBtn).toBeTruthy();
+      expect(taskAddBtn?.textContent?.trim()).toBe('');
     });
 
     it(`renders Habits seeded and empty states cleanly in ${mode} mode with Normal/Quit labels & real stats`, () => {
@@ -404,13 +407,16 @@ describe('Part 8 — Tasks and Habits', () => {
       expect(heroAfter?.textContent).toContain('1/2');
       expect(container.querySelector('[data-habit-stat="completion-rate"]')?.textContent).toContain('5% 30d');
 
-      // Empty state with one action
+      // Empty state shows hint text only; toolbar keeps the single icon-only Add button
       mockState = buildBaseState([], []);
       act(() => {
         root.render(<HabitTracker key={`habits-empty-${mode}`} />);
       });
       expect(container.textContent).toContain('No habits yet');
-      expect(container.textContent).toContain('Create Habit');
+      expect(container.textContent).toContain('tap + to add a habit');
+      const habitAddBtn = container.querySelector('[data-testid="add-entry"][aria-label="Add habit"]');
+      expect(habitAddBtn).toBeTruthy();
+      expect(habitAddBtn?.textContent?.trim()).toBe('');
     });
   }
 
