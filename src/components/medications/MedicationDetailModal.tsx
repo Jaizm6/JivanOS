@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import {
-  Pill,
   X,
   Edit2,
   Trash2,
@@ -11,6 +10,9 @@ import {
   RefreshCw,
   Archive,
   ArchiveRestore,
+  SkipForward,
+  AlertTriangle,
+  Flame,
 } from 'lucide-react';
 import { Medication, DoseLog } from '../../types';
 import { useApp } from '../../context/AppContext';
@@ -33,6 +35,14 @@ import {
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 import { formatLocalDate } from '../../utils/date';
 import { checkDoseSpacingWarning, formatMinutesCompact } from '../../utils/medicationSchedule';
+import {
+  computeMedAdherenceFromDoseLogs,
+  getCurrentHm,
+  getDoseStatusForToday,
+} from '../../utils/medicationStats';
+import { DashedDivider, SoftCard } from '../../ui';
+import { useUiMode } from '../../ui/uiMode';
+import { haptics } from '../../utils/haptics';
 
 interface MedicationDetailModalProps {
   medication: Medication;
@@ -52,8 +62,10 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
   onRefill,
 }) => {
   const { medications, updateMedication, logDose, unlogDose, pushNotification } = useApp();
+  const { isMinimal } = useUiMode();
   const medication = medications.find(m => m.id === initialMedication.id) || initialMedication;
   const todayStr = formatLocalDate(new Date());
+  const nowHm = getCurrentHm();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [pendingSpacingConfirm, setPendingSpacingConfirm] = useState<{
@@ -65,6 +77,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
   const attemptTakeDose = (scheduledTime: string) => {
     const check = checkDoseSpacingWarning(medication, doseLogs);
     if (check.tooClose && check.elapsedMinutes !== null) {
+      haptics.warning();
       setPendingSpacingConfirm({
         scheduledTime,
         elapsedMinutes: check.elapsedMinutes,
@@ -73,6 +86,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
       return;
     }
     setPendingSpacingConfirm(null);
+    haptics.success();
     logDose(medication.id, scheduledTime, 'taken');
   };
 
@@ -90,7 +104,19 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  const medLogs = doseLogs.filter(d => d.medicationId === medication.id);
+  const medLogs = useMemo(
+    () => doseLogs.filter(d => d.medicationId === medication.id),
+    [doseLogs, medication.id]
+  );
+  const todayMedLogs = useMemo(
+    () => medLogs.filter(d => d.loggedAt.startsWith(todayStr)),
+    [medLogs, todayStr]
+  );
+  const adherence = useMemo(
+    () => computeMedAdherenceFromDoseLogs(medication.id, doseLogs, todayStr, 14),
+    [medication.id, doseLogs, todayStr]
+  );
+
   const stockPct =
     medication.totalPills > 0
       ? Math.min(100, Math.round((medication.remainingPills / medication.totalPills) * 100))
@@ -114,7 +140,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
         onClick={onClose}
       />
 
-      {/* Separate Composited Material 3 Expressive Sheet */}
+      {/* Separate Composited Sheet */}
       <motion.div
         data-unified-modal="true"
         initial={{ opacity: 0, y: 14, scale: 0.985 }}
@@ -129,7 +155,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
           <div className="w-10 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
         </div>
 
-        {/* Clean Header: Icon + Title + Calendar + Close (Edit & Delete anchored in Footer like Tasks) */}
+        {/* Header */}
         <div className="flex items-center justify-between gap-2.5 px-4 py-3 bg-white/95 dark:bg-[#141418]/95 border-b border-zinc-200/60 dark:border-zinc-800/70 shrink-0">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <PetalShapeBadge
@@ -174,8 +200,9 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-full flex items-center justify-center bg-[#f1f4fa] dark:bg-zinc-800/80 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center bg-[#f1f4fa] dark:bg-zinc-800/80 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
               title="Close (Esc)"
+              aria-label="Close"
             >
               <X size={16} />
             </button>
@@ -184,6 +211,76 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
 
         {/* Scrollable Content */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-3 custom-scrollbar">
+          {/* Dose History Summary (strictly from doseLogs) */}
+          <SoftCard
+            tone={isMinimal ? 'default' : 'lavender'}
+            className={`p-3.5 space-y-2.5 ${!isMinimal ? 'border-dashed' : ''}`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[11px] font-bold text-[var(--jivan-muted)] block">
+                  Dose History (14 days)
+                </span>
+                <div className="flex items-baseline gap-2.5 mt-0.5 tabular-nums">
+                  <span className="text-2xl font-extrabold text-[var(--jivan-ink)] leading-none">
+                    {adherence.loggedTotal > 0 ? `${adherence.adherencePct}%` : '—'}
+                  </span>
+                  <span className="text-[11px] font-semibold text-[var(--jivan-muted)]">
+                    adherence
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-xs font-bold tabular-nums">
+                <Flame className="w-3.5 h-3.5 text-amber-500" />
+                <span>{adherence.streak}d streak</span>
+              </div>
+            </div>
+
+            {/* 14-day taken / skipped / missed dot strip */}
+            <div className="grid grid-cols-[repeat(14,minmax(0,1fr))] gap-1" role="list" aria-label="14-day dose history">
+              {adherence.strip.map(day => {
+                const dotColor =
+                  day.status === 'taken'
+                    ? 'bg-emerald-500 border-emerald-600/40'
+                    : day.status === 'skipped'
+                    ? 'bg-amber-400 border-amber-500/50'
+                    : day.status === 'missed'
+                    ? 'bg-rose-500 border-rose-600/50'
+                    : 'bg-[var(--jivan-surface-2)] border-[var(--jivan-border)]';
+                return (
+                  <div
+                    key={day.dateStr}
+                    role="listitem"
+                    title={`${day.dateStr}: ${day.status} (${day.takenCount} taken, ${day.skippedCount} skipped, ${day.missedCount} missed)`}
+                    className="flex flex-col items-center gap-1"
+                  >
+                    <span className={`w-3.5 h-3.5 rounded-full border ${dotColor}`} />
+                    <span className="text-[9px] font-semibold text-[var(--jivan-muted)]">
+                      {day.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <DashedDivider />
+
+            <div className="flex items-center justify-between gap-2 text-[10.5px] font-semibold text-[var(--jivan-muted)] tabular-nums">
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                Taken ({adherence.takenTotal})
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-amber-400" />
+                Skipped ({adherence.skippedTotal})
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-rose-500" />
+                Missed ({adherence.missedTotal})
+              </span>
+            </div>
+          </SoftCard>
+
           {/* Inventory Stock Card */}
           <div className="bg-white dark:bg-[#18181e] ring-1 ring-black/[0.045] dark:ring-white/[0.07] rounded-[22px] p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2 text-xs">
@@ -220,15 +317,13 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
             </div>
           )}
 
-          {/* Scheduled Doses (Petal Grouped Containment) */}
+          {/* Scheduled Doses */}
           <div className="space-y-1.5">
             <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 px-1 block">
               Scheduled Doses ({medication.schedules.length})
             </span>
             {medication.schedules.length === 0 ? (() => {
-              const prnCountToday = medLogs.filter(
-                d => d.loggedAt.startsWith(todayStr) && d.status === 'taken'
-              ).length;
+              const prnCountToday = todayMedLogs.filter(d => d.status === 'taken').length;
               return (
                 <div className="bg-white dark:bg-[#18181e] ring-1 ring-black/[0.045] dark:ring-white/[0.07] rounded-[20px] px-3.5 py-2.5 text-xs text-zinc-500 dark:text-zinc-400 flex items-center justify-between gap-2">
                   <span>Take as needed (PRN)</span>
@@ -240,7 +335,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
                         : attemptTakeDose('PRN')
                     }
                     title={prnCountToday > 0 ? 'Tap to untick last dose' : 'Log dose taken'}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
+                    className={`inline-flex items-center gap-1 px-3 min-h-[40px] rounded-full text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
                       prnCountToday > 0
                         ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400'
                         : 'bg-indigo-600 hover:bg-indigo-500 text-white'
@@ -255,40 +350,82 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
               <div className="space-y-[3px]">
                 {medication.schedules.map((sched, idx) => {
                   const radiusCls = getPetalGroupRadiusClass(idx, medication.schedules.length);
-                  const isTakenToday = medLogs.some(
-                    d =>
-                      d.scheduledTime === sched.time &&
-                      d.loggedAt.startsWith(todayStr) &&
-                      d.status === 'taken'
-                  );
+                  const status = getDoseStatusForToday(sched.time, todayMedLogs, nowHm);
+                  const isTakenToday = status === 'taken';
+                  const isSkippedToday = status === 'skipped';
+                  const isMissedToday = status === 'missed';
+
                   return (
                     <div
                       key={`${sched.time}-${idx}`}
-                      className={`${radiusCls} flex items-center justify-between px-3.5 py-2.5 bg-white dark:bg-[#18181e] ring-1 ring-black/[0.04] dark:ring-white/[0.06] text-xs`}
+                      className={`${radiusCls} flex items-center justify-between px-3.5 py-2.5 bg-white dark:bg-[#18181e] ring-1 ring-black/[0.04] dark:ring-white/[0.06] text-xs gap-2`}
                     >
-                      <span className="font-mono font-bold text-zinc-800 dark:text-zinc-200 flex items-center gap-2 tabular-nums">
-                        <Clock className={`w-3.5 h-3.5 shrink-0 ${isTakenToday ? 'text-emerald-500' : 'text-indigo-500'}`} />
-                        <span>
-                          {sched.time} ({sched.label})
+                      <div className="min-w-0">
+                        <span className="font-mono font-bold text-zinc-800 dark:text-zinc-200 flex items-center gap-2 tabular-nums">
+                          <Clock
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              isTakenToday
+                                ? 'text-emerald-500'
+                                : isSkippedToday
+                                ? 'text-amber-500'
+                                : isMissedToday
+                                ? 'text-rose-500'
+                                : 'text-indigo-500'
+                            }`}
+                          />
+                          <span>
+                            {sched.time} ({sched.label})
+                          </span>
                         </span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          isTakenToday
-                            ? unlogDose(medication.id, sched.time, todayStr)
-                            : attemptTakeDose(sched.time)
-                        }
-                        title={isTakenToday ? 'Tap to untick dose' : 'Log dose taken'}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
-                          isTakenToday
-                            ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400'
-                            : 'bg-indigo-600 hover:bg-indigo-500 text-white'
-                        }`}
-                      >
-                        <Check className="w-3 h-3 stroke-[2.75]" />
-                        <span>{isTakenToday ? 'Taken' : 'Take'}</span>
-                      </button>
+                        {isMissedToday && (
+                          <span className="text-[10.5px] font-semibold text-rose-600 dark:text-rose-400 block mt-0.5 pl-5.5">
+                            Missed dose — overdue since {sched.time}
+                          </span>
+                        )}
+                      </div>
+
+                      {isTakenToday ? (
+                        <button
+                          type="button"
+                          onClick={() => unlogDose(medication.id, sched.time, todayStr)}
+                          title="Tap to untick dose"
+                          className="inline-flex items-center gap-1 px-3 min-h-[40px] rounded-full text-[11px] font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 transition-colors cursor-pointer shrink-0"
+                        >
+                          <Check className="w-3 h-3 stroke-[2.75]" />
+                          <span>Taken</span>
+                        </button>
+                      ) : isSkippedToday ? (
+                        <button
+                          type="button"
+                          onClick={() => unlogDose(medication.id, sched.time, todayStr)}
+                          title="Skipped today — tap to undo"
+                          className="inline-flex items-center gap-1 px-3 min-h-[40px] rounded-full text-[11px] font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 transition-colors cursor-pointer shrink-0"
+                        >
+                          <SkipForward className="w-3 h-3" />
+                          <span>Skipped</span>
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              haptics.warning();
+                              logDose(medication.id, sched.time, 'skipped');
+                            }}
+                            className="inline-flex items-center px-2.5 min-h-[40px] rounded-full text-[11px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors cursor-pointer"
+                          >
+                            Skip
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => attemptTakeDose(sched.time)}
+                            className="inline-flex items-center gap-1 px-3 min-h-[40px] rounded-full text-[11px] font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors cursor-pointer"
+                          >
+                            <Check className="w-3 h-3 stroke-[2.75]" />
+                            <span>Take</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -297,13 +434,17 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
 
             {pendingSpacingConfirm && (
               <div className="p-3 rounded-[16px] bg-amber-50 dark:bg-amber-950/50 border border-amber-300/80 dark:border-amber-700/60 space-y-2 mt-2">
-                <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
-                  Last dose was taken {formatMinutesCompact(pendingSpacingConfirm.elapsedMinutes)} ago (minimum spacing {formatMinutesCompact(pendingSpacingConfirm.requiredGapMinutes)}). Log this dose anyway?
+                <p className="text-xs font-semibold text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <span>
+                    Last dose was taken {formatMinutesCompact(pendingSpacingConfirm.elapsedMinutes)} ago (minimum spacing {formatMinutesCompact(pendingSpacingConfirm.requiredGapMinutes)}). Log this dose anyway?
+                  </span>
                 </p>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
+                      haptics.success();
                       logDose(medication.id, pendingSpacingConfirm.scheduledTime, 'taken');
                       setPendingSpacingConfirm(null);
                     }}
@@ -323,7 +464,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
             )}
           </div>
 
-          {/* Adherence History & Logs */}
+          {/* Adherence History & Logs List */}
           <div className="space-y-1.5">
             <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 px-1 block tabular-nums">
               Adherence History &amp; Logs ({medLogs.length})
@@ -332,26 +473,50 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
               <div className="space-y-[3px] max-h-48 overflow-y-auto custom-scrollbar pr-0.5">
                 {medLogs.map((log, idx) => {
                   const radiusCls = getPetalGroupRadiusClass(idx, medLogs.length);
+                  const isTaken = log.status === 'taken';
+                  const isSkipped = log.status === 'skipped';
                   return (
                     <div
                       key={log.id}
                       className={`${radiusCls} flex items-center justify-between px-3.5 py-2.5 bg-white dark:bg-[#18181e] ring-1 ring-black/[0.04] dark:ring-white/[0.06] text-xs`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-6 h-6 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                          <Check className="w-3.5 h-3.5 stroke-[2.75]" />
+                        <div
+                          className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                            isTaken
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                              : isSkipped
+                              ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                              : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {isTaken ? (
+                            <Check className="w-3.5 h-3.5 stroke-[2.75]" />
+                          ) : isSkipped ? (
+                            <SkipForward className="w-3 h-3" />
+                          ) : (
+                            <AlertTriangle className="w-3 h-3" />
+                          )}
                         </div>
                         <div className="min-w-0">
                           <span className="font-bold text-zinc-800 dark:text-white block truncate tabular-nums">
-                            Dose Taken ({log.scheduledTime})
+                            {isTaken ? 'Dose Taken' : isSkipped ? 'Dose Skipped' : 'Dose Missed'} ({log.scheduledTime})
                           </span>
                           <span className="text-[10.5px] text-zinc-400 block truncate tabular-nums">
                             {new Date(log.loggedAt).toLocaleString()}
                           </span>
                         </div>
                       </div>
-                      <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                        Taken
+                      <span
+                        className={`text-[11px] font-bold capitalize shrink-0 ${
+                          isTaken
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : isSkipped
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {log.status}
                       </span>
                     </div>
                   );
@@ -365,7 +530,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
           </div>
         </div>
 
-        {/* Bottom Sticky Footer (Delete on left, Archive + Edit + Refill on right) */}
+        {/* Bottom Sticky Footer */}
         <div className="shrink-0 bg-white/95 dark:bg-[#141418]/95 border-t border-zinc-200/60 dark:border-zinc-800/70 px-4 py-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-1.5 z-10">
           <div>
             {confirmDelete ? (

@@ -14,6 +14,8 @@ import {
   Trash2,
   Check,
   Sparkles,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   Medication,
@@ -25,19 +27,17 @@ import {
 import { useAppSelector, useAppActions } from '../../context/AppContext';
 import {
   UnifiedFormModal,
-  UnifiedSubModal,
-  FormHeroTitleCard,
-  FormSectionGroup,
-  FormDisclosureRow,
-  FormStylePopoverContent,
   NotificationStyleSelector,
 } from '../common/FormPrimitives';
-import { getPetalGroupRadiusClass } from '../common/PetalExpressive';
 import {
   computeDefaultMinDoseGapMinutes,
   formatMinutesCompact,
 } from '../../utils/medicationSchedule';
+import { buildMedicationPayload } from '../../utils/medicationStats';
 import { formatLocalDate } from '../../utils/date';
+import { SoftCard, StitchChip, DashedDivider } from '../../ui';
+import { useUiMode } from '../../ui/uiMode';
+import { haptics } from '../../utils/haptics';
 
 const getTodayStr = () => formatLocalDate(new Date());
 
@@ -53,6 +53,47 @@ const MED_PRESETS: {
   { name: 'Multivitamin', dosage: '1 tablet', instructions: 'After food', iconType: 'pill', color: '#10b981' },
   { name: 'Magnesium', dosage: '400 mg', instructions: 'Before sleep', iconType: 'pill', color: '#8b5cf6' },
 ];
+
+const MED_COLORS = [
+  '#3b82f6',
+  '#6366f1',
+  '#8b5cf6',
+  '#ec4899',
+  '#f59e0b',
+  '#10b981',
+  '#0ea5e9',
+  '#ef4444',
+];
+
+const ICON_OPTIONS: { id: Medication['iconType']; label: string }[] = [
+  { id: 'pill', label: 'Tablet' },
+  { id: 'capsule', label: 'Capsule' },
+  { id: 'drop', label: 'Drops' },
+  { id: 'injection', label: 'Injection' },
+  { id: 'inhaler', label: 'Inhaler' },
+];
+
+const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+const FREQ_OPTIONS: { id: MedicationFrequency; label: string }[] = [
+  { id: 'daily', label: 'Once Daily' },
+  { id: 'twice_daily', label: 'Twice Daily' },
+  { id: 'thrice_daily', label: '3x Daily' },
+  { id: 'alternate_days', label: 'Every 2 Days' },
+  { id: 'every_3_days', label: 'Every 3 Days' },
+  { id: 'weekly_days', label: 'Specific Days' },
+  { id: 'weekly', label: 'Once Weekly' },
+  { id: 'as_needed', label: 'As Needed (PRN)' },
+];
+
+const WIZARD_STEPS = [
+  { id: 0, label: 'Name' },
+  { id: 1, label: 'Schedule' },
+  { id: 2, label: 'Times' },
+  { id: 3, label: 'Reminders' },
+  { id: 4, label: 'Stock' },
+  { id: 5, label: 'Review' },
+] as const;
 
 export const MedIconRenderer: React.FC<{
   icon: Medication['iconType'];
@@ -97,10 +138,11 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = React.mem
   onClose,
   editingMed = null,
 }) => {
-  const theme = useAppSelector(s => s.theme);
+  useAppSelector(s => s.theme);
+  const { isMinimal } = useUiMode();
   const { addMedication, updateMedication, deleteMedication, soundEngine } = useAppActions();
-  const isDarkMode = theme === 'dark';
 
+  const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [dosage, setDosage] = useState('1 tablet');
   const [instructions, setInstructions] = useState('After food');
@@ -123,14 +165,11 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = React.mem
   const [repeatUntilTaken, setRepeatUntilTaken] = useState<boolean>(false);
   const [repeatIntervalMinutes, setRepeatIntervalMinutes] = useState<5 | 10 | 15>(10);
   const [minDoseGapInput, setMinDoseGapInput] = useState<string>('');
-
-  const [activePopup, setActivePopup] = useState<
-    null | 'styling' | 'dosage' | 'frequency' | 'schedule' | 'inventory'
-  >(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
+    setStep(0);
     if (editingMed) {
       setName(editingMed.name);
       setDosage(editingMed.dosage || '1 tablet');
@@ -184,7 +223,6 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = React.mem
       setRepeatIntervalMinutes(10);
       setMinDoseGapInput('');
     }
-    setActivePopup(null);
     setConfirmDelete(false);
   }, [isOpen, editingMed]);
 
@@ -218,36 +256,36 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = React.mem
   };
 
   const handleSave = () => {
-    if (!name.trim()) return;
-    const normalizedSchedules = schedules.map(s => ({
-      ...s,
-      reminderType,
-      notificationStyle,
-    }));
+    if (!name.trim()) {
+      setStep(0);
+      return;
+    }
+    const payload = buildMedicationPayload(
+      {
+        name,
+        dosage,
+        instructions,
+        frequency,
+        customDays,
+        schedules,
+        color,
+        iconType,
+        totalPills,
+        remainingPills,
+        refillThreshold,
+        startDate,
+        endDate,
+        reminderType,
+        notificationStyle,
+        repeatUntilTaken,
+        repeatIntervalMinutes,
+        minDoseGapInput,
+        todayStr: getTodayStr(),
+      },
+      editingMed
+    );
 
-    const parsedGap = minDoseGapInput.trim() === '' ? undefined : Math.max(0, Math.round(Number(minDoseGapInput)));
-    const payload = {
-      name: name.trim(),
-      dosage: dosage.trim() || '1 dose',
-      instructions: instructions.trim() || 'As directed',
-      frequency,
-      customDays: frequency === 'weekly_days' ? customDays : undefined,
-      schedules: normalizedSchedules,
-      color,
-      iconType,
-      totalPills: Math.max(1, totalPills),
-      remainingPills: Math.max(0, remainingPills),
-      refillThreshold: Math.max(0, refillThreshold),
-      startDate: startDate || getTodayStr(),
-      endDate: endDate || undefined,
-      active: editingMed ? editingMed.active : true,
-      reminderType,
-      notificationStyle,
-      repeatUntilTaken,
-      repeatIntervalMinutes: repeatUntilTaken ? repeatIntervalMinutes : undefined,
-      minDoseGapMinutes: parsedGap !== undefined && Number.isFinite(parsedGap) ? parsedGap : undefined,
-    };
-
+    haptics.success();
     if (editingMed) {
       updateMedication({
         ...editingMed,
@@ -309,59 +347,69 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = React.mem
     custom_dates: 'Custom Dates',
   };
 
+  const defaultGapMinutes = computeDefaultMinDoseGapMinutes({
+    frequency,
+    schedules,
+  });
+
+  const canAdvance = step !== 0 || name.trim().length > 0;
+  const isLastStep = step === WIZARD_STEPS.length - 1;
+
   return (
-    <>
-      <UnifiedFormModal
-        isOpen={isOpen}
-        onClose={onClose}
-        title={editingMed ? 'Edit Medication' : 'New Medication'}
-        headerShape="cookie9"
-        headerIcon={<MedIconRenderer icon={iconType} className="w-4 h-4" />}
-        accentColor={color}
-        footer={
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              {editingMed ? (
-                confirmDelete ? (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        deleteMedication(editingMed.id);
-                        onClose();
-                      }}
-                      className="min-h-[48px] px-3.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors inline-flex items-center justify-center"
-                    >
-                      Confirm Delete
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(false)}
-                      className="min-h-[48px] px-3 rounded-full bg-[#eff2f9] dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-xs font-semibold cursor-pointer inline-flex items-center justify-center"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
+    <UnifiedFormModal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={editingMed ? 'Edit Medication' : 'New Medication'}
+      headerShape="cookie9"
+      headerIcon={<MedIconRenderer icon={iconType} className="w-4 h-4" />}
+      accentColor={color}
+      footer={
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            {editingMed && step === 0 ? (
+              confirmDelete ? (
+                <>
                   <button
                     type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    className="min-h-[48px] px-3.5 rounded-full font-bold text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
-                    title="Delete Medication"
+                    onClick={() => {
+                      deleteMedication(editingMed.id);
+                      onClose();
+                    }}
+                    className="min-h-[48px] px-3.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors inline-flex items-center justify-center"
                   >
-                    <Trash2 size={13.5} />
-                    <span>Delete</span>
+                    Confirm Delete
                   </button>
-                )
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="min-h-[48px] px-3 rounded-full bg-[#eff2f9] dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-xs font-semibold cursor-pointer inline-flex items-center justify-center"
+                  >
+                    Cancel
+                  </button>
+                </>
               ) : (
-                <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 truncate tabular-nums">
-                  {dosage} · {freqLabelMap[frequency] || frequency} ·{' '}
-                  {endDate ? `Until ${endDate}` : `${remainingPills} left`}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2 ml-auto shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  className="min-h-[48px] px-3.5 rounded-full font-bold text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
+                >
+                  <Trash2 size={13.5} />
+                  <span>Delete</span>
+                </button>
+              )
+            ) : step > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.select();
+                  setStep(s => Math.max(0, s - 1));
+                }}
+                className="min-h-[48px] px-4 rounded-full text-xs font-bold text-zinc-700 dark:text-zinc-200 bg-[#eff2f9] dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer inline-flex items-center justify-center gap-1"
+              >
+                <ChevronLeft size={14} />
+                <span>Back</span>
+              </button>
+            ) : (
               <button
                 type="button"
                 onClick={onClose}
@@ -369,6 +417,22 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = React.mem
               >
                 Cancel
               </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 ml-auto shrink-0">
+            {editingMed && !isLastStep && (
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={!name.trim()}
+                className="min-h-[48px] px-4 rounded-full text-xs font-bold bg-emerald-600/12 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600/20 disabled:opacity-40 cursor-pointer inline-flex items-center justify-center"
+              >
+                Save
+              </button>
+            )}
+
+            {isLastStep ? (
               <button
                 type="button"
                 onClick={handleSave}
@@ -376,747 +440,570 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = React.mem
                 className="min-h-[48px] px-5 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:opacity-40 text-white text-xs font-bold shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-1.5"
               >
                 <Check size={14} className="stroke-[2.5]" />
-                <span>Save</span>
+                <span>{editingMed ? 'Save Changes' : 'Save Medication'}</span>
               </button>
-            </div>
-          </div>
-        }
-      >
-        {/* Hero Title Card + Quick Dosage Slot */}
-        <FormHeroTitleCard
-          value={name}
-          onChange={setName}
-          placeholder="Medication or supplement name..."
-          accentColor={color}
-          icon={<MedIconRenderer icon={iconType} className="w-4 h-4" />}
-          iconShape="cookie9"
-          onIconClick={() => setActivePopup('dosage')}
-          iconTooltip="Change Form & Dosage"
-          onOpenStyle={() => setActivePopup('styling')}
-          isDarkMode={isDarkMode}
-          onEnterSubmit={handleSave}
-          bottomSlot={
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <input
-                type="text"
-                value={dosage}
-                onChange={e => setDosage(e.target.value)}
-                placeholder="e.g. 500 mg"
-                className="w-28 px-2.5 py-1.5 rounded-full bg-[#f3f5fa] dark:bg-[#111116] text-xs font-bold text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/35 tabular-nums"
-              />
+            ) : (
               <button
                 type="button"
-                data-no-press-scale="true"
-                onClick={() => setActivePopup('dosage')}
-                className="px-3 py-1.5 rounded-full bg-[#f3f5fa] dark:bg-[#111116] hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 capitalize truncate cursor-pointer transition-colors"
-              >
-                {iconType} · {instructions}
-              </button>
-            </div>
-          }
-        />
-
-        {/* Quick Preset Chips when Adding New */}
-        {!editingMed && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-            {MED_PRESETS.map(p => (
-              <button
-                key={p.name}
-                type="button"
-                data-no-press-scale="true"
                 onClick={() => {
-                  setName(p.name);
-                  setDosage(p.dosage);
-                  setInstructions(p.instructions);
-                  setIconType(p.iconType);
-                  setColor(p.color);
+                  if (!canAdvance) return;
+                  haptics.select();
+                  setStep(s => Math.min(WIZARD_STEPS.length - 1, s + 1));
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold bg-white dark:bg-[#18181e] ring-1 ring-black/[0.045] dark:ring-white/[0.07] text-zinc-700 dark:text-zinc-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                disabled={!canAdvance}
+                className="min-h-[48px] px-5 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:opacity-40 text-white text-xs font-bold shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-1"
               >
-                <span style={{ color: p.color }}>
-                  <MedIconRenderer icon={p.iconType} className="w-3 h-3" />
-                </span>
-                <span>{p.name}</span>
+                <span>Next</span>
+                <ChevronRight size={14} />
               </button>
-            ))}
-          </div>
-        )}
-
-        {/* Progressive-Disclosure Settings Rows */}
-        <FormSectionGroup>
-          {/* 1. Form, Dosage & Instructions */}
-          <FormDisclosureRow
-            icon={<MedIconRenderer icon={iconType} className="w-3.5 h-3.5" />}
-            iconBgClass="bg-blue-500/10 text-blue-600 dark:text-blue-400"
-            iconShape="cookie9"
-            label="Form & Instructions"
-            value={
-              <span className="capitalize">
-                {iconType === 'pill' ? 'Tablet (Pill)' : iconType} · {dosage} ({instructions})
-              </span>
-            }
-            onClick={() => setActivePopup('dosage')}
-          />
-
-          {/* 2. Frequency & Course Dates */}
-          <FormDisclosureRow
-            icon={<Calendar size={14} />}
-            iconBgClass="bg-violet-500/10 text-violet-600 dark:text-violet-400"
-            iconShape="clover"
-            label="Frequency & Course"
-            value={`${freqLabelMap[frequency] || frequency}${
-              endDate ? ` · Course until ${endDate}` : ' · Ongoing'
-            }`}
-            onClick={() => setActivePopup('frequency')}
-          />
-
-          {/* 3. Dose Times & Reminder Alerts */}
-          <FormDisclosureRow
-            icon={<Bell size={14} />}
-            iconBgClass="bg-amber-500/10 text-amber-600 dark:text-amber-400"
-            iconShape="scallop"
-            label="Dose Times & Alerts"
-            value={
-              frequency === 'as_needed'
-                ? 'As needed'
-                : `${schedules.map(s => s.time).join(', ') || 'None'} · ${
-                    reminderType === 'alarm'
-                      ? 'Alarm'
-                      : reminderType === 'notification'
-                      ? 'Chime'
-                      : 'Silent'
-                  }${
-                    reminderType !== 'none'
-                      ? ` · ${
-                          notificationStyle === 'normal_panel'
-                            ? 'Phone Panel'
-                            : notificationStyle === 'popup_card'
-                              ? 'Pop-Up Card'
-                              : notificationStyle === 'notification_alert'
-                                ? 'Alert Banner'
-                                : 'Camera i-Land'
-                        }`
-                      : ''
-                  }`
-            }
-            onClick={() => setActivePopup('schedule')}
-          />
-
-          {/* 4. Pill Inventory & Refill Threshold (Hidden when Fixed Course / End Date is active) */}
-          {!endDate && (
-            <FormDisclosureRow
-              icon={<Package size={14} />}
-              iconBgClass="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-              iconShape="arch"
-              label="Stock & Refill Tracker"
-              value={`${remainingPills}/${totalPills} left (Alert ≤ ${refillThreshold})`}
-              valueClass={
-                remainingPills <= refillThreshold
-                  ? 'text-amber-600 dark:text-amber-400 font-bold tabular-nums'
-                  : 'text-emerald-600 dark:text-emerald-400 font-bold tabular-nums'
-              }
-              onClick={() => setActivePopup('inventory')}
-            />
-          )}
-        </FormSectionGroup>
-
-        {/* Direct Per-Create Notification Type Selector (Defaulting to Normal Notification / Phone Panel) */}
-        {frequency !== 'as_needed' && reminderType !== 'none' && (
-          <div className="bg-white dark:bg-[#18181e] rounded-[22px] p-3 ring-1 ring-black/[0.045] dark:ring-white/[0.07]">
-            <NotificationStyleSelector
-              value={notificationStyle}
-              onChange={setNotificationStyle}
-              compact
-            />
-          </div>
-        )}
-      </UnifiedFormModal>
-
-      {/* SUB-MODAL 1: Color Style */}
-      <UnifiedSubModal
-        isOpen={activePopup === 'styling'}
-        onClose={() => setActivePopup(null)}
-        title="Medication Color Tag"
-        icon={<Sparkles size={14} className="text-indigo-500" />}
-        iconShape="cookie12"
-      >
-        <FormStylePopoverContent
-          accentColor={color}
-          onChangeAccentColor={setColor}
-          isDarkMode={isDarkMode}
-        />
-      </UnifiedSubModal>
-
-      {/* SUB-MODAL 2: Form, Dosage & Instructions */}
-      <UnifiedSubModal
-        isOpen={activePopup === 'dosage'}
-        onClose={() => setActivePopup(null)}
-        title="Form, Dosage & Instructions"
-        icon={<Pill size={14} className="text-blue-500" />}
-        iconShape="cookie9"
-      >
-        <div className="space-y-4 bg-white dark:bg-[#18181e] p-4 rounded-[22px] ring-1 ring-black/[0.045] dark:ring-white/[0.07]">
-          <div>
-            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-1.5 block">
-              Medication Form
-            </label>
-            <div className="grid grid-cols-5 gap-1.5">
-              {(
-                [
-                  { id: 'pill', label: 'Tablet' },
-                  { id: 'capsule', label: 'Capsule' },
-                  { id: 'drop', label: 'Drops' },
-                  { id: 'injection', label: 'Syringe' },
-                  { id: 'inhaler', label: 'Inhaler' },
-                ] as const
-              ).map(item => {
-                const isSelected = iconType === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-no-press-scale="true"
-                    onClick={() => setIconType(item.id)}
-                    className={`py-2.5 px-1 flex flex-col items-center gap-1 text-[11px] font-bold transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'rounded-full bg-indigo-600 text-white shadow-xs'
-                        : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
-                    }`}
-                  >
-                    <MedIconRenderer icon={item.id} className="w-4 h-4" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-1.5 block">
-              Dosage Strength / Quantity
-            </label>
-            <input
-              type="text"
-              value={dosage}
-              onChange={e => setDosage(e.target.value)}
-              placeholder="e.g. 500 mg, 1 tablet, 5 ml"
-              className="w-full px-3.5 py-2 rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-xs font-bold text-zinc-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/35"
-            />
-            <div className="flex flex-wrap gap-1.5 mt-2">
-              {['1 tablet', '2 tablets', '500 mg', '250 mg', '5 ml', '1 puff'].map(p => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setDosage(p)}
-                  className={`px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
-                    dosage === p
-                      ? 'rounded-full bg-indigo-600 text-white shadow-2xs'
-                      : 'rounded-full bg-[#f1f4fa] dark:bg-[#111116] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70'
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-1.5 block">
-              Intake Instructions
-            </label>
-            <div className="grid grid-cols-2 gap-1.5 mb-2">
-              {[
-                'After food',
-                'Before food',
-                'With water',
-                'Empty stomach',
-                'Before sleep',
-                'With meal',
-              ].map(inst => (
-                <button
-                  key={inst}
-                  type="button"
-                  data-no-press-scale="true"
-                  onClick={() => setInstructions(inst)}
-                  className={`py-2 px-3 text-xs font-bold transition-colors cursor-pointer ${
-                    instructions === inst
-                      ? 'rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 ring-1 ring-indigo-500/40'
-                      : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
-                  }`}
-                >
-                  {inst}
-                </button>
-              ))}
-            </div>
-            <input
-              type="text"
-              value={instructions}
-              onChange={e => setInstructions(e.target.value)}
-              placeholder="Custom instructions..."
-              className="w-full px-3.5 py-2 rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-xs text-zinc-900 dark:text-white outline-none"
-            />
+            )}
           </div>
         </div>
-      </UnifiedSubModal>
+      }
+    >
+      {/* Step-by-step progress strip */}
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1" role="tablist" aria-label="Medication setup steps">
+        {WIZARD_STEPS.map(ws => {
+          const active = step === ws.id;
+          const completed = ws.id < step;
+          return (
+            <StitchChip
+              key={ws.id}
+              active={active}
+              tone={completed && !active ? 'sage' : 'lavender'}
+              onClick={() => {
+                if (editingMed || ws.id <= step || name.trim().length > 0) {
+                  setStep(ws.id);
+                }
+              }}
+              aria-current={active ? 'step' : undefined}
+              className="px-2.5 py-1 text-[11px] shrink-0"
+            >
+              <span>{ws.id + 1}. {ws.label}</span>
+            </StitchChip>
+          );
+        })}
+      </div>
 
-      {/* SUB-MODAL 3: Frequency & Course Dates */}
-      <UnifiedSubModal
-        isOpen={activePopup === 'frequency'}
-        onClose={() => setActivePopup(null)}
-        title="Frequency & Course Duration"
-        icon={<Calendar size={14} className="text-violet-500" />}
-        iconShape="clover"
-      >
-        <div className="space-y-4 bg-white dark:bg-[#18181e] p-4 rounded-[22px] ring-1 ring-black/[0.045] dark:ring-white/[0.07]">
-          <div>
-            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-1.5 block">
-              Schedule Frequency
-            </label>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  { id: 'daily', label: 'Once Daily' },
-                  { id: 'twice_daily', label: 'Twice Daily' },
-                  { id: 'thrice_daily', label: '3x Daily' },
-                  { id: 'alternate_days', label: 'Alternate Days' },
-                  { id: 'weekly_days', label: 'Specific Days' },
-                  { id: 'as_needed', label: 'As Needed (PRN)' },
-                ] as const
-              ).map(f => (
+      {/* STEP 1: Name & Strength */}
+      {step === 0 && (
+        <div className="space-y-3">
+          <SoftCard tone={isMinimal ? 'default' : 'lavender'} className="p-3.5 space-y-3">
+            <div className="space-y-1.5">
+              <label htmlFor="med-step-name" className="text-[11px] font-bold text-[var(--jivan-muted)] block">
+                Medication name *
+              </label>
+              <input
+                id="med-step-name"
+                type="text"
+                value={name}
+                onChange={e => setName(e.target.value)}
+                placeholder="e.g. Vitamin D3, Metformin..."
+                className="w-full min-h-[48px] px-3.5 rounded-2xl bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-sm font-bold text-[var(--jivan-ink)] focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <label htmlFor="med-step-dosage" className="text-[11px] font-bold text-[var(--jivan-muted)] block">
+                  Strength / Dosage
+                </label>
+                <input
+                  id="med-step-dosage"
+                  type="text"
+                  value={dosage}
+                  onChange={e => setDosage(e.target.value)}
+                  placeholder="e.g. 500 mg"
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-xs font-bold text-[var(--jivan-ink)] focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="med-step-instructions" className="text-[11px] font-bold text-[var(--jivan-muted)] block">
+                  Instructions
+                </label>
+                <input
+                  id="med-step-instructions"
+                  type="text"
+                  value={instructions}
+                  onChange={e => setInstructions(e.target.value)}
+                  placeholder="After food"
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-xs font-bold text-[var(--jivan-ink)] focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                />
+              </div>
+            </div>
+          </SoftCard>
+
+          {!editingMed && (
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-bold text-[var(--jivan-muted)] flex items-center gap-1 px-0.5">
+                <Sparkles className="w-3 h-3 text-amber-500" />
+                Quick presets
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {MED_PRESETS.map(p => (
+                  <button
+                    key={p.name}
+                    type="button"
+                    onClick={() => {
+                      setName(p.name);
+                      setDosage(p.dosage);
+                      setInstructions(p.instructions);
+                      setIconType(p.iconType);
+                      setColor(p.color);
+                      haptics.select();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-full bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-xs font-bold text-[var(--jivan-ink)] hover:border-indigo-400 cursor-pointer"
+                  >
+                    <span style={{ color: p.color }}>
+                      <MedIconRenderer icon={p.iconType} className="w-3.5 h-3.5" />
+                    </span>
+                    <span>{p.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-bold text-[var(--jivan-muted)] block px-0.5">Form &amp; Accent</span>
+            <div className="flex flex-wrap gap-1.5">
+              {ICON_OPTIONS.map(opt => (
                 <button
-                  key={f.id}
+                  key={opt.id}
                   type="button"
-                  data-no-press-scale="true"
-                  onClick={() => handleFrequencyChange(f.id)}
-                  className={`py-2 px-3 text-xs font-bold transition-colors cursor-pointer ${
-                    frequency === f.id
-                      ? 'rounded-full bg-indigo-600 text-white shadow-xs'
-                      : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
+                  onClick={() => setIconType(opt.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-full text-xs font-bold border cursor-pointer transition-colors ${
+                    iconType === opt.id
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-[var(--jivan-surface)] text-[var(--jivan-ink)] border-[var(--jivan-border)]'
                   }`}
                 >
-                  {f.label}
+                  <MedIconRenderer icon={opt.id} className="w-3.5 h-3.5" />
+                  <span>{opt.label}</span>
                 </button>
               ))}
             </div>
+            <div className="flex items-center gap-2 pt-1">
+              {MED_COLORS.map(c => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-label={`Color ${c}`}
+                  onClick={() => setColor(c)}
+                  className={`w-7 h-7 rounded-full cursor-pointer transition-transform ${
+                    color === c ? 'scale-110 ring-2 ring-offset-2 ring-indigo-500' : ''
+                  }`}
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 2: Schedule / Frequency */}
+      {step === 1 && (
+        <div className="space-y-3">
+          <span className="text-xs font-bold text-[var(--jivan-ink)] block">
+            How often do you take {name || 'this medication'}?
+          </span>
+          <div className="grid grid-cols-2 gap-2">
+            {FREQ_OPTIONS.map(opt => {
+              const active = frequency === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    handleFrequencyChange(opt.id);
+                    haptics.select();
+                  }}
+                  className={`min-h-[48px] px-3 rounded-2xl text-xs font-bold border text-left transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-[var(--jivan-surface)] text-[var(--jivan-ink)] border-[var(--jivan-border)] hover:border-indigo-400'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
 
           {frequency === 'weekly_days' && (
-            <div>
-              <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-1.5 block">
-                Days of Week
-              </label>
-              <div className="grid grid-cols-7 gap-1">
-                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => {
-                  const active = customDays.includes(day);
-                  const isSunday = day === 'Sun';
+            <div className="space-y-1.5 pt-1">
+              <span className="text-[11px] font-bold text-[var(--jivan-muted)] block">
+                Pick days of the week
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {WEEK_DAYS.map(day => {
+                  const selected = customDays.includes(day);
                   return (
                     <button
                       key={day}
                       type="button"
-                      data-no-press-scale="true"
-                      onClick={() =>
+                      onClick={() => {
                         setCustomDays(prev =>
-                          active ? prev.filter(d => d !== day) : [...prev, day]
-                        )
-                      }
-                      className={`h-9 flex items-center justify-center text-[11px] font-mono font-extrabold transition-colors cursor-pointer ${
-                        active
-                          ? isSunday
-                            ? 'rounded-full bg-rose-500 text-white shadow-xs'
-                            : 'rounded-full bg-indigo-600 text-white shadow-xs'
-                          : isSunday
-                          ? 'rounded-[12px] bg-rose-50 dark:bg-rose-950/40 text-rose-500 dark:text-rose-400'
-                          : 'rounded-[12px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-500 dark:text-zinc-400'
+                          prev.includes(day)
+                            ? prev.length > 1
+                              ? prev.filter(d => d !== day)
+                              : prev
+                            : [...prev, day]
+                        );
+                      }}
+                      className={`min-w-[46px] min-h-[44px] px-2.5 rounded-full text-xs font-bold border cursor-pointer ${
+                        selected
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-[var(--jivan-surface)] text-[var(--jivan-ink)] border-[var(--jivan-border)]'
                       }`}
                     >
-                      {day.charAt(0)}
+                      {day}
                     </button>
                   );
                 })}
               </div>
             </div>
           )}
+        </div>
+      )}
 
-          {/* Course Mode: Ongoing vs Fixed Course / Deadline */}
-          <div className="space-y-2.5 pt-1 border-t border-zinc-200/60 dark:border-zinc-800">
-            <div className="flex items-center justify-between">
-              <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-400">
-                Course Duration Mode
-              </label>
-              <div className="inline-flex p-0.5 rounded-full bg-[#f3f5fa] dark:bg-[#111116]">
-                <button
-                  type="button"
-                  onClick={() => setEndDate('')}
-                  className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold transition cursor-pointer ${
-                    !endDate
-                      ? 'bg-indigo-600 text-white shadow-2xs'
-                      : 'text-zinc-500 dark:text-zinc-400'
-                  }`}
+      {/* STEP 3: Dose Times */}
+      {step === 2 && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-[var(--jivan-ink)]">
+              Dose Times ({schedules.length})
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setSchedules(prev => [
+                  ...prev,
+                  { time: '14:00', label: `Dose ${prev.length + 1}`, reminderType },
+                ])
+              }
+              className="inline-flex items-center gap-1 px-3 min-h-[40px] rounded-full bg-indigo-600 text-white text-xs font-bold cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Time</span>
+            </button>
+          </div>
+
+          {schedules.length === 0 ? (
+            <SoftCard tone="butter" className="p-4 text-xs text-[var(--jivan-ink)]">
+              As needed (PRN) medications don&apos;t require fixed times. Tap <strong>Add Time</strong> if you want a reminder slot.
+            </SoftCard>
+          ) : (
+            <div className="space-y-2">
+              {schedules.map((s, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center gap-2 p-2.5 rounded-2xl bg-[var(--jivan-surface)] border border-[var(--jivan-border)]"
                 >
-                  Ongoing (Refill)
-                </button>
+                  <input
+                    type="time"
+                    value={s.time}
+                    onChange={e =>
+                      setSchedules(prev =>
+                        prev.map((item, i) =>
+                          i === idx ? { ...item, time: e.target.value } : item
+                        )
+                      )
+                    }
+                    className="min-h-[44px] px-2.5 rounded-xl bg-[var(--jivan-surface-2)] font-mono text-xs font-bold text-[var(--jivan-ink)]"
+                  />
+                  <input
+                    type="text"
+                    value={s.label}
+                    onChange={e =>
+                      setSchedules(prev =>
+                        prev.map((item, i) =>
+                          i === idx ? { ...item, label: e.target.value } : item
+                        )
+                      )
+                    }
+                    placeholder="Label"
+                    className="flex-1 min-w-0 min-h-[44px] px-2.5 rounded-xl bg-[var(--jivan-surface-2)] text-xs font-semibold text-[var(--jivan-ink)]"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Remove dose time"
+                    onClick={() =>
+                      setSchedules(prev => prev.filter((_, i) => i !== idx))
+                    }
+                    className="w-10 h-10 rounded-full flex items-center justify-center text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* STEP 4: Reminder Style + Persistent Again-Reminders (Part 2) */}
+      {step === 3 && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: 'none', label: 'Silent', icon: BellOff },
+                { id: 'notification', label: 'Notification', icon: Bell },
+                { id: 'alarm', label: 'Alarm', icon: AlarmClock },
+              ] as const
+            ).map(opt => {
+              const Icon = opt.icon;
+              const active = reminderType === opt.id;
+              return (
                 <button
+                  key={opt.id}
                   type="button"
                   onClick={() => {
-                    if (!endDate) applyCourseDaysPreset(7);
+                    setReminderType(opt.id);
+                    haptics.select();
                   }}
-                  className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold transition cursor-pointer ${
-                    endDate
-                      ? 'bg-indigo-600 text-white shadow-2xs'
-                      : 'text-zinc-500 dark:text-zinc-400'
+                  className={`min-h-[56px] px-2 rounded-2xl border flex flex-col items-center justify-center gap-1 text-xs font-bold cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-[var(--jivan-surface)] text-[var(--jivan-ink)] border-[var(--jivan-border)]'
                   }`}
                 >
-                  Fixed Course / Deadline
+                  <Icon className="w-4 h-4" />
+                  <span>{opt.label}</span>
                 </button>
-              </div>
-            </div>
-
-            {endDate && (
-              <div className="flex flex-wrap gap-1.5">
-                {[3, 5, 7, 10, 14, 30].map(d => (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => applyCourseDaysPreset(d)}
-                    className="px-2.5 py-1 rounded-full bg-violet-50 dark:bg-violet-950/40 hover:bg-violet-100 dark:hover:bg-violet-900/50 text-violet-700 dark:text-violet-300 text-[10.5px] font-bold transition cursor-pointer"
-                  >
-                    {d} Days
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-1 block">
-                  Start Date
-                </label>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={e => setStartDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-xs font-bold text-zinc-900 dark:text-white outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-1 block">
-                  {endDate ? 'Course End Date' : 'End Date (Optional)'}
-                </label>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={e => setEndDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-xs font-bold text-zinc-900 dark:text-white outline-none"
-                />
-              </div>
-            </div>
-            {endDate && (
-              <p className="text-[11px] text-violet-600 dark:text-violet-400 font-medium">
-                Fixed course active: Stock &amp; Refill Tracker is hidden and replaced with a Course Deadline countdown.
-              </p>
-            )}
+              );
+            })}
           </div>
-        </div>
-      </UnifiedSubModal>
 
-      {/* SUB-MODAL 4: Dose Schedule & Alert Delivery */}
-      <UnifiedSubModal
-        isOpen={activePopup === 'schedule'}
-        onClose={() => setActivePopup(null)}
-        title="Dose Times & Alerts"
-        icon={<Bell size={14} className="text-amber-500" />}
-        iconShape="scallop"
-      >
-        <div className="space-y-4 bg-white dark:bg-[#18181e] p-4 rounded-[22px] ring-1 ring-black/[0.045] dark:ring-white/[0.07]">
-          {/* Alert Delivery Mode */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-400">
-                Reminder Alert Mode
-              </label>
-              <button
-                type="button"
-                onClick={handleTestMedAlert}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold hover:bg-indigo-100 cursor-pointer"
-              >
-                <Volume2 size={11} />
-                <span>Test Alert</span>
-              </button>
-            </div>
-            <div className="grid grid-cols-3 gap-[3px] p-1 rounded-full bg-[#f1f4fa] dark:bg-[#111116]">
-              {[
-                { id: 'none' as ReminderType, label: 'Silent', icon: <BellOff size={14} /> },
-                { id: 'notification' as ReminderType, label: 'Chime', icon: <Bell size={14} /> },
-                { id: 'alarm' as ReminderType, label: 'Alarm', icon: <AlarmClock size={14} /> },
-              ].map((m, idx) => {
-                const isSelected = reminderType === m.id;
-                const segShape = isSelected
-                  ? 'rounded-full'
-                  : idx === 0
-                  ? 'rounded-l-full rounded-r-[6px]'
-                  : idx === 2
-                  ? 'rounded-r-full rounded-l-[6px]'
-                  : 'rounded-[6px]';
-                return (
+          {reminderType !== 'none' && (
+            <div className="space-y-3">
+              <NotificationStyleSelector
+                value={notificationStyle}
+                onChange={setNotificationStyle}
+              />
+
+              {/* Persistent repeat-until-taken (Part 2) */}
+              <SoftCard tone={isMinimal ? 'default' : 'peach'} className="p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-xs font-bold text-[var(--jivan-ink)] block">
+                      Keep reminding until taken
+                    </span>
+                    <span className="text-[11px] text-[var(--jivan-muted)] block">
+                      Gentle follow-up reminders if a dose stays unticked.
+                    </span>
+                  </div>
                   <button
-                    key={m.id}
                     type="button"
-                    onClick={() => setReminderType(m.id)}
-                    className={`${segShape} py-2 px-2 flex items-center justify-center gap-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-amber-500 text-white shadow-xs'
-                        : 'bg-white/75 dark:bg-[#1b1b22] text-zinc-600 dark:text-zinc-400'
+                    role="switch"
+                    aria-checked={repeatUntilTaken}
+                    onClick={() => setRepeatUntilTaken(v => !v)}
+                    className={`min-w-[52px] min-h-[32px] px-1 rounded-full transition-colors cursor-pointer flex items-center shrink-0 ${
+                      repeatUntilTaken ? 'bg-indigo-600 justify-end' : 'bg-zinc-300 dark:bg-zinc-700 justify-start'
                     }`}
                   >
-                    {m.icon}
-                    <span>{m.label}</span>
+                    <span className="w-6 h-6 rounded-full bg-white shadow-sm block" />
                   </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {reminderType !== 'none' && (
-            <NotificationStyleSelector
-              value={notificationStyle}
-              onChange={setNotificationStyle}
-            />
-          )}
-
-          {/* Dose Time Slots */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-400">
-                Daily Dose Times
-              </label>
-              <button
-                type="button"
-                onClick={() =>
-                  setSchedules(prev => [
-                    ...prev,
-                    {
-                      time: '12:00',
-                      label: `Dose ${prev.length + 1}`,
-                      reminderType,
-                    },
-                  ])
-                }
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-xs font-bold text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer"
-              >
-                <Plus size={13} />
-                <span>Add Dose</span>
-              </button>
-            </div>
-
-            {schedules.length === 0 ? (
-              <p className="text-xs text-zinc-400 text-center py-2">
-                No fixed daily times (taken as needed).
-              </p>
-            ) : (
-              <div className="space-y-[3px] max-h-48 overflow-y-auto pr-0.5 custom-scrollbar">
-                {schedules.map((slot, idx) => (
-                  <div
-                    key={idx}
-                    className={`${getPetalGroupRadiusClass(
-                      idx,
-                      schedules.length,
-                      true
-                    )} flex items-center gap-2 p-2 bg-[#f3f5fa] dark:bg-[#111116]`}
-                  >
-                    <input
-                      type="time"
-                      value={slot.time}
-                      onChange={e =>
-                        setSchedules(prev =>
-                          prev.map((s, i) => (i === idx ? { ...s, time: e.target.value } : s))
-                        )
-                      }
-                      className="px-2.5 py-1.5 rounded-[12px] bg-white dark:bg-[#18181e] text-xs font-mono font-bold text-zinc-900 dark:text-white outline-none tabular-nums"
-                    />
-                    <input
-                      type="text"
-                      value={slot.label}
-                      onChange={e =>
-                        setSchedules(prev =>
-                          prev.map((s, i) => (i === idx ? { ...s, label: e.target.value } : s))
-                        )
-                      }
-                      placeholder="Dose label..."
-                      className="flex-1 px-2.5 py-1.5 rounded-[12px] bg-white dark:bg-[#18181e] text-xs font-medium text-zinc-800 dark:text-zinc-200 min-w-0 outline-none"
-                    />
-                    {schedules.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSchedules(prev => prev.filter((_, i) => i !== idx))
-                        }
-                        className="p-1.5 text-zinc-400 hover:text-rose-500 cursor-pointer"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {reminderType !== 'none' && (
-            <div className="p-3 rounded-[16px] bg-[#f3f5fa] dark:bg-[#111116] space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                    Persistent Reminder (Opt-in)
-                  </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Remind again up to 3 times until taken or skipped
-                  </div>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={repeatUntilTaken}
-                  onClick={() => setRepeatUntilTaken(prev => !prev)}
-                  className={`min-h-[44px] min-w-[68px] px-3 rounded-full text-xs font-bold transition-colors cursor-pointer shrink-0 ${
-                    repeatUntilTaken
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-white dark:bg-[#1b1b22] text-zinc-600 dark:text-zinc-400 ring-1 ring-black/10 dark:ring-white/10'
-                  }`}
-                >
-                  {repeatUntilTaken ? 'On' : 'Off'}
-                </button>
-              </div>
 
-              {repeatUntilTaken && (
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
-                    Repeat every
-                  </span>
-                  <div className="inline-flex items-center gap-1.5">
+                {repeatUntilTaken && (
+                  <div className="flex items-center gap-1.5 pt-1">
                     {([5, 10, 15] as const).map(mins => (
                       <button
                         key={mins}
                         type="button"
                         onClick={() => setRepeatIntervalMinutes(mins)}
-                        className={`min-h-[44px] min-w-[52px] px-3 rounded-full text-xs font-bold tabular-nums transition-colors cursor-pointer ${
+                        className={`flex-1 min-h-[42px] rounded-full text-xs font-bold border cursor-pointer ${
                           repeatIntervalMinutes === mins
-                            ? 'bg-amber-500 text-white'
-                            : 'bg-white dark:bg-[#1b1b22] text-zinc-700 dark:text-zinc-300'
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-[var(--jivan-surface)] text-[var(--jivan-ink)] border-[var(--jivan-border)]'
                         }`}
                       >
-                        {mins}m
+                        Every {mins}m
                       </button>
                     ))}
                   </div>
-                </div>
-              )}
+                )}
+              </SoftCard>
+
+              <div className="space-y-1">
+                <label htmlFor="med-min-gap" className="text-[11px] font-bold text-[var(--jivan-muted)] block">
+                  Minimum safe dose gap (minutes, optional)
+                </label>
+                <input
+                  id="med-min-gap"
+                  type="number"
+                  min={0}
+                  value={minDoseGapInput}
+                  onChange={e => setMinDoseGapInput(e.target.value)}
+                  placeholder={`Default: ${formatMinutesCompact(defaultGapMinutes)}`}
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-xs font-bold text-[var(--jivan-ink)] tabular-nums"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleTestMedAlert}
+                className="w-full min-h-[44px] rounded-full bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-xs font-bold text-indigo-600 dark:text-indigo-400 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+                <span>Preview Alert</span>
+              </button>
             </div>
           )}
-
-          {/* Dose Spacing Guard Setting */}
-          <div className="p-3 rounded-[16px] bg-[#f3f5fa] dark:bg-[#111116] space-y-1.5">
-            {(() => {
-              const defaultGap = computeDefaultMinDoseGapMinutes({ frequency, schedules });
-              return (
-                <>
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="med-min-dose-gap"
-                      className="text-xs font-bold text-zinc-900 dark:text-zinc-100"
-                    >
-                      Minimum Dose Spacing (mins)
-                    </label>
-                    <input
-                      id="med-min-dose-gap"
-                      type="number"
-                      min={0}
-                      max={10080}
-                      value={minDoseGapInput}
-                      onChange={e => setMinDoseGapInput(e.target.value)}
-                      placeholder={`Auto (${defaultGap}m)`}
-                      className="w-28 min-h-[44px] px-3 py-1.5 rounded-[12px] bg-white dark:bg-[#18181e] text-xs font-mono font-bold text-zinc-900 dark:text-white outline-none text-right tabular-nums"
-                    />
-                  </div>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Warns before logging another dose too soon. Default: {formatMinutesCompact(defaultGap)} (half scheduled interval). Set 0 to disable.
-                  </p>
-                </>
-              );
-            })()}
-          </div>
         </div>
-      </UnifiedSubModal>
+      )}
 
-      {/* SUB-MODAL 5: Inventory & Refill Tracker */}
-      <UnifiedSubModal
-        isOpen={activePopup === 'inventory'}
-        onClose={() => setActivePopup(null)}
-        title="Pill Stock & Refill Alert"
-        icon={<Package size={14} className="text-emerald-500" />}
-        iconShape="arch"
-      >
-        <div className="space-y-3.5 bg-white dark:bg-[#18181e] p-4 rounded-[22px] ring-1 ring-black/[0.045] dark:ring-white/[0.07]">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-1 block">
-                Current Stock
+      {/* STEP 5: Course Dates & Pill Count */}
+      {step === 4 && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="space-y-1">
+              <label htmlFor="med-start-date" className="text-[11px] font-bold text-[var(--jivan-muted)] flex items-center gap-1">
+                <Calendar className="w-3 h-3" />
+                Start Date
               </label>
               <input
-                type="number"
-                min={0}
-                value={remainingPills}
-                onChange={e => setRemainingPills(Math.max(0, Number(e.target.value)))}
-                className="w-full px-3.5 py-2.5 rounded-[16px] bg-[#f3f5fa] dark:bg-[#111116] text-sm font-mono font-bold text-zinc-900 dark:text-white outline-none tabular-nums"
+                id="med-start-date"
+                type="date"
+                value={startDate}
+                onChange={e => setStartDate(e.target.value)}
+                className="w-full min-h-[44px] px-2.5 rounded-xl bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-xs font-bold text-[var(--jivan-ink)]"
               />
             </div>
-            <div>
-              <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-1 block">
-                Full Pack Size
+            <div className="space-y-1">
+              <label htmlFor="med-end-date" className="text-[11px] font-bold text-[var(--jivan-muted)] block">
+                End Date (optional)
               </label>
               <input
+                id="med-end-date"
+                type="date"
+                value={endDate}
+                onChange={e => setEndDate(e.target.value)}
+                className="w-full min-h-[44px] px-2.5 rounded-xl bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-xs font-bold text-[var(--jivan-ink)]"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {[5, 7, 10, 14, 30].map(d => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => applyCourseDaysPreset(d)}
+                className="px-3 min-h-[38px] rounded-full bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-[11px] font-bold text-[var(--jivan-ink)] cursor-pointer"
+              >
+                {d}d course
+              </button>
+            ))}
+            {endDate && (
+              <button
+                type="button"
+                onClick={() => setEndDate('')}
+                className="px-3 min-h-[38px] rounded-full bg-rose-50 dark:bg-rose-950/40 text-[11px] font-bold text-rose-600 dark:text-rose-400 cursor-pointer"
+              >
+                Clear end
+              </button>
+            )}
+          </div>
+
+          <DashedDivider />
+
+          <div className="grid grid-cols-3 gap-2">
+            <div className="space-y-1">
+              <label htmlFor="med-total-pills" className="text-[11px] font-bold text-[var(--jivan-muted)] flex items-center gap-1">
+                <Package className="w-3 h-3" />
+                Pack size
+              </label>
+              <input
+                id="med-total-pills"
                 type="number"
                 min={1}
                 value={totalPills}
-                onChange={e => setTotalPills(Math.max(1, Number(e.target.value)))}
-                className="w-full px-3.5 py-2.5 rounded-[16px] bg-[#f3f5fa] dark:bg-[#111116] text-sm font-mono font-bold text-zinc-900 dark:text-white outline-none tabular-nums"
+                onChange={e => setTotalPills(Math.max(1, Number(e.target.value) || 1))}
+                className="w-full min-h-[44px] px-2.5 rounded-xl bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-xs font-bold text-[var(--jivan-ink)] tabular-nums"
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="med-rem-pills" className="text-[11px] font-bold text-[var(--jivan-muted)] block">
+                In stock
+              </label>
+              <input
+                id="med-rem-pills"
+                type="number"
+                min={0}
+                value={remainingPills}
+                onChange={e => setRemainingPills(Math.max(0, Number(e.target.value) || 0))}
+                className="w-full min-h-[44px] px-2.5 rounded-xl bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-xs font-bold text-[var(--jivan-ink)] tabular-nums"
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="med-refill-thresh" className="text-[11px] font-bold text-[var(--jivan-muted)] block">
+                Refill alert ≤
+              </label>
+              <input
+                id="med-refill-thresh"
+                type="number"
+                min={0}
+                value={refillThreshold}
+                onChange={e => setRefillThreshold(Math.max(0, Number(e.target.value) || 0))}
+                className="w-full min-h-[44px] px-2.5 rounded-xl bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-xs font-bold text-[var(--jivan-ink)] tabular-nums"
               />
             </div>
           </div>
-
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {[10, 15, 30, 60, 90].map(sz => (
-              <button
-                key={sz}
-                type="button"
-                onClick={() => {
-                  setTotalPills(sz);
-                  if (!editingMed) setRemainingPills(sz);
-                }}
-                className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer tabular-nums ${
-                  totalPills === sz
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-[#f1f4fa] dark:bg-[#111116] text-zinc-600 dark:text-zinc-300'
-                }`}
-              >
-                {sz} pack
-              </button>
-            ))}
-          </div>
-
-          <div>
-            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-1 block">
-              Low Supply Alert Threshold ({refillThreshold === 0 ? 'When empty (0)' : `≤ ${refillThreshold} left`})
-            </label>
-            <input
-              type="number"
-              min={0}
-              value={refillThreshold}
-              onChange={e => setRefillThreshold(Math.max(0, Number(e.target.value)))}
-              className="w-full px-3.5 py-2.5 rounded-[16px] bg-[#f3f5fa] dark:bg-[#111116] text-xs font-mono font-bold text-zinc-900 dark:text-white outline-none tabular-nums"
-            />
-          </div>
         </div>
-      </UnifiedSubModal>
-    </>
+      )}
+
+      {/* STEP 6: Review */}
+      {step === 5 && (
+        <SoftCard tone={isMinimal ? 'default' : 'sage'} className={`p-4 space-y-2.5 ${!isMinimal ? 'border-dashed' : ''}`}>
+          <div className="flex items-center gap-2.5">
+            <span
+              className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
+              style={{ backgroundColor: `${color}1f`, color }}
+            >
+              <MedIconRenderer icon={iconType} className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <h4 className="text-base font-extrabold text-[var(--jivan-ink)] truncate">
+                {name.trim() || 'Untitled Medication'}
+              </h4>
+              <p className="text-xs text-[var(--jivan-muted)] truncate">
+                {dosage.trim() || '1 dose'} · {instructions.trim() || 'As directed'}
+              </p>
+            </div>
+          </div>
+
+          <DashedDivider />
+
+          <dl className="grid grid-cols-2 gap-y-2 gap-x-3 text-xs">
+            <div>
+              <dt className="text-[10.5px] font-bold text-[var(--jivan-muted)]">Schedule</dt>
+              <dd className="font-bold text-[var(--jivan-ink)]">{freqLabelMap[frequency] || frequency}</dd>
+            </div>
+            <div>
+              <dt className="text-[10.5px] font-bold text-[var(--jivan-muted)]">Times</dt>
+              <dd className="font-bold text-[var(--jivan-ink)] tabular-nums">
+                {schedules.length > 0 ? schedules.map(s => s.time).join(', ') : 'As needed'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[10.5px] font-bold text-[var(--jivan-muted)]">Reminders</dt>
+              <dd className="font-bold text-[var(--jivan-ink)] capitalize">
+                {reminderType}
+                {repeatUntilTaken ? ` · every ${repeatIntervalMinutes}m` : ''}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[10.5px] font-bold text-[var(--jivan-muted)]">Stock &amp; Course</dt>
+              <dd className="font-bold text-[var(--jivan-ink)] tabular-nums">
+                {remainingPills}/{totalPills} pills{endDate ? ` · ends ${endDate}` : ''}
+              </dd>
+            </div>
+          </dl>
+        </SoftCard>
+      )}
+    </UnifiedFormModal>
   );
 });

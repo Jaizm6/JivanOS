@@ -45,6 +45,25 @@ import {
   formatMinutesCompact,
   isMedicationDueOnDate,
 } from '../../utils/medicationSchedule';
+import {
+  DOSE_BUCKET_META,
+  DOSE_BUCKET_ORDER,
+  DoseTodayStatus,
+  getCurrentHm,
+  getDoseStatusForToday,
+  groupTodayDosesByBucket,
+} from '../../utils/medicationStats';
+import {
+  DashedDivider,
+  HeroNumber,
+  SoftCard,
+  StitchButton,
+  StitchChip,
+} from '../../ui';
+import { useUiMode } from '../../ui/uiMode';
+import { haptics } from '../../utils/haptics';
+import { CompletionPop } from '../../ui/MotionPrimitives';
+import { Clock, SkipForward } from 'lucide-react';
 
 export interface MedConsumptionStats {
   dailyRate: number;
@@ -189,9 +208,12 @@ export const MedicationManager: React.FC = React.memo(() => {
   } = useAppActions();
 
   const isDarkMode = theme === 'dark';
+  const { effectiveMode: uiMode, isMinimal } = useUiMode();
   const isDesktopMd = useIsDesktopMd();
 
   const [activeSubTab, setActiveSubTab] = useState<'schedule' | 'inventory' | 'history' | 'archived'>('schedule');
+  const [recentPopKey, setRecentPopKey] = useState<string | null>(null);
+  const popTimerRef = useRef<number | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editingMed, setEditingMed] = useState<Medication | null>(null);
   const [selectedMedDetail, setSelectedMedDetail] = useState<Medication | null>(null);
@@ -211,9 +233,17 @@ export const MedicationManager: React.FC = React.memo(() => {
   const doseLogsRef = useRef(doseLogs);
   doseLogsRef.current = doseLogs;
 
+  const triggerPop = useCallback((key: string) => {
+    if (isMinimal) return;
+    setRecentPopKey(key);
+    if (popTimerRef.current) window.clearTimeout(popTimerRef.current);
+    popTimerRef.current = window.setTimeout(() => setRecentPopKey(null), 450);
+  }, [isMinimal]);
+
   const attemptTakeDose = useCallback((med: Medication, scheduledTime: string) => {
     const check = checkDoseSpacingWarning(med, doseLogsRef.current);
     if (check.tooClose && check.elapsedMinutes !== null) {
+      haptics.warning();
       setPendingSpacingConfirm({
         medId: med.id,
         scheduledTime,
@@ -223,13 +253,23 @@ export const MedicationManager: React.FC = React.memo(() => {
       return;
     }
     setPendingSpacingConfirm(null);
+    haptics.success();
+    triggerPop(`${med.id}::${scheduledTime}`);
     logDose(med.id, scheduledTime, 'taken');
+  }, [logDose, triggerPop]);
+
+  const handleSkipDose = useCallback((med: Medication, scheduledTime: string) => {
+    setPendingSpacingConfirm(null);
+    haptics.warning();
+    logDose(med.id, scheduledTime, 'skipped');
   }, [logDose]);
 
   const handleConfirmSpacingLogAnyway = useCallback((medId: string, scheduledTime: string) => {
+    haptics.success();
+    triggerPop(`${medId}::${scheduledTime}`);
     logDose(medId, scheduledTime, 'taken');
     setPendingSpacingConfirm(null);
-  }, [logDose]);
+  }, [logDose, triggerPop]);
 
   const handleCancelSpacingConfirm = useCallback(() => {
     setPendingSpacingConfirm(null);
@@ -306,6 +346,7 @@ export const MedicationManager: React.FC = React.memo(() => {
     const recentTakenByMed = new Map<string, DoseLog[]>();
     const todayLogsByMed = new Map<string, DoseLog[]>();
     const fourteenDaysAgoMs = Date.now() - 14 * 24 * 60 * 60 * 1000;
+    const nowHm = getCurrentHm();
 
     for (let i = 0; i < doseLogs.length; i++) {
       const log = doseLogs[i];
@@ -344,7 +385,9 @@ export const MedicationManager: React.FC = React.memo(() => {
       const medSchedules = med.schedules || [];
       const todayLogs = todayLogsByMed.get(med.id) || [];
       const takenByTime: Record<string, boolean> = {};
-      const takenTimes: string[] = [];
+      const skippedByTime: Record<string, boolean> = {};
+      const statusByTime: Record<string, DoseTodayStatus> = {};
+      const statusTokens: string[] = [];
 
       let takenCountToday = 0;
       let nextUntakenSchedTime: string | null = null;
@@ -352,12 +395,14 @@ export const MedicationManager: React.FC = React.memo(() => {
 
       for (let s = 0; s < medSchedules.length; s++) {
         const sched = medSchedules[s];
-        const found = todayLogs.find(d => d.scheduledTime === sched.time);
-        const isTaken = found?.status === 'taken';
-        if (isTaken) {
+        const status = getDoseStatusForToday(sched.time, todayLogs, nowHm);
+        statusByTime[sched.time] = status;
+        statusTokens.push(`${sched.time}:${status}`);
+        if (status === 'taken') {
           takenByTime[sched.time] = true;
-          takenTimes.push(sched.time);
           takenCountToday += 1;
+        } else if (status === 'skipped') {
+          skippedByTime[sched.time] = true;
         } else if (nextUntakenSchedTime === null) {
           nextUntakenSchedTime = sched.time;
           nextUntakenSchedLabel = sched.label || null;
@@ -388,7 +433,7 @@ export const MedicationManager: React.FC = React.memo(() => {
         }
       }
 
-      const takenKeySignature = takenTimes.join('|');
+      const takenKeySignature = statusTokens.join('|');
       const prev = prevMap[med.id];
       const canReusePrev =
         prev &&
@@ -408,6 +453,8 @@ export const MedicationManager: React.FC = React.memo(() => {
             prnTakenToday,
             takenKeySignature,
             takenByTime,
+            skippedByTime,
+            statusByTime,
             nextUntakenSchedTime,
             nextUntakenSchedLabel,
             allTakenToday,
@@ -421,16 +468,25 @@ export const MedicationManager: React.FC = React.memo(() => {
     }
 
     prevSummaryByMedRef.current = nextCache;
+    const groupedToday = groupTodayDosesByBucket(
+      activeMedications,
+      todayLogsByMed,
+      todayStr,
+      nowHm
+    );
+
     return {
       summaryByMedId,
       refillSoonMeds: refillSoon,
       doseSummary: { totalToday, takenToday },
+      groupedToday,
     };
   }, [activeMedications, doseLogs, todayStr]);
 
   const refillSoonMeds = medComputation.refillSoonMeds;
   const doseSummary = medComputation.doseSummary;
   const summaryByMedId = medComputation.summaryByMedId;
+  const groupedToday = medComputation.groupedToday;
 
   const refillTargetMed = useMemo(
     () => medications.find(m => m.id === refillMedId) || null,
@@ -439,79 +495,80 @@ export const MedicationManager: React.FC = React.memo(() => {
 
   return (
     <div className="space-y-1.5 flex-1 flex flex-col min-h-full pb-6 animate-in fade-in duration-200">
-      {/* 1. Material 3 Expressive Control Bar */}
-      <div
-        data-m3-tonal-card="true"
-        data-tonal-tone="neutral"
-        className="p-1 rounded-[20px] flex items-center justify-between gap-1.5 w-full min-w-0 max-w-full overflow-hidden"
+      {/* 1. Hero Header + StitchChip Controls */}
+      <SoftCard
+        tone={isMinimal ? 'default' : 'peach'}
+        className={`p-3 sm:p-3.5 space-y-2.5 ${!isMinimal ? 'border-dashed' : ''}`}
       >
-        <div className="inline-flex items-center gap-[2px] p-0.5 rounded-full bg-[#f3f6fc] dark:bg-zinc-900 border border-slate-200/60 dark:border-zinc-800 text-xs overflow-x-auto no-scrollbar min-w-0">
-          <button
-            onClick={() => setActiveSubTab('schedule')}
-            className={`px-3 py-1.5 ${
-              activeSubTab === 'schedule' ? 'rounded-full' : 'rounded-l-full rounded-r-[6px]'
-            } text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activeSubTab === 'schedule'
-                ? 'bg-indigo-600 text-white shadow-2xs'
-                : 'text-slate-600 dark:text-zinc-300 hover:bg-slate-200/60 dark:hover:bg-zinc-800'
-            }`}
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="min-w-0 flex-1">
+            <HeroNumber
+              value={groupedToday.dueCount}
+              durationMs={0}
+              label={`${groupedToday.dueCount === 1 ? 'dose due' : 'doses due'}`}
+              sublabel={
+                groupedToday.nextDose
+                  ? groupedToday.nextDose.status === 'missed'
+                    ? `Missed since ${groupedToday.nextDose.scheduledTime} · ${groupedToday.nextDose.med.name}`
+                    : `Next: ${groupedToday.nextDose.scheduledTime} · ${groupedToday.nextDose.med.name}`
+                  : groupedToday.totalScheduledToday > 0
+                  ? 'All caught up for today'
+                  : 'No doses scheduled today'
+              }
+            />
+          </div>
+
+          <StitchButton
+            id="btn-open-add-med"
+            type="button"
+            variant="primary"
+            onClick={handleOpenAddModal}
+            aria-label="Add Medication"
+            className="min-h-[44px] px-3.5 text-xs shrink-0"
           >
-            Schedule
-          </button>
-          <button
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+            <span>Add</span>
+          </StitchButton>
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <StitchChip
+            active={activeSubTab === 'schedule'}
+            tone="peach"
+            onClick={() => setActiveSubTab('schedule')}
+          >
+            <span>Schedule</span>
+          </StitchChip>
+          <StitchChip
+            active={activeSubTab === 'inventory'}
+            tone="butter"
+            count={activeMedications.length}
             onClick={() => setActiveSubTab('inventory')}
-            className={`px-3 py-1.5 ${
-              activeSubTab === 'inventory' ? 'rounded-full' : 'rounded-[6px]'
-            } text-[11px] sm:text-xs font-bold transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
-              activeSubTab === 'inventory'
-                ? 'bg-indigo-600 text-white shadow-2xs'
-                : 'text-slate-600 dark:text-zinc-300 hover:bg-slate-200/60 dark:hover:bg-zinc-800'
-            }`}
           >
             <Package className="w-3.5 h-3.5 shrink-0" />
-            <span>Inventory ({activeMedications.length})</span>
-          </button>
-          <button
+            <span>Inventory</span>
+          </StitchChip>
+          <StitchChip
+            active={activeSubTab === 'history'}
+            tone="lavender"
             onClick={() => setActiveSubTab('history')}
-            className={`px-3 py-1.5 ${
-              activeSubTab === 'history' ? 'rounded-full' : 'rounded-[6px]'
-            } text-[11px] sm:text-xs font-bold transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
-              activeSubTab === 'history'
-                ? 'bg-indigo-600 text-white shadow-2xs'
-                : 'text-slate-600 dark:text-zinc-300 hover:bg-slate-200/60 dark:hover:bg-zinc-800'
-            }`}
           >
             <History className="w-3.5 h-3.5 shrink-0" />
             <span>Logs</span>
-          </button>
-          <button
+          </StitchChip>
+          <StitchChip
+            active={activeSubTab === 'archived'}
+            tone="default"
+            count={archivedMedications.length}
             onClick={() => setActiveSubTab('archived')}
-            className={`px-3 py-1.5 ${
-              activeSubTab === 'archived' ? 'rounded-full' : 'rounded-r-full rounded-l-[6px]'
-            } text-[11px] sm:text-xs font-bold transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
-              activeSubTab === 'archived'
-                ? 'bg-indigo-600 text-white shadow-2xs'
-                : 'text-slate-600 dark:text-zinc-300 hover:bg-slate-200/60 dark:hover:bg-zinc-800'
-            }`}
           >
             <Archive className="w-3.5 h-3.5 shrink-0" />
-            <span>Archived{archivedMedications.length > 0 ? ` (${archivedMedications.length})` : ''}</span>
-          </button>
+            <span>Archived</span>
+          </StitchChip>
         </div>
+      </SoftCard>
 
-        <button
-          id="btn-open-add-med"
-          type="button"
-          onClick={handleOpenAddModal}
-          className="h-8 w-8 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white rounded-lg shadow-2xs transition shrink-0 cursor-pointer flex items-center justify-center ml-auto"
-          title="Add Medication"
-          aria-label="Add Medication"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" />
-        </button>
-      </div>
-
-      {/* 2. Material 3 Expressive Compact KPI Summary Strip */}
+      {/* 2. Compact KPI Summary Strip */}
       <div className="grid grid-cols-2 gap-1.5">
         <div
           data-m3-tonal-card="true"
@@ -531,7 +588,7 @@ export const MedicationManager: React.FC = React.memo(() => {
               Doses Today
             </span>
             <span className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-tight tabular-nums">
-              <CountUp value={doseSummary.takenToday} />/<CountUp value={doseSummary.totalToday} />
+              <CountUp value={doseSummary.takenToday} durationMs={0} />/<CountUp value={doseSummary.totalToday} durationMs={0} />
             </span>
           </div>
         </div>
@@ -624,10 +681,9 @@ export const MedicationManager: React.FC = React.memo(() => {
       {/* Main Tab Content */}
       {activeSubTab === 'schedule' && (
         activeMedications.length === 0 ? (
-          <div
-            data-m3-tonal-card="true"
-            data-tonal-tone="neutral"
-            className="p-7 rounded-[22px] text-center flex flex-col items-center justify-center gap-2.5"
+          <SoftCard
+            tone={isMinimal ? 'default' : 'lavender'}
+            className={`p-7 text-center flex flex-col items-center justify-center gap-3 ${!isMinimal ? 'border-dashed' : ''}`}
           >
             <PetalShapeBadge
               shape="cookie9"
@@ -638,55 +694,251 @@ export const MedicationManager: React.FC = React.memo(() => {
               <Pill className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
             </PetalShapeBadge>
             <div>
-              <p className="text-sm font-bold text-slate-900 dark:text-white">
+              <p className="text-sm font-bold text-[var(--jivan-ink)]">
                 {archivedMedications.length > 0 ? 'No active medications' : 'No medications added yet'}
               </p>
-              <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+              <p className="text-xs text-[var(--jivan-muted)] mt-0.5">
                 Track daily doses, reminders, and automatic refill forecasts.
               </p>
             </div>
-          </div>
+            <StitchButton type="button" variant="primary" onClick={handleOpenAddModal} className="min-h-[44px] px-4 text-xs">
+              <Plus className="w-4 h-4" />
+              <span>Add Medication</span>
+            </StitchButton>
+          </SoftCard>
         ) : (
-          (() => {
-            const renderMedCard = (med: Medication, medIdx: number, colTotal: number) => (
-              <MedicationCardItem
-                key={med.id}
-                med={med}
-                medIdx={medIdx}
-                colTotal={colTotal}
-                todayStr={todayStr}
-                summary={summaryByMedId[med.id]}
-                pendingSpacingConfirm={pendingSpacingConfirm && pendingSpacingConfirm.medId === med.id ? pendingSpacingConfirm : null}
-                rowPerfClass={activeMedications.length > 150 ? 'cv-list-card' : ''}
-                onSelectDetail={setSelectedMedDetail}
-                onAttemptTakeDose={attemptTakeDose}
-                onUnlogDose={unlogDose}
-                onConfirmSpacingLogAnyway={handleConfirmSpacingLogAnyway}
-                onCancelSpacingConfirm={handleCancelSpacingConfirm}
-                onSendRefillReminder={handleSendRefillReminder}
-              />
-            );
+          <div className="space-y-3">
+            {/* Grouped Today's Doses: Morning / Afternoon / Evening / Night */}
+            {groupedToday.totalScheduledToday > 0 && (
+              <SoftCard
+                tone={isMinimal ? 'default' : 'cream'}
+                className="p-3 sm:p-3.5 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wide text-[var(--jivan-muted)]">
+                    Today&apos;s Doses
+                  </h3>
+                  <span className="text-[11px] font-bold text-[var(--jivan-muted)] tabular-nums">
+                    {groupedToday.takenCount}/{groupedToday.totalScheduledToday} taken
+                    {groupedToday.missedCount > 0 ? ` · ${groupedToday.missedCount} missed` : ''}
+                  </span>
+                </div>
 
-            if (isDesktopMd && activeMedications.length > 1) {
-              const [leftMeds, rightMeds] = distributeIntoTwoColumns(activeMedications);
+                <div className="space-y-2.5">
+                  {DOSE_BUCKET_ORDER.filter(b => groupedToday.byBucket[b].length > 0).map(bucket => (
+                    <div key={bucket} className="space-y-1.5">
+                      <div className="flex items-center justify-between px-0.5">
+                        <span className="text-xs font-extrabold text-[var(--jivan-ink)]">
+                          {DOSE_BUCKET_META[bucket].label}
+                        </span>
+                        <span className="text-[10.5px] font-semibold text-[var(--jivan-muted)] tabular-nums">
+                          {DOSE_BUCKET_META[bucket].hint}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1">
+                        {groupedToday.byBucket[bucket].map((entry, entryIdx) => {
+                          const entryStats = summaryByMedId[entry.med.id]?.stats;
+                          const popKey = `${entry.med.id}::${entry.scheduledTime}`;
+                          const isPendingSpacing =
+                            pendingSpacingConfirm &&
+                            pendingSpacingConfirm.medId === entry.med.id &&
+                            pendingSpacingConfirm.scheduledTime === entry.scheduledTime;
+
+                          return (
+                            <React.Fragment key={entry.key}>
+                              {entryIdx > 0 && <DashedDivider />}
+                              <div className="flex flex-col gap-2 py-1.5">
+                                <div className="flex items-center justify-between gap-2.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedMedDetail(entry.med)}
+                                    className="flex items-start gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                                  >
+                                    <span
+                                      className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
+                                      style={{
+                                        backgroundColor: `${entry.med.color || '#6366f1'}1c`,
+                                        color: entry.med.color || '#6366f1',
+                                      }}
+                                    >
+                                      <MedIconRenderer icon={entry.med.iconType} className="w-4 h-4" />
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className="text-xs font-extrabold text-[var(--jivan-ink)] truncate">
+                                          {entry.med.name}
+                                        </span>
+                                        <span className="font-mono text-[11px] font-bold text-[var(--jivan-muted)] tabular-nums">
+                                          {entry.scheduledTime}
+                                        </span>
+                                      </div>
+                                      <div className="flex items-center gap-1.5 flex-wrap mt-0.5 text-[10.5px] font-semibold">
+                                        <span className="text-[var(--jivan-muted)]">{entry.med.dosage}</span>
+                                        {entry.status === 'missed' && (
+                                          <span className="px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400">
+                                            Missed dose — since {entry.scheduledTime}
+                                          </span>
+                                        )}
+                                        {entry.status === 'skipped' && (
+                                          <span className="px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                                            Skipped
+                                          </span>
+                                        )}
+                                        {entry.status === 'taken' && (
+                                          <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                            Taken
+                                          </span>
+                                        )}
+                                        {entry.status === 'pending' && (
+                                          <span className="px-1.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 inline-flex items-center gap-0.5">
+                                            <Clock className="w-2.5 h-2.5" />
+                                            Pending
+                                          </span>
+                                        )}
+                                        {!entry.med.endDate && entryStats && (
+                                          <span className="text-[var(--jivan-muted)] tabular-nums">
+                                            · {entry.med.remainingPills} pills (~{entryStats.daysRemaining}d)
+                                          </span>
+                                        )}
+                                        {entryStats?.needsRefillSoon && (
+                                          <span className="px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                                            Refill
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </button>
+
+                                  {entry.status === 'taken' || entry.status === 'skipped' ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        haptics.select();
+                                        unlogDose(entry.med.id, entry.scheduledTime, todayStr);
+                                      }}
+                                      className={`min-h-[48px] px-3.5 rounded-2xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0 ${
+                                        entry.status === 'taken'
+                                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                          : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                      }`}
+                                    >
+                                      {entry.status === 'taken' ? (
+                                        <Check className="w-4 h-4 stroke-[2.75]" />
+                                      ) : (
+                                        <SkipForward className="w-4 h-4" />
+                                      )}
+                                      <span>Undo</span>
+                                    </button>
+                                  ) : (
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSkipDose(entry.med, entry.scheduledTime)}
+                                        className="min-h-[48px] px-3 rounded-2xl bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-[var(--jivan-ink)] text-xs font-bold inline-flex items-center justify-center cursor-pointer"
+                                      >
+                                        Skip
+                                      </button>
+                                      <CompletionPop triggeredKey={recentPopKey === popKey ? popKey : false} className="inline-flex">
+                                        <button
+                                          type="button"
+                                          onClick={() => attemptTakeDose(entry.med, entry.scheduledTime)}
+                                          className="min-h-[48px] px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer shadow-xs"
+                                        >
+                                          <Check className="w-4 h-4 stroke-[2.75]" />
+                                          <span>Take</span>
+                                        </button>
+                                      </CompletionPop>
+                                    </div>
+                                  )}
+                                </div>
+
+                                {isPendingSpacing && pendingSpacingConfirm && (
+                                  <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300/80 dark:border-amber-700/60 space-y-2">
+                                    <div className="flex items-start gap-2 text-[11px] font-semibold text-amber-900 dark:text-amber-200">
+                                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                                      <span>
+                                        Last taken {formatMinutesCompact(pendingSpacingConfirm.elapsedMinutes)} ago (min gap {formatMinutesCompact(pendingSpacingConfirm.requiredGapMinutes)}). Log anyway?
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleConfirmSpacingLogAnyway(
+                                            pendingSpacingConfirm.medId,
+                                            pendingSpacingConfirm.scheduledTime
+                                          )
+                                        }
+                                        className="flex-1 min-h-[44px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
+                                      >
+                                        Log Anyway
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={handleCancelSpacingConfirm}
+                                        className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-zinc-900 border border-amber-200 dark:border-zinc-700 text-xs font-bold text-slate-700 dark:text-zinc-200 cursor-pointer"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            </React.Fragment>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </SoftCard>
+            )}
+
+            {/* All Medication Cards */}
+            {(() => {
+              const renderMedCard = (med: Medication, medIdx: number, colTotal: number) => (
+                <MedicationCardItem
+                  key={med.id}
+                  med={med}
+                  medIdx={medIdx}
+                  colTotal={colTotal}
+                  todayStr={todayStr}
+                  summary={summaryByMedId[med.id]}
+                  pendingSpacingConfirm={pendingSpacingConfirm && pendingSpacingConfirm.medId === med.id ? pendingSpacingConfirm : null}
+                  rowPerfClass={activeMedications.length > 150 ? 'cv-list-card' : ''}
+                  uiMode={uiMode}
+                  onSelectDetail={setSelectedMedDetail}
+                  onAttemptTakeDose={attemptTakeDose}
+                  onSkipDose={handleSkipDose}
+                  onUnlogDose={unlogDose}
+                  onConfirmSpacingLogAnyway={handleConfirmSpacingLogAnyway}
+                  onCancelSpacingConfirm={handleCancelSpacingConfirm}
+                  onSendRefillReminder={handleSendRefillReminder}
+                />
+              );
+
+              if (isDesktopMd && activeMedications.length > 1) {
+                const [leftMeds, rightMeds] = distributeIntoTwoColumns(activeMedications);
+                return (
+                  <div className="grid grid-cols-2 gap-2.5 items-start w-full min-w-0">
+                    <div className="flex flex-col gap-[3px] min-w-0">
+                      {leftMeds.map((m, idx) => renderMedCard(m, idx, leftMeds.length))}
+                    </div>
+                    <div className="flex flex-col gap-[3px] min-w-0">
+                      {rightMeds.map((m, idx) => renderMedCard(m, idx, rightMeds.length))}
+                    </div>
+                  </div>
+                );
+              }
+
               return (
-                <div className="grid grid-cols-2 gap-2.5 items-start w-full min-w-0">
-                  <div className="flex flex-col gap-[3px] min-w-0">
-                    {leftMeds.map((m, idx) => renderMedCard(m, idx, leftMeds.length))}
-                  </div>
-                  <div className="flex flex-col gap-[3px] min-w-0">
-                    {rightMeds.map((m, idx) => renderMedCard(m, idx, rightMeds.length))}
-                  </div>
+                <div className="flex flex-col gap-[3px] w-full min-w-0">
+                  {activeMedications.map((m, idx) => renderMedCard(m, idx, activeMedications.length))}
                 </div>
               );
-            }
-
-            return (
-              <div className="flex flex-col gap-[3px] w-full min-w-0">
-                {activeMedications.map((m, idx) => renderMedCard(m, idx, activeMedications.length))}
-              </div>
-            );
-          })()
+            })()}
+          </div>
         )
       )}
 

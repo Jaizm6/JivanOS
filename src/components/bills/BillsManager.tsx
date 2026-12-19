@@ -43,6 +43,15 @@ import {
   getMotionTransition,
   getSpringTransition,
 } from '../../ui/motion';
+import {
+  HeroNumber,
+  SoftCard,
+  StitchButton,
+  StitchChip,
+} from '../../ui';
+import { useUiMode } from '../../ui/uiMode';
+import { haptics } from '../../utils/haptics';
+import { CompletionPop } from '../../ui/MotionPrimitives';
 
 export const BillsManager: React.FC = React.memo(() => {
   const { bills, theme, currencySymbol } = useAppSelector(
@@ -62,7 +71,10 @@ export const BillsManager: React.FC = React.memo(() => {
     pushNotification,
   } = useAppActions();
   const isDarkMode = theme === 'dark';
+  const { effectiveMode: uiMode, isMinimal } = useUiMode();
   const isDesktopMd = useIsDesktopMd();
+  const [recentPaidBillId, setRecentPaidBillId] = useState<string | null>(null);
+  const paidPopTimerRef = React.useRef<number | null>(null);
 
   const [selectedCategory, setSelectedCategory] = useState<BillCategory | 'all'>('all');
   const [filterPaid, setFilterPaid] = useState<'all' | 'unpaid' | 'paid' | 'overdue' | 'soon' | 'archived'>('unpaid');
@@ -108,6 +120,38 @@ export const BillsManager: React.FC = React.memo(() => {
 
   const unpaidBillsCount = useMemo(() => activeBills.filter(b => !b.isPaid).length, [activeBills]);
   const paidBillsCount = useMemo(() => activeBills.filter(b => b.isPaid).length, [activeBills]);
+
+  const defaultCurrency = currencySymbol || '₹';
+  const currentMonthPrefix = todayStr.slice(0, 7);
+
+  const dueThisMonthInfo = useMemo(() => {
+    const totalsByCurrency: Record<string, number> = {};
+    let nextDueBill: Bill | null = null;
+    for (const b of activeBills) {
+      if (b.isPaid) continue;
+      if (!nextDueBill || b.dueDate < nextDueBill.dueDate) {
+        nextDueBill = b;
+      }
+      if (b.dueDate.startsWith(currentMonthPrefix)) {
+        const cur = b.currency || defaultCurrency;
+        totalsByCurrency[cur] = (totalsByCurrency[cur] || 0) + b.amount;
+      }
+    }
+    const entries = Object.entries(totalsByCurrency);
+    const primaryAmount = totalsByCurrency[defaultCurrency] ?? (entries[0]?.[1] ?? 0);
+    const primaryCurrency = totalsByCurrency[defaultCurrency] !== undefined
+      ? defaultCurrency
+      : (entries[0]?.[0] ?? defaultCurrency);
+    const otherCurrencies = entries
+      .filter(([cur]) => cur !== primaryCurrency)
+      .map(([cur, amt]) => `${cur}${Math.round(amt).toLocaleString('en-IN')}`);
+    return {
+      primaryAmount,
+      primaryCurrency,
+      otherCurrencies,
+      nextDueBill,
+    };
+  }, [activeBills, currentMonthPrefix, defaultCurrency]);
 
   const totalUnpaidAmount = useMemo(
     () => activeBills.filter(b => !b.isPaid).reduce((sum, b) => sum + b.amount, 0),
@@ -210,11 +254,18 @@ export const BillsManager: React.FC = React.memo(() => {
   const handleConfirmPayment = () => {
     if (payingBill) {
       const amt = parseFloat(payAmount) || payingBill.amount;
-      markBillPaid(payingBill.id, amt);
+      const paidId = payingBill.id;
+      markBillPaid(paidId, amt);
+      haptics.success();
+      if (!isMinimal) {
+        setRecentPaidBillId(paidId);
+        if (paidPopTimerRef.current) window.clearTimeout(paidPopTimerRef.current);
+        paidPopTimerRef.current = window.setTimeout(() => setRecentPaidBillId(null), 500);
+      }
       try { soundEngine.playSuccessChime(); } catch {}
       pushNotification(
         'Payment Recorded',
-        `Marked ${payingBill.title} as paid (${payingBill.currency || '₹'}${amt.toLocaleString('en-IN')})`,
+        `Marked ${payingBill.title} as paid (${payingBill.currency || defaultCurrency}${amt.toLocaleString('en-IN')})`,
         'system'
       );
       setPayingBill(null);
@@ -299,110 +350,139 @@ export const BillsManager: React.FC = React.memo(() => {
 
   return (
     <div className="space-y-1.5 animate-in fade-in duration-200 pb-6">
-      {/* 1. Material 3 Expressive Control Bar */}
-      <div
-        data-m3-tonal-card="true"
-        data-tonal-tone="neutral"
-        className="p-1 rounded-[20px] flex items-center justify-between gap-1.5 w-full min-w-0 max-w-full relative z-20"
+      {/* 1. Hero Header + StitchChip Controls */}
+      <SoftCard
+        tone={isMinimal ? 'default' : 'butter'}
+        className={`p-3 sm:p-3.5 space-y-2.5 relative z-20 ${!isMinimal ? 'border-dashed' : ''}`}
       >
-        <div className="inline-flex items-center gap-[2px] p-0.5 rounded-full bg-[#f3f6fc] dark:bg-zinc-900 border border-slate-200/60 dark:border-zinc-800 text-xs overflow-x-auto no-scrollbar min-w-0">
-          {(
-            [
-              { id: 'unpaid', label: `Pending (${unpaidBillsCount})` },
-              { id: 'paid', label: `Paid (${paidBillsCount})` },
-              { id: 'all', label: `All (${activeBills.length})` },
-              {
-                id: 'archived',
-                label: archivedBills.length > 0 ? `Archived (${archivedBills.length})` : 'Archived',
-              },
-            ] as const
-          ).map((tab, idx, tabs) => {
-            const isActive = filterPaid === tab.id;
-            const shapeClass = isActive
-              ? 'rounded-full'
-              : idx === 0
-              ? 'rounded-l-full rounded-r-[6px]'
-              : idx === tabs.length - 1
-              ? 'rounded-r-full rounded-l-[6px]'
-              : 'rounded-[6px]';
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setFilterPaid(tab.id)}
-                className={`px-3 py-1.5 ${shapeClass} font-bold text-[11px] sm:text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums flex items-center gap-1 ${
-                  isActive
-                    ? 'bg-indigo-600 text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-zinc-300 hover:bg-slate-200/60 dark:hover:bg-zinc-800'
-                }`}
-              >
-                {tab.id === 'archived' && <Archive className="w-3 h-3 shrink-0" />}
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center justify-end gap-1.5 shrink-0 ml-auto">
-          <div className="relative">
-            <button
-              id="btn-bills-more-tools"
-              onClick={() => setIsMoreActionsOpen(!isMoreActionsOpen)}
-              className="h-8 inline-flex items-center gap-1 px-2.5 text-xs font-semibold rounded-full bg-[#f3f6fc] dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 hover:bg-slate-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              title="More bill utilities"
-            >
-              <MoreHorizontal className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline text-[11px]">Tools</span>
-              <ChevronDown className="w-3 h-3 text-slate-400" />
-            </button>
-
-            {isMoreActionsOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setIsMoreActionsOpen(false)}
-                />
-                <div className="absolute right-0 top-full mt-1.5 w-48 max-w-[calc(100vw-32px)] bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-[20px] shadow-xl z-50 p-1.5 text-xs origin-top-right space-y-0.5">
-                  <button
-                    id="btn-bill-splitter"
-                    onClick={() => {
-                      setSplitterPreset(null);
-                      setShowSplitterModal(true);
-                      setIsMoreActionsOpen(false);
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f3f6fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-semibold"
-                  >
-                    <Users className="w-3.5 h-3.5 text-indigo-500" />
-                    <span>Split Group Bill</span>
-                  </button>
-
-                  <button
-                    id="btn-currency-converter"
-                    onClick={() => {
-                      setShowConverterModal(true);
-                      setIsMoreActionsOpen(false);
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f3f6fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-semibold"
-                  >
-                    <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>Currency Converter</span>
-                  </button>
-                </div>
-              </>
-            )}
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="min-w-0 flex-1">
+            <HeroNumber
+              value={Math.round(dueThisMonthInfo.primaryAmount)}
+              durationMs={0}
+              prefix={dueThisMonthInfo.primaryCurrency}
+              formatter={v => Math.round(v).toLocaleString('en-IN')}
+              label="due this month"
+              sublabel={[
+                dueThisMonthInfo.nextDueBill
+                  ? `Next: ${dueThisMonthInfo.nextDueBill.dueDate} · ${dueThisMonthInfo.nextDueBill.title}`
+                  : 'No unpaid bills scheduled',
+                dueThisMonthInfo.otherCurrencies.length > 0
+                  ? `+ ${dueThisMonthInfo.otherCurrencies.join(' · ')}`
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            />
           </div>
 
-          <button
-            id="btn-add-bill"
-            type="button"
-            onClick={() => openAddModal()}
-            className="h-8 w-8 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white rounded-lg shadow-2xs transition shrink-0 cursor-pointer flex items-center justify-center"
-            title="Add New Bill"
-            aria-label="Add New Bill"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-          </button>
+          <div className="flex items-center justify-end gap-1.5 shrink-0">
+            <div className="relative">
+              <button
+                id="btn-bills-more-tools"
+                onClick={() => setIsMoreActionsOpen(!isMoreActionsOpen)}
+                className="min-h-[40px] inline-flex items-center gap-1 px-2.5 text-xs font-semibold rounded-full bg-[var(--jivan-surface)] border border-[var(--jivan-border)] text-[var(--jivan-ink)] transition-colors cursor-pointer"
+                title="More bill utilities"
+              >
+                <MoreHorizontal className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline text-[11px]">Tools</span>
+                <ChevronDown className="w-3 h-3 text-slate-400" />
+              </button>
+
+              {isMoreActionsOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setIsMoreActionsOpen(false)}
+                  />
+                  <div className="absolute right-0 top-full mt-1.5 w-48 max-w-[calc(100vw-32px)] bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-[20px] shadow-xl z-50 p-1.5 text-xs origin-top-right space-y-0.5">
+                    <button
+                      id="btn-bill-splitter"
+                      onClick={() => {
+                        setSplitterPreset(null);
+                        setShowSplitterModal(true);
+                        setIsMoreActionsOpen(false);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f3f6fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-semibold"
+                    >
+                      <Users className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>Split Group Bill</span>
+                    </button>
+
+                    <button
+                      id="btn-currency-converter"
+                      onClick={() => {
+                        setShowConverterModal(true);
+                        setIsMoreActionsOpen(false);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f3f6fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-semibold"
+                    >
+                      <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>Currency Converter</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <StitchButton
+              id="btn-add-bill"
+              type="button"
+              variant="primary"
+              onClick={() => openAddModal()}
+              aria-label="Add New Bill"
+              className="min-h-[40px] px-3 text-xs shrink-0"
+            >
+              <Plus className="w-4 h-4 stroke-[2.5]" />
+              <span className="hidden sm:inline">Add</span>
+            </StitchButton>
+          </div>
         </div>
-      </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <StitchChip
+            active={filterPaid === 'unpaid'}
+            tone="butter"
+            count={unpaidBillsCount}
+            onClick={() => setFilterPaid('unpaid')}
+          >
+            Upcoming
+          </StitchChip>
+          <StitchChip
+            active={filterPaid === 'overdue'}
+            tone="pink"
+            count={overdueBills.length}
+            onClick={() => setFilterPaid('overdue')}
+          >
+            Overdue
+          </StitchChip>
+          <StitchChip
+            active={filterPaid === 'paid'}
+            tone="sage"
+            count={paidBillsCount}
+            onClick={() => setFilterPaid('paid')}
+          >
+            Paid
+          </StitchChip>
+          <StitchChip
+            active={filterPaid === 'all'}
+            tone="lavender"
+            count={activeBills.length}
+            onClick={() => setFilterPaid('all')}
+          >
+            All
+          </StitchChip>
+          <StitchChip
+            active={filterPaid === 'archived'}
+            tone="default"
+            count={archivedBills.length}
+            onClick={() => setFilterPaid('archived')}
+          >
+            <Archive className="w-3 h-3 shrink-0" />
+            <span>Archived</span>
+          </StitchChip>
+        </div>
+      </SoftCard>
 
       {/* 2. Urgent / Overdue Tonal Notice */}
       {(overdueBills.length > 0 || soonDueBills.length > 0) && (
@@ -482,6 +562,7 @@ export const BillsManager: React.FC = React.memo(() => {
               {currencySymbol || '₹'}
               <CountUp
                 value={Math.round(totalUnpaidAmount)}
+                durationMs={0}
                 formatter={v => Math.round(v).toLocaleString('en-IN')}
               />
             </div>
@@ -509,6 +590,7 @@ export const BillsManager: React.FC = React.memo(() => {
               {currencySymbol || '₹'}
               <CountUp
                 value={Math.round(totalPaidAmount)}
+                durationMs={0}
                 formatter={v => Math.round(v).toLocaleString('en-IN')}
               />
             </div>
@@ -608,80 +690,94 @@ export const BillsManager: React.FC = React.memo(() => {
         </div>
       </div>
 
-      {/* 5. Material 3 Expressive Bill Cards */}
+      {/* 5. Bill Cards */}
       {filteredBills.length === 0 ? (
-        <div
-          data-m3-tonal-card="true"
-            data-tonal-tone="neutral"
-            className="col-span-full p-7 rounded-[22px] text-center space-y-2 flex flex-col items-center"
+        <SoftCard
+          tone={isMinimal ? 'default' : 'butter'}
+          className={`col-span-full p-7 text-center space-y-2.5 flex flex-col items-center ${!isMinimal ? 'border-dashed' : ''}`}
+        >
+          <PetalShapeBadge
+            shape="arch"
+            sizeClass="w-12 h-12"
+            fillColor={isDarkMode ? 'rgba(99, 102, 241, 0.18)' : 'rgba(79, 70, 229, 0.1)'}
+            strokeColor={isDarkMode ? 'rgba(129, 140, 248, 0.3)' : 'rgba(79, 70, 229, 0.2)'}
           >
-            <PetalShapeBadge
-              shape="arch"
-              sizeClass="w-12 h-12"
-              fillColor={isDarkMode ? 'rgba(99, 102, 241, 0.18)' : 'rgba(79, 70, 229, 0.1)'}
-              strokeColor={isDarkMode ? 'rgba(129, 140, 248, 0.3)' : 'rgba(79, 70, 229, 0.2)'}
+            <ReceiptText className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+          </PetalShapeBadge>
+          <h4 className="text-sm font-bold text-[var(--jivan-ink)]">
+            {filterPaid === 'archived' && !searchQuery && selectedCategory === 'all'
+              ? 'No archived bills'
+              : activeBills.length === 0
+              ? 'No bills added yet'
+              : 'No bills match your filters'}
+          </h4>
+          <p className="text-xs text-[var(--jivan-muted)] max-w-sm leading-relaxed">
+            {searchQuery
+              ? `No results for "${searchQuery}". Clear your search or filters.`
+              : filterPaid === 'archived'
+              ? 'Paid or unneeded bills you archive will appear here for safe keeping or restoration.'
+              : 'Add your utilities, subscriptions, rent, or credit cards to stay ahead.'}
+          </p>
+          {searchQuery || selectedCategory !== 'all' || (filterPaid !== 'unpaid' && activeBills.length > 0) ? (
+            <StitchButton
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setSearchQuery('');
+                setSelectedCategory('all');
+                setFilterPaid('all');
+              }}
+              className="min-h-[42px] px-4 text-xs"
             >
-              <ReceiptText className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-            </PetalShapeBadge>
-            <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-              {filterPaid === 'archived' && !searchQuery && selectedCategory === 'all'
-                ? 'No archived bills'
-                : 'No bills match your filters'}
-            </h4>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 max-w-sm leading-relaxed">
-              {searchQuery
-                ? `No results for "${searchQuery}". Clear your search or filters.`
-                : filterPaid === 'archived'
-                ? 'Paid or unneeded bills you archive will appear here for safe keeping or restoration.'
-                : 'Add your utilities, subscriptions, rent, or credit cards to stay ahead.'}
-            </p>
-            {(searchQuery || selectedCategory !== 'all' || filterPaid !== 'unpaid') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setSelectedCategory('all');
-                  setFilterPaid('all');
-                }}
-                className="mt-1 px-4 py-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 text-xs font-bold hover:bg-indigo-100 transition-colors cursor-pointer"
-              >
-                Reset Filters
-              </button>
-            )}
-          </div>
-        ) : (
-          (() => {
-            const resolvedCurrency = currencySymbol || '₹';
-            const renderBillCard = (bill: Bill, idx: number, colTotal: number) => {
-              const badgeInfo = getDueBadgeInfo(bill);
-              return (
-                <BillCardItem
-                  key={bill.id}
-                  bill={bill}
-                  idx={idx}
-                  colTotal={colTotal}
-                  badgeLabel={badgeInfo.label}
-                  badgeTone={badgeInfo.tone}
-                  isMenuOpen={activeMenuBillId === bill.id}
-                  isConfirmingDelete={confirmDeleteBillId === bill.id}
-                  isDarkMode={isDarkMode}
-                  currencySymbol={resolvedCurrency}
-                  rowPerfClass={filteredBills.length > 150 ? 'cv-list-card' : ''}
-                  onSelectDetail={setSelectedBillDetail}
-                  onOpenSplitter={handleOpenSplitterForBill}
-                  onOpenEdit={openEditModal}
-                  onToggleMenu={handleToggleMenu}
-                  onCloseMenu={handleCloseMenu}
-                  onDuplicate={handleDuplicateBill}
-                  onToggleArchive={handleToggleArchiveBill}
-                  onRequestConfirmDelete={handleRequestConfirmDelete}
-                  onCancelConfirmDelete={handleCancelConfirmDelete}
-                  onConfirmDelete={handleConfirmDeleteBill}
-                  onOpenPay={handleOpenPay}
-                  onRevertPayment={handleRevertPayment}
-                />
-              );
-            };
+              Reset Filters
+            </StitchButton>
+          ) : (
+            <StitchButton
+              type="button"
+              variant="primary"
+              onClick={() => openAddModal()}
+              className="min-h-[42px] px-4 text-xs"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Bill</span>
+            </StitchButton>
+          )}
+        </SoftCard>
+      ) : (
+        (() => {
+          const resolvedCurrency = currencySymbol || '₹';
+          const renderBillCard = (bill: Bill, idx: number, colTotal: number) => {
+            const badgeInfo = getDueBadgeInfo(bill);
+            return (
+              <BillCardItem
+                key={bill.id}
+                bill={bill}
+                idx={idx}
+                colTotal={colTotal}
+                badgeLabel={badgeInfo.label}
+                badgeTone={badgeInfo.tone}
+                isMenuOpen={activeMenuBillId === bill.id}
+                isConfirmingDelete={confirmDeleteBillId === bill.id}
+                isDarkMode={isDarkMode}
+                currencySymbol={resolvedCurrency}
+                rowPerfClass={filteredBills.length > 150 ? 'cv-list-card' : ''}
+                uiMode={uiMode}
+                paidPopActive={recentPaidBillId === bill.id}
+                onSelectDetail={setSelectedBillDetail}
+                onOpenSplitter={handleOpenSplitterForBill}
+                onOpenEdit={openEditModal}
+                onToggleMenu={handleToggleMenu}
+                onCloseMenu={handleCloseMenu}
+                onDuplicate={handleDuplicateBill}
+                onToggleArchive={handleToggleArchiveBill}
+                onRequestConfirmDelete={handleRequestConfirmDelete}
+                onCancelConfirmDelete={handleCancelConfirmDelete}
+                onConfirmDelete={handleConfirmDeleteBill}
+                onOpenPay={handleOpenPay}
+                onRevertPayment={handleRevertPayment}
+              />
+            );
+          };
 
             if (isDesktopMd && filteredBills.length > 1) {
               const [leftBills, rightBills] = distributeIntoTwoColumns(filteredBills);
@@ -772,14 +868,16 @@ export const BillsManager: React.FC = React.memo(() => {
                     >
                       Cancel
                     </button>
-                    <button
-                      type="button"
-                      onClick={handleConfirmPayment}
-                      className="px-5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
-                    >
-                      <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                      <span>Confirm Paid</span>
-                    </button>
+                    <CompletionPop triggeredKey={recentPaidBillId && !isMinimal ? recentPaidBillId : false} className="inline-flex">
+                      <button
+                        type="button"
+                        onClick={handleConfirmPayment}
+                        className="min-h-[44px] px-5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+                      >
+                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                        <span>Confirm Paid</span>
+                      </button>
+                    </CompletionPop>
                   </div>
                 </motion.div>
               </div>

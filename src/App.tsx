@@ -659,11 +659,14 @@ const AppContent: React.FC = () => {
               >
                 <Suspense
                   fallback={
-                    <div className="flex-1 flex flex-col gap-2.5 p-2 animate-pulse">
-                      <div className="h-10 rounded-2xl bg-slate-200/70 dark:bg-slate-800/60 w-full" />
-                      <div className="h-14 rounded-2xl bg-slate-200/50 dark:bg-slate-800/40 w-full" />
-                      <div className="h-14 rounded-2xl bg-slate-200/50 dark:bg-slate-800/40 w-full" />
-                      <div className="h-14 rounded-2xl bg-slate-200/50 dark:bg-slate-800/40 w-full" />
+                    <div
+                      data-testid="view-skeleton"
+                      className="flex-1 flex flex-col gap-2.5 p-2 min-h-[420px] animate-pulse"
+                    >
+                      <div className="h-[112px] rounded-3xl bg-slate-200/70 dark:bg-slate-800/60 w-full shrink-0" />
+                      <div className="h-[72px] rounded-2xl bg-slate-200/50 dark:bg-slate-800/40 w-full shrink-0" />
+                      <div className="h-[96px] rounded-2xl bg-slate-200/50 dark:bg-slate-800/40 w-full shrink-0" />
+                      <div className="h-[96px] rounded-2xl bg-slate-200/50 dark:bg-slate-800/40 w-full shrink-0" />
                     </div>
                   }
                 >

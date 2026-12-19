@@ -1,12 +1,16 @@
-import React from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Clock, AlertTriangle, Check, Bell } from 'lucide-react';
+import { Clock, AlertTriangle, Check, Bell, SkipForward } from 'lucide-react';
 import { Medication, MedicationFrequency } from '../../types';
 import { MedIconRenderer } from './MedicationFormModal';
 import { PetalShapeBadge, getPetalGroupRadiusClass } from '../common/PetalExpressive';
 import { formatMinutesCompact } from '../../utils/medicationSchedule';
+import { DoseTodayStatus } from '../../utils/medicationStats';
 import { getSpringTransition } from '../../ui/motion';
-import { isMinimalUiMode } from '../../ui/uiMode';
+import { EffectiveUiMode } from '../../ui/uiMode';
+import { CompletionPop } from '../../ui/MotionPrimitives';
+import { SoftCard } from '../../ui';
+import { haptics } from '../../utils/haptics';
 
 export interface MedConsumptionStatsView {
   dailyRate: number;
@@ -28,6 +32,8 @@ export interface MedTodaySummary {
   prnTakenToday: number;
   takenKeySignature: string;
   takenByTime: Record<string, boolean>;
+  skippedByTime?: Record<string, boolean>;
+  statusByTime?: Record<string, DoseTodayStatus>;
   nextUntakenSchedTime: string | null;
   nextUntakenSchedLabel: string | null;
   allTakenToday: boolean;
@@ -74,8 +80,10 @@ export interface MedicationCardItemProps {
   summary: MedTodaySummary;
   pendingSpacingConfirm: MedSpacingConfirmState | null;
   rowPerfClass?: string;
+  uiMode?: EffectiveUiMode;
   onSelectDetail: (med: Medication) => void;
   onAttemptTakeDose: (med: Medication, scheduledTime: string) => void;
+  onSkipDose?: (med: Medication, scheduledTime: string) => void;
   onUnlogDose: (medId: string, scheduledTime: string, dateStr: string) => void;
   onConfirmSpacingLogAnyway: (medId: string, scheduledTime: string) => void;
   onCancelSpacingConfirm: () => void;
@@ -90,8 +98,10 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
   summary,
   pendingSpacingConfirm,
   rowPerfClass,
+  uiMode = 'funky',
   onSelectDetail,
   onAttemptTakeDose,
+  onSkipDose,
   onUnlogDose,
   onConfirmSpacingLogAnyway,
   onCancelSpacingConfirm,
@@ -102,6 +112,8 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
     takenCountToday,
     prnTakenToday,
     takenByTime,
+    skippedByTime = {},
+    statusByTime = {},
     nextUntakenSchedTime,
     nextUntakenSchedLabel,
     allTakenToday,
@@ -109,6 +121,7 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
     isDueToday,
   } = summary;
 
+  const isMinimal = uiMode === 'minimal';
   const isEmptyStock = !med.endDate && med.remainingPills <= 0;
   const isLowStock = stats.needsRefillSoon;
   const stockPct = Math.min(100, Math.round((med.remainingPills / Math.max(1, med.totalPills)) * 100));
@@ -116,12 +129,27 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
   const medRadius = getPetalGroupRadiusClass(medIdx, colTotal, false);
   const medSchedules = med.schedules || [];
 
+  const [popActive, setPopActive] = useState(false);
+  const popTimerRef = useRef<number | null>(null);
+  const triggerPop = useCallback(() => {
+    if (isMinimal) return;
+    setPopActive(true);
+    if (popTimerRef.current) window.clearTimeout(popTimerRef.current);
+    popTimerRef.current = window.setTimeout(() => setPopActive(false), 450);
+  }, [isMinimal]);
+  useEffect(() => () => {
+    if (popTimerRef.current) window.clearTimeout(popTimerRef.current);
+  }, []);
+
   const handleQuickSquircleTake = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (allTakenToday) {
+      haptics.select();
       onUnlogDose(med.id, medSchedules.length === 0 ? 'PRN' : 'ALL_TODAY', todayStr);
       return;
     }
+    haptics.success();
+    triggerPop();
     if (medSchedules.length === 0) {
       onAttemptTakeDose(med, 'PRN');
       return;
@@ -132,29 +160,39 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
   };
 
   return (
-    <div
+    <SoftCard
+      tone={isMinimal ? 'default' : allTakenToday ? 'sage' : isEmptyStock ? 'pink' : 'default'}
+      onClick={() => onSelectDetail(med)}
       data-m3-tonal-card="true"
       data-tonal-tone="neutral"
-      onClick={() => onSelectDetail(med)}
-      className={`p-2.5 sm:p-3 ${medRadius} flex flex-col justify-between gap-2 cursor-pointer ${rowPerfClass || ''}`}
+      className={`p-2.5 sm:p-3 ${isMinimal ? 'rounded-[14px]' : medRadius} ${!isMinimal && !allTakenToday && isLowStock ? 'border-dashed' : ''} flex flex-col justify-between gap-2 cursor-pointer ${rowPerfClass || ''}`}
     >
       {/* Header */}
       <div className="space-y-1.5">
         <div className="flex items-start justify-between gap-2.5">
           <div className="flex items-start gap-2 min-w-0 flex-1">
-            <PetalShapeBadge
-              shape={isLowStock ? 'scallop' : 'cookie9'}
-              sizeClass="w-8 h-8 mt-0.5"
-              fillColor={`${accent}1c`}
-              strokeColor={`${accent}40`}
-            >
-              <span style={{ color: accent }}>
-                <MedIconRenderer
-                  icon={med.iconType}
-                  className="w-4 h-4"
-                />
+            {isMinimal ? (
+              <span
+                className="w-8 h-8 mt-0.5 rounded-xl flex items-center justify-center shrink-0 border border-[var(--jivan-border)] bg-[var(--jivan-surface-2)]"
+                style={{ color: accent }}
+              >
+                <MedIconRenderer icon={med.iconType} className="w-4 h-4" />
               </span>
-            </PetalShapeBadge>
+            ) : (
+              <PetalShapeBadge
+                shape={isLowStock ? 'scallop' : 'cookie9'}
+                sizeClass="w-8 h-8 mt-0.5"
+                fillColor={`${accent}1c`}
+                strokeColor={`${accent}40`}
+              >
+                <span style={{ color: accent }}>
+                  <MedIconRenderer
+                    icon={med.iconType}
+                    className="w-4 h-4"
+                  />
+                </span>
+              </PetalShapeBadge>
+            )}
 
             <div className="min-w-0 flex-1">
               <h3 className="text-[14.5px] font-bold text-slate-900 dark:text-white leading-snug tracking-tight group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors truncate">
@@ -175,48 +213,73 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
                   </>
                 )}
               </div>
+
+              {/* Compact pills-left / days-left / refill chips */}
+              {!med.endDate && (
+                <div className="flex items-center gap-1 flex-wrap mt-1">
+                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums bg-[var(--jivan-surface-2)] text-[var(--jivan-muted)] border border-[var(--jivan-border)]">
+                    {med.remainingPills} pills left
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums bg-[var(--jivan-surface-2)] text-[var(--jivan-muted)] border border-[var(--jivan-border)]">
+                    ~{stats.daysRemaining}d left
+                  </span>
+                  {isEmptyStock ? (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+                      Refill now
+                    </span>
+                  ) : isLowStock ? (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                      Refill soon
+                    </span>
+                  ) : null}
+                </div>
+              )}
             </div>
           </div>
 
           {/* Large Thumb-Friendly Squircle Take / Tick Box */}
-          <motion.button
-            type="button"
-            whileTap={isMinimalUiMode() ? undefined : { scale: 0.94 }}
-            transition={getSpringTransition('tap')}
-            onClick={handleQuickSquircleTake}
-            className={`relative w-[50px] h-[50px] sm:w-[54px] sm:h-[54px] rounded-[16px] sm:rounded-[17px] flex flex-col items-center justify-center gap-0.5 shrink-0 transition-all duration-200 touch-manipulation cursor-pointer ${
-              allTakenToday
-                ? 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-[0_4px_12px_-3px_rgba(16,185,129,0.5)]'
-                : hasPartialTaken
-                ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-[0_4px_12px_-3px_rgba(79,70,229,0.45)]'
-                : 'bg-indigo-50/95 dark:bg-indigo-950/45 hover:bg-indigo-100/90 dark:hover:bg-indigo-900/55 text-indigo-600 dark:text-indigo-300 border-[1.75px] border-indigo-300/90 dark:border-indigo-700/80'
-            }`}
-            title={
-              allTakenToday
-                ? 'Taken today — tap to untick'
-                : nextUntakenSchedTime
-                ? `Take ${nextUntakenSchedTime} (${nextUntakenSchedLabel || ''})`
-                : 'Log dose taken'
-            }
-          >
-            {allTakenToday ? (
-              <Check className="w-6 h-6 stroke-[3]" />
-            ) : hasPartialTaken ? (
-              <>
-                <Check className="w-4 h-4 stroke-[2.75]" />
-                <span className="text-[9.5px] font-extrabold leading-none tabular-nums">
-                  {takenCountToday}/{medSchedules.length}
-                </span>
-              </>
-            ) : (
-              <>
-                <Check className="w-[18px] h-[18px] stroke-[2.5]" />
-                <span className="text-[9.5px] font-extrabold leading-none">
-                  Take
-                </span>
-              </>
-            )}
-          </motion.button>
+          <div className="relative shrink-0">
+            <CompletionPop triggeredKey={popActive ? 'pop' : false} className="inline-flex">
+              <motion.button
+                type="button"
+                whileTap={isMinimal ? undefined : { scale: 0.94 }}
+                transition={getSpringTransition('tap')}
+                onClick={handleQuickSquircleTake}
+                className={`relative w-[50px] h-[50px] sm:w-[54px] sm:h-[54px] rounded-[16px] sm:rounded-[17px] flex flex-col items-center justify-center gap-0.5 shrink-0 transition-all duration-200 touch-manipulation cursor-pointer ${
+                  allTakenToday
+                    ? 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-[0_4px_12px_-3px_rgba(16,185,129,0.5)]'
+                    : hasPartialTaken
+                    ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-[0_4px_12px_-3px_rgba(79,70,229,0.45)]'
+                    : 'bg-indigo-50/95 dark:bg-indigo-950/45 hover:bg-indigo-100/90 dark:hover:bg-indigo-900/55 text-indigo-600 dark:text-indigo-300 border-[1.75px] border-indigo-300/90 dark:border-indigo-700/80'
+                }`}
+                title={
+                  allTakenToday
+                    ? 'Taken today — tap to untick'
+                    : nextUntakenSchedTime
+                    ? `Take ${nextUntakenSchedTime} (${nextUntakenSchedLabel || ''})`
+                    : 'Log dose taken'
+                }
+              >
+                {allTakenToday ? (
+                  <Check className="w-6 h-6 stroke-[3]" />
+                ) : hasPartialTaken ? (
+                  <>
+                    <Check className="w-4 h-4 stroke-[2.75]" />
+                    <span className="text-[9.5px] font-extrabold leading-none tabular-nums">
+                      {takenCountToday}/{medSchedules.length}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-[18px] h-[18px] stroke-[2.5]" />
+                    <span className="text-[9.5px] font-extrabold leading-none">
+                      Take
+                    </span>
+                  </>
+                )}
+              </motion.button>
+            </CompletionPop>
+          </div>
         </div>
 
         {/* Today's Scheduled Doses */}
@@ -243,11 +306,14 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
             <div className="space-y-[3px]">
               {medSchedules.map((sched, idx) => {
                 const isTaken = Boolean(takenByTime[sched.time]);
-                const radiusCls = getPetalGroupRadiusClass(
-                  idx,
-                  medSchedules.length,
-                  true
-                );
+                const isSkipped = Boolean(skippedByTime[sched.time]);
+                const slotStatus: DoseTodayStatus =
+                  statusByTime[sched.time] ||
+                  (isTaken ? 'taken' : isSkipped ? 'skipped' : 'pending');
+                const isMissed = isDueToday && slotStatus === 'missed';
+                const radiusCls = isMinimal
+                  ? 'rounded-[10px]'
+                  : getPetalGroupRadiusClass(idx, medSchedules.length, true);
 
                 return (
                   <div
@@ -255,13 +321,23 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
                     className={`${radiusCls} px-2.5 py-1.5 flex items-center justify-between gap-2 border border-slate-200/80 dark:border-zinc-800/80 transition-colors ${
                       isTaken
                         ? 'bg-emerald-50/75 dark:bg-emerald-950/25'
+                        : isSkipped
+                        ? 'bg-amber-50/65 dark:bg-amber-950/20'
+                        : isMissed
+                        ? 'bg-rose-50/65 dark:bg-rose-950/20 border-rose-200/80 dark:border-rose-900/50'
                         : 'bg-[#f5f7fb] dark:bg-[#171a24]'
                     }`}
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <Clock
                         className={`w-3 h-3 shrink-0 ${
-                          isTaken ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-500'
+                          isTaken
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : isSkipped
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : isMissed
+                            ? 'text-rose-500'
+                            : 'text-indigo-500'
                         }`}
                       />
                       <span className="font-mono font-bold text-[11.5px] text-slate-800 dark:text-zinc-100 tabular-nums">
@@ -270,6 +346,11 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
                       <span className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
                         {sched.label}
                       </span>
+                      {isMissed && (
+                        <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 shrink-0">
+                          Missed
+                        </span>
+                      )}
                     </div>
 
                     {isTaken ? (
@@ -277,28 +358,62 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
                         type="button"
                         onClick={e => {
                           e.stopPropagation();
+                          haptics.select();
                           onUnlogDose(med.id, sched.time, todayStr);
                         }}
                         title="Tap to untick dose"
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/12 hover:bg-emerald-500/22 active:scale-95 text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400 transition-colors cursor-pointer shrink-0"
+                        className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-full bg-emerald-500/12 hover:bg-emerald-500/22 active:scale-95 text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400 transition-colors cursor-pointer shrink-0"
                       >
                         <Check className="w-3 h-3 stroke-[2.5]" />
                         <span>Taken</span>
                       </button>
-                    ) : medSchedules.length > 1 ? (
+                    ) : isSkipped ? (
                       <button
                         type="button"
                         onClick={e => {
                           e.stopPropagation();
-                          onAttemptTakeDose(med, sched.time);
+                          haptics.select();
+                          onUnlogDose(med.id, sched.time, todayStr);
                         }}
-                        className="px-2.5 py-0.5 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-[10.5px] transition-colors cursor-pointer shrink-0"
+                        title="Skipped today — tap to undo"
+                        className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-full bg-amber-500/15 hover:bg-amber-500/25 active:scale-95 text-[10.5px] font-bold text-amber-700 dark:text-amber-300 transition-colors cursor-pointer shrink-0"
                       >
-                        Take
+                        <SkipForward className="w-3 h-3" />
+                        <span>Skipped</span>
                       </button>
+                    ) : isDueToday ? (
+                      <div className="flex items-center gap-1 shrink-0">
+                        {onSkipDose && (
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              haptics.warning();
+                              onSkipDose(med, sched.time);
+                            }}
+                            aria-label={`Skip ${med.name} ${sched.time}`}
+                            className="px-2 min-h-[36px] rounded-full bg-white dark:bg-zinc-900 border border-slate-300/80 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:text-amber-700 dark:hover:text-amber-300 font-bold text-[10.5px] transition-colors cursor-pointer"
+                          >
+                            Skip
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            haptics.success();
+                            triggerPop();
+                            onAttemptTakeDose(med, sched.time);
+                          }}
+                          aria-label={`Take ${med.name} ${sched.time}`}
+                          className="px-2.5 min-h-[36px] rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-[10.5px] transition-colors cursor-pointer"
+                        >
+                          Take
+                        </button>
+                      </div>
                     ) : (
                       <span className="text-[10.5px] font-semibold text-slate-400 dark:text-zinc-500 shrink-0">
-                        {isDueToday ? 'Pending' : 'Off today'}
+                        Off today
                       </span>
                     )}
                   </div>
@@ -323,6 +438,7 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
                   type="button"
                   onClick={e => {
                     e.stopPropagation();
+                    haptics.success();
                     onConfirmSpacingLogAnyway(pendingSpacingConfirm.medId, pendingSpacingConfirm.scheduledTime);
                   }}
                   className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
@@ -457,6 +573,6 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
           )}
         </div>
       )}
-    </div>
+    </SoftCard>
   );
 });

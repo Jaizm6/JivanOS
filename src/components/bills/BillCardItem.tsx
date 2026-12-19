@@ -24,6 +24,10 @@ import { Bill, BillCategory } from '../../types';
 import { getSafeFontColor } from '../../utils/activityStyles';
 import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { PetalShapeBadge, getPetalGroupRadiusClass } from '../common/PetalExpressive';
+import { DashedDivider, SoftCard } from '../../ui';
+import { EffectiveUiMode } from '../../ui/uiMode';
+import { CompletionPop } from '../../ui/MotionPrimitives';
+import { haptics } from '../../utils/haptics';
 
 export const BILL_CATEGORY_META: Record<
   BillCategory,
@@ -78,6 +82,8 @@ export interface BillCardItemProps {
   isDarkMode: boolean;
   currencySymbol: string;
   rowPerfClass?: string;
+  uiMode?: EffectiveUiMode;
+  paidPopActive?: boolean;
   onSelectDetail: (bill: Bill) => void;
   onOpenSplitter: (bill: Bill) => void;
   onOpenEdit: (bill: Bill) => void;
@@ -103,6 +109,8 @@ export const BillCardItem: React.FC<BillCardItemProps> = React.memo(({
   isDarkMode,
   currencySymbol,
   rowPerfClass,
+  uiMode = 'funky',
+  paidPopActive = false,
   onSelectDetail,
   onOpenSplitter,
   onOpenEdit,
@@ -116,18 +124,29 @@ export const BillCardItem: React.FC<BillCardItemProps> = React.memo(({
   onOpenPay,
   onRevertPayment,
 }) => {
+  const isMinimal = uiMode === 'minimal';
   const catMeta = BILL_CATEGORY_META[bill.category] || BILL_CATEGORY_META.other;
   const accent = bill.color || catMeta.defaultColor;
   const safeTitleColor = getSafeFontColor(bill.fontColor, isDarkMode);
-  const petalRadius = getPetalGroupRadiusClass(idx, colTotal, false);
+  const petalRadius = isMinimal ? 'rounded-[14px]' : getPetalGroupRadiusClass(idx, colTotal, false);
   const tonalTone = bill.archived ? 'archived' : 'neutral';
+  const cardTone = isMinimal
+    ? 'default'
+    : bill.isPaid
+    ? 'sage'
+    : badgeTone === 'overdue'
+    ? 'pink'
+    : badgeTone === 'today' || badgeTone === 'soon'
+    ? 'butter'
+    : 'default';
 
   return (
-    <div
+    <SoftCard
       id={`bill-card-${bill.id}`}
+      tone={cardTone}
       data-m3-tonal-card="true"
       data-tonal-tone={tonalTone}
-      className={`group relative p-2.5 sm:p-3 ${petalRadius} flex flex-col justify-between gap-1.5 transition-colors ${rowPerfClass || ''}`}
+      className={`group relative p-2.5 sm:p-3 ${petalRadius} ${!isMinimal && !bill.isPaid && badgeTone === 'overdue' ? 'border-dashed' : ''} flex flex-col justify-between gap-1.5 transition-colors ${rowPerfClass || ''}`}
     >
       {/* Top Row: Petal Badge + Unboxed Details + Hero Tabular Amount */}
       <div className="flex items-start justify-between gap-2">
@@ -230,7 +249,8 @@ export const BillCardItem: React.FC<BillCardItemProps> = React.memo(({
       </div>
 
       {/* Footer Controls */}
-      <div className="pt-1.5 border-t border-slate-200/70 dark:border-zinc-800/80 flex items-center justify-between gap-2">
+      <DashedDivider />
+      <div className="pt-1 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs min-w-0">
           <CardCalendarButton
             item={{
@@ -368,26 +388,34 @@ export const BillCardItem: React.FC<BillCardItemProps> = React.memo(({
           ) : !bill.isPaid ? (
             <button
               type="button"
-              onClick={() => onOpenPay(bill)}
-              className="h-7 px-3 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold flex items-center gap-1 transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
-              title="Record Payment"
+              onClick={() => {
+                haptics.select();
+                onOpenPay(bill);
+              }}
+              className="min-h-[38px] px-3 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold flex items-center gap-1 transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
+              title="Mark paid"
             >
               <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Pay</span>
+              <span>Mark paid</span>
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={() => onRevertPayment(bill)}
-              className="h-7 px-2.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-              title="Paid — tap to untick"
-            >
-              <Check className="w-3.5 h-3.5 stroke-[2.75]" />
-              <span>Paid</span>
-            </button>
+            <CompletionPop triggeredKey={paidPopActive && !isMinimal ? bill.id : false} className="inline-flex">
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.select();
+                  onRevertPayment(bill);
+                }}
+                className="min-h-[38px] px-2.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                title="Paid — tap to untick"
+              >
+                <Check className="w-3.5 h-3.5 stroke-[2.75]" />
+                <span>Paid</span>
+              </button>
+            </CompletionPop>
           )}
         </div>
       </div>
-    </div>
+    </SoftCard>
   );
 });

@@ -20,6 +20,10 @@ import {
 } from '../common/PetalExpressive';
 import { getSafeFontColor } from '../../utils/activityStyles';
 import { InlineTagMeta } from '../common/TagVisuals';
+import { DashedDivider, SoftCard } from '../../ui';
+import { EffectiveUiMode } from '../../ui/uiMode';
+import { CompletionPop } from '../../ui/MotionPrimitives';
+import { haptics } from '../../utils/haptics';
 
 const formatGoalDueDate = (dateStr?: string): string => {
   if (!dateStr) return 'No target date';
@@ -73,6 +77,7 @@ export interface GoalCardItemProps {
   isExpanded: boolean;
   isDarkMode: boolean;
   tags: AppTag[];
+  uiMode?: EffectiveUiMode;
   onToggleArchive: (goal: Goal) => void;
   onEditGoal: (goal: Goal) => void;
   onToggleExpanded: (goalId: string) => void;
@@ -90,6 +95,7 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
   isExpanded,
   isDarkMode,
   tags,
+  uiMode = 'funky',
   onToggleArchive,
   onEditGoal,
   onToggleExpanded,
@@ -97,6 +103,13 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
   onToggleHabitDay,
   onOpenLinkEntities,
 }) => {
+  const isMinimal = uiMode === 'minimal';
+  const [popMilestoneKey, setPopMilestoneKey] = React.useState<string | null>(null);
+  const popTimerRef = React.useRef<number | null>(null);
+  React.useEffect(() => () => {
+    if (popTimerRef.current) window.clearTimeout(popTimerRef.current);
+  }, []);
+
   const linkedTasks = metrics?.linkedTasks || [];
   const linkedHabits = metrics?.linkedHabits || [];
   const totalCount = metrics?.totalCount || 0;
@@ -137,10 +150,11 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
   ];
 
   return (
-    <div
+    <SoftCard
+      tone={isMinimal ? 'default' : isCompleted ? 'sage' : 'default'}
       data-m3-tonal-card="true"
       data-tonal-tone={goal.archived ? 'archived' : isCompleted ? 'done' : 'neutral'}
-      className={`group relative w-full min-w-0 max-w-full overflow-hidden p-2.5 sm:p-3 ${getPetalGroupRadiusClass(goalIdx, colTotal, false)} flex flex-col justify-between gap-2`}
+      className={`group relative w-full min-w-0 max-w-full overflow-hidden p-2.5 sm:p-3 ${isMinimal ? 'rounded-[14px]' : getPetalGroupRadiusClass(goalIdx, colTotal, false)} ${!isMinimal && isCompleted ? 'border-dashed' : ''} flex flex-col justify-between gap-2`}
     >
       {/* Compact Header: M3 Petal Badge, Title, Metadata & Quick Actions */}
       <div className="space-y-1.5 min-w-0 w-full">
@@ -298,6 +312,18 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
                   );
 
                   const handleToggle = () => {
+                    const willComplete = !item.done;
+                    if (willComplete) {
+                      if (remainingCount === 1) haptics.heavy();
+                      else haptics.success();
+                      if (!isMinimal) {
+                        setPopMilestoneKey(item.key);
+                        if (popTimerRef.current) window.clearTimeout(popTimerRef.current);
+                        popTimerRef.current = window.setTimeout(() => setPopMilestoneKey(null), 450);
+                      }
+                    } else {
+                      haptics.select();
+                    }
                     if (item.kind === 'task') onToggleTask(item.id);
                     else onToggleHabitDay(item.id, todayStr);
                   };
@@ -312,22 +338,25 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <button
-                          type="button"
-                          onClick={handleToggle}
-                          className={`w-[17px] h-[17px] rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                            item.done
-                              ? item.kind === 'habit'
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-indigo-600 text-white'
-                              : item.kind === 'habit'
-                              ? 'bg-white dark:bg-zinc-900 ring-[1.5px] ring-emerald-400/80 dark:ring-emerald-700 hover:ring-emerald-600'
-                              : 'bg-white dark:bg-zinc-900 ring-[1.5px] ring-slate-300 dark:ring-zinc-600 hover:ring-indigo-500'
-                          }`}
-                          title={item.done ? 'Mark incomplete' : 'Mark complete'}
-                        >
-                          {item.done && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-                        </button>
+                        <CompletionPop triggeredKey={popMilestoneKey === item.key && !isMinimal ? item.key : false} className="inline-flex shrink-0">
+                          <button
+                            type="button"
+                            onClick={handleToggle}
+                            className={`w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                              item.done
+                                ? item.kind === 'habit'
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-indigo-600 text-white'
+                                : item.kind === 'habit'
+                                ? 'bg-white dark:bg-zinc-900 ring-[1.5px] ring-emerald-400/80 dark:ring-emerald-700 hover:ring-emerald-600'
+                                : 'bg-white dark:bg-zinc-900 ring-[1.5px] ring-slate-300 dark:ring-zinc-600 hover:ring-indigo-500'
+                            }`}
+                            title={item.done ? 'Mark incomplete' : 'Mark complete'}
+                            aria-label={`${item.done ? 'Mark incomplete' : 'Mark complete'}: ${item.title}`}
+                          >
+                            {item.done && <Check className="w-3 h-3 stroke-[3]" />}
+                          </button>
+                        </CompletionPop>
 
                         <div className="min-w-0 flex-1">
                           <span
@@ -370,7 +399,8 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
       </div>
 
       {/* Compact Footer */}
-      <div className="pt-1.5 border-t border-slate-200/70 dark:border-zinc-800/80 flex items-center justify-between gap-2">
+      <DashedDivider />
+      <div className="pt-1 flex items-center justify-between gap-2">
         <span className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 tabular-nums truncate">
           {totalCount === 0
             ? '0 linked'
@@ -413,6 +443,6 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
           )}
         </div>
       </div>
-    </div>
+    </SoftCard>
   );
 });
