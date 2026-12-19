@@ -4,34 +4,38 @@ All notable changes to **JivanOS** (`https://github.com/Jaizm6/JivanOS`) are doc
 
 ---
 
-## [4.4.0] — 2026-12-09
+## [4.5.0] — 2026-12-19
 
-### 4 Phone-Wide Notification Delivery Types & Native Android Overlays
-- **Default Normal Phone Panel Notification (`normal_panel`)**: Standard reminders now deliver quietly to the phone's notification panel/shade (`jivanos_channel_normal_panel`, `IMPORTANCE_DEFAULT`) without automatically popping up an intrusive in-app card.
-- **User-Selectable Phone Notification Display Types (Global & Per-Item)**: Added a 4-mode selector in Settings and across every reminder form (**Tasks**, **Timeline**, **Habits**, **Medications**, and **Bills**):
-  1. **Phone Panel (Default — `normal_panel`)**: System notification shade only.
-  2. **Pop-Up Card (`popup_card`)**: Interactive reminder card (Bottom Card or Draggable Floating PiP) that pops up over any phone screen and in-app.
-  3. **Notification Alert (`notification_alert`)**: Top heads-up floating notification banner with 1-tap actions.
-  4. **Camera i-Land (`dynamic_island`)**: Expandable pitch-black Dynamic Pill capsule anchored at the phone's top camera cutout with live animated waveform and quick actions.
-- **Native Android Background Receiver & System Overlay (`JivanNotificationReceiver.java` & `JivanSystemNotificationsPlugin.java`)**: Scheduled via `AlarmManager.setExactAndAllowWhileIdle` and rendered phone-wide via `WindowManager` (`TYPE_APPLICATION_OVERLAY`) even when JivanOS is closed, syncing completed/skipped/snoozed actions back into `AppContext` on resume.
-- **Category-Aware 1-Tap Actions & Missed Reminder Catch-Up**: Added 1-tap `Done` / `Taken` / `Mark Paid` / `+250 ml`, `Skip` (reschedules task to tomorrow or logs skipped dose/habit), and Snooze chips (`5m`, `10m`, `15m`, `30m`, `1h`) across all notification surfaces, with a 30-minute catch-up window and local-date default reminder persistence.
+### Final QA, Release Hardening & Version Alignment (Part 12)
+- Aligned version string consistently to **`4.5.0`** across `package.json`, `src/utils/appVersion.ts`, `src/utils/dataMigrations.ts` (`APP_BASE_BUILD_VERSION`), `src/utils/coreCheck.ts`, and the **About JivanOS** card (now showing both version and build ID). CI Android `versionCode`/`versionName` logic remains untouched.
+- Added committed core-flows integration test suite (`src/__tests__/perf/part12CoreFlows.test.tsx`) covering task CRUD, Eisenhower move, 3-day habit streak, medication taken/skipped logs, bill paid, goal creation, Timeline item, backup export/import round-trip (verifying stripped `appLock` credentials), mocked WebDAV sync (push/pull/conflict/tombstone), old-version update migration snapshot, and 14-day reminder generation (**25 suites / 124 tests passing**).
+- Broke the `visualEffects.ts <-> effectCapabilities.ts` circular import, removed the dead `console.log`/`console.table` calls from `src/utils/perfBench.ts`, updated `README.md`, appended the final bundle size report & static QA audit to `docs/PERF.md`, and added `docs/RELEASE_CHECKLIST.md`.
 
-### 120Hz Adaptive High-Refresh UI & JivanLekh-Grade Finger-Swipe Drawer
-- **120Hz / 120fps Display Engine**: Added native Android `Display.Mode` high-refresh uncap (`MainActivity.java`), 12-frame `requestAnimationFrame` refresh-rate detection (`--jivan-refresh-hz`), and GPU-composited `translate3d` drag physics.
-- **JivanLekh-Smooth Left Panel Swipe (`useDrawerSwipe.ts`)**: Thumb-arc-forgiving directional hysteresis (`1.55×` edge / `1.2×` body), EMA-smoothed flick velocity, and left-edge capture priority that works reliably over buttons, checkboxes, and cards.
+### Security & Honest App Lock (Part 11)
+- Replaced plaintext PIN storage with salted **PBKDF2-SHA256 (`120,000` iterations)** hashes (`pinHash`/`pinSalt`) with automatic migration and removal of legacy plaintext PINs on first successful unlock.
+- Removed the simulated biometric bypass; biometric unlock is hidden until a real native biometric plugin is installed.
+- Added persisted exponential backoff (`jivanos_state_v1_applock_throttle`, 5 wrong attempts → 30s doubling up to 15m), cold-start/background auto-lock hiding the underlying workspace immediately, backup/snapshot exclusion for all credential/throttle keys, and honest PIN-only wording with a `"Forgot PIN?"` recovery disclosure.
 
-### Structured 24h Vertical Pill Timeline, Eisenhower Matrix & Streamlined v4.4 Forms
-- **Structured (`structured.app`-Style) 24h Timeline**: Added 7-day week header with mini overlapping colored icon circles, All-Day / Anytime Circular Bubble Tray, proportional duration-scaled vertical stadium pills with live elapsed fill & `"Xm remaining"` countdown, free-time gap slots, and the **9 Primary Structured Colors + 7-Category / 160+ Vector Icon Catalog**.
-- **Full-Height Eisenhower Matrix & Task Cards**: Flex-expanded 4-quadrant matrix (`DO`, `PLAN`, `PASS`, `SKIP`), `#1–#99` Sequence Rank & `Used Ranks` dropdowns, custom pixel-aligned 16×16 `SubtaskBranchIcon` (`ヒ: 1/3`), and 2-arrow `Repeat` (`🔁`) recurring loop icon.
-- **Streamlined v4.4 Entity Forms**: Unified `Edit` / `New` headers with entity badges, shifted `[Full ^]`, `[Color & Icon]`, and `[Templates]` onto a dedicated row directly below the full-width title input, aligned quick date/duration/reminder chips onto single non-wrapping rows, and standardized all bottom primary buttons to `Save`.
+### Honest Real-Data Analytics (Part 10)
+- Removed all modulo/synthetic trend calculations from Analytics and `AnalyticsSnapshotWidget`.
+- Added local-only daily hydration history (`jivanos_state_v1_hydration_history`) showing `"Not enough data yet"` when no prior days exist.
+- Redesigned Analytics into 6 calm full-width single-metric `SoftCard`s using plain SVG charts (`vendor-charts` chunk dropped to `0.10 kB`), `Week`/`Month`/`Year` switching, and daily breakdown detail sheets.
 
-### Smart Bills Suite, Unified Goals, Daily Wisdom Banner & 46-Tone Audio Studio
-- **Bills Manager, Splitter & Currency Converter**: Compact 9-category filter ribbon (`All`, `Card`, `Light`, `Water`, `Rent`, `WiFi`, `OTT`, `Insure`, `Other`), centered 3-column metrics (`Unpaid`, `Paid`, `Urgent ≤ 3d`), non-overlapping custom tax (`%`) & tip (`₹`) inputs in Bill Splitter, and Live Multi-Currency Converter with Card Forex Markup + 18% GST and 1-tap `Create Bill`.
-- **10 Canonical Material 3 Expressive Shapes**: Mathematically normalized `Flower`, `Sunny`, `VerySunny`, `Clover8Leaf`, `SoftBurst`, `Cookie6Sided`, `Cookie7Sided`, `Cookie9Sided`, `Cookie12Sided`, and `PixelCircle` shapes (`w-9 h-9`, radius `46.5` in `100×100` viewBox).
-- **46-Tone Web Audio Studio**: 32 synthesized alarm ringtones (including `Classic Phone Ring`) + 14 notification/win chimes, 9 independent per-event sound channels, and **strict zero vibration on all alarms**.
-- **Google Drive (`appDataFolder`) E2EE Sync & GitHub Release Automation**: Hardened AES-256-GCM E2EE sync with Firebase popup OAuth on Web, token-expiry parking, and updated `.github/workflows/build-android-apk.yml` & `.github/workflows/build.yml` so `latest-apk` recreates its GitHub release timestamp and tag pointer on every build.
+### Design System, Motion, Haptics & Core Modules (Parts 4–9)
+- **Performance & Interactions (Part 4)**: Stabilized `AppContext` via `useAppSelector`/`useAppActions`, memoized list cards, deferred idle storage writes & 1000ms hash-skipped reminder sync, eliminated artificial 680ms/760ms toggle delays, upgraded `useDrawerSwipe`, added `SheetShell` (`dvh`/`svh` + safe-area insets), and per-tab scroll restore.
+- **Eisenhower Drag-and-Drop (Part 5)**: Replaced split HTML5/touch drag with unified Pointer Events (250ms long-press, `>8px` scroll cancel, grip handles, `translate3d` ghost, edge auto-scroll, and accessible `"Move to..."` menus) across both 2×2 grid and 4-column views.
+- **Motion, Haptics & UI Modes (Part 6)**: Added `Auto` / `Funky` / `Minimal` switcher (`jivanos_ui_mode_v1`) with long-task watchdog, `<MotionConfig reducedMotion>`, and throttled Capacitor haptics (silent zero-vibration alarms preserved).
+- **Design Foundation, Home Clock & Notifications (Part 7)**: Added light/dark/AMOLED stitched design tokens and `src/ui/` primitives, reflowed the sidebar digital clock readout, and cleaned up `NotificationDrawer` & `ActiveAlarmBanner`.
+- **Tasks & Habits (Part 8)**: Applied design tokens, `HeroNumber`, `StitchChip` filters, `PriorityChip`, overdue/checklist indicators, memoized habit stats, and Week/Month/Year heatmaps.
+- **Meds, Bills & Goals (Part 9)**: Added Morning/Afternoon/Evening/Night dose grouping, large Take/Skip buttons, 14-day dose log strip, 6-step medication wizard with opt-in persistent repeat reminders (`_again1..3`), currency-safe Bills hero, and Goal milestone pops.
+
+### Data Safety, Reminders & Sync Honesty (Parts 0–3)
+- Added pre-update `localStorage` snapshots with automatic migration rollback (`src/utils/dataMigrations.ts`), `System Check` diagnostics, 14-day reminder horizon with `JivanReminderBootReceiver`, 12h missed reminder catch-up, routine tombstone merge preservation, deterministic hydration & sample-data removal with Undo, and truthful platform gating for S3 & Local/Syncthing folder sync.
 
 ---
+
+## [4.4.0] — 2026-12-09
+- 4 phone-wide notification delivery types (`normal_panel`, `popup_card`, `notification_alert`, `dynamic_island`), native Android `AlarmManager` & `WindowManager` overlays, 120Hz adaptive display support, Structured 24h vertical pill timeline, Smart Bills Splitter & Currency Converter, 10 canonical M3 Expressive shapes, 46-tone Web Audio Studio, and Google Drive E2EE sync.
 
 ## [3.0.0] — 2026-11-18
 - Deterministic Android APK keystore signing (`com.jaiz.jivanos`), Multi-Drive Sync foundation, Tauri v2 desktop wrapper (`Windows` & `Linux`), and Personal Profile sync.

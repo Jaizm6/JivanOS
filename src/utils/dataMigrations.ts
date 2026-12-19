@@ -5,9 +5,11 @@ import {
   savePreUpdateSnapshot,
 } from './localBackupEngine';
 
+import { APP_VERSION } from './appVersion';
+
 declare const __JIVANOS_BUILD_ID__: string | undefined;
 
-export const APP_BASE_BUILD_VERSION = '3.1.0';
+export const APP_BASE_BUILD_VERSION = APP_VERSION;
 export const APP_BUILD_ID: string =
   typeof __JIVANOS_BUILD_ID__ === 'string' && __JIVANOS_BUILD_ID__.trim().length > 0
     ? __JIVANOS_BUILD_ID__.trim()

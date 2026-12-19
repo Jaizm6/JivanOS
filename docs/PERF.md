@@ -147,3 +147,43 @@ Measures how many commits and render ms each consumer incurs per single state ac
 | `FormHeroTitleCard` Full Title Animation | `height: 0` ↔ `'auto'` layout thrash | CSS Grid `grid-rows-[0fr]` ↔ `grid-rows-[1fr]` (`duration-180`) | Zero per-frame layout reflow |
 | Navigation Transitions & Per-Tab Scroll | Uniform slide + shared window scroll offset | Transform-only `data-nav-dir="forward"|"back"` (`<=220ms`) + `rAF`-throttled per-tab `scrollTop` restore | Spatial nav + zero jank |
 
+---
+
+## Final Bundle Size Report & QA Audit (Part 12 — `v4.5.0`)
+
+**Build:** `vite v6.4.6` (`npm run selfcheck`: `tsc --noEmit` clean, **25 test files / 124 tests passing**, built in **18.53s**).
+
+| Asset / Chunk | Raw Size | Gzip Size |
+|---|---:|---:|
+| `dist/index.html` | `5.83 kB` | `1.87 kB` |
+| `dist/assets/index-CR0w7-tV.css` | `504.15 kB` | `56.65 kB` |
+| `dist/assets/index-CbwGHsCE.js` | `2,890.45 kB` | `654.01 kB` |
+| `dist/assets/quoteWorker-BTHtu_9B.js` | `464.32 kB` | — |
+| `dist/assets/PlannerPage-BA3mjTu4.js` | `295.10 kB` | `47.13 kB` |
+| `dist/assets/main.browser-es-bujbTQOz.js` | `241.13 kB` | `74.57 kB` |
+| `dist/assets/vendor-motion-dRo64evu.js` | `161.14 kB` | `53.40 kB` |
+| `dist/assets/HabitTracker-BucdfoLp.js` | `133.76 kB` | `23.62 kB` |
+| `dist/assets/BillsManager-BjW6bvCe.js` | `127.25 kB` | `20.02 kB` |
+| `dist/assets/vendor-icons-D2ckw0oL.js` | `116.72 kB` | `24.57 kB` |
+| `dist/assets/MedicationManager-Bto-ABsF.js` | `115.75 kB` | `18.17 kB` |
+| `dist/assets/QuotesManager-DMj2qOUQ.js` | `89.57 kB` | `15.70 kB` |
+| `dist/assets/GoalsManager-CIMu6bvy.js` | `65.78 kB` | `10.49 kB` |
+| `dist/assets/quotes_wasm_bg-DutsYVGQ.wasm` | `65.19 kB` | `28.54 kB` |
+| `dist/assets/HabitDetailModal-CzNk2KoS.js` | `57.44 kB` | `11.66 kB` |
+| `dist/assets/TagsManager-BShBZOBN.js` | `52.28 kB` | `7.33 kB` |
+| `dist/assets/EisenhowerGoogleBoard-D8ViGlrd.js` | `44.38 kB` | `8.62 kB` |
+| `dist/assets/AnalyticsView-DT9V0oE0.js` | `34.66 kB` | `7.59 kB` |
+| `dist/assets/ProfileModal-DhXzQ1OP.js` | `34.17 kB` | `5.75 kB` |
+| `dist/assets/AIChatDrawer-byxe2trW.js` | `34.08 kB` | `7.24 kB` |
+| `dist/assets/vendor-charts-F-Nrle95.js` | `0.10 kB` | `0.11 kB` |
+
+*(Notable: `vendor-charts` is effectively empty at `0.10 kB` after moving Analytics to plain SVG charts.)*
+
+### Static QA Audit
+- **Dependency cycles (`224` files scanned)**:
+  - Fixed `src/utils/visualEffects.ts <-> src/utils/effectCapabilities.ts` (removed import in `effectCapabilities.ts`).
+  - Remaining 2 cycles are lazy function-level references across desktop OAuth helpers (`googleDriveSync.ts -> googleAuth.ts -> OAuthLoopback.ts -> dropboxSync.ts -> googleDriveSync.ts` and `googleAuth.ts -> OAuthLoopback.ts -> dropboxSync.ts -> googleAuth.ts`); safe at runtime with no TDZ initialization issue.
+- **Mock/fake/simulate/`Math.random` UI numbers**: `0` remaining (`Math.random` used only for random IDs, OAuth CSRF `state`, and random quote picks).
+- **TODO / FIXME / HACK / XXX in `src/`**: `0`.
+- **`console.log` in client `src/`**: `0` (removed dead log from `src/utils/perfBench.ts`; `server.ts` retains 6 normal server lifecycle logs).
+- **Removed features check**: `AnimationDemoModal` completely absent (`0` references). `TouchDragGhost` is actively rendered in both Eisenhower views (`TaskManager.tsx` & `EisenhowerGoogleBoard.tsx`).

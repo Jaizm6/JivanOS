@@ -1,4 +1,15 @@
-import { getVisualEffectsState } from './visualEffects';
+const VISUAL_EFFECTS_STORAGE_KEY = 'jivanos_visual_effects_v1';
+
+function isGlassGlowEnabled(): boolean {
+  try {
+    const raw = localStorage.getItem(VISUAL_EFFECTS_STORAGE_KEY);
+    if (!raw) return true;
+    const parsed = JSON.parse(raw) as { part3PixiGlassGlow?: unknown };
+    return typeof parsed.part3PixiGlassGlow === 'boolean' ? parsed.part3PixiGlassGlow : true;
+  } catch {
+    return true;
+  }
+}
 
 /**
  * Determines whether the current device/settings should run in low-effects mode
@@ -7,7 +18,7 @@ import { getVisualEffectsState } from './visualEffects';
 export function isLowEffectsDevice(): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    if (!getVisualEffectsState().part3PixiGlassGlow) {
+    if (!isGlassGlowEnabled()) {
       return true;
     }
     if (

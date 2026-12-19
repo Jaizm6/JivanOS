@@ -18,6 +18,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { JivanLogoMark, useAppLogo } from '../layout/Sidebar';
 import { APP_GITHUB_REPO, APP_VERSION } from '../../utils/appVersion';
+import { APP_BUILD_ID } from '../../utils/dataMigrations';
 import { soundEngine } from '../../utils/audio';
 import { NotificationSettingsModal } from '../notifications/NotificationSettingsModal';
 import { BackupSyncScreen } from './BackupSyncScreen';
@@ -680,7 +681,7 @@ export const SettingsManager: React.FC = () => {
                     onPointerCancel={clearVersionLongPress}
                     onContextMenu={e => e.preventDefault()}
                   >
-                    v{APP_VERSION}
+                    v{APP_VERSION} <span className="text-[11px] opacity-75">({APP_BUILD_ID})</span>
                   </span>
                   <ExternalLink className="w-3.5 h-3.5 text-slate-300 dark:text-zinc-600 group-hover:text-slate-500 transition" />
                 </div>

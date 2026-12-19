@@ -118,12 +118,8 @@ export function runQuoteBenchmarks(
       }
     }
     const searchMs = Number((nowMs() - tSearchStart).toFixed(2));
-    // Prevent dead-code elimination
-    if (hits < 0) console.log(hits);
-    rows.push({ job: 'Search (Pre-lowercased)', size, ms: searchMs });
+    rows.push({ job: hits >= 0 ? 'Search (Pre-lowercased)' : 'Search', size, ms: searchMs });
   }
-
-  console.table(rows);
 
   const at20k = rows.filter(r => r.size === 20_000);
   const summary = at20k.map(r => `${r.job}: ${r.ms}ms`).join(' · ');
