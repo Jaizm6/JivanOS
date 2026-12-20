@@ -326,7 +326,7 @@ describe('Part 5 — Restore Eisenhower Drag-and-Drop (Pointer Events)', () => {
     const persisted = JSON.parse(localStorage.getItem('jivanos_state_v1_tasks') || '[]') as TaskItem[];
     const savedTask = persisted.find(t => t.id === 't-dnd-live');
     expect(savedTask?.quadrant).toBe('not_urgent_important');
-    expect(savedTask?.priority).toBe('medium');
+    expect(savedTask?.priority).toBe('high');
     expect(savedTask?.updatedAt).toBeTruthy();
   });
 

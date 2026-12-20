@@ -20,11 +20,20 @@ export type DragAndDropContextType = ReturnType<typeof useTaskDragAndDrop>;
 export const DRAG_LONG_PRESS_MS = 250;
 export const DRAG_EARLY_MOVE_CANCEL_PX = 8;
 
+export interface DragGhostPreview {
+  title: string;
+  completed?: boolean;
+  dueDate?: string;
+  dueTime?: string;
+  quadrant?: string;
+}
+
 interface PointerSession {
   phase: 'pending' | 'dragging';
   pointerId: number;
   taskId: string;
   taskTitle: string;
+  sourceQuadId: string | null;
   startX: number;
   startY: number;
   lastX: number;
@@ -39,6 +48,47 @@ function getInferQuad(t: TaskItem): string {
   if (t.priority === 'medium') return 'not_urgent_important';
   return 'not_urgent_not_important';
 }
+
+function buildGhostPreview(task: TaskItem | undefined, fallbackTitle: string, sourceQuadId: string | null): DragGhostPreview {
+  if (!task) {
+    return { title: fallbackTitle || 'Task', quadrant: sourceQuadId || undefined };
+  }
+  return {
+    title: task.title || fallbackTitle || 'Task',
+    completed: Boolean(task.completed),
+    dueDate: task.dueDate || undefined,
+    dueTime: task.dueTime || undefined,
+    quadrant: sourceQuadId || task.quadrant || 'urgent_important',
+  };
+}
+
+const GHOST_QUAD_STYLES: Record<string, { border: string; checkBorder: string; checkBg: string }> = {
+  urgent_important: {
+    border: 'border-red-600/45 dark:border-red-500/50',
+    checkBorder: 'border-red-600 dark:border-red-500',
+    checkBg: 'bg-red-600 dark:bg-red-700',
+  },
+  not_urgent_important: {
+    border: 'border-amber-500/45 dark:border-amber-500/50',
+    checkBorder: 'border-amber-500',
+    checkBg: 'bg-amber-500',
+  },
+  urgent_not_important: {
+    border: 'border-blue-500/45 dark:border-blue-500/50',
+    checkBorder: 'border-blue-500',
+    checkBg: 'bg-blue-500',
+  },
+  not_urgent_not_important: {
+    border: 'border-violet-500/45 dark:border-violet-500/50',
+    checkBorder: 'border-violet-500',
+    checkBg: 'bg-violet-500',
+  },
+  neither: {
+    border: 'border-violet-500/45 dark:border-violet-500/50',
+    checkBorder: 'border-violet-500',
+    checkBg: 'bg-violet-500',
+  },
+};
 
 function resolveElementsAtPoint(x: number, y: number): Element[] {
   if (typeof document === 'undefined') return [];
@@ -72,55 +122,104 @@ function resolveElementsAtPoint(x: number, y: number): Element[] {
   return results;
 }
 
-function autoScrollContainersNearPointer(x: number, y: number) {
-  if (typeof document === 'undefined' || typeof window === 'undefined') return;
-  const EDGE_PX = 44;
-  const SCROLL_Y_STEP = 8;
-  const SCROLL_X_STEP = 10;
+let activeGhostEl: HTMLDivElement | null = null;
 
-  const containers = Array.from(
-    document.querySelectorAll<HTMLElement>('[data-drop-scroll="true"], [data-drop-type]')
-  );
+function applyGhostTransform(x: number, y: number) {
+  if (activeGhostEl) {
+    activeGhostEl.style.transform = `translate3d(${x}px, ${y - 34}px, 0) translate3d(-50%, -50%, 0) scale(1.03)`;
+  }
+}
+
+function collectScrollableContainers(): HTMLElement[] {
+  if (typeof document === 'undefined') return [];
+  const seen = new Set<HTMLElement>();
+  const nodes = document.querySelectorAll<HTMLElement>('[data-drop-scroll="true"]');
+  const list: HTMLElement[] = [];
+  for (let i = 0; i < nodes.length; i++) {
+    const el = nodes[i];
+    if (el && !seen.has(el)) {
+      seen.add(el);
+      list.push(el);
+    }
+  }
+  return list;
+}
+
+function autoScrollContainersNearPointer(x: number, y: number, containers: HTMLElement[]) {
+  if (typeof window === 'undefined' || containers.length === 0) return;
+  const EDGE_PX = 52;
+  const MIN_STEP = 3;
+  const MAX_STEP = 14;
+
+  // Read phase: batch all getBoundingClientRect() + scroll metrics BEFORE writing any scrollTop/scrollLeft
+  const writes: Array<{ el: HTMLElement; nextTop?: number; nextLeft?: number }> = [];
+
   for (let i = 0; i < containers.length; i++) {
     const el = containers[i];
-    if (!el || typeof el.getBoundingClientRect !== 'function') continue;
+    if (!el || !el.isConnected || typeof el.getBoundingClientRect !== 'function') continue;
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) continue;
 
-    // Check vertical scroll if pointer is horizontally near or within container
+    let nextTop: number | undefined;
+    let nextLeft: number | undefined;
+
     if (x >= rect.left - 24 && x <= rect.right + 24 && el.scrollHeight > el.clientHeight + 2) {
-      if (y >= rect.top - 12 && y <= rect.top + EDGE_PX && el.scrollTop > 0) {
-        el.scrollTop = Math.max(0, el.scrollTop - SCROLL_Y_STEP);
+      const topDist = y - rect.top;
+      const bottomDist = rect.bottom - y;
+      if (y >= rect.top - 12 && topDist <= EDGE_PX && el.scrollTop > 0) {
+        const ratio = Math.min(1, Math.max(0, (EDGE_PX - topDist) / EDGE_PX));
+        const step = MIN_STEP + (MAX_STEP - MIN_STEP) * ratio;
+        nextTop = Math.max(0, el.scrollTop - step);
       } else if (
         y <= rect.bottom + 12 &&
-        y >= rect.bottom - EDGE_PX &&
+        bottomDist <= EDGE_PX &&
         el.scrollTop < el.scrollHeight - el.clientHeight
       ) {
-        el.scrollTop = Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + SCROLL_Y_STEP);
+        const ratio = Math.min(1, Math.max(0, (EDGE_PX - bottomDist) / EDGE_PX));
+        const step = MIN_STEP + (MAX_STEP - MIN_STEP) * ratio;
+        nextTop = Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + step);
       }
     }
 
-    // Check horizontal scroll if pointer is vertically near or within container
     if (y >= rect.top - 24 && y <= rect.bottom + 24 && el.scrollWidth > el.clientWidth + 2) {
-      if (x >= rect.left - 12 && x <= rect.left + EDGE_PX && el.scrollLeft > 0) {
-        el.scrollLeft = Math.max(0, el.scrollLeft - SCROLL_X_STEP);
+      const leftDist = x - rect.left;
+      const rightDist = rect.right - x;
+      if (x >= rect.left - 12 && leftDist <= EDGE_PX && el.scrollLeft > 0) {
+        const ratio = Math.min(1, Math.max(0, (EDGE_PX - leftDist) / EDGE_PX));
+        const step = MIN_STEP + (MAX_STEP - MIN_STEP) * ratio;
+        nextLeft = Math.max(0, el.scrollLeft - step);
       } else if (
         x <= rect.right + 12 &&
-        x >= rect.right - EDGE_PX &&
+        rightDist <= EDGE_PX &&
         el.scrollLeft < el.scrollWidth - el.clientWidth
       ) {
-        el.scrollLeft = Math.min(el.scrollWidth - el.clientWidth, el.scrollLeft + SCROLL_X_STEP);
+        const ratio = Math.min(1, Math.max(0, (EDGE_PX - rightDist) / EDGE_PX));
+        const step = MIN_STEP + (MAX_STEP - MIN_STEP) * ratio;
+        nextLeft = Math.min(el.scrollWidth - el.clientWidth, el.scrollLeft + step);
       }
     }
+
+    if (nextTop !== undefined || nextLeft !== undefined) {
+      writes.push({ el, nextTop, nextLeft });
+    }
+  }
+
+  // Write phase: mutate scroll positions without triggering interleaved layout reads
+  for (let i = 0; i < writes.length; i++) {
+    const w = writes[i];
+    if (w.nextTop !== undefined) w.el.scrollTop = w.nextTop;
+    if (w.nextLeft !== undefined) w.el.scrollLeft = w.nextLeft;
   }
 
   // Viewport edge auto-scroll
   const winH = window.innerHeight || 0;
   if (winH > 0) {
     if (y < EDGE_PX && window.scrollY > 0) {
-      window.scrollBy?.(0, -SCROLL_Y_STEP);
+      const ratio = Math.min(1, Math.max(0, (EDGE_PX - y) / EDGE_PX));
+      window.scrollBy?.(0, -(MIN_STEP + (MAX_STEP - MIN_STEP) * ratio));
     } else if (y > winH - EDGE_PX) {
-      window.scrollBy?.(0, SCROLL_Y_STEP);
+      const ratio = Math.min(1, Math.max(0, (EDGE_PX - (winH - y)) / EDGE_PX));
+      window.scrollBy?.(0, MIN_STEP + (MAX_STEP - MIN_STEP) * ratio);
     }
   }
 }
@@ -145,11 +244,17 @@ export function useTaskDragAndDrop({
   const [dragOverGoalId, setDragOverGoalId] = useState<string | null>(null);
   const [touchGhostPos, setTouchGhostPos] = useState<{ x: number; y: number } | null>(null);
   const [draggedTaskTitle, setDraggedTaskTitle] = useState<string | null>(null);
+  const [draggedTaskPreview, setDraggedTaskPreview] = useState<DragGhostPreview | null>(null);
+  const [justDroppedTaskId, setJustDroppedTaskId] = useState<string | null>(null);
 
   const wasDraggingRef = useRef(false);
   const wasDraggingClearTimerRef = useRef<number | null>(null);
+  const justDroppedClearTimerRef = useRef<number | null>(null);
   const sessionRef = useRef<PointerSession | null>(null);
   const autoScrollRafRef = useRef<number | null>(null);
+  const hitTestRafRef = useRef<number | null>(null);
+  const pendingHitPointRef = useRef<{ x: number; y: number; taskId: string } | null>(null);
+  const cachedScrollContainersRef = useRef<HTMLElement[]>([]);
 
   // Keep latest props and live drop target state in refs so global listeners never see stale closures
   const latestRef = useRef({
@@ -196,12 +301,12 @@ export function useTaskDragAndDrop({
     latestRef.current.dragOverCategory = null;
     latestRef.current.dragOverProjectId = null;
     latestRef.current.dragOverGoalId = null;
-    setDragOverTaskId(null);
-    setDragOverStageId(null);
-    setDragOverQuadrantId(null);
-    setDragOverCategory(null);
-    setDragOverProjectId(null);
-    setDragOverGoalId(null);
+    setDragOverTaskId(prev => (prev === null ? prev : null));
+    setDragOverStageId(prev => (prev === null ? prev : null));
+    setDragOverQuadrantId(prev => (prev === null ? prev : null));
+    setDragOverCategory(prev => (prev === null ? prev : null));
+    setDragOverProjectId(prev => (prev === null ? prev : null));
+    setDragOverGoalId(prev => (prev === null ? prev : null));
   }, []);
 
   const stopAutoScrollLoop = useCallback(() => {
@@ -209,6 +314,12 @@ export function useTaskDragAndDrop({
       window.cancelAnimationFrame(autoScrollRafRef.current);
       autoScrollRafRef.current = null;
     }
+    if (hitTestRafRef.current !== null && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(hitTestRafRef.current);
+      hitTestRafRef.current = null;
+    }
+    pendingHitPointRef.current = null;
+    cachedScrollContainersRef.current = [];
   }, []);
 
   const detachGlobalListenersRef = useRef<() => void>(() => {});
@@ -258,6 +369,7 @@ export function useTaskDragAndDrop({
       setDragOverGoalId(null);
       setTouchGhostPos(null);
       setDraggedTaskTitle(null);
+      setDraggedTaskPreview(null);
 
       if (wasActive) {
         latestRef.current.onDragStateChange?.(false);
@@ -332,34 +444,75 @@ export function useTaskDragAndDrop({
         }
       }
 
-      latestRef.current.dragOverTaskId = nextTaskId;
-      latestRef.current.dropPosition = nextPos;
-      latestRef.current.dragOverQuadrantId = nextQuadId;
-      latestRef.current.dragOverStageId = nextStageId;
-      latestRef.current.dragOverCategory = nextCatId;
-      latestRef.current.dragOverProjectId = nextProjId;
-      latestRef.current.dragOverGoalId = nextGoalId;
+      const cur = latestRef.current;
+      const taskChanged = cur.dragOverTaskId !== nextTaskId;
+      const posChanged = cur.dropPosition !== nextPos;
+      const quadChanged = cur.dragOverQuadrantId !== nextQuadId;
+      const stageChanged = cur.dragOverStageId !== nextStageId;
+      const catChanged = cur.dragOverCategory !== nextCatId;
+      const projChanged = cur.dragOverProjectId !== nextProjId;
+      const goalChanged = cur.dragOverGoalId !== nextGoalId;
 
-      setDragOverTaskId(prev => (prev === nextTaskId ? prev : nextTaskId));
-      setDropPosition(prev => (prev === nextPos ? prev : nextPos));
-      setDragOverQuadrantId(prev => (prev === nextQuadId ? prev : nextQuadId));
-      setDragOverStageId(prev => (prev === nextStageId ? prev : nextStageId));
-      setDragOverCategory(prev => (prev === nextCatId ? prev : nextCatId));
-      setDragOverProjectId(prev => (prev === nextProjId ? prev : nextProjId));
-      setDragOverGoalId(prev => (prev === nextGoalId ? prev : nextGoalId));
+      if (!taskChanged && !posChanged && !quadChanged && !stageChanged && !catChanged && !projChanged && !goalChanged) {
+        return;
+      }
+
+      cur.dragOverTaskId = nextTaskId;
+      cur.dropPosition = nextPos;
+      cur.dragOverQuadrantId = nextQuadId;
+      cur.dragOverStageId = nextStageId;
+      cur.dragOverCategory = nextCatId;
+      cur.dragOverProjectId = nextProjId;
+      cur.dragOverGoalId = nextGoalId;
+
+      if (taskChanged) setDragOverTaskId(nextTaskId);
+      if (posChanged) setDropPosition(nextPos);
+      if (quadChanged) setDragOverQuadrantId(nextQuadId);
+      if (stageChanged) setDragOverStageId(nextStageId);
+      if (catChanged) setDragOverCategory(nextCatId);
+      if (projChanged) setDragOverProjectId(nextProjId);
+      if (goalChanged) setDragOverGoalId(nextGoalId);
     },
     [clearDropTargets]
   );
 
+  // Leading-edge rAF coalescing: immediate response on first move in a frame,
+  // at most 1 hit-test per display frame under rapid 120Hz/240Hz pointer streams.
+  const scheduleHitTest = useCallback(
+    (clientX: number, clientY: number, draggedId: string) => {
+      if (hitTestRafRef.current === null) {
+        updateHitTargetsAtPoint(clientX, clientY, draggedId);
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          hitTestRafRef.current = window.requestAnimationFrame(() => {
+            hitTestRafRef.current = null;
+            const pending = pendingHitPointRef.current;
+            pendingHitPointRef.current = null;
+            if (pending && sessionRef.current?.phase === 'dragging') {
+              updateHitTargetsAtPoint(pending.x, pending.y, pending.taskId);
+            }
+          });
+        }
+      } else {
+        pendingHitPointRef.current = { x: clientX, y: clientY, taskId: draggedId };
+      }
+    },
+    [updateHitTargetsAtPoint]
+  );
+
   const startAutoScrollLoop = useCallback(() => {
     if (typeof window === 'undefined' || autoScrollRafRef.current !== null) return;
+    cachedScrollContainersRef.current = collectScrollableContainers();
     const tick = () => {
       const session = sessionRef.current;
       if (!session || session.phase !== 'dragging') {
         autoScrollRafRef.current = null;
         return;
       }
-      autoScrollContainersNearPointer(session.lastX, session.lastY);
+      autoScrollContainersNearPointer(
+        session.lastX,
+        session.lastY,
+        cachedScrollContainersRef.current
+      );
       autoScrollRafRef.current = window.requestAnimationFrame(tick);
     };
     autoScrollRafRef.current = window.requestAnimationFrame(tick);
@@ -382,10 +535,12 @@ export function useTaskDragAndDrop({
         }
       }
 
+      const taskObj = latestRef.current.tasks.find(t => t.id === session.taskId);
       wasDraggingRef.current = true;
       latestRef.current.draggedTaskId = session.taskId;
       setDraggedTaskId(session.taskId);
       setDraggedTaskTitle(session.taskTitle || 'Task');
+      setDraggedTaskPreview(buildGhostPreview(taskObj, session.taskTitle, session.sourceQuadId));
       setTouchGhostPos({ x: session.lastX, y: session.lastY });
       latestRef.current.onDragStateChange?.(true);
 
@@ -412,49 +567,81 @@ export function useTaskDragAndDrop({
 
       let didMutate = false;
 
-      if (cur.dragOverQuadrantId) {
-        const targetQuad = cur.dragOverQuadrantId;
-        const currentQuad = draggedTask ? getInferQuad(draggedTask) : null;
-        if (currentQuad !== targetQuad) {
-          cur.onDropOnQuadrant?.(draggedId, targetQuad);
-          didMutate = true;
-        }
-        if (cur.dragOverTaskId && cur.dragOverTaskId !== draggedId) {
-          const targetTask = cur.tasks.find(t => t.id === cur.dragOverTaskId);
-          if (targetTask && getInferQuad(targetTask) === targetQuad) {
-            cur.onReorderTasks(draggedId, cur.dragOverTaskId, cur.dropPosition);
+      try {
+        if (session.sourceQuadId !== null) {
+          // Eisenhower Matrix drag: only mutate if released over a valid quadrant.
+          // Dropping outside any quadrant leaves the task untouched and returns it cleanly.
+          if (cur.dragOverQuadrantId) {
+            const targetQuad = cur.dragOverQuadrantId;
+            if (session.sourceQuadId !== targetQuad) {
+              cur.onDropOnQuadrant?.(draggedId, targetQuad);
+              didMutate = true;
+            } else if (cur.dragOverTaskId && cur.dragOverTaskId !== draggedId) {
+              const targetTask = cur.tasks.find(t => t.id === cur.dragOverTaskId);
+              if (targetTask) {
+                cur.onReorderTasks(draggedId, cur.dragOverTaskId, cur.dropPosition);
+                didMutate = true;
+              }
+            }
+          }
+        } else if (cur.dragOverQuadrantId) {
+          const targetQuad = cur.dragOverQuadrantId;
+          const currentQuad = draggedTask ? getInferQuad(draggedTask) : null;
+          if (currentQuad !== targetQuad) {
+            cur.onDropOnQuadrant?.(draggedId, targetQuad);
             didMutate = true;
           }
-        }
-      } else if (cur.dragOverTaskId && cur.dragOverTaskId !== draggedId) {
-        const targetTask = cur.tasks.find(t => t.id === cur.dragOverTaskId);
-        if (draggedTask && targetTask) {
-          if (targetTask.status && draggedTask.status !== targetTask.status) {
-            cur.onDropOnStage?.(draggedId, targetTask.status);
+          if (cur.dragOverTaskId && cur.dragOverTaskId !== draggedId) {
+            const targetTask = cur.tasks.find(t => t.id === cur.dragOverTaskId);
+            if (targetTask && getInferQuad(targetTask) === targetQuad && currentQuad === targetQuad) {
+              cur.onReorderTasks(draggedId, cur.dragOverTaskId, cur.dropPosition);
+              didMutate = true;
+            }
           }
-          const targetQuad = getInferQuad(targetTask);
-          const draggedQuad = getInferQuad(draggedTask);
-          if (draggedQuad !== targetQuad) {
-            cur.onDropOnQuadrant?.(draggedId, targetQuad);
+        } else if (cur.dragOverTaskId && cur.dragOverTaskId !== draggedId) {
+          const targetTask = cur.tasks.find(t => t.id === cur.dragOverTaskId);
+          if (draggedTask && targetTask) {
+            if (targetTask.status && draggedTask.status !== targetTask.status) {
+              cur.onDropOnStage?.(draggedId, targetTask.status);
+            }
+            const targetQuad = getInferQuad(targetTask);
+            const draggedQuad = getInferQuad(draggedTask);
+            if (draggedQuad !== targetQuad) {
+              cur.onDropOnQuadrant?.(draggedId, targetQuad);
+            }
           }
+          cur.onReorderTasks(draggedId, cur.dragOverTaskId, cur.dropPosition);
+          didMutate = true;
+        } else if (cur.dragOverStageId) {
+          cur.onDropOnStage?.(draggedId, cur.dragOverStageId);
+          didMutate = true;
+        } else if (cur.dragOverCategory) {
+          cur.onDropOnCategory?.(draggedId, cur.dragOverCategory);
+          didMutate = true;
+        } else if (cur.dragOverProjectId) {
+          cur.onDropOnProject?.(draggedId, cur.dragOverProjectId);
+          didMutate = true;
+        } else if (cur.dragOverGoalId) {
+          cur.onDropOnGoal?.(draggedId, cur.dragOverGoalId);
+          didMutate = true;
         }
-        cur.onReorderTasks(draggedId, cur.dragOverTaskId, cur.dropPosition);
-        didMutate = true;
-      } else if (cur.dragOverStageId) {
-        cur.onDropOnStage?.(draggedId, cur.dragOverStageId);
-        didMutate = true;
-      } else if (cur.dragOverCategory) {
-        cur.onDropOnCategory?.(draggedId, cur.dragOverCategory);
-        didMutate = true;
-      } else if (cur.dragOverProjectId) {
-        cur.onDropOnProject?.(draggedId, cur.dragOverProjectId);
-        didMutate = true;
-      } else if (cur.dragOverGoalId) {
-        cur.onDropOnGoal?.(draggedId, cur.dragOverGoalId);
-        didMutate = true;
+      } catch {
+        // Keep drag teardown safe if a persistence/update handler fails unexpectedly
+        didMutate = false;
       }
 
       if (didMutate) {
+        if (justDroppedClearTimerRef.current !== null && typeof window !== 'undefined') {
+          window.clearTimeout(justDroppedClearTimerRef.current);
+          justDroppedClearTimerRef.current = null;
+        }
+        setJustDroppedTaskId(draggedId);
+        if (typeof window !== 'undefined') {
+          justDroppedClearTimerRef.current = window.setTimeout(() => {
+            setJustDroppedTaskId(prev => (prev === draggedId ? null : prev));
+            justDroppedClearTimerRef.current = null;
+          }, 320);
+        }
         try {
           soundEngine?.playSuccessChime?.();
           haptics.success?.();
@@ -481,15 +668,22 @@ export function useTaskDragAndDrop({
       if (session.phase === 'pending') {
         const dist = Math.hypot(e.clientX - session.startX, e.clientY - session.startY);
         if (dist > DRAG_EARLY_MOVE_CANCEL_PX) {
-          // Movement >8px before 250ms long-press completes: cancel so scrolling works smoothly
-          resetDragState(false);
+          if (e.pointerType === 'mouse') {
+            // Desktop mouse dragging activates immediately past threshold
+            if (e.cancelable) e.preventDefault();
+            activateSessionDrag(session);
+          } else {
+            // Touch movement >8px before 250ms long-press completes: cancel so scrolling works smoothly
+            resetDragState(false);
+          }
         }
         return;
       }
 
       if (e.cancelable) e.preventDefault();
-      setTouchGhostPos({ x: e.clientX, y: e.clientY });
-      updateHitTargetsAtPoint(e.clientX, e.clientY, session.taskId);
+      // Direct GPU transform mutation — zero React re-render per pointer pixel!
+      applyGhostTransform(e.clientX, e.clientY);
+      scheduleHitTest(e.clientX, e.clientY, session.taskId);
     };
 
     const onGlobalPointerUp = (e: PointerEvent) => {
@@ -532,13 +726,16 @@ export function useTaskDragAndDrop({
       window.removeEventListener('pointercancel', onGlobalPointerCancel, { capture: true });
       window.removeEventListener('keydown', onGlobalKeyDown, { capture: true });
     };
-  }, [commitSessionDrop, resetDragState, updateHitTargetsAtPoint]);
+  }, [activateSessionDrag, commitSessionDrop, resetDragState, scheduleHitTest]);
 
   useEffect(() => {
     return () => {
       resetDragState(false);
       if (wasDraggingClearTimerRef.current !== null && typeof window !== 'undefined') {
         window.clearTimeout(wasDraggingClearTimerRef.current);
+      }
+      if (justDroppedClearTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(justDroppedClearTimerRef.current);
       }
     };
   }, [resetDragState]);
@@ -571,11 +768,18 @@ export function useTaskDragAndDrop({
       const resolvedTitle =
         title || latestRef.current.tasks.find(t => t.id === taskId)?.title || 'Task';
 
+      const sourceQuadEl =
+        typeof captureTarget?.closest === 'function'
+          ? (captureTarget.closest('[data-drop-type="quadrant"]') as HTMLElement | null)
+          : null;
+      const sourceQuadId = sourceQuadEl?.getAttribute('data-drop-id') || null;
+
       const session: PointerSession = {
         phase: 'pending',
         pointerId,
         taskId,
         taskTitle: resolvedTitle,
+        sourceQuadId,
         startX: e.clientX,
         startY: e.clientY,
         lastX: e.clientX,
@@ -681,52 +885,129 @@ export function useTaskDragAndDrop({
     []
   );
 
-  return {
-    draggedTaskId,
-    dragOverTaskId,
-    dropPosition,
-    dragOverStageId,
-    dragOverQuadrantId,
-    dragOverCategory,
-    dragOverProjectId,
-    dragOverGoalId,
-    isDragging: !!draggedTaskId,
-    touchGhostPos,
-    draggedTaskTitle,
-    wasDraggingRef,
-    resetDragState,
-    getTaskItemProps,
-    rowDragHandlers,
-    getGripHandleProps,
-    getStageDropProps,
-    getQuadrantDropProps,
-    getCategoryDropProps,
-    getProjectDropProps,
-    getGoalDropProps,
-  };
+  return useMemo(
+    () => ({
+      draggedTaskId,
+      dragOverTaskId,
+      dropPosition,
+      dragOverStageId,
+      dragOverQuadrantId,
+      dragOverCategory,
+      dragOverProjectId,
+      dragOverGoalId,
+      isDragging: !!draggedTaskId,
+      touchGhostPos,
+      draggedTaskTitle,
+      draggedTaskPreview,
+      justDroppedTaskId,
+      wasDraggingRef,
+      resetDragState,
+      getTaskItemProps,
+      rowDragHandlers,
+      getGripHandleProps,
+      getStageDropProps,
+      getQuadrantDropProps,
+      getCategoryDropProps,
+      getProjectDropProps,
+      getGoalDropProps,
+    }),
+    [
+      draggedTaskId,
+      dragOverTaskId,
+      dropPosition,
+      dragOverStageId,
+      dragOverQuadrantId,
+      dragOverCategory,
+      dragOverProjectId,
+      dragOverGoalId,
+      touchGhostPos,
+      draggedTaskTitle,
+      draggedTaskPreview,
+      justDroppedTaskId,
+      resetDragState,
+      getTaskItemProps,
+      rowDragHandlers,
+      getGripHandleProps,
+      getStageDropProps,
+      getQuadrantDropProps,
+      getCategoryDropProps,
+      getProjectDropProps,
+      getGoalDropProps,
+    ]
+  );
 }
 
 // Floating Pointer Drag Ghost rendered into a portal via GPU translate3d
 export const TouchDragGhost: React.FC<{
   pos: { x: number; y: number } | null;
   title: string | null;
-}> = ({ pos, title }) => {
-  if (!pos || !title || typeof document === 'undefined') return null;
+  preview?: DragGhostPreview | null;
+}> = React.memo(({ pos, title, preview }) => {
+  const refCallback = useCallback((el: HTMLDivElement | null) => {
+    activeGhostEl = el;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      activeGhostEl = null;
+    };
+  }, []);
+
+  const displayTitle = preview?.title || title;
+  if (!pos || !displayTitle || typeof document === 'undefined') return null;
+
+  const qStyle =
+    (preview?.quadrant && GHOST_QUAD_STYLES[preview.quadrant]) ||
+    {
+      border: 'border-indigo-400/70 dark:border-indigo-500/60',
+      checkBorder: 'border-indigo-500',
+      checkBg: 'bg-indigo-600',
+    };
+  const isCompleted = Boolean(preview?.completed);
+  const metaText = preview?.dueDate
+    ? preview.dueTime
+      ? `${preview.dueDate}, ${preview.dueTime}`
+      : preview.dueDate
+    : preview?.dueTime || '';
 
   return createPortal(
     <div
+      ref={refCallback}
       data-drag-ghost="true"
       aria-hidden="true"
       style={{
         left: 0,
         top: 0,
-        transform: `translate3d(${pos.x}px, ${pos.y - 34}px, 0) translate3d(-50%, -50%, 0)`,
+        transform: `translate3d(${pos.x}px, ${pos.y - 34}px, 0) translate3d(-50%, -50%, 0) scale(1.03)`,
       }}
-      className="fixed z-[9999] pointer-events-none px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-semibold text-xs shadow-2xl border border-indigo-400/80 flex items-center gap-2 max-w-[240px] truncate will-change-transform"
+      className={`fixed z-[9999] pointer-events-none px-2.5 py-2 rounded-[10px] bg-white dark:bg-[#18181b] text-slate-800 dark:text-zinc-100 shadow-2xl border ${qStyle.border} flex items-center gap-2 min-w-[140px] max-w-[240px] will-change-transform ring-1 ring-black/5 dark:ring-white/10`}
     >
-      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-      <span className="truncate">{title}</span>
+      <span
+        className={`w-[18px] h-[18px] rounded-[5px] border-[2px] flex items-center justify-center shrink-0 ${
+          isCompleted ? `${qStyle.checkBg} ${qStyle.checkBorder} text-white` : `${qStyle.checkBorder} bg-transparent`
+        }`}
+      >
+        {isCompleted && (
+          <svg viewBox="0 0 12 12" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M2.5 6.2 5 8.7 9.5 3.5" />
+          </svg>
+        )}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div
+          className={`text-[13px] leading-[17px] font-normal truncate ${
+            isCompleted ? 'line-through text-slate-400 dark:text-zinc-500' : 'text-slate-800 dark:text-zinc-100'
+          }`}
+        >
+          {displayTitle}
+        </div>
+        {metaText && (
+          <div className="text-[10.5px] leading-[14px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+            {metaText}
+          </div>
+        )}
+      </div>
     </div>,
     document.body
   );
-};
+});

@@ -14,6 +14,7 @@ import { ActivityManager } from '../common/ActivityManager';
 import { UniversalAddMenu } from '../common/UniversalAddMenu';
 import { ScheduleEventModal } from '../schedule/ScheduleEventModal';
 import { haptics } from '../../utils/haptics';
+import { prefetchTab } from '../../utils/tabPrefetch';
 
 export const BottomNav: React.FC = React.memo(() => {
   const { activeTab, tasks, todoLists, medications, doseLogs, bills, isSidebarCollapsed, isAIChatOpen } = useAppSelector(
@@ -140,6 +141,9 @@ export const BottomNav: React.FC = React.memo(() => {
                   key={tab.id}
                   id={`tab-mobile-${tab.id}`}
                   type="button"
+                  onPointerEnter={() => prefetchTab(tab.id)}
+                  onTouchStart={() => prefetchTab(tab.id)}
+                  onFocus={() => prefetchTab(tab.id)}
                   onClick={() => {
                     haptics.select();
                     if (isAIChatOpen) setIsAIChatOpen(false);

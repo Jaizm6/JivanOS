@@ -4681,18 +4681,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const setTaskQuadrant = (taskId: string, quadrant: EisenhowerQuadrant) => {
-    const quadPriorityMap: Record<string, Priority> = {
-      urgent_important: 'high',
-      not_urgent_important: 'medium',
-      urgent_not_important: 'low',
-      not_urgent_not_important: 'low',
-      neither: 'low',
-    };
-    const nextPriority = quadPriorityMap[quadrant] || 'medium';
     const nowIso = new Date().toISOString();
-    setTasks(prev =>
-      prev.map(t => (t.id === taskId ? { ...t, quadrant, priority: nextPriority, updatedAt: nowIso } : t))
-    );
+    setTasks(prev => {
+      const idx = prev.findIndex(t => t.id === taskId);
+      if (idx === -1) return prev;
+      const current = prev[idx];
+      if (current.quadrant === quadrant) return prev;
+      const next = prev.slice();
+      next[idx] = { ...current, quadrant, updatedAt: nowIso };
+      return next;
+    });
   };
 
   // Schedule & Time-Blocking Handlers

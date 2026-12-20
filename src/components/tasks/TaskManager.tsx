@@ -81,6 +81,7 @@ import { isScheduleItemOnDate } from '../../utils/scheduleRecurrence';
 import { motion, AnimatePresence } from 'framer-motion';
 
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import { prefetchChunk, tabImporters } from '../../utils/tabPrefetch';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import { TaskListRow, ScheduleEventListRow } from './TaskListRows';
@@ -101,7 +102,7 @@ const TaskFormModal = lazyWithRetry(() => import('./TaskFormModal').then(m => ({
 const PlannerPage = lazyWithRetry(() => import('../planner/PlannerPage').then(m => ({ default: m.PlannerPage })));
 const ActivityManager = lazyWithRetry(() => import('../common/ActivityManager').then(m => ({ default: m.ActivityManager })));
 const TaskDetailModal = lazyWithRetry(() => import('./TaskDetailModal').then(m => ({ default: m.TaskDetailModal })));
-const EisenhowerGoogleBoard = lazyWithRetry(() => import('./EisenhowerGoogleBoard').then(m => ({ default: m.EisenhowerGoogleBoard })));
+const EisenhowerGoogleBoard = lazyWithRetry(tabImporters.eisenhower);
 const QuickAddBatchModal = lazyWithRetry(() => import('./QuickAddBatchModal').then(m => ({ default: m.QuickAddBatchModal })));
 const TaskExportImportModal = lazyWithRetry(() => import('./TaskExportImportModal').then(m => ({ default: m.TaskExportImportModal })));
 const TaskConflictModal = lazyWithRetry(() => import('./TaskConflictModal').then(m => ({ default: m.TaskConflictModal })));
@@ -481,6 +482,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     dragOverGoalId,
     touchGhostPos,
     draggedTaskTitle,
+    draggedTaskPreview,
     wasDraggingRef,
     getTaskItemProps,
     rowDragHandlers,
@@ -1924,6 +1926,9 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
           </button>
           <button
             type="button"
+            onPointerEnter={() => prefetchChunk('eisenhower')}
+            onTouchStart={() => prefetchChunk('eisenhower')}
+            onFocus={() => prefetchChunk('eisenhower')}
             onClick={() => setViewMode('matrix')}
             title="Eisenhower Priority Matrix"
             className={`flex items-center justify-center gap-1 py-1 px-2.5 sm:px-3 ${
@@ -2896,7 +2901,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       )}
 
       {viewMode !== 'matrix' && (
-        <TouchDragGhost pos={touchGhostPos} title={draggedTaskTitle} />
+        <TouchDragGhost pos={touchGhostPos} title={draggedTaskTitle} preview={draggedTaskPreview} />
       )}
 
       {/* Lazy-Loaded Task Modals */}

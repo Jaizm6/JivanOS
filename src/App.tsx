@@ -38,6 +38,7 @@ import { startJankWatchdog, syncUiModeToDOM, useUiMode } from './ui/uiMode';
 import { AmbientShaderCanvas } from './components/common/AmbientShaderCanvas';
 import { GlobalMojsBurstOverlay } from './components/common/GlobalMojsBurstOverlay';
 import { lazyWithRetry } from './utils/lazyWithRetry';
+import { scheduleIdleTabPrefetch, tabImporters } from './utils/tabPrefetch';
 import {
   getRealSyncOverview,
   requestOpenBackupSyncScreen,
@@ -62,29 +63,71 @@ import { BACK_PRIORITY, useBackHandler } from './utils/backNavigation';
 import { useDrawerSwipe } from './hooks/useDrawerSwipe';
 import { AppLockScreen } from './components/security/AppLockScreen';
 
-// Lazy-loaded secondary tabs and modals with automatic network retry
-const MedicationManager = lazyWithRetry(() => import('./components/medications/MedicationManager').then(m => ({ default: m.MedicationManager })));
-const HabitTracker = lazyWithRetry(() => import('./components/habits/HabitTracker').then(m => ({ default: m.HabitTracker })));
-const GoalsManager = lazyWithRetry(() => import('./components/goals/GoalsManager').then(m => ({ default: m.GoalsManager })));
-const BillsManager = lazyWithRetry(() => import('./components/bills/BillsManager').then(m => ({ default: m.BillsManager })));
-const AnalyticsView = lazyWithRetry(() => import('./components/analytics/AnalyticsView').then(m => ({ default: m.AnalyticsView })));
-const QuotesManager = lazyWithRetry(() => import('./components/quotes/QuotesManager').then(m => ({ default: m.QuotesManager })));
+// Lazy-loaded secondary tabs and modals with automatic network retry + shared prefetch importers
+const MedicationManager = lazyWithRetry(tabImporters.medications);
+const HabitTracker = lazyWithRetry(tabImporters.habits);
+const GoalsManager = lazyWithRetry(tabImporters.goals);
+const BillsManager = lazyWithRetry(tabImporters.bills);
+const AnalyticsView = lazyWithRetry(tabImporters.analytics);
+const QuotesManager = lazyWithRetry(tabImporters.quotes);
 
 const WidgetCustomizerModal = lazyWithRetry(() => import('./components/dashboard/WidgetCustomizerModal').then(m => ({ default: m.WidgetCustomizerModal })));
 const ProfileModal = lazyWithRetry(() => import('./components/common/ProfileModal').then(m => ({ default: m.ProfileModal })));
 const AIChatDrawer = lazyWithRetry(() => import('./components/ai/AIChatDrawer').then(m => ({ default: m.AIChatDrawer })));
-const TagsManager = lazyWithRetry(() => import('./components/tags/TagsManager').then(m => ({ default: m.TagsManager })));
+const TagsManager = lazyWithRetry(tabImporters.tags);
 const ActivityManager = lazyWithRetry(() => import('./components/common/ActivityManager').then(m => ({ default: m.ActivityManager })));
 const InstallAppModal = lazyWithRetry(() => import('./components/pwa/InstallAppModal').then(m => ({ default: m.InstallAppModal })));
 
-const ActiveViewCanvas: React.FC<{ activeTab: ActiveTab }> = React.memo(({ activeTab }) => {
-  switch (activeTab) {
-    case 'tasks':
-      return <TaskManager initialViewMode="list" />;
+type KeepAliveTabKey =
+  | 'tasks'
+  | 'planner'
+  | 'medications'
+  | 'habits'
+  | 'goals'
+  | 'bills'
+  | 'quotes'
+  | 'tags'
+  | 'analytics'
+  | 'settings';
+
+function resolveKeepAliveTabKey(tab: ActiveTab): KeepAliveTabKey {
+  switch (tab) {
     case 'planner':
     case 'timeline':
     case 'calendar':
     case 'schedule':
+      return 'planner';
+    case 'medications':
+    case 'habits':
+    case 'goals':
+    case 'bills':
+    case 'quotes':
+    case 'tags':
+    case 'analytics':
+    case 'settings':
+      return tab;
+    default:
+      return 'tasks';
+  }
+}
+
+const ViewSkeleton: React.FC = () => (
+  <div
+    data-testid="view-skeleton"
+    className="flex-1 flex flex-col gap-2.5 p-2 min-h-[420px] animate-pulse"
+  >
+    <div className="h-[112px] rounded-3xl bg-slate-200/70 dark:bg-slate-800/60 w-full shrink-0" />
+    <div className="h-[72px] rounded-2xl bg-slate-200/50 dark:bg-slate-800/40 w-full shrink-0" />
+    <div className="h-[96px] rounded-2xl bg-slate-200/50 dark:bg-slate-800/40 w-full shrink-0" />
+    <div className="h-[96px] rounded-2xl bg-slate-200/50 dark:bg-slate-800/40 w-full shrink-0" />
+  </div>
+);
+
+const renderTabContent = (tabKey: KeepAliveTabKey) => {
+  switch (tabKey) {
+    case 'tasks':
+      return <TaskManager initialViewMode="list" />;
+    case 'planner':
       return <TaskManager initialViewMode="events" />;
     case 'medications':
       return <MedicationManager />;
@@ -105,6 +148,43 @@ const ActiveViewCanvas: React.FC<{ activeTab: ActiveTab }> = React.memo(({ activ
     default:
       return <TaskManager initialViewMode="list" />;
   }
+};
+
+const ActiveViewCanvas: React.FC<{
+  activeTab: ActiveTab;
+  navigationDirection?: 'forward' | 'back' | 'none';
+}> = React.memo(({ activeTab, navigationDirection }) => {
+  const activeKey = resolveKeepAliveTabKey(activeTab);
+  const [visitedKeys, setVisitedKeys] = useState<KeepAliveTabKey[]>(() => [activeKey]);
+
+  useEffect(() => {
+    setVisitedKeys(prev => (prev.includes(activeKey) ? prev : [...prev, activeKey]));
+  }, [activeKey]);
+
+  const keysToRender = visitedKeys.includes(activeKey) ? visitedKeys : [...visitedKeys, activeKey];
+
+  return (
+    <>
+      {keysToRender.map(tabKey => {
+        const isActive = tabKey === activeKey;
+        return (
+          <div
+            key={tabKey}
+            data-view-tab={tabKey}
+            data-nav-dir={isActive ? navigationDirection : undefined}
+            aria-hidden={!isActive ? 'true' : undefined}
+            className={
+              isActive
+                ? 'animate-page-enter flex-1 flex flex-col min-w-0 w-full max-w-full overflow-x-clip [&>*]:w-full [&>*]:min-w-0 [&>*]:max-w-full'
+                : 'hidden'
+            }
+          >
+            <Suspense fallback={<ViewSkeleton />}>{renderTabContent(tabKey)}</Suspense>
+          </div>
+        );
+      })}
+    </>
+  );
 });
 
 const AppContent: React.FC = () => {
@@ -370,6 +450,7 @@ const AppContent: React.FC = () => {
       // Ignore initialization errors
     }
     const stopJankWatchdog = startJankWatchdog();
+    const cancelIdlePrefetch = scheduleIdleTabPrefetch();
     let mq: MediaQueryList | null = null;
     const handleMotionChange = () => {
       syncLowEffectsAttribute();
@@ -385,6 +466,7 @@ const AppContent: React.FC = () => {
     } catch {}
     return () => {
       cancelRefreshProbe?.();
+      cancelIdlePrefetch();
       stopJankWatchdog();
       try {
         if (mq && typeof mq.removeEventListener === 'function') {
@@ -655,27 +737,7 @@ const AppContent: React.FC = () => {
           {/* Main Application Canvas */}
           <main className={`flex-1 flex-grow min-h-full min-w-0 w-full max-w-full overflow-x-clip pt-0.5 sm:pt-1 pb-16 sm:pb-18 pb-nav-clearance ${activeTab === 'tasks' || activeTab === 'planner' || activeTab === 'calendar' || activeTab === 'timeline' || activeTab === 'schedule' ? 'px-1 sm:px-2.5 flex flex-col' : 'p-1.5 sm:p-3 lg:p-3.5'}`}>
             <ErrorBoundary fallbackTitle="View Loading Error">
-              <div
-                key={activeViewKey}
-                data-nav-dir={navigationDirection}
-                className="animate-page-enter flex-1 flex flex-col min-w-0 w-full max-w-full overflow-x-clip [&>*]:w-full [&>*]:min-w-0 [&>*]:max-w-full"
-              >
-                <Suspense
-                  fallback={
-                    <div
-                      data-testid="view-skeleton"
-                      className="flex-1 flex flex-col gap-2.5 p-2 min-h-[420px] animate-pulse"
-                    >
-                      <div className="h-[112px] rounded-3xl bg-slate-200/70 dark:bg-slate-800/60 w-full shrink-0" />
-                      <div className="h-[72px] rounded-2xl bg-slate-200/50 dark:bg-slate-800/40 w-full shrink-0" />
-                      <div className="h-[96px] rounded-2xl bg-slate-200/50 dark:bg-slate-800/40 w-full shrink-0" />
-                      <div className="h-[96px] rounded-2xl bg-slate-200/50 dark:bg-slate-800/40 w-full shrink-0" />
-                    </div>
-                  }
-                >
-                  <ActiveViewCanvas activeTab={activeTab} />
-                </Suspense>
-              </div>
+              <ActiveViewCanvas activeTab={activeTab} navigationDirection={navigationDirection} />
             </ErrorBoundary>
           </main>
         </div>

@@ -221,6 +221,7 @@ interface EisenhowerTaskCardProps {
   isGridCompact: boolean;
   isFocused: boolean;
   isBeingDragged: boolean;
+  isJustDropped: boolean;
   isDropTargetItem: boolean;
   dropPosition: 'before' | 'after' | null;
   isCompleting: boolean;
@@ -245,6 +246,7 @@ const EisenhowerTaskCard: React.FC<EisenhowerTaskCardProps> = React.memo(({
   isGridCompact,
   isFocused,
   isBeingDragged,
+  isJustDropped,
   isDropTargetItem,
   dropPosition,
   isCompleting,
@@ -291,10 +293,12 @@ const EisenhowerTaskCard: React.FC<EisenhowerTaskCardProps> = React.memo(({
         if (wasDraggingRef.current) return;
         onOpenDetailTask(task);
       }}
-      className={`group relative flex items-center gap-2 py-1 rounded-md hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-[transform,opacity,background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer select-none ${
+      className={`group relative flex items-center gap-2 py-1 rounded-md hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-[opacity,background-color,border-color] duration-75 cursor-pointer select-none ${
         isFading ? 'opacity-0 translate-x-4 pointer-events-none' : ''
       } ${
-        isBeingDragged ? 'opacity-40 scale-[0.98]' : ''
+        isBeingDragged ? 'opacity-40 scale-[0.98] will-change-transform' : ''
+      } ${
+        isJustDropped ? 'animate-eisenhower-settle' : ''
       } ${
         isCompleting
           ? 'bg-emerald-50/70 dark:bg-emerald-950/25'
@@ -643,7 +647,7 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
   const carouselRef = useRef<HTMLDivElement>(null);
   const columnRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-  const todayStr = formatLocalDate(new Date());
+  const todayStr = useMemo(() => formatLocalDate(new Date()), []);
 
   const scrollToQuad = (quadId: EisenhowerQuadrant) => {
     setActiveQuadId(quadId);
@@ -684,53 +688,71 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
     });
   }, [layoutMode]);
 
-  const getQuadTasks = (quadId: EisenhowerQuadrant) => {
-    const raw = tasks.filter(t => {
-      const taskQuad = t.quadrant || 'urgent_important';
-      const isMatch =
-        taskQuad === quadId ||
-        (quadId === 'not_urgent_not_important' && (taskQuad === 'neither' || !taskQuad));
-      if (!isMatch) return false;
-      return matchesFilterTab(t);
+  // Compute and sort all 4 quadrant buckets ONCE per dependency change (previously ran 8x per render)
+  const quadTasksById = useMemo(() => {
+    type DisplayQuad = Exclude<EisenhowerQuadrant, 'neither'>;
+    const buckets: Record<DisplayQuad, TaskItem[]> = {
+      urgent_important: [],
+      not_urgent_important: [],
+      urgent_not_important: [],
+      not_urgent_not_important: [],
+    };
+
+    for (let i = 0; i < tasks.length; i++) {
+      const t = tasks[i];
+      if (!matchesFilterTab(t)) continue;
+      const rawQuad = t.quadrant || 'urgent_important';
+      const normalized: DisplayQuad =
+        rawQuad === 'neither' ? 'not_urgent_not_important' : rawQuad;
+      if (buckets[normalized]) {
+        buckets[normalized].push(t);
+      } else {
+        buckets.urgent_important.push(t);
+      }
+    }
+
+    QUADRANTS.forEach(q => {
+      const sort = columnSorts[q.id] || 'manual';
+      buckets[q.id].sort((a, b) => {
+        if (a.completed !== b.completed) {
+          return a.completed ? 1 : -1;
+        }
+        if (sort === 'starred') {
+          if (a.isStarred && !b.isStarred) return -1;
+          if (!a.isStarred && b.isStarred) return 1;
+          return (priorityOrder[a.priority] || 99) - (priorityOrder[b.priority] || 99);
+        }
+        if (sort === 'dueDate') {
+          if (!a.dueDate) return 1;
+          if (!b.dueDate) return -1;
+          return a.dueDate.localeCompare(b.dueDate);
+        }
+        if (sort === 'title') {
+          return a.title.localeCompare(b.title);
+        }
+        if (sort === 'priority') {
+          return (priorityOrder[a.priority] || 99) - (priorityOrder[b.priority] || 99);
+        }
+
+        const weightA = getTaskWeight(a);
+        const weightB = getTaskWeight(b);
+
+        if (weightA !== weightB) {
+          if (weightA === 0) return 1;
+          if (weightB === 0) return -1;
+          return weightB - weightA;
+        }
+        return (b.createdAt || '').localeCompare(a.createdAt || '');
+      });
     });
 
-    const sort = columnSorts[quadId] || 'manual';
+    return buckets;
+  }, [tasks, matchesFilterTab, columnSorts]);
 
-    const sorted = [...raw].sort((a, b) => {
-      // Always place uncompleted tasks above completed tasks like TickTick
-      if (a.completed !== b.completed) {
-        return a.completed ? 1 : -1;
-      }
-      if (sort === 'starred') {
-        if (a.isStarred && !b.isStarred) return -1;
-        if (!a.isStarred && b.isStarred) return 1;
-        return (priorityOrder[a.priority] || 99) - (priorityOrder[b.priority] || 99);
-      }
-      if (sort === 'dueDate') {
-        if (!a.dueDate) return 1;
-        if (!b.dueDate) return -1;
-        return a.dueDate.localeCompare(b.dueDate);
-      }
-      if (sort === 'title') {
-        return a.title.localeCompare(b.title);
-      }
-      if (sort === 'priority') {
-        return (priorityOrder[a.priority] || 99) - (priorityOrder[b.priority] || 99);
-      }
-
-      const weightA = getTaskWeight(a);
-      const weightB = getTaskWeight(b);
-
-      if (weightA !== weightB) {
-        if (weightA === 0) return 1;
-        if (weightB === 0) return -1;
-        return weightB - weightA;
-      }
-      return (b.createdAt || '').localeCompare(a.createdAt || '');
-    });
-
-    return sorted;
-  };
+  const totalFilteredTasks = useMemo(
+    () => QUADRANTS.reduce((sum, q) => sum + quadTasksById[q.id].length, 0),
+    [quadTasksById]
+  );
 
   const getNextQuad = (currentQuad: EisenhowerQuadrant): EisenhowerQuadrant | null => {
     const idx = QUADRANTS.findIndex(q => q.id === currentQuad);
@@ -747,8 +769,6 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
     }
     return null;
   };
-
-  const totalFilteredTasks = QUADRANTS.reduce((sum, q) => sum + getQuadTasks(q.id).length, 0);
 
   return (
     <div
@@ -1034,14 +1054,16 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
         onScroll={handleScroll}
         className={
           focusedQuadId
-            ? 'flex-1 min-h-0 flex flex-col w-full h-full overflow-hidden'
+            ? `flex-1 min-h-0 flex flex-col w-full h-full overflow-hidden ${dndProps.isDragging ? 'touch-none' : ''}`
             : layoutMode === 'grid2x2'
-            ? 'flex-1 min-h-0 grid grid-cols-2 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-1.5 sm:gap-2.5 w-full h-full overflow-hidden'
-            : 'flex-1 min-h-0 flex gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x snap-proximity pb-1 pt-0.5 px-1 custom-scrollbar items-stretch w-full h-full [touch-action:pan-x_pan-y] [-webkit-overflow-scrolling:touch]'
+            ? `flex-1 min-h-0 grid grid-cols-2 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-1.5 sm:gap-2.5 w-full h-full overflow-hidden ${dndProps.isDragging ? 'touch-none' : ''}`
+            : `flex-1 min-h-0 flex gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain pb-1 pt-0.5 px-1 custom-scrollbar items-stretch w-full h-full [-webkit-overflow-scrolling:touch] ${
+                dndProps.isDragging ? 'touch-none' : 'snap-x snap-proximity [touch-action:pan-x_pan-y]'
+              }`
         }
       >
         {QUADRANTS.filter(q => !focusedQuadId || q.id === focusedQuadId).map(quad => {
-          const quadTasks = getQuadTasks(quad.id);
+          const quadTasks = quadTasksById[quad.id];
           const isDropTarget = dndProps.dragOverQuadrantId === quad.id;
           const currentSort = columnSorts[quad.id] || 'manual';
           const isFocused = focusedQuadId === quad.id;
@@ -1058,8 +1080,10 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
                   ? 'w-full max-w-[92%] sm:max-w-md md:max-w-lg mx-auto h-full min-w-0 min-h-0'
                   : layoutMode === 'grid2x2'
                   ? 'w-full h-full min-w-0 min-h-0'
-                  : 'w-[68vw] sm:w-[240px] md:w-[265px] lg:w-[290px] shrink-0 snap-start h-full min-h-0'
-              } rounded-[14px] border transition-colors flex flex-col overflow-hidden shadow-2xs ${
+                  : `w-[68vw] sm:w-[240px] md:w-[265px] lg:w-[290px] shrink-0 h-full min-h-0 ${
+                      dndProps.isDragging ? '' : 'snap-start'
+                    }`
+              } rounded-[14px] border transition-colors duration-75 flex flex-col overflow-hidden shadow-2xs [contain:layout_style] ${
                 isDropTarget
                   ? quad.activeDropClass
                   : 'border-slate-200/80 dark:border-zinc-800/85 bg-white dark:bg-[#18181b]'
@@ -1176,9 +1200,10 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
               {/* TickTick SS2 Quadrant Body: Borderless Rows, 2-Line Readable Task Titles, Sub-Line Date/Time */}
               <div
                 data-drop-scroll="true"
-                {...dndProps.getQuadrantDropProps(quad.id)}
                 className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar px-2.5 pt-1.5 pb-2 space-y-2 min-w-0 ${
-                  layoutMode === 'columns' && !isFocused
+                  dndProps.isDragging
+                    ? 'touch-none'
+                    : layoutMode === 'columns' && !isFocused
                     ? '[touch-action:pan-x_pan-y]'
                     : 'touch-pan-y'
                 }`}
@@ -1205,6 +1230,7 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
                       isGridCompact={layoutMode === 'grid2x2' && !isFocused}
                       isFocused={isFocused}
                       isBeingDragged={dndProps.draggedTaskId === task.id}
+                      isJustDropped={dndProps.justDroppedTaskId === task.id}
                       isDropTargetItem={dndProps.dragOverTaskId === task.id}
                       dropPosition={dndProps.dragOverTaskId === task.id ? dndProps.dropPosition : null}
                       isCompleting={completingIds.has(task.id)}
@@ -1226,7 +1252,11 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
       </div>
 
       {/* Portal Floating Pointer Drag Ghost */}
-      <TouchDragGhost pos={dndProps.touchGhostPos} title={dndProps.draggedTaskTitle} />
+      <TouchDragGhost
+        pos={dndProps.touchGhostPos}
+        title={dndProps.draggedTaskTitle}
+        preview={dndProps.draggedTaskPreview}
+      />
 
       {/* Mobile Pagination Indicator Dots (When in horizontal columns mode) */}
       {layoutMode === 'columns' && (
