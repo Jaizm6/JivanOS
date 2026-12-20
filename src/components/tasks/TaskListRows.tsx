@@ -890,7 +890,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                 <span className={`w-1.5 h-1.5 rounded-full ${getTaskPriorityBarClass(task)}`} />
                 <span>{qLabel.tag}</span>
                 <span className="opacity-75 font-medium">
-                  · {qLabel.tag === 'DO' ? 'Urgent' : qLabel.tag === 'PLAN' ? 'Important' : qLabel.tag === 'PASS' ? 'Delegate' : 'Low'}
+                  · {qLabel.subLabel}
                 </span>
               </button>
 

@@ -268,7 +268,7 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
             onMouseDown={e => e.stopPropagation()}
             onTouchStart={e => e.stopPropagation()}
             onClick={handleCheckboxClick}
-            title={`Eisenhower: ${qStr === 'urgent_important' ? 'DO (Urg & Imp)' : qStr === 'not_urgent_important' ? 'PLAN (Imp)' : qStr === 'urgent_not_important' ? 'PASS (Urg)' : 'SKIP (Neither)'} — Click to toggle completion`}
+            title={`Eisenhower: ${(() => { const qMeta = getQuadrantLabel(qStr); return `${qMeta.tag} (${qMeta.subLabel})`; })()} — Click to toggle completion`}
             className="absolute -inset-2.5 flex items-center justify-center rounded-full cursor-pointer touch-manipulation z-10 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition-colors"
             aria-label={isDone ? 'Mark task incomplete' : 'Mark task complete'}
           >

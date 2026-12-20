@@ -9,6 +9,7 @@ import { EisenhowerGoogleBoard } from '../../components/tasks/EisenhowerGoogleBo
 import { haptics } from '../../utils/haptics';
 import { UI_MODE_STORAGE_KEY, syncUiModeToDOM } from '../../ui/uiMode';
 import { EisenhowerQuadrant, TaskItem } from '../../types';
+import { getQuadrantLabel } from '../../utils/taskSorter';
 import {
   AppProvider,
   __resetStorageWriteCacheForTest,
@@ -251,10 +252,10 @@ describe('Eisenhower Matrix Drag-and-Drop — Full Acceptance Suite', () => {
   it('preserves exact DO, PLAN, PASS, SKIP names, tags, emojis, and color identity', () => {
     mountWithTasks([]);
     const expected = [
-      { id: 'urgent_important', title: 'DO', tag: '(Urg & Imp)', emoji: '🚨', hexBg: '#991b1b12' },
-      { id: 'not_urgent_important', title: 'PLAN', tag: '(Imp)', emoji: '⏳', hexBg: '#f59e0b12' },
-      { id: 'urgent_not_important', title: 'PASS', tag: '(Urg)', emoji: '⏩', hexBg: '#3b82f612' },
-      { id: 'not_urgent_not_important', title: 'SKIP', tag: '(Neither)', emoji: '💤', hexBg: '#8b5cf612' },
+      { id: 'urgent_important', title: 'DO', tag: '(URG & IMP)', emoji: '🚨', hexBg: '#991b1b12' },
+      { id: 'not_urgent_important', title: 'PLAN', tag: '(IMP)', emoji: '⏳', hexBg: '#f59e0b12' },
+      { id: 'urgent_not_important', title: 'PASS', tag: '(URG)', emoji: '⏩', hexBg: '#3b82f612' },
+      { id: 'not_urgent_not_important', title: 'SKIP', tag: '(NONE)', emoji: '💤', hexBg: '#8b5cf612' },
     ];
 
     for (const q of expected) {
@@ -266,6 +267,12 @@ describe('Eisenhower Matrix Drag-and-Drop — Full Acceptance Suite', () => {
       const header = el.firstElementChild as HTMLElement;
       expect(header.style.backgroundColor.toLowerCase()).toBe(q.hexBg);
     }
+
+    expect(getQuadrantLabel('urgent_important')).toMatchObject({ tag: 'DO', subLabel: 'URG & IMP' });
+    expect(getQuadrantLabel('not_urgent_important')).toMatchObject({ tag: 'PLAN', subLabel: 'IMP' });
+    expect(getQuadrantLabel('urgent_not_important')).toMatchObject({ tag: 'PASS', subLabel: 'URG' });
+    expect(getQuadrantLabel('not_urgent_not_important')).toMatchObject({ tag: 'SKIP', subLabel: 'NONE' });
+    expect(getQuadrantLabel('neither')).toMatchObject({ tag: 'SKIP', subLabel: 'NONE' });
   });
 
   it('moves tasks cleanly across all 12 directed quadrant transitions (including empty quadrants)', () => {

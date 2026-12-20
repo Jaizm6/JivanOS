@@ -107,7 +107,7 @@ interface QuadrantInfo {
 const EISENHOWER_QUADRANTS: QuadrantInfo[] = [
   {
     id: 'urgent_important',
-    label: 'Urgent',
+    label: 'URG & IMP',
     action: 'DO',
     color: '#ef4444',
     badgeBg: 'bg-rose-100 dark:bg-rose-950/80',
@@ -117,7 +117,7 @@ const EISENHOWER_QUADRANTS: QuadrantInfo[] = [
   },
   {
     id: 'not_urgent_important',
-    label: 'Important',
+    label: 'IMP',
     action: 'PLAN',
     color: '#f59e0b',
     badgeBg: 'bg-amber-100 dark:bg-amber-950/80',
@@ -127,7 +127,7 @@ const EISENHOWER_QUADRANTS: QuadrantInfo[] = [
   },
   {
     id: 'urgent_not_important',
-    label: 'Delegate',
+    label: 'URG',
     action: 'PASS',
     color: '#3b82f6',
     badgeBg: 'bg-blue-100 dark:bg-blue-950/80',
@@ -137,7 +137,7 @@ const EISENHOWER_QUADRANTS: QuadrantInfo[] = [
   },
   {
     id: 'not_urgent_not_important',
-    label: 'Low',
+    label: 'NONE',
     action: 'SKIP',
     color: '#8b5cf6',
     badgeBg: 'bg-violet-100 dark:bg-violet-950/80',

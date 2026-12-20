@@ -15,18 +15,18 @@ export const getTaskQuadrantTier = (task: TaskItem): number => {
   return 4;                                   // SKIP
 };
 
-export const getQuadrantLabel = (quadrant?: EisenhowerQuadrant | string): { name: string; tag: string; badgeBg: string; textCol: string } => {
+export const getQuadrantLabel = (quadrant?: EisenhowerQuadrant | string): { name: string; tag: string; subLabel: string; badgeBg: string; textCol: string } => {
   switch (quadrant) {
     case 'urgent_important':
-      return { name: 'Do', tag: 'DO', badgeBg: 'bg-rose-500 text-white dark:bg-rose-600', textCol: 'text-rose-600 dark:text-rose-400' };
+      return { name: 'Do', tag: 'DO', subLabel: 'URG & IMP', badgeBg: 'bg-rose-500 text-white dark:bg-rose-600', textCol: 'text-rose-600 dark:text-rose-400' };
     case 'not_urgent_important':
-      return { name: 'Plan', tag: 'PLAN', badgeBg: 'bg-amber-500 text-white dark:bg-amber-600', textCol: 'text-amber-600 dark:text-amber-400' };
+      return { name: 'Plan', tag: 'PLAN', subLabel: 'IMP', badgeBg: 'bg-amber-500 text-white dark:bg-amber-600', textCol: 'text-amber-600 dark:text-amber-400' };
     case 'urgent_not_important':
-      return { name: 'Pass', tag: 'PASS', badgeBg: 'bg-blue-500 text-white dark:bg-blue-600', textCol: 'text-blue-600 dark:text-blue-400' };
+      return { name: 'Pass', tag: 'PASS', subLabel: 'URG', badgeBg: 'bg-blue-500 text-white dark:bg-blue-600', textCol: 'text-blue-600 dark:text-blue-400' };
     case 'not_urgent_not_important':
     case 'neither':
     default:
-      return { name: 'Skip', tag: 'SKIP', badgeBg: 'bg-violet-500 text-white dark:bg-violet-600', textCol: 'text-violet-600 dark:text-violet-400' };
+      return { name: 'Skip', tag: 'SKIP', subLabel: 'NONE', badgeBg: 'bg-violet-500 text-white dark:bg-violet-600', textCol: 'text-violet-600 dark:text-violet-400' };
   }
 };
 
