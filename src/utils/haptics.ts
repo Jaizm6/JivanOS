@@ -1,4 +1,4 @@
-import { isMinimalUiMode } from '../ui/uiMode';
+import { getUiModePreference } from '../ui/uiMode';
 
 /**
  * Global Haptic Feedback Utility
@@ -47,15 +47,6 @@ function hasNavigatorVibrate(): boolean {
     'vibrate' in navigator &&
     typeof navigator.vibrate === 'function'
   );
-}
-
-function isUserGestureBlocked(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const activation = (navigator as unknown as { userActivation?: { isActive?: boolean } }).userActivation;
-  if (activation && typeof activation.isActive === 'boolean') {
-    return !activation.isActive;
-  }
-  return false;
 }
 
 export class HapticFeedbackService {
@@ -128,7 +119,7 @@ export class HapticFeedbackService {
       this.recordSkip('disabled');
       return false;
     }
-    if (isMinimalUiMode()) {
+    if (getUiModePreference() === 'minimal') {
       this.recordSkip('minimal_mode');
       return false;
     }
@@ -186,10 +177,6 @@ export class HapticFeedbackService {
     }
 
     if (hasNavigatorVibrate()) {
-      if (isUserGestureBlocked()) {
-        this.recordSkip('not_user_gesture');
-        return false;
-      }
       try {
         const ok = Boolean(navigator.vibrate(pattern));
         if (ok) {

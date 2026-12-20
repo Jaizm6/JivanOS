@@ -207,7 +207,27 @@ export const Sidebar: React.FC = React.memo(() => {
 
   const [stackIndex, setStackIndex] = useState(0);
   const stackTouchStartYRef = useRef<number | null>(null);
+  const stackMouseStartYRef = useRef<number | null>(null);
+  const stackCardElRef = useRef<HTMLDivElement | null>(null);
   const stackJustSwipedRef = useRef<number>(0);
+
+  const resetStackCardTransform = useCallback(() => {
+    if (stackCardElRef.current) {
+      stackCardElRef.current.style.transform = '';
+    }
+  }, []);
+
+  const applyStackDragPreview = useCallback(
+    (dy: number) => {
+      if (!stackCardElRef.current) return;
+      const isSingle = alertStack.length <= 1;
+      const clamped = isSingle
+        ? Math.max(-14, Math.min(14, dy * 0.28))
+        : Math.max(-28, Math.min(28, dy * 0.45));
+      stackCardElRef.current.style.transform = `translate3d(0, ${clamped}px, 0)`;
+    },
+    [alertStack.length]
+  );
 
   useEffect(() => {
     if (stackIndex >= alertStack.length) {
@@ -219,7 +239,7 @@ export const Sidebar: React.FC = React.memo(() => {
     (e?: React.MouseEvent) => {
       if (e) e.stopPropagation();
       if (alertStack.length <= 1) return;
-      haptics.select();
+      haptics.trigger(20);
       setStackIndex(prev => (prev + 1) % alertStack.length);
     },
     [alertStack.length]
@@ -229,7 +249,7 @@ export const Sidebar: React.FC = React.memo(() => {
     (e?: React.MouseEvent) => {
       if (e) e.stopPropagation();
       if (alertStack.length <= 1) return;
-      haptics.select();
+      haptics.trigger(20);
       setStackIndex(prev => (prev - 1 + alertStack.length) % alertStack.length);
     },
     [alertStack.length]
@@ -464,27 +484,73 @@ export const Sidebar: React.FC = React.memo(() => {
             {/* SECONDARY STACKABLE SWIPE-UP / SWIPE-DOWN NOTIFICATION & ALERT STACK CARD */}
             {currentAlertCard && (
               <div
+                data-no-drawer-swipe="true"
                 onTouchStart={e => {
                   if (e.touches.length === 1) {
                     stackTouchStartYRef.current = e.touches[0].clientY;
                   }
                 }}
+                onTouchMove={e => {
+                  if (stackTouchStartYRef.current === null || e.touches.length !== 1) return;
+                  const dy = e.touches[0].clientY - stackTouchStartYRef.current;
+                  applyStackDragPreview(dy);
+                }}
                 onTouchEnd={e => {
+                  resetStackCardTransform();
                   if (stackTouchStartYRef.current === null || e.changedTouches.length === 0) return;
                   const dy = e.changedTouches[0].clientY - stackTouchStartYRef.current;
                   stackTouchStartYRef.current = null;
-                  if (Math.abs(dy) >= 18 && alertStack.length > 1) {
+                  if (Math.abs(dy) >= 18) {
                     stackJustSwipedRef.current = Date.now();
-                    if (dy < 0) cycleStackNext();
-                    else cycleStackPrev();
+                    if (alertStack.length > 1) {
+                      if (dy < 0) cycleStackNext();
+                      else cycleStackPrev();
+                    } else {
+                      haptics.trigger(15);
+                    }
+                  }
+                }}
+                onTouchCancel={() => {
+                  stackTouchStartYRef.current = null;
+                  resetStackCardTransform();
+                }}
+                onPointerDown={e => {
+                  if (e.pointerType !== 'mouse' || e.button !== 0) return;
+                  const target = e.target as Element | null;
+                  if (target?.closest('button')) return;
+                  stackMouseStartYRef.current = e.clientY;
+                }}
+                onPointerMove={e => {
+                  if (e.pointerType !== 'mouse' || stackMouseStartYRef.current === null) return;
+                  applyStackDragPreview(e.clientY - stackMouseStartYRef.current);
+                }}
+                onPointerUp={e => {
+                  if (e.pointerType !== 'mouse' || stackMouseStartYRef.current === null) return;
+                  const dy = e.clientY - stackMouseStartYRef.current;
+                  stackMouseStartYRef.current = null;
+                  resetStackCardTransform();
+                  if (Math.abs(dy) >= 18) {
+                    stackJustSwipedRef.current = Date.now();
+                    if (alertStack.length > 1) {
+                      if (dy < 0) cycleStackNext();
+                      else cycleStackPrev();
+                    } else {
+                      haptics.trigger(15);
+                    }
+                  }
+                }}
+                onPointerLeave={() => {
+                  if (stackMouseStartYRef.current !== null) {
+                    stackMouseStartYRef.current = null;
+                    resetStackCardTransform();
                   }
                 }}
                 onClick={() => {
                   if (Date.now() - stackJustSwipedRef.current < 350) return;
-                  haptics.tap();
+                  haptics.trigger(15);
                   currentAlertCard.onClick();
                 }}
-                className="relative group cursor-pointer select-none pt-0.5 pb-1"
+                className="relative group cursor-pointer select-none pt-0.5 pb-1 touch-none"
                 title="Swipe up/down or tap arrows to cycle notifications"
               >
                 {/* Stacked Deck Layer Illusion Behind Card when multiple alerts exist */}
@@ -496,7 +562,8 @@ export const Sidebar: React.FC = React.memo(() => {
                 )}
 
                 <div
-                  className={`relative z-10 px-3 py-2 rounded-[18px] border shadow-2xs flex items-center justify-between gap-2 transition ${
+                  ref={stackCardElRef}
+                  className={`relative z-10 px-3 py-2 rounded-[18px] border shadow-2xs flex items-center justify-between gap-2 transition-[background-color,border-color,box-shadow,transform] duration-150 ${
                     currentAlertCard.tone === 'amber'
                       ? 'bg-amber-50/95 dark:bg-amber-950/75 border-amber-300/90 dark:border-amber-800/80 text-amber-900 dark:text-amber-100'
                       : currentAlertCard.tone === 'rose'

@@ -194,7 +194,7 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
     expect(clockCommitCount).toBeGreaterThanOrEqual(initialClockCommits + 4);
   });
 
-  it('fires tiny haptics once per real stacked-card page change via chevron, swipe, and tap, and never on mount or 1-card swipe', async () => {
+  it('fires perceptible haptics on stacked-card chevron, swipe, tap, and single-card swipe bounce, and never on mount', async () => {
     await act(async () => {
       root.render(<Sidebar />);
     });
@@ -207,20 +207,21 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
     expect(nextBtn).toBeTruthy();
     expect(prevBtn).toBeTruthy();
 
-    // Chevron down -> page changes 1/2 -> 2/2, fires once
+    // Chevron down -> page changes 1/2 -> 2/2, fires once (20ms)
     await act(async () => {
       nextBtn.click();
     });
     expect(vibrateSpy).toHaveBeenCalledTimes(1);
-    expect(vibrateSpy).toHaveBeenLastCalledWith(10);
+    expect(vibrateSpy).toHaveBeenLastCalledWith(20);
     expect(container.textContent).toContain('2/2');
 
-    // Advance past 30ms throttle, chevron up -> 2/2 -> 1/2, fires once
+    // Advance past 30ms throttle, chevron up -> 2/2 -> 1/2, fires once (20ms)
     vi.advanceTimersByTime(50);
     await act(async () => {
       prevBtn.click();
     });
     expect(vibrateSpy).toHaveBeenCalledTimes(2);
+    expect(vibrateSpy).toHaveBeenLastCalledWith(20);
     expect(container.textContent).toContain('1/2');
 
     // Swipe up on card -> changes page once; immediate synthetic click must NOT fire again or open card
@@ -233,19 +234,20 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
       stackCard.click();
     });
     expect(vibrateSpy).toHaveBeenCalledTimes(3);
+    expect(vibrateSpy).toHaveBeenLastCalledWith(20);
     expect(mockActions.setActiveTab).not.toHaveBeenCalled();
     expect(container.textContent).toContain('2/2');
 
-    // After swipe guard expires, tap-to-review fires once and opens tasks
+    // After swipe guard expires, tap-to-review fires once (15ms) and opens tasks
     vi.advanceTimersByTime(400);
     await act(async () => {
       stackCard.click();
     });
     expect(vibrateSpy).toHaveBeenCalledTimes(4);
-    expect(vibrateSpy).toHaveBeenLastCalledWith(8);
+    expect(vibrateSpy).toHaveBeenLastCalledWith(15);
     expect(mockActions.setActiveTab).toHaveBeenCalledWith('tasks');
 
-    // Single-card stack: remount Sidebar cleanly since Sidebar is React.memo
+    // Single-card stack: swipe still gives elastic bounce + 15ms haptic bump without opening card
     vi.advanceTimersByTime(100);
     vibrateSpy.mockClear();
     mockState = buildMockState({ notifications: [] });
@@ -258,11 +260,15 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
     });
     const singleCard = container.querySelector('[title="Swipe up/down or tap arrows to cycle notifications"]') as HTMLElement;
     expect(singleCard).toBeTruthy();
+    mockActions.setActiveTab.mockClear();
     await act(async () => {
       fireTouch(singleCard, 'touchstart', 200);
       fireTouch(singleCard, 'touchend', 120);
+      singleCard.click();
     });
-    expect(vibrateSpy).not.toHaveBeenCalled();
+    expect(vibrateSpy).toHaveBeenCalledTimes(1);
+    expect(vibrateSpy).toHaveBeenLastCalledWith(15);
+    expect(mockActions.setActiveTab).not.toHaveBeenCalled();
   });
 
   it('restores tiny haptics on home panel controls (collapse, Trash, Focus Start/Reset) and keeps alarms silent', async () => {
