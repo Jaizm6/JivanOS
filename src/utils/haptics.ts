@@ -323,5 +323,28 @@ export class HapticFeedbackService {
   }
 }
 
+export type HapticPreset = 'tick' | 'light' | 'medium';
+
+const HAPTIC_PRESET_DURATIONS_MS: Record<HapticPreset, number> = {
+  tick: 10,
+  light: 12,
+  medium: 22,
+};
+
+export function getHapticDurationMs(preset: HapticPreset = 'tick'): number {
+  return HAPTIC_PRESET_DURATIONS_MS[preset] ?? HAPTIC_PRESET_DURATIONS_MS.tick;
+}
+
+export function triggerHaptic(preset: HapticPreset = 'tick'): boolean {
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
+    return false;
+  }
+  try {
+    return Boolean(navigator.vibrate(getHapticDurationMs(preset)));
+  } catch {
+    return false;
+  }
+}
+
 export const haptics = new HapticFeedbackService();
-export const triggerHaptic = (pattern: number | number[] = 10) => haptics.trigger(pattern);
+

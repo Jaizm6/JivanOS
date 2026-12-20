@@ -195,7 +195,7 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
     expect(clockCommitCount).toBeGreaterThanOrEqual(initialClockCommits + 4);
   });
 
-  it('fires perceptible haptics on stacked-card chevron, swipe, tap, and single-card swipe bounce, and never on mount', async () => {
+  it('fires triggerHaptic("tick") strictly on settle finish when stacked-card index changes, and cancels stale settles', async () => {
     await act(async () => {
       root.render(<Sidebar />);
     });
@@ -208,61 +208,117 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
     expect(nextBtn).toBeTruthy();
     expect(prevBtn).toBeTruthy();
 
-    // Chevron down -> page changes 1/2 -> 2/2, fires once (28ms)
+    // Chevron down -> page changes 1/2 -> 2/2, fires once (10ms tick)
     await act(async () => {
       nextBtn.click();
     });
     expect(vibrateSpy).toHaveBeenCalledTimes(1);
-    expect(vibrateSpy).toHaveBeenLastCalledWith(28);
+    expect(vibrateSpy).toHaveBeenLastCalledWith(10);
     expect(container.textContent).toContain('2/2');
 
-    // Advance past 30ms throttle, chevron up -> 2/2 -> 1/2, fires once (28ms)
-    vi.advanceTimersByTime(50);
+    // Chevron up -> 2/2 -> 1/2, fires once (10ms tick)
     await act(async () => {
       prevBtn.click();
     });
     expect(vibrateSpy).toHaveBeenCalledTimes(2);
-    expect(vibrateSpy).toHaveBeenLastCalledWith(28);
+    expect(vibrateSpy).toHaveBeenLastCalledWith(10);
     expect(container.textContent).toContain('1/2');
 
-    // Drag across 18px threshold in touchmove -> changes page & fires once; touchend + click must NOT double-fire
-    vi.advanceTimersByTime(50);
+    // Keyboard stepping (ArrowDown -> 2/2, ArrowUp -> 1/2) fires tick on each index change
     const stackCard = container.querySelector('[title="Swipe up/down or tap arrows to cycle notifications"]') as HTMLElement;
     expect(stackCard).toBeTruthy();
     await act(async () => {
-      fireTouch(stackCard, 'touchstart', 200);
-      fireTouch(stackCard, 'touchmove', 175);
-      fireTouch(stackCard, 'touchend', 165);
-      stackCard.click();
+      stackCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
     });
     expect(vibrateSpy).toHaveBeenCalledTimes(3);
-    expect(vibrateSpy).toHaveBeenLastCalledWith(28);
-    expect(mockActions.setActiveTab).not.toHaveBeenCalled();
+    expect(vibrateSpy).toHaveBeenLastCalledWith(10);
     expect(container.textContent).toContain('2/2');
 
-    // Release retry: if touchmove vibrate returns false (browser blocks mid-drag), touchend retries once
-    vi.advanceTimersByTime(400);
-    vibrateSpy.mockReturnValueOnce(false).mockReturnValueOnce(true);
     await act(async () => {
-      fireTouch(stackCard, 'touchstart', 200);
-      fireTouch(stackCard, 'touchmove', 225);
-      fireTouch(stackCard, 'touchend', 235);
+      stackCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
     });
-    expect(vibrateSpy).toHaveBeenCalledTimes(5);
-    expect(vibrateSpy).toHaveBeenLastCalledWith(28);
+    expect(vibrateSpy).toHaveBeenCalledTimes(4);
+    expect(vibrateSpy).toHaveBeenLastCalledWith(10);
     expect(container.textContent).toContain('1/2');
 
-    // After swipe guard expires, tap-to-review fires once (22ms) and opens Notification Center (card 1/2)
+    // Swipe release below 18px threshold (snap-back) -> no index change, zero haptic
+    await act(async () => {
+      fireTouch(stackCard, 'touchstart', 200);
+      fireTouch(stackCard, 'touchmove', 190);
+      fireTouch(stackCard, 'touchend', 190);
+    });
+    expect(vibrateSpy).toHaveBeenCalledTimes(4);
+    expect(container.textContent).toContain('1/2');
+
+    // Cancelled drag -> emitHaptic = false, zero haptic
+    await act(async () => {
+      fireTouch(stackCard, 'touchstart', 200);
+      fireTouch(stackCard, 'touchmove', 140);
+      stackCard.dispatchEvent(new Event('touchcancel', { bubbles: true }));
+    });
+    expect(vibrateSpy).toHaveBeenCalledTimes(4);
+    expect(container.textContent).toContain('1/2');
+
+    // Normal swipe release with el.animate mocked: fires ONLY when anim.onfinish runs, not before;
+    // interrupted settle never fires a stale haptic
+    const innerCard = stackCard.querySelector('.z-10') as HTMLElement;
+    expect(innerCard).toBeTruthy();
+    const pendingAnims: Array<{ onfinish: (() => void) | null; oncancel: (() => void) | null; cancel: ReturnType<typeof vi.fn> }> = [];
+    (innerCard as any).animate = vi.fn(() => {
+      const anim = {
+        onfinish: null as (() => void) | null,
+        oncancel: null as (() => void) | null,
+        cancel: vi.fn(),
+      };
+      pendingAnims.push(anim);
+      return anim;
+    });
+
+    await act(async () => {
+      fireTouch(stackCard, 'touchstart', 200);
+      fireTouch(stackCard, 'touchmove', 140);
+      fireTouch(stackCard, 'touchend', 140);
+      stackCard.click();
+    });
+    // Index updated, settle in progress -> haptic hasn't fired yet
+    expect(container.textContent).toContain('2/2');
+    expect(vibrateSpy).toHaveBeenCalledTimes(4);
+    expect(mockActions.setActiveTab).not.toHaveBeenCalled();
+
+    // Finish settle animation -> fires tick once
+    await act(async () => {
+      pendingAnims[0].onfinish?.();
+    });
+    expect(vibrateSpy).toHaveBeenCalledTimes(5);
+    expect(vibrateSpy).toHaveBeenLastCalledWith(10);
+
+    // Start another swipe settle, then interrupt with a new touchstart -> stale onfinish must NOT fire
+    await act(async () => {
+      fireTouch(stackCard, 'touchstart', 200);
+      fireTouch(stackCard, 'touchmove', 260);
+      fireTouch(stackCard, 'touchend', 260);
+    });
+    expect(container.textContent).toContain('1/2');
+    expect(vibrateSpy).toHaveBeenCalledTimes(5);
+
+    await act(async () => {
+      // Starting a new gesture calls cancelSettle() and increments animTokenRef
+      fireTouch(stackCard, 'touchstart', 200);
+      pendingAnims[1].onfinish?.();
+      stackCard.dispatchEvent(new Event('touchcancel', { bubbles: true }));
+    });
+    expect(pendingAnims[1].cancel).toHaveBeenCalledTimes(1);
+    expect(vibrateSpy).toHaveBeenCalledTimes(5);
+
+    // Tap card after swipe guard -> opens target without emitting index-change haptic
     vi.advanceTimersByTime(400);
     await act(async () => {
       stackCard.click();
     });
-    expect(vibrateSpy).toHaveBeenCalledTimes(6);
-    expect(vibrateSpy).toHaveBeenLastCalledWith(22);
+    expect(vibrateSpy).toHaveBeenCalledTimes(5);
     expect(mockActions.setIsNotificationDrawerOpen).toHaveBeenCalledWith(true);
 
-    // Single-card stack: swipe still gives elastic bounce + 22ms haptic bump without opening card
-    vi.advanceTimersByTime(100);
+    // Single-card stack: ArrowDown returns early & boundary bounce passes emitHaptic = false (no haptic)
     vibrateSpy.mockClear();
     mockState = buildMockState({ notifications: [] });
     await act(async () => {
@@ -276,12 +332,13 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
     expect(singleCard).toBeTruthy();
     mockActions.setActiveTab.mockClear();
     await act(async () => {
+      singleCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
       fireTouch(singleCard, 'touchstart', 200);
+      fireTouch(singleCard, 'touchmove', 120);
       fireTouch(singleCard, 'touchend', 120);
       singleCard.click();
     });
-    expect(vibrateSpy).toHaveBeenCalledTimes(1);
-    expect(vibrateSpy).toHaveBeenLastCalledWith(22);
+    expect(vibrateSpy).not.toHaveBeenCalled();
     expect(mockActions.setActiveTab).not.toHaveBeenCalled();
   });
 

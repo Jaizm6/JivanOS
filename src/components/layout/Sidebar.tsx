@@ -27,7 +27,7 @@ import {
 import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
 import { ActiveTab } from '../../types';
 import { soundEngine } from '../../utils/audio';
-import { haptics } from '../../utils/haptics';
+import { haptics, triggerHaptic } from '../../utils/haptics';
 import { showAndroidToast } from '../common/AndroidToast';
 import {
   getRealSyncOverview,
@@ -206,88 +206,177 @@ export const Sidebar: React.FC = React.memo(() => {
   ]);
 
   const [stackIndex, setStackIndex] = useState(0);
+  const stackIndexRef = useRef(0);
+  stackIndexRef.current = stackIndex;
+
+  const animTokenRef = useRef(0);
+  const stackActiveAnimRef = useRef<Animation | null>(null);
+  const stackDragOffsetRef = useRef(0);
+  const stackCardElRef = useRef<HTMLDivElement | null>(null);
+  const stackJustSwipedRef = useRef<number>(0);
   const stackGestureRef = useRef<{
     source: 'touch' | 'pointer' | null;
     pointerId: number | null;
     startY: number;
-    thresholdCrossed: boolean;
-    didVibrate: boolean;
-    lastSwipeHandledAt: number;
-    lastSwipeVibrated: boolean;
-    lastSwipeDuration: number;
   }>({
     source: null,
     pointerId: null,
     startY: 0,
-    thresholdCrossed: false,
-    didVibrate: false,
-    lastSwipeHandledAt: 0,
-    lastSwipeVibrated: false,
-    lastSwipeDuration: 28,
   });
-  const stackCardElRef = useRef<HTMLDivElement | null>(null);
-  const stackJustSwipedRef = useRef<number>(0);
 
-  const resetStackCardTransform = useCallback(() => {
-    if (stackCardElRef.current) {
-      stackCardElRef.current.style.transition = '';
-      stackCardElRef.current.style.transform = '';
+  const cancelSettle = useCallback(() => {
+    animTokenRef.current += 1;
+    if (stackActiveAnimRef.current) {
+      try {
+        void stackActiveAnimRef.current.finished?.catch(() => {});
+        stackActiveAnimRef.current.cancel();
+      } catch {
+        // Ignore environments without full Web Animations support
+      }
+      stackActiveAnimRef.current = null;
     }
   }, []);
 
+  const runSettle = useCallback(
+    (fromOffsetY: number, emitHaptic: boolean) => {
+      cancelSettle();
+      const token = ++animTokenRef.current;
+      const el = stackCardElRef.current;
+      stackDragOffsetRef.current = 0;
+
+      const finishImmediate = () => {
+        if (el) {
+          el.style.transition = '';
+          el.style.transform = '';
+        }
+        if (emitHaptic) {
+          triggerHaptic('tick');
+        }
+      };
+
+      if (!el || typeof el.animate !== 'function' || Math.abs(fromOffsetY) < 0.5) {
+        finishImmediate();
+        return;
+      }
+
+      el.style.transition = 'none';
+      el.style.transform = 'translate3d(0, 0, 0)';
+      try {
+        const anim = el.animate(
+          [
+            { transform: `translate3d(0, ${fromOffsetY}px, 0)` },
+            { transform: 'translate3d(0, 0, 0)' },
+          ],
+          {
+            duration: 180,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            fill: 'none',
+          }
+        );
+        void anim.finished?.catch(() => {});
+        stackActiveAnimRef.current = anim;
+        anim.onfinish = () => {
+          if (animTokenRef.current !== token) return;
+          stackActiveAnimRef.current = null;
+          el.style.transition = '';
+          el.style.transform = '';
+          if (emitHaptic) {
+            triggerHaptic('tick');
+          }
+        };
+        anim.oncancel = () => {
+          if (stackActiveAnimRef.current === anim) {
+            stackActiveAnimRef.current = null;
+          }
+        };
+      } catch {
+        finishImmediate();
+      }
+    },
+    [cancelSettle]
+  );
+
   const applyStackDragPreview = useCallback(
     (dy: number) => {
-      if (!stackCardElRef.current) return;
       const isSingle = alertStack.length <= 1;
       const clamped = isSingle
         ? Math.max(-14, Math.min(14, dy * 0.28))
         : Math.max(-28, Math.min(28, dy * 0.45));
+      stackDragOffsetRef.current = clamped;
+      if (!stackCardElRef.current) return;
       stackCardElRef.current.style.transition = 'none';
       stackCardElRef.current.style.transform = `translate3d(0, ${clamped}px, 0)`;
     },
     [alertStack.length]
   );
 
+  // Cancel in-flight settle animations on unmount
+  useEffect(() => () => cancelSettle(), [cancelSettle]);
+
+  // Cancel in-flight settle animations and clamp index when the stack list changes
   useEffect(() => {
-    if (stackIndex >= alertStack.length) {
+    cancelSettle();
+    if (stackIndexRef.current >= alertStack.length) {
+      stackIndexRef.current = 0;
       setStackIndex(0);
     }
-  }, [alertStack.length, stackIndex]);
+  }, [alertStack, cancelSettle]);
+
+  const stepStack = useCallback(
+    (delta: 1 | -1, e?: React.SyntheticEvent) => {
+      if (e) e.stopPropagation();
+      const cur = { index: stackIndexRef.current };
+      const total = alertStack.length;
+      const nextIndex =
+        total <= 1 ? cur.index : (cur.index + delta + total) % total;
+      const next = { index: nextIndex };
+      if (next.index === cur.index) return;
+      stackIndexRef.current = next.index;
+      setStackIndex(next.index);
+      runSettle(stackDragOffsetRef.current, true);
+    },
+    [alertStack.length, runSettle]
+  );
 
   const cycleStackNext = useCallback(
-    (e?: React.MouseEvent): boolean => {
-      if (e) e.stopPropagation();
-      if (alertStack.length <= 1) return false;
-      const fired = haptics.trigger(28);
-      setStackIndex(prev => (prev + 1) % alertStack.length);
-      return fired;
+    (e?: React.MouseEvent) => {
+      stepStack(1, e);
     },
-    [alertStack.length]
+    [stepStack]
   );
 
   const cycleStackPrev = useCallback(
-    (e?: React.MouseEvent): boolean => {
-      if (e) e.stopPropagation();
-      if (alertStack.length <= 1) return false;
-      const fired = haptics.trigger(28);
-      setStackIndex(prev => (prev - 1 + alertStack.length) % alertStack.length);
-      return fired;
+    (e?: React.MouseEvent) => {
+      stepStack(-1, e);
     },
-    [alertStack.length]
+    [stepStack]
   );
 
-  const commitStackSwipe = useCallback(
-    (dy: number): { didVibrate: boolean; duration: number } => {
-      stackJustSwipedRef.current = Date.now();
-      if (alertStack.length > 1) {
-        const didVibrate = dy < 0 ? cycleStackNext() : cycleStackPrev();
-        return { didVibrate, duration: 28 };
+  const finishStackSwipe = useCallback(
+    (dy: number) => {
+      const prevIdx = stackIndexRef.current;
+      let nextIdx = prevIdx;
+      if (Math.abs(dy) >= 18) {
+        stackJustSwipedRef.current = Date.now();
+        if (alertStack.length > 1) {
+          nextIdx =
+            dy < 0
+              ? (prevIdx + 1) % alertStack.length
+              : (prevIdx - 1 + alertStack.length) % alertStack.length;
+          stackIndexRef.current = nextIdx;
+          setStackIndex(nextIdx);
+        }
       }
-      const didVibrate = haptics.trigger(22);
-      return { didVibrate, duration: 22 };
+      const next = { index: nextIdx };
+      const didSwap = next.index !== prevIdx;
+      runSettle(stackDragOffsetRef.current, didSwap);
     },
-    [alertStack.length, cycleStackNext, cycleStackPrev]
+    [alertStack.length, runSettle]
   );
+
+  const cancelStackSwipe = useCallback(() => {
+    runSettle(stackDragOffsetRef.current, false);
+  }, [runSettle]);
 
   // Focus Clock Preset & Custom Duration Dropdown state
   const [isDurationMenuOpen, setIsDurationMenuOpen] = useState(false);
@@ -519,16 +608,26 @@ export const Sidebar: React.FC = React.memo(() => {
             {currentAlertCard && (
               <div
                 data-no-drawer-swipe="true"
+                tabIndex={0}
+                onKeyDown={e => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    stepStack(1, e);
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    stepStack(-1, e);
+                  }
+                }}
                 onTouchStart={e => {
                   if (e.touches.length !== 1) return;
                   const target = e.target as Element | null;
                   if (target?.closest('button')) return;
+                  cancelSettle();
+                  stackDragOffsetRef.current = 0;
                   const g = stackGestureRef.current;
                   g.source = 'touch';
                   g.pointerId = null;
                   g.startY = e.touches[0].clientY;
-                  g.thresholdCrossed = false;
-                  g.didVibrate = false;
                   if (stackCardElRef.current) {
                     stackCardElRef.current.style.transition = 'none';
                   }
@@ -538,61 +637,34 @@ export const Sidebar: React.FC = React.memo(() => {
                   if (g.source !== 'touch' || e.touches.length !== 1) return;
                   const dy = e.touches[0].clientY - g.startY;
                   applyStackDragPreview(dy);
-                  if (!g.thresholdCrossed && Math.abs(dy) >= 18) {
-                    g.thresholdCrossed = true;
-                    const res = commitStackSwipe(dy);
-                    g.didVibrate = res.didVibrate;
-                    g.lastSwipeDuration = res.duration;
-                  }
                 }}
                 onTouchEnd={e => {
-                  resetStackCardTransform();
                   const g = stackGestureRef.current;
                   if (g.source !== 'touch' || e.changedTouches.length === 0) return;
                   const dy = e.changedTouches[0].clientY - g.startY;
-                  const crossedInMove = g.thresholdCrossed;
-                  let didVibrate = g.didVibrate;
-                  let duration = g.lastSwipeDuration;
                   g.source = null;
-                  g.thresholdCrossed = false;
-                  g.didVibrate = false;
-
-                  if (crossedInMove) {
-                    if (!didVibrate) {
-                      didVibrate = haptics.trigger(duration);
-                    }
-                    g.lastSwipeHandledAt = Date.now();
-                    g.lastSwipeVibrated = didVibrate;
-                    g.lastSwipeDuration = duration;
-                  } else if (Math.abs(dy) >= 18) {
-                    const res = commitStackSwipe(dy);
-                    didVibrate = res.didVibrate;
-                    duration = res.duration;
-                    g.lastSwipeHandledAt = Date.now();
-                    g.lastSwipeVibrated = didVibrate;
-                    g.lastSwipeDuration = duration;
-                  }
+                  g.pointerId = null;
+                  finishStackSwipe(dy);
                 }}
                 onTouchCancel={() => {
                   const g = stackGestureRef.current;
                   if (g.source === 'touch') {
                     g.source = null;
-                    g.thresholdCrossed = false;
-                    g.didVibrate = false;
+                    g.pointerId = null;
+                    cancelStackSwipe();
                   }
-                  resetStackCardTransform();
                 }}
                 onPointerDown={e => {
                   const target = e.target as Element | null;
                   if (target?.closest('button')) return;
                   if (e.pointerType === 'touch') return;
                   if (e.pointerType === 'mouse' && e.button !== 0) return;
+                  cancelSettle();
+                  stackDragOffsetRef.current = 0;
                   const g = stackGestureRef.current;
                   g.source = 'pointer';
                   g.pointerId = e.pointerId;
                   g.startY = e.clientY;
-                  g.thresholdCrossed = false;
-                  g.didVibrate = false;
                   if (stackCardElRef.current) {
                     stackCardElRef.current.style.transition = 'none';
                   }
@@ -605,35 +677,14 @@ export const Sidebar: React.FC = React.memo(() => {
                 onPointerMove={e => {
                   const g = stackGestureRef.current;
                   if (g.source !== 'pointer' || g.pointerId !== e.pointerId) return;
-                  const dy = e.clientY - g.startY;
-                  applyStackDragPreview(dy);
-                  if (!g.thresholdCrossed && Math.abs(dy) >= 18) {
-                    g.thresholdCrossed = true;
-                    const res = commitStackSwipe(dy);
-                    g.didVibrate = res.didVibrate;
-                    g.lastSwipeDuration = res.duration;
-                  }
+                  applyStackDragPreview(e.clientY - g.startY);
                 }}
                 onPointerUp={e => {
                   const g = stackGestureRef.current;
-                  if (
-                    e.pointerType === 'touch' &&
-                    g.lastSwipeHandledAt > 0 &&
-                    Date.now() - g.lastSwipeHandledAt < 80 &&
-                    !g.lastSwipeVibrated
-                  ) {
-                    g.lastSwipeVibrated = haptics.trigger(g.lastSwipeDuration);
-                    return;
-                  }
                   if (g.source !== 'pointer' || g.pointerId !== e.pointerId) return;
                   const dy = e.clientY - g.startY;
-                  const crossedInMove = g.thresholdCrossed;
-                  let didVibrate = g.didVibrate;
-                  const duration = g.lastSwipeDuration;
                   g.source = null;
                   g.pointerId = null;
-                  g.thresholdCrossed = false;
-                  g.didVibrate = false;
                   try {
                     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
                       e.currentTarget.releasePointerCapture(e.pointerId);
@@ -641,37 +692,21 @@ export const Sidebar: React.FC = React.memo(() => {
                   } catch {
                     // Ignore release failures
                   }
-                  resetStackCardTransform();
-
-                  if (crossedInMove) {
-                    if (!didVibrate) {
-                      didVibrate = haptics.trigger(duration);
-                    }
-                    g.lastSwipeHandledAt = Date.now();
-                    g.lastSwipeVibrated = didVibrate;
-                  } else if (Math.abs(dy) >= 18) {
-                    const res = commitStackSwipe(dy);
-                    g.lastSwipeHandledAt = Date.now();
-                    g.lastSwipeVibrated = res.didVibrate;
-                    g.lastSwipeDuration = res.duration;
-                  }
+                  finishStackSwipe(dy);
                 }}
                 onPointerCancel={e => {
                   const g = stackGestureRef.current;
                   if (g.source === 'pointer' && g.pointerId === e.pointerId) {
                     g.source = null;
                     g.pointerId = null;
-                    g.thresholdCrossed = false;
-                    g.didVibrate = false;
-                    resetStackCardTransform();
+                    cancelStackSwipe();
                   }
                 }}
                 onClick={() => {
                   if (Date.now() - stackJustSwipedRef.current < 350) return;
-                  haptics.trigger(22);
                   currentAlertCard.onClick();
                 }}
-                className="relative group cursor-pointer select-none pt-0.5 pb-1 touch-none"
+                className="relative group cursor-pointer select-none pt-0.5 pb-1 touch-none focus:outline-hidden"
                 title="Swipe up/down or tap arrows to cycle notifications"
               >
                 {/* Stacked Deck Layer Illusion Behind Card when multiple alerts exist */}
