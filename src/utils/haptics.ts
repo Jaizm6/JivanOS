@@ -19,7 +19,7 @@ export type HapticSkipReason =
 export interface HapticDiagnostics {
   enabled: boolean;
   supported: boolean;
-  backend: 'capacitor' | 'vibrate' | 'none';
+  backend: 'capacitor' | 'android' | 'vibrate' | 'none';
   lastPulseAt: number | null;
   lastSkipReason: HapticSkipReason | null;
   lastSkipAt: number | null;
@@ -31,6 +31,12 @@ interface CapacitorHapticsPlugin {
   notification?: (opts: { type: 'SUCCESS' | 'WARNING' | 'ERROR' }) => Promise<void>;
 }
 
+interface AndroidHapticsBridge {
+  isSupported?: () => boolean;
+  pulse?: (durationMs: number, kind?: string) => boolean;
+  pattern?: (csvTimings: string) => boolean;
+}
+
 const SKIP_LOG_COOLDOWN_MS = 60_000;
 
 function getCapacitorHapticsPlugin(): CapacitorHapticsPlugin | null {
@@ -39,6 +45,24 @@ function getCapacitorHapticsPlugin(): CapacitorHapticsPlugin | null {
     Capacitor?: { Plugins?: { Haptics?: CapacitorHapticsPlugin } };
   }).Capacitor;
   return cap?.Plugins?.Haptics ?? null;
+}
+
+function getAndroidHapticsBridge(): AndroidHapticsBridge | null {
+  if (typeof window === 'undefined') return null;
+  const bridge = (window as unknown as {
+    JivanAndroidHaptics?: AndroidHapticsBridge;
+  }).JivanAndroidHaptics;
+  if (!bridge || (typeof bridge.pulse !== 'function' && typeof bridge.pattern !== 'function')) {
+    return null;
+  }
+  try {
+    if (typeof bridge.isSupported === 'function' && !bridge.isSupported()) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  return bridge;
 }
 
 function hasNavigatorVibrate(): boolean {
@@ -86,11 +110,12 @@ export class HapticFeedbackService {
 
   public getDiagnostics(): HapticDiagnostics {
     const hasCap = Boolean(getCapacitorHapticsPlugin());
+    const hasAndroidBridge = Boolean(getAndroidHapticsBridge());
     const hasVib = hasNavigatorVibrate();
     return {
       enabled: this.isEnabled,
-      supported: hasCap || hasVib,
-      backend: hasCap ? 'capacitor' : hasVib ? 'vibrate' : 'none',
+      supported: hasCap || hasAndroidBridge || hasVib,
+      backend: hasCap ? 'capacitor' : hasAndroidBridge ? 'android' : hasVib ? 'vibrate' : 'none',
       lastPulseAt: this.lastPulseAt,
       lastSkipReason: this.lastSkipReason,
       lastSkipAt: this.lastSkipAt,
@@ -169,6 +194,28 @@ export class HapticFeedbackService {
           this.lastTriggerTime = Date.now();
           this.lastPulseAt = this.lastTriggerTime;
           void plugin.impact({ style }).catch(() => {});
+          return true;
+        }
+      } catch {
+        // Fall through to navigator.vibrate
+      }
+    }
+
+    const androidBridge = getAndroidHapticsBridge();
+    if (androidBridge) {
+      try {
+        let ok = false;
+        if (Array.isArray(pattern) && typeof androidBridge.pattern === 'function') {
+          ok = Boolean(androidBridge.pattern(pattern.join(',')));
+        } else if (typeof androidBridge.pulse === 'function') {
+          const duration = Array.isArray(pattern)
+            ? pattern.reduce((sum, val) => sum + (Number(val) || 0), 0)
+            : Number(pattern) || 15;
+          ok = Boolean(androidBridge.pulse(Math.max(8, duration), kind));
+        }
+        if (ok) {
+          this.lastTriggerTime = Date.now();
+          this.lastPulseAt = this.lastTriggerTime;
           return true;
         }
       } catch {

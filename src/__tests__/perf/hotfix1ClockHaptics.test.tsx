@@ -74,10 +74,10 @@ function buildMockState(overrides: Partial<any> = {}) {
   };
 }
 
-function fireTouch(el: Element, type: 'touchstart' | 'touchend', clientY: number) {
+function fireTouch(el: Element, type: 'touchstart' | 'touchmove' | 'touchend', clientY: number) {
   const touch = { identifier: 1, clientX: 50, clientY, target: el };
   const ev = new Event(type, { bubbles: true, cancelable: true }) as any;
-  ev.touches = type === 'touchstart' ? [touch] : [];
+  ev.touches = type === 'touchend' ? [] : [touch];
   ev.changedTouches = [touch];
   el.dispatchEvent(ev);
 }
@@ -118,6 +118,7 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
     container.remove();
     mockIdb.uninstall();
     delete (window as any).Capacitor;
+    delete (window as any).JivanAndroidHaptics;
     setUiModePreference('auto');
     debugSpy.mockRestore();
     vi.useRealTimers();
@@ -207,47 +208,60 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
     expect(nextBtn).toBeTruthy();
     expect(prevBtn).toBeTruthy();
 
-    // Chevron down -> page changes 1/2 -> 2/2, fires once (20ms)
+    // Chevron down -> page changes 1/2 -> 2/2, fires once (28ms)
     await act(async () => {
       nextBtn.click();
     });
     expect(vibrateSpy).toHaveBeenCalledTimes(1);
-    expect(vibrateSpy).toHaveBeenLastCalledWith(20);
+    expect(vibrateSpy).toHaveBeenLastCalledWith(28);
     expect(container.textContent).toContain('2/2');
 
-    // Advance past 30ms throttle, chevron up -> 2/2 -> 1/2, fires once (20ms)
+    // Advance past 30ms throttle, chevron up -> 2/2 -> 1/2, fires once (28ms)
     vi.advanceTimersByTime(50);
     await act(async () => {
       prevBtn.click();
     });
     expect(vibrateSpy).toHaveBeenCalledTimes(2);
-    expect(vibrateSpy).toHaveBeenLastCalledWith(20);
+    expect(vibrateSpy).toHaveBeenLastCalledWith(28);
     expect(container.textContent).toContain('1/2');
 
-    // Swipe up on card -> changes page once; immediate synthetic click must NOT fire again or open card
+    // Drag across 18px threshold in touchmove -> changes page & fires once; touchend + click must NOT double-fire
     vi.advanceTimersByTime(50);
     const stackCard = container.querySelector('[title="Swipe up/down or tap arrows to cycle notifications"]') as HTMLElement;
     expect(stackCard).toBeTruthy();
     await act(async () => {
       fireTouch(stackCard, 'touchstart', 200);
-      fireTouch(stackCard, 'touchend', 140);
+      fireTouch(stackCard, 'touchmove', 175);
+      fireTouch(stackCard, 'touchend', 165);
       stackCard.click();
     });
     expect(vibrateSpy).toHaveBeenCalledTimes(3);
-    expect(vibrateSpy).toHaveBeenLastCalledWith(20);
+    expect(vibrateSpy).toHaveBeenLastCalledWith(28);
     expect(mockActions.setActiveTab).not.toHaveBeenCalled();
     expect(container.textContent).toContain('2/2');
 
-    // After swipe guard expires, tap-to-review fires once (15ms) and opens tasks
+    // Release retry: if touchmove vibrate returns false (browser blocks mid-drag), touchend retries once
+    vi.advanceTimersByTime(400);
+    vibrateSpy.mockReturnValueOnce(false).mockReturnValueOnce(true);
+    await act(async () => {
+      fireTouch(stackCard, 'touchstart', 200);
+      fireTouch(stackCard, 'touchmove', 225);
+      fireTouch(stackCard, 'touchend', 235);
+    });
+    expect(vibrateSpy).toHaveBeenCalledTimes(5);
+    expect(vibrateSpy).toHaveBeenLastCalledWith(28);
+    expect(container.textContent).toContain('1/2');
+
+    // After swipe guard expires, tap-to-review fires once (22ms) and opens Notification Center (card 1/2)
     vi.advanceTimersByTime(400);
     await act(async () => {
       stackCard.click();
     });
-    expect(vibrateSpy).toHaveBeenCalledTimes(4);
-    expect(vibrateSpy).toHaveBeenLastCalledWith(15);
-    expect(mockActions.setActiveTab).toHaveBeenCalledWith('tasks');
+    expect(vibrateSpy).toHaveBeenCalledTimes(6);
+    expect(vibrateSpy).toHaveBeenLastCalledWith(22);
+    expect(mockActions.setIsNotificationDrawerOpen).toHaveBeenCalledWith(true);
 
-    // Single-card stack: swipe still gives elastic bounce + 15ms haptic bump without opening card
+    // Single-card stack: swipe still gives elastic bounce + 22ms haptic bump without opening card
     vi.advanceTimersByTime(100);
     vibrateSpy.mockClear();
     mockState = buildMockState({ notifications: [] });
@@ -267,7 +281,7 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
       singleCard.click();
     });
     expect(vibrateSpy).toHaveBeenCalledTimes(1);
-    expect(vibrateSpy).toHaveBeenLastCalledWith(15);
+    expect(vibrateSpy).toHaveBeenLastCalledWith(22);
     expect(mockActions.setActiveTab).not.toHaveBeenCalled();
   });
 
@@ -323,7 +337,20 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
     expect(svc.getDiagnostics().lastSkipReason).toBe('minimal_mode');
     setUiModePreference('funky');
 
-    // 4. Capacitor Haptics plugin uses light impact for tap()
+    // 4. Native Android WebView bridge fallback when Capacitor Haptics is absent
+    vi.advanceTimersByTime(100);
+    const pulseMock = vi.fn(() => true);
+    const patternMock = vi.fn(() => true);
+    (window as any).JivanAndroidHaptics = {
+      isSupported: () => true,
+      pulse: pulseMock,
+      pattern: patternMock,
+    };
+    expect(svc.trigger(28)).toBe(true);
+    expect(pulseMock).toHaveBeenCalledWith(28, 'tap');
+    expect(svc.getDiagnostics().backend).toBe('android');
+
+    // 5. Capacitor Haptics plugin uses light impact for tap()
     vi.advanceTimersByTime(100);
     const impactMock = vi.fn(async () => {});
     (window as any).Capacitor = {
@@ -340,7 +367,7 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
     expect(impactMock).toHaveBeenCalledWith({ style: 'LIGHT' });
     expect(svc.getDiagnostics().backend).toBe('capacitor');
 
-    // 5. Core Check includes Haptics diagnostics line
+    // 6. Core Check includes Haptics diagnostics line
     const report = await runCoreCheck();
     expect(report.text).toMatch(/Haptics: enabled=(true|false), supported=(true|false)/);
     expect(report.hapticsDiagnostics).toBeDefined();

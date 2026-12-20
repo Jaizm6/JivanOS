@@ -100,7 +100,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/capacitor.config.json" /tmp/cap-project/capacitor.config.json
           cd /tmp/cap-project
           npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6 @capacitor/haptics@6
           npx cap add android
           npx cap sync android
 
@@ -206,6 +206,7 @@ jobs:
           JAVA_PKG_DIR="/tmp/cap-project/android/app/src/main/java/com/jaiz/jivanos"
           mkdir -p "$JAVA_PKG_DIR"
           cp "$GITHUB_WORKSPACE/android-native/JivanLocalBackupBridge.java" "$JAVA_PKG_DIR/JivanLocalBackupBridge.java"
+          cp "$GITHUB_WORKSPACE/android-native/JivanHapticsBridge.java" "$JAVA_PKG_DIR/JivanHapticsBridge.java"
           cp "$GITHUB_WORKSPACE/android-native/JivanDriveAppDataClient.java" "$JAVA_PKG_DIR/JivanDriveAppDataClient.java"
           cp "$GITHUB_WORKSPACE/android-native/JivanDriveSyncWorker.java" "$JAVA_PKG_DIR/JivanDriveSyncWorker.java"
           cp "$GITHUB_WORKSPACE/android-native/JivanGoogleDrivePlugin.java" "$JAVA_PKG_DIR/JivanGoogleDrivePlugin.java"

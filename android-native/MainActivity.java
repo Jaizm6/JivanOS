@@ -39,6 +39,8 @@ public class MainActivity extends BridgeActivity {
             JivanLocalBackupBridge backupBridge = new JivanLocalBackupBridge(this);
             webView.addJavascriptInterface(backupBridge, "JivanAndroidBackup");
             webView.addJavascriptInterface(backupBridge, "JivanLocalBackup");
+            JivanHapticsBridge hapticsBridge = new JivanHapticsBridge(this, webView);
+            webView.addJavascriptInterface(hapticsBridge, "JivanAndroidHaptics");
 
             if (upgradedInPlace) {
                 try {
