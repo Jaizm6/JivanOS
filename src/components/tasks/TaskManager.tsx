@@ -41,7 +41,6 @@ import {
   FolderPlus,
   Layers,
   Sparkle,
-  MoreHorizontal,
   LayoutList,
   AlignJustify,
   Search,
@@ -80,6 +79,11 @@ import { getEisenhowerMeta } from '../../utils/eisenhower';
 import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { ScrollableCompactDateStrip } from '../common/ScrollableCompactDateStrip';
 import { isScheduleItemOnDate } from '../../utils/scheduleRecurrence';
+import {
+  computeMixedVisibleOrderMap,
+  reorderScheduleItemsDescending,
+  reorderTasksDescending,
+} from '../../utils/taskReorder';
 
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { prefetchChunk, tabImporters } from '../../utils/tabPrefetch';
@@ -239,6 +243,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     toggleSubtask,
     setTaskStatus,
     setTaskQuadrant,
+    setScheduleItems,
     toggleScheduleItem,
     updateScheduleItem,
     deleteScheduleItem,
@@ -436,32 +441,87 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   const sortedStages = [...(workflowStages || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const [selectedStageFilter, setSelectedStageFilter] = useState<string>('all');
 
+  const displayedEntriesRef = useRef<Array<{ kind: 'task' | 'event'; id: string }>>([]);
+  const overdueEntriesRef = useRef<Array<{ kind: 'task' | 'event'; id: string }>>([]);
+
   const handleReorderTasks = useCallback((draggedId: string, targetTaskId: string, position: 'before' | 'after') => {
-    setTasks(prev => {
-      const draggedIdx = prev.findIndex(t => t.id === draggedId);
-      if (draggedIdx === -1) return prev;
+    if (!draggedId || !targetTaskId || draggedId === targetTaskId) return;
 
-      const newTasks = [...prev];
-      const [removed] = newTasks.splice(draggedIdx, 1);
+    const overdueIds = overdueEntriesRef.current.map(e => e.id);
+    const activeIds = displayedEntriesRef.current.map(e => e.id);
+    const visibleIds =
+      overdueIds.includes(draggedId) && overdueIds.includes(targetTaskId)
+        ? overdueIds
+        : activeIds;
 
-      let targetIdx = newTasks.findIndex(t => t.id === targetTaskId);
-      if (targetIdx === -1) {
-        newTasks.push(removed);
-      } else {
-        if (position === 'after') {
-          targetIdx += 1;
-        }
-        newTasks.splice(targetIdx, 0, removed);
+    const orderMap = computeMixedVisibleOrderMap(visibleIds, draggedId, targetTaskId, position);
+    if (orderMap) {
+      let hasTask = false;
+      let hasEvent = false;
+      const sourceEntries = visibleIds === overdueIds ? overdueEntriesRef.current : displayedEntriesRef.current;
+      for (let i = 0; i < sourceEntries.length; i++) {
+        const entry = sourceEntries[i];
+        if (!orderMap.has(entry.id)) continue;
+        if (entry.kind === 'task') hasTask = true;
+        else hasEvent = true;
       }
 
-      return newTasks.map((t, idx) => ({ ...t, order: idx }));
-    });
+      // Shared offset above hidden tasks & events so cross-kind ordering stays exact
+      // while leaving all hidden records completely untouched.
+      let sharedOffset = 0;
+      const currentTasks = tasksRef.current || [];
+      for (let i = 0; i < currentTasks.length; i++) {
+        const t = currentTasks[i];
+        if (!orderMap.has(t.id)) {
+          const ord = typeof t.order === 'number' ? t.order : 0;
+          if (ord > sharedOffset) sharedOffset = ord;
+        }
+      }
+      const currentSchedule = scheduleItemsRef.current || [];
+      for (let i = 0; i < currentSchedule.length; i++) {
+        const s = currentSchedule[i];
+        if (!orderMap.has(s.id)) {
+          const ord = typeof s.order === 'number' ? s.order : 0;
+          if (ord > sharedOffset) sharedOffset = ord;
+        }
+      }
+
+      if (hasTask) {
+        setTasks(prev =>
+          prev.map(t => {
+            const rankVal = orderMap.get(t.id);
+            if (rankVal === undefined) return t;
+            const nextOrder = sharedOffset + rankVal;
+            const updated: TaskItem = { ...t, order: nextOrder };
+            if (typeof t.weight === 'number' && t.weight > 0) updated.weight = nextOrder;
+            if (typeof t.rank === 'number' && t.rank > 0) updated.rank = nextOrder;
+            return updated;
+          })
+        );
+      }
+
+      if (hasEvent) {
+        setScheduleItems(prev =>
+          prev.map(s => {
+            const rankVal = orderMap.get(s.id);
+            if (rankVal === undefined) return s;
+            return { ...s, order: sharedOffset + rankVal };
+          })
+        );
+      }
+    } else {
+      // Fallback for non-list views (e.g. Kanban / Eisenhower)
+      setTasks(prev => reorderTasksDescending(prev, draggedId, targetTaskId, position, activeIds));
+      setScheduleItems(prev =>
+        reorderScheduleItemsDescending(prev, draggedId, targetTaskId, position, activeIds)
+      );
+    }
 
     setIsSmartSort(false);
     try {
       localStorage.setItem('jivanos_task_smart_sort', 'false');
     } catch {}
-  }, [setTasks]);
+  }, [setTasks, setScheduleItems]);
 
   const dnd = useTaskDragAndDrop({
     tasks,
@@ -509,7 +569,6 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     wasDraggingRef,
     getTaskItemProps,
     rowDragHandlers,
-    getGripHandleProps,
     getStageDropProps,
     getQuadrantDropProps,
     getCategoryDropProps,
@@ -518,24 +577,6 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   } = dnd;
   const draggedTaskIdRef = useRef(draggedTaskId);
   draggedTaskIdRef.current = draggedTaskId;
-
-  const moveTaskOrder = (taskId: string, direction: 'up' | 'down') => {
-    setTasks(prev => {
-      const idx = prev.findIndex(t => t.id === taskId);
-      if (idx === -1) return prev;
-      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
-      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
-      const newTasks = [...prev];
-      const [moved] = newTasks.splice(idx, 1);
-      newTasks.splice(targetIdx, 0, moved);
-      return newTasks.map((t, i) => ({ ...t, order: i }));
-    });
-    setIsSmartSort(false);
-    try {
-      localStorage.setItem('jivanos_task_smart_sort', 'false');
-    } catch {}
-    soundEngine?.playClick?.();
-  };
 
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
   const [isExportImportModalOpen, setIsExportImportModalOpen] = useState(false);
@@ -1738,6 +1779,19 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
         if (a.id === pinRecentId) return -1;
         if (b.id === pinRecentId) return 1;
       }
+      if (!isSmartSort) {
+        const orderA =
+          a.kind === 'task'
+            ? (typeof a.task.order === 'number' ? a.task.order : 0)
+            : (typeof a.event.order === 'number' ? a.event.order : 0);
+        const orderB =
+          b.kind === 'task'
+            ? (typeof b.task.order === 'number' ? b.task.order : 0)
+            : (typeof b.event.order === 'number' ? b.event.order : 0);
+        if (orderA !== orderB) {
+          return orderB - orderA; // descending (largest order renders first)
+        }
+      }
       const tierDiff = getUnifiedPriorityTier(a) - getUnifiedPriorityTier(b);
       if (tierDiff !== 0) return tierDiff;
       if (a.kind === 'task' && b.kind === 'task') {
@@ -1755,7 +1809,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       return timeA < timeB ? -1 : timeA > timeB ? 1 : 0;
     });
     return list;
-  }, []);
+  }, [isSmartSort]);
 
   // Build ONLY the active tab's sorted entries (and overdue section when on 'today') in a single pass
   const { displayedListEntries, overdueListEntries, matchingTaskIds } = useMemo(() => {
@@ -1825,6 +1879,9 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     recentlyCreatedTaskId,
     completingTaskIds,
   ]);
+
+  displayedEntriesRef.current = displayedListEntries;
+  overdueEntriesRef.current = overdueListEntries;
 
   const handleBulkRescheduleOverdue = useCallback((target: 'today' | 'tomorrow' | 'next_week') => {
     if (overdueListEntries.length === 0) return;
@@ -2485,14 +2542,16 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                 ? `${prevExpanded ? 'rounded-t-[16px]' : 'rounded-t-[6px]'} rounded-b-[20px]`
                 : `${prevExpanded ? 'rounded-t-[16px]' : 'rounded-t-[6px]'} ${nextExpanded ? 'rounded-b-[16px]' : 'rounded-b-[6px]'}`;
 
-              const wrapFirstStagger = (node: React.ReactNode, itemKey: string) =>
-                shouldStaggerTask(idx) ? (
-                  <div key={itemKey} className="animate-first-stagger" style={getTaskStaggerStyle(idx)}>
-                    {node}
-                  </div>
-                ) : (
-                  <React.Fragment key={itemKey}>{node}</React.Fragment>
-                );
+              const isFirstStagger = shouldStaggerTask(idx);
+              const wrapFirstStagger = (node: React.ReactNode, itemKey: string) => (
+                <div
+                  key={itemKey}
+                  className={isFirstStagger ? 'animate-first-stagger' : undefined}
+                  style={isFirstStagger ? getTaskStaggerStyle(idx) : undefined}
+                >
+                  {node}
+                </div>
+              );
 
               if (entry.kind === 'event') {
                 const sched = entry.event;
@@ -2510,6 +2569,10 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                     isAnimating={animatingTaskId === schedAnimKey}
                     isCelebrating={isCelebratingSched}
                     celebrationKey={isCelebratingSched ? taskCelebrationKey : 0}
+                    isDraggingThis={draggedTaskId === sched.id}
+                    dropPositionOnThis={dragOverTaskId === sched.id ? dropPosition : null}
+                    onRowPointerDown={rowDragHandlers.onPointerDown}
+                    onRowContextMenu={rowDragHandlers.onContextMenu}
                     onOpenEditEvent={openEditEvent}
                     onToggleScheduleWithAnim={handleToggleScheduleWithAnim}
                     onToggleExpand={toggleSubtasksView}
@@ -2556,6 +2619,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                   goals={goals}
                   tags={tags}
                   onRowPointerDown={rowDragHandlers.onPointerDown}
+                  onRowContextMenu={rowDragHandlers.onContextMenu}
                   onRowClick={handleRowClick}
                   onToggleBulkId={handleToggleBulkId}
                   onToggleTaskWithAnim={handleToggleTaskWithAnim}

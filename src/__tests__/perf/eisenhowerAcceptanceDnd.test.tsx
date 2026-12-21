@@ -175,23 +175,24 @@ function dragViaGrip(
 ) {
   const card = container.querySelector(`[data-task-id="${taskId}"]`) as HTMLElement;
   expect(card).toBeTruthy();
-  const grip = card.querySelector('[data-drag-grip="true"]') as HTMLElement;
-  expect(grip).toBeTruthy();
   const targetZone = container.querySelector(
     `[data-drop-type="quadrant"][data-drop-id="${targetQuad}"]`
   ) as HTMLElement;
   expect(targetZone).toBeTruthy();
 
-  document.elementsFromPoint = (x: number) => (x >= 200 ? [targetZone] : [grip]);
+  document.elementsFromPoint = (x: number) => (x >= 200 ? [targetZone] : [card]);
 
   act(() => {
-    grip.dispatchEvent(makePointerEvent('pointerdown', { pointerId, pointerType, clientX: 20, clientY: 20 }));
+    card.dispatchEvent(makePointerEvent('pointerdown', { pointerId, pointerType, clientX: 20, clientY: 20 }));
+    if (pointerType === 'touch') {
+      vi.advanceTimersByTime(DRAG_LONG_PRESS_MS + 10);
+    }
     window.dispatchEvent(makePointerEvent('pointermove', { pointerId, pointerType, clientX: 260, clientY: 100 }));
   });
 
   const ghost = document.body.querySelector('[data-drag-ghost="true"]') as HTMLElement;
   expect(ghost).toBeTruthy();
-  expect(ghost.style.transform).toContain('scale(1.03)');
+  expect(ghost.style.transform).toContain('scale(1.04)');
   expect(targetZone.className).toContain('ring-2');
 
   act(() => {
@@ -347,12 +348,13 @@ describe('Eisenhower Matrix Drag-and-Drop — Full Acceptance Suite', () => {
     mountWithTasks([t1, t2]);
 
     // Check ghost preview displays completed task title + date/time + strikethrough
-    const doneGrip = container.querySelector('[data-task-id="t-done"] [data-drag-grip="true"]') as HTMLElement;
+    const doneCard = container.querySelector('[data-task-id="t-done"]') as HTMLElement;
     const passZone = container.querySelector('[data-drop-type="quadrant"][data-drop-id="urgent_not_important"]') as HTMLElement;
-    document.elementsFromPoint = (x: number) => (x >= 200 ? [passZone] : [doneGrip]);
+    document.elementsFromPoint = (x: number) => (x >= 200 ? [passZone] : [doneCard]);
 
     act(() => {
-      doneGrip.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 30, pointerType: 'touch', clientX: 20, clientY: 20 }));
+      doneCard.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 30, pointerType: 'touch', clientX: 20, clientY: 20 }));
+      vi.advanceTimersByTime(DRAG_LONG_PRESS_MS + 10);
       window.dispatchEvent(makePointerEvent('pointermove', { pointerId: 30, pointerType: 'touch', clientX: 250, clientY: 90 }));
     });
     const ghost = document.body.querySelector('[data-drag-ghost="true"]') as HTMLElement;

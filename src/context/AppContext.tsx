@@ -291,6 +291,7 @@ export interface AppContextType {
 
   // Schedule & Time-Blocking
   scheduleItems: ScheduleItem[];
+  setScheduleItems: React.Dispatch<React.SetStateAction<ScheduleItem[]>>;
   scheduleStartHour: number;
   setScheduleStartHour: (hour: number) => void;
   scheduleEndHour: number;
@@ -562,7 +563,7 @@ type AppActionKey =
   | 'addTodoList' | 'updateTodoList' | 'deleteTodoList'
   | 'addTask' | 'batchAddTasks' | 'updateTask' | 'deleteTask' | 'toggleTask' | 'toggleStarTask' | 'toggleSubtask' | 'setTaskStatus' | 'setTaskQuadrant'
   | 'setScheduleStartHour' | 'setScheduleEndHour' | 'addEarlierScheduleHour' | 'removeEarlierScheduleHour' | 'addLaterScheduleHour' | 'removeLaterScheduleHour' | 'setScheduleTimingPreset'
-  | 'addScheduleItem' | 'updateScheduleItem' | 'deleteScheduleItem' | 'toggleScheduleItem' | 'autoScheduleTasksForDate'
+  | 'setScheduleItems' | 'addScheduleItem' | 'updateScheduleItem' | 'deleteScheduleItem' | 'toggleScheduleItem' | 'autoScheduleTasksForDate'
   | 'addGoal' | 'updateGoal' | 'deleteGoal' | 'toggleGoalMilestone' | 'linkTaskToGoal' | 'addProject'
   | 'addTag' | 'updateTag' | 'deleteTag' | 'setIsEntitiesModalOpen' | 'openEntitiesModal'
   | 'setCurrency' | 'formatCurrency' | 'resetBillsToIndianDefaults' | 'addBill' | 'updateBill' | 'deleteBill' | 'markBillPaid' | 'unmarkBillPaid'
@@ -8148,6 +8149,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     addLaterScheduleHour,
     removeLaterScheduleHour,
     setScheduleTimingPreset,
+    setScheduleItems,
     addScheduleItem,
     updateScheduleItem,
     deleteScheduleItem,
@@ -8345,6 +8347,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       addLaterScheduleHour: fwd('addLaterScheduleHour'),
       removeLaterScheduleHour: fwd('removeLaterScheduleHour'),
       setScheduleTimingPreset: fwd('setScheduleTimingPreset'),
+      setScheduleItems: fwd('setScheduleItems'),
       addScheduleItem: fwd('addScheduleItem'),
       updateScheduleItem: fwd('updateScheduleItem'),
       deleteScheduleItem: fwd('deleteScheduleItem'),

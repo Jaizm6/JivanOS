@@ -155,6 +155,7 @@ export interface ScheduleItem {
   repeatUntil?: string; // 'forever' | '1_month' | '3_months' | '6_months' | '1_year'
   icon?: string;
   color?: string;
+  order?: number;
   createdAt: string;
   updatedAt?: string;
 }

@@ -47,6 +47,7 @@ interface UniformTaskCardProps {
   'data-task-id'?: string;
   'data-task-title'?: string;
   onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void;
+  onContextMenu?: (e: React.MouseEvent<HTMLElement>) => void;
   wasDraggingRef?: React.MutableRefObject<boolean>;
   isDraggable?: boolean;
   isBeingDragged?: boolean;
@@ -71,6 +72,7 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
   'data-task-id': dataTaskId,
   'data-task-title': dataTaskTitle,
   onPointerDown,
+  onContextMenu,
   wasDraggingRef,
   isBeingDragged = false,
   isDropTarget = false,
@@ -244,7 +246,10 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
       data-task-id={dataTaskId || task.id}
       data-task-title={dataTaskTitle || task.title}
       onPointerDown={onPointerDown}
-      className={`relative group select-none transition-[transform,opacity,background-color,border-color] duration-[160ms] ease-[cubic-bezier(0.22,1,0.36,1)] w-full min-w-0 ${
+      onContextMenu={onContextMenu}
+      className={`relative group select-none [-webkit-touch-callout:none] transition-[transform,opacity,background-color,border-color] duration-[160ms] ease-[cubic-bezier(0.22,1,0.36,1)] w-full min-w-0 ${
+        isBeingDragged ? 'touch-none' : 'touch-pan-y'
+      } ${
         isFading ? 'opacity-0 translate-x-4 scale-[0.98] pointer-events-none' : ''
       } ${
         isCompact

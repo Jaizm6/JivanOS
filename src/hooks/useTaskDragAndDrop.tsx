@@ -17,7 +17,7 @@ export interface UseTaskDragAndDropOptions {
 
 export type DragAndDropContextType = ReturnType<typeof useTaskDragAndDrop>;
 
-export const DRAG_LONG_PRESS_MS = 250;
+export const DRAG_LONG_PRESS_MS = 220;
 export const DRAG_EARLY_MOVE_CANCEL_PX = 8;
 
 export interface DragGhostPreview {
@@ -126,7 +126,7 @@ let activeGhostEl: HTMLDivElement | null = null;
 
 function applyGhostTransform(x: number, y: number) {
   if (activeGhostEl) {
-    activeGhostEl.style.transform = `translate3d(${x}px, ${y - 34}px, 0) translate3d(-50%, -50%, 0) scale(1.03)`;
+    activeGhostEl.style.transform = `translate3d(${x}px, ${y - 34}px, 0) translate3d(-50%, -50%, 0) scale(1.04)`;
   }
 }
 
@@ -753,7 +753,7 @@ export function useTaskDragAndDrop({
       if (
         !immediate &&
         target &&
-        target.closest('button, a, input, textarea, select, [role="menu"], [data-no-drag="true"]')
+        target.closest('button, a, input, textarea, select, option, [role="menu"], [data-no-drag="true"]')
       ) {
         return;
       }
@@ -807,6 +807,14 @@ export function useTaskDragAndDrop({
   const beginRef = useRef(beginPointerTracking);
   beginRef.current = beginPointerTracking;
 
+  const handleRowContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
+    const target = e.target as Element | null;
+    if (target && target.closest('input, textarea, select, a')) return;
+    if (sessionRef.current || latestRef.current.draggedTaskId) {
+      e.preventDefault();
+    }
+  }, []);
+
   const getTaskItemProps = useCallback((taskId: string, title?: string) => ({
     id: `task-${taskId}`,
     'data-task-id': taskId,
@@ -814,7 +822,8 @@ export function useTaskDragAndDrop({
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
       beginRef.current(e, taskId, title, false);
     },
-  }), []);
+    onContextMenu: handleRowContextMenu,
+  }), [handleRowContextMenu]);
 
   const rowDragHandlers = useMemo(
     () => ({
@@ -824,25 +833,9 @@ export function useTaskDragAndDrop({
           beginRef.current(e, taskId, e.currentTarget.dataset.taskTitle, false);
         }
       },
+      onContextMenu: handleRowContextMenu,
     }),
-    []
-  );
-
-  const getGripHandleProps = useCallback(
-    (taskId: string, title?: string) => ({
-      'data-drag-grip': 'true',
-      onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
-        beginRef.current(e, taskId, title, true);
-      },
-      onClick: (e: React.MouseEvent<HTMLElement>) => {
-        e.stopPropagation();
-      },
-      className:
-        'cursor-grab active:cursor-grabbing touch-none select-none flex items-center justify-center shrink-0 text-slate-300 dark:text-zinc-600 hover:text-slate-500 dark:hover:text-zinc-300 transition-colors',
-      title: 'Drag to move between quadrants',
-      'aria-label': `Drag ${title || 'task'}`,
-    }),
-    []
+    [handleRowContextMenu]
   );
 
   const getStageDropProps = useCallback(
@@ -904,7 +897,6 @@ export function useTaskDragAndDrop({
       resetDragState,
       getTaskItemProps,
       rowDragHandlers,
-      getGripHandleProps,
       getStageDropProps,
       getQuadrantDropProps,
       getCategoryDropProps,
@@ -927,7 +919,6 @@ export function useTaskDragAndDrop({
       resetDragState,
       getTaskItemProps,
       rowDragHandlers,
-      getGripHandleProps,
       getStageDropProps,
       getQuadrantDropProps,
       getCategoryDropProps,
@@ -978,9 +969,9 @@ export const TouchDragGhost: React.FC<{
       style={{
         left: 0,
         top: 0,
-        transform: `translate3d(${pos.x}px, ${pos.y - 34}px, 0) translate3d(-50%, -50%, 0) scale(1.03)`,
+        transform: `translate3d(${pos.x}px, ${pos.y - 34}px, 0) translate3d(-50%, -50%, 0) scale(1.04)`,
       }}
-      className={`fixed z-[9999] pointer-events-none px-2.5 py-2 rounded-[10px] bg-white dark:bg-[#18181b] text-slate-800 dark:text-zinc-100 shadow-2xl border ${qStyle.border} flex items-center gap-2 min-w-[140px] max-w-[240px] will-change-transform ring-1 ring-black/5 dark:ring-white/10`}
+      className={`fixed z-[9999] pointer-events-none px-2.5 py-2 rounded-[10px] bg-white dark:bg-[#18181b] text-slate-800 dark:text-zinc-100 shadow-2xl border ${qStyle.border} flex items-center gap-2 min-w-[140px] max-w-[240px] will-change-transform ring-2 ring-indigo-500/35 dark:ring-indigo-400/35`}
     >
       <span
         className={`w-[18px] h-[18px] rounded-[5px] border-[2px] flex items-center justify-center shrink-0 ${

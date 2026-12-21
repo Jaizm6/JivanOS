@@ -131,7 +131,7 @@ describe('Part 5 — Restore Eisenhower Drag-and-Drop (Pointer Events)', () => {
     vi.restoreAllMocks();
   });
 
-  it('short press (<250ms) opens task detail and does not start drag', () => {
+  it('short press (<long-press) opens task detail and does not start drag', () => {
     const onOpenDetail = vi.fn();
     const onUpdateQuadrant = vi.fn();
 
@@ -330,12 +330,12 @@ describe('Part 5 — Restore Eisenhower Drag-and-Drop (Pointer Events)', () => {
     expect(savedTask?.updatedAt).toBeTruthy();
   });
 
-  it('immediate grip drag works in both grid2x2 and columns modes without stale closure drops', () => {
+  it('whole-card drag works in both grid2x2 and columns modes without stale closure drops', () => {
     const dropped: Array<{ id: string; quad: string }> = [];
 
     const Harness: React.FC = () => {
       const [tasks, setTasks] = useState<TaskItem[]>([
-        makeTask('t-grip', 'Grip Task', 'urgent_important'),
+        makeTask('t-whole', 'Whole Card Task', 'urgent_important'),
       ]);
       const dnd = useTaskDragAndDrop({
         tasks,
@@ -368,46 +368,46 @@ describe('Part 5 — Restore Eisenhower Drag-and-Drop (Pointer Events)', () => {
       root.render(<Harness />);
     });
 
-    // 1) grid2x2 immediate grip drag to PASS (urgent_not_important)
-    let grip = container.querySelector('[data-drag-grip="true"]') as HTMLElement;
-    expect(grip).toBeTruthy();
+    // 1) grid2x2 whole-card mouse drag to PASS (urgent_not_important)
+    let card = container.querySelector('[data-task-id="t-whole"]') as HTMLElement;
+    expect(card).toBeTruthy();
     const passZone = container.querySelector(
       '[data-drop-type="quadrant"][data-drop-id="urgent_not_important"]'
     ) as HTMLElement;
-    document.elementsFromPoint = (x: number) => (x > 200 ? [passZone] : [grip]);
+    document.elementsFromPoint = (x: number) => (x > 200 ? [passZone] : [card]);
 
     act(() => {
-      grip.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 2, clientX: 20, clientY: 20 }));
+      card.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 2, pointerType: 'mouse', clientX: 20, clientY: 20 }));
+      window.dispatchEvent(makePointerEvent('pointermove', { pointerId: 2, pointerType: 'mouse', clientX: 280, clientY: 160 }));
     });
-    // Immediate drag activates synchronously at t=0
     expect(document.body.querySelector('[data-drag-ghost="true"]')).toBeTruthy();
 
     act(() => {
-      window.dispatchEvent(makePointerEvent('pointermove', { pointerId: 2, clientX: 280, clientY: 160 }));
-      window.dispatchEvent(makePointerEvent('pointerup', { pointerId: 2, clientX: 280, clientY: 160 }));
+      window.dispatchEvent(makePointerEvent('pointerup', { pointerId: 2, pointerType: 'mouse', clientX: 280, clientY: 160 }));
     });
-    expect(dropped).toEqual([{ id: 't-grip', quad: 'urgent_not_important' }]);
+    expect(dropped).toEqual([{ id: 't-whole', quad: 'urgent_not_important' }]);
 
-    // 2) Switch to 4 Columns Board mode and drag via grip to SKIP (not_urgent_not_important)
+    // 2) Switch to 4 Columns Board mode and drag via touch long-press to SKIP (not_urgent_not_important)
     const boardBtn = container.querySelector('button[title="4 Columns Board"]') as HTMLButtonElement;
     act(() => {
       boardBtn.click();
     });
 
-    grip = container.querySelector('[data-drag-grip="true"]') as HTMLElement;
+    card = container.querySelector('[data-task-id="t-whole"]') as HTMLElement;
     const skipZone = container.querySelector(
       '[data-drop-type="quadrant"][data-drop-id="not_urgent_not_important"]'
     ) as HTMLElement;
-    document.elementsFromPoint = (x: number) => (x > 400 ? [skipZone] : [grip]);
+    document.elementsFromPoint = (x: number) => (x > 400 ? [skipZone] : [card]);
 
     act(() => {
-      grip.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 3, clientX: 30, clientY: 30 }));
-      window.dispatchEvent(makePointerEvent('pointermove', { pointerId: 3, clientX: 460, clientY: 90 }));
-      window.dispatchEvent(makePointerEvent('pointerup', { pointerId: 3, clientX: 460, clientY: 90 }));
+      card.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 3, pointerType: 'touch', clientX: 30, clientY: 30 }));
+      vi.advanceTimersByTime(DRAG_LONG_PRESS_MS + 10);
+      window.dispatchEvent(makePointerEvent('pointermove', { pointerId: 3, pointerType: 'touch', clientX: 460, clientY: 90 }));
+      window.dispatchEvent(makePointerEvent('pointerup', { pointerId: 3, pointerType: 'touch', clientX: 460, clientY: 90 }));
     });
     expect(dropped).toEqual([
-      { id: 't-grip', quad: 'urgent_not_important' },
-      { id: 't-grip', quad: 'not_urgent_not_important' },
+      { id: 't-whole', quad: 'urgent_not_important' },
+      { id: 't-whole', quad: 'not_urgent_not_important' },
     ]);
   });
 
@@ -442,7 +442,7 @@ describe('Part 5 — Restore Eisenhower Drag-and-Drop (Pointer Events)', () => {
       root.render(<Harness />);
     });
 
-    const grip = container.querySelector('[data-drag-grip="true"]') as HTMLElement;
+    const card = container.querySelector('[data-task-id="t-cancel"]') as HTMLElement;
     const planSection = container.querySelector(
       '[data-drop-type="quadrant"][data-drop-id="not_urgent_important"]'
     ) as HTMLElement;
@@ -450,8 +450,9 @@ describe('Part 5 — Restore Eisenhower Drag-and-Drop (Pointer Events)', () => {
     // 1) Escape cancels while over PLAN highlight
     document.elementsFromPoint = () => [planSection];
     act(() => {
-      grip.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 10, clientX: 20, clientY: 20 }));
-      window.dispatchEvent(makePointerEvent('pointermove', { pointerId: 10, clientX: 220, clientY: 50 }));
+      card.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 10, pointerType: 'touch', clientX: 20, clientY: 20 }));
+      vi.advanceTimersByTime(DRAG_LONG_PRESS_MS + 10);
+      window.dispatchEvent(makePointerEvent('pointermove', { pointerId: 10, pointerType: 'touch', clientX: 220, clientY: 50 }));
     });
     expect(planSection.className).toContain('ring-2');
 
@@ -464,12 +465,13 @@ describe('Part 5 — Restore Eisenhower Drag-and-Drop (Pointer Events)', () => {
 
     // 2) pointercancel clears highlight and ghost
     act(() => {
-      grip.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 11, clientX: 20, clientY: 20 }));
-      window.dispatchEvent(makePointerEvent('pointermove', { pointerId: 11, clientX: 220, clientY: 50 }));
+      card.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 11, pointerType: 'touch', clientX: 20, clientY: 20 }));
+      vi.advanceTimersByTime(DRAG_LONG_PRESS_MS + 10);
+      window.dispatchEvent(makePointerEvent('pointermove', { pointerId: 11, pointerType: 'touch', clientX: 220, clientY: 50 }));
     });
     expect(planSection.className).toContain('ring-2');
     act(() => {
-      window.dispatchEvent(makePointerEvent('pointercancel', { pointerId: 11, clientX: 220, clientY: 50 }));
+      window.dispatchEvent(makePointerEvent('pointercancel', { pointerId: 11, pointerType: 'touch', clientX: 220, clientY: 50 }));
     });
     expect(planSection.className).not.toContain('ring-2');
     expect(onDropQuad).not.toHaveBeenCalled();
@@ -477,21 +479,19 @@ describe('Part 5 — Restore Eisenhower Drag-and-Drop (Pointer Events)', () => {
     // 3) Drop outside any quadrant (empty elementsFromPoint) does not move
     document.elementsFromPoint = () => [];
     act(() => {
-      grip.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 12, clientX: 20, clientY: 20 }));
-      window.dispatchEvent(makePointerEvent('pointermove', { pointerId: 12, clientX: 900, clientY: 900 }));
-      window.dispatchEvent(makePointerEvent('pointerup', { pointerId: 12, clientX: 900, clientY: 900 }));
+      card.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 12, pointerType: 'touch', clientX: 20, clientY: 20 }));
+      vi.advanceTimersByTime(DRAG_LONG_PRESS_MS + 10);
+      window.dispatchEvent(makePointerEvent('pointermove', { pointerId: 12, pointerType: 'touch', clientX: 900, clientY: 900 }));
+      window.dispatchEvent(makePointerEvent('pointerup', { pointerId: 12, pointerType: 'touch', clientX: 900, clientY: 900 }));
     });
     expect(onDropQuad).not.toHaveBeenCalled();
     expect(document.querySelector('[data-drag-ghost="true"]')).toBeNull();
   });
 
-  it('provides accessible Move to... menu listing all 4 quadrants to move tasks cleanly', () => {
-    const onOpenDetail = vi.fn();
-    const moved: Array<{ id: string; quad: EisenhowerQuadrant }> = [];
-
+  it('does not render 3-dot action menu or 6-dot grip handle icons on Eisenhower cards', () => {
     const Harness: React.FC = () => {
-      const [tasks, setTasks] = useState<TaskItem[]>([
-        makeTask('t-menu', 'Accessible Menu Task', 'urgent_important'),
+      const [tasks] = useState<TaskItem[]>([
+        makeTask('t-clean', 'Clean Card Task', 'urgent_important'),
       ]);
       const dnd = useTaskDragAndDrop({
         tasks,
@@ -504,12 +504,9 @@ describe('Part 5 — Restore Eisenhower Drag-and-Drop (Pointer Events)', () => {
           onToggleTask={vi.fn()}
           onToggleStar={vi.fn()}
           onOpenEditTask={vi.fn()}
-          onOpenDetailTask={onOpenDetail}
+          onOpenDetailTask={vi.fn()}
           onAddTask={vi.fn()}
-          onUpdateTaskQuadrant={(id, quad) => {
-            moved.push({ id, quad });
-            setTasks(prev => prev.map(t => (t.id === id ? { ...t, quadrant: quad } : t)));
-          }}
+          onUpdateTaskQuadrant={vi.fn()}
           matchesFilterTab={() => true}
           dndProps={dnd}
         />
@@ -520,29 +517,10 @@ describe('Part 5 — Restore Eisenhower Drag-and-Drop (Pointer Events)', () => {
       root.render(<Harness />);
     });
 
-    const menuTrigger = container.querySelector('button[aria-label="Task actions"]') as HTMLButtonElement;
-    expect(menuTrigger).toBeTruthy();
-
-    act(() => {
-      menuTrigger.click();
-    });
-
-    const menu = container.querySelector('[role="menu"][aria-label="Move to..."]') as HTMLElement;
-    expect(menu).toBeTruthy();
-    const items = Array.from(menu.querySelectorAll('[role="menuitem"]')) as HTMLButtonElement[];
-    expect(items).toHaveLength(4);
-    expect(items.map(i => i.textContent)).toEqual([
-      expect.stringContaining('DO'),
-      expect.stringContaining('PLAN'),
-      expect.stringContaining('PASS'),
-      expect.stringContaining('SKIP'),
-    ]);
-
-    act(() => {
-      items[2].click(); // PASS -> urgent_not_important
-    });
-
-    expect(moved).toEqual([{ id: 't-menu', quad: 'urgent_not_important' }]);
-    expect(onOpenDetail).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-drag-grip="true"]')).toBeNull();
+    expect(container.querySelector('svg.lucide-grip-vertical')).toBeNull();
+    expect(container.querySelector('button[aria-label="Task actions"]')).toBeNull();
+    expect(container.querySelector('svg.lucide-more-vertical')).toBeNull();
+    expect(container.querySelector('[role="menu"][aria-label="Move to..."]')).toBeNull();
   });
 });

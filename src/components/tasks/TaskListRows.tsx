@@ -115,6 +115,10 @@ export interface ScheduleEventListRowProps {
   isCelebrating: boolean;
   celebrationKey: number;
   rowPerfClass?: string;
+  isDraggingThis?: boolean;
+  dropPositionOnThis?: 'before' | 'after' | null;
+  onRowPointerDown?: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onRowContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void;
   onOpenEditEvent: (sched: ScheduleItem) => void;
   onToggleScheduleWithAnim: (schedId: string) => void;
   onToggleExpand: (id: string) => void;
@@ -132,6 +136,10 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
   isCelebrating,
   celebrationKey,
   rowPerfClass = '',
+  isDraggingThis = false,
+  dropPositionOnThis = null,
+  onRowPointerDown,
+  onRowContextMenu,
   onOpenEditEvent,
   onToggleScheduleWithAnim,
   onToggleExpand,
@@ -175,13 +183,27 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
 
   return (
     <div
+      id={`task-${sched.id}`}
+      data-task-id={sched.id}
+      data-task-title={sched.title}
+      data-drag-kind="event"
+      onPointerDown={onRowPointerDown}
+      onContextMenu={onRowContextMenu}
       onClick={() => onOpenEditEvent(sched)}
-      className={`group ui-list-card relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-all duration-200 cursor-pointer select-none ${groupRadiusClass} ${rowPerfClass} ${
+      className={`group ui-list-card relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-[transform,opacity,background-color,border-color] duration-200 cursor-pointer select-none [-webkit-touch-callout:none] ${
+        isDraggingThis ? 'touch-none' : 'touch-pan-y'
+      } ${groupRadiusClass} ${rowPerfClass} ${
         isFadingSched
           ? 'opacity-0 translate-x-6 scale-[0.98] max-h-0 overflow-hidden py-0 my-0 border-transparent pointer-events-none'
           : ''
       } ${
-        isCompletingSched
+        isDraggingThis
+          ? 'opacity-30 scale-[0.98] ring-2 ring-indigo-400/70 bg-indigo-50/20 dark:bg-indigo-950/20 shadow-none'
+          : dropPositionOnThis === 'before'
+          ? 'border-t-2 border-t-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/30'
+          : dropPositionOnThis === 'after'
+          ? 'border-b-2 border-b-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/30'
+          : isCompletingSched
           ? 'bg-emerald-50/75 dark:bg-emerald-950/30 ring-1 ring-emerald-400/50'
           : isVisuallyDone
           ? 'bg-slate-50/50 dark:bg-slate-900/40 hover:bg-slate-50 dark:hover:bg-slate-800/50'
@@ -190,6 +212,16 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
           : 'bg-[var(--ui-surface)] hover:bg-[var(--ui-surface-2)]/40'
       }`}
     >
+      {dropPositionOnThis === 'before' && (
+        <div className="absolute -top-1 left-0 right-0 h-1 bg-indigo-600 rounded-full z-30 pointer-events-none shadow-sm flex items-center">
+          <span className="w-2.5 h-2.5 -ml-0.5 rounded-full bg-indigo-600 ring-2 ring-white dark:ring-slate-900" />
+        </div>
+      )}
+      {dropPositionOnThis === 'after' && (
+        <div className="absolute -bottom-1 left-0 right-0 h-1 bg-indigo-600 rounded-full z-30 pointer-events-none shadow-sm flex items-center">
+          <span className="w-2.5 h-2.5 -ml-0.5 rounded-full bg-indigo-600 ring-2 ring-white dark:ring-slate-900" />
+        </div>
+      )}
       <div className="flex items-center gap-2.5 w-full min-w-0">
         <div className="relative flex items-center justify-center w-[26px] h-[26px] shrink-0">
           {isCelebrating && (
@@ -367,6 +399,7 @@ export interface TaskListRowProps {
   rowPerfClass?: string;
   uiMode?: 'funky' | 'minimal';
   onRowPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onRowContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void;
   onRowClick: (task: TaskItem) => void;
   onToggleBulkId: (id: string, e?: React.ChangeEvent<HTMLInputElement>) => void;
   onToggleTaskWithAnim: (id: string) => void;
@@ -410,6 +443,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
   rowPerfClass = '',
   uiMode,
   onRowPointerDown,
+  onRowContextMenu,
   onRowClick,
   onToggleBulkId,
   onToggleTaskWithAnim,
@@ -518,8 +552,11 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
       data-ui-mode={effectiveMode}
       data-overdue={isOverdueRow ? 'true' : 'false'}
       onPointerDown={onRowPointerDown}
+      onContextMenu={onRowContextMenu}
       onClick={() => onRowClick(task)}
-      className={`group ui-list-card relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-[transform,opacity,background-color,border-color] duration-200 cursor-pointer select-none ${groupRadiusClass} ${rowPerfClass} ${
+      className={`group ui-list-card relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-[transform,opacity,background-color,border-color] duration-200 cursor-pointer select-none [-webkit-touch-callout:none] ${
+        isDraggingThis ? 'touch-none' : 'touch-pan-y'
+      } ${groupRadiusClass} ${rowPerfClass} ${
         isFading
           ? 'opacity-0 translate-x-6 scale-[0.98] pointer-events-none transition-[transform,opacity] duration-200 ease-out'
           : ''
@@ -548,10 +585,14 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
       }`}
     >
       {dropPositionOnThis === 'before' && (
-        <div className="absolute -top-1 left-0 right-0 h-1 bg-indigo-600 rounded-full z-30 pointer-events-none shadow-sm animate-pulse" />
+        <div className="absolute -top-1 left-0 right-0 h-1 bg-indigo-600 rounded-full z-30 pointer-events-none shadow-sm flex items-center">
+          <span className="w-2.5 h-2.5 -ml-0.5 rounded-full bg-indigo-600 ring-2 ring-white dark:ring-slate-900" />
+        </div>
       )}
       {dropPositionOnThis === 'after' && (
-        <div className="absolute -bottom-1 left-0 right-0 h-1 bg-indigo-600 rounded-full z-30 pointer-events-none shadow-sm animate-pulse" />
+        <div className="absolute -bottom-1 left-0 right-0 h-1 bg-indigo-600 rounded-full z-30 pointer-events-none shadow-sm flex items-center">
+          <span className="w-2.5 h-2.5 -ml-0.5 rounded-full bg-indigo-600 ring-2 ring-white dark:ring-slate-900" />
+        </div>
       )}
 
       <div className="flex items-center gap-2.5 w-full min-w-0">

@@ -18,8 +18,6 @@ import {
   Bell,
   Repeat,
   Archive,
-  GripVertical,
-  MoreVertical,
 } from 'lucide-react';
 import { OverdueIcon } from '../common/OverdueIcon';
 import { SubtaskBranchIcon } from '../common/SubtaskBranchIcon';
@@ -229,7 +227,6 @@ interface EisenhowerTaskCardProps {
   celebrationActiveKey: number | null;
   wasDraggingRef: React.MutableRefObject<boolean>;
   rowDragHandlers: DragAndDropContextType['rowDragHandlers'];
-  getGripHandleProps: DragAndDropContextType['getGripHandleProps'];
   onToggleWithAnim: (task: TaskItem) => void;
   onOpenDetailTask: (task: TaskItem) => void;
   onUpdateTaskQuadrant: (taskId: string, quadrant: EisenhowerQuadrant) => void;
@@ -254,12 +251,10 @@ const EisenhowerTaskCard: React.FC<EisenhowerTaskCardProps> = React.memo(({
   celebrationActiveKey,
   wasDraggingRef,
   rowDragHandlers,
-  getGripHandleProps,
   onToggleWithAnim,
   onOpenDetailTask,
   onUpdateTaskQuadrant,
 }) => {
-  const [isMoveMenuOpen, setIsMoveMenuOpen] = useState(false);
   const dateInfo = formatTickTickMatrixDate(task, todayStr);
   const taskSubtasks = (Array.isArray(task.subtasks) && task.subtasks.length > 0)
     ? task.subtasks
@@ -293,10 +288,10 @@ const EisenhowerTaskCard: React.FC<EisenhowerTaskCardProps> = React.memo(({
         if (wasDraggingRef.current) return;
         onOpenDetailTask(task);
       }}
-      className={`group relative flex items-center gap-2 py-1 rounded-md hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-[opacity,background-color,border-color] duration-75 cursor-pointer select-none ${
-        isFading ? 'opacity-0 translate-x-4 pointer-events-none' : ''
+      className={`group relative flex items-center gap-2 py-1 rounded-md hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-[opacity,background-color,border-color,transform] duration-100 cursor-pointer select-none [-webkit-touch-callout:none] ${
+        isBeingDragged ? 'touch-none opacity-35 scale-[0.98] ring-2 ring-indigo-400/70 will-change-transform' : 'touch-pan-y'
       } ${
-        isBeingDragged ? 'opacity-40 scale-[0.98] will-change-transform' : ''
+        isFading ? 'opacity-0 translate-x-4 pointer-events-none' : ''
       } ${
         isJustDropped ? 'animate-eisenhower-settle' : ''
       } ${
@@ -433,7 +428,7 @@ const EisenhowerTaskCard: React.FC<EisenhowerTaskCardProps> = React.memo(({
         )}
       </div>
 
-      {/* Right Side: Subtasks chevron, desktop arrows, Move-to menu & immediate pointer drag grip */}
+      {/* Right Side: Subtasks chevron & desktop hover arrows (whole card is draggable; Edit opens quadrant picker) */}
       <div className="flex items-center gap-0.5 shrink-0 h-[22px] relative">
         {hasSubtasks && (
           <ChevronRight className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 shrink-0" />
@@ -473,86 +468,6 @@ const EisenhowerTaskCard: React.FC<EisenhowerTaskCardProps> = React.memo(({
             )}
           </div>
         )}
-
-        {/* Accessibility & mobile menu fallback: "Move to..." listing all 4 quadrants */}
-        <div className="relative">
-          <button
-            type="button"
-            onPointerDown={e => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              haptics.tap?.();
-              setIsMoveMenuOpen(prev => !prev);
-            }}
-            aria-label="Task actions"
-            aria-haspopup="menu"
-            aria-expanded={isMoveMenuOpen}
-            title="Move to..."
-            className="w-6 h-6 rounded-md flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-          >
-            <MoreVertical className="w-3.5 h-3.5" />
-          </button>
-
-          {isMoveMenuOpen && (
-            <>
-              <div
-                className="fixed inset-0 z-40"
-                onPointerDown={e => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsMoveMenuOpen(false);
-                }}
-              />
-              <div
-                role="menu"
-                aria-label="Move to..."
-                onPointerDown={e => e.stopPropagation()}
-                onClick={e => e.stopPropagation()}
-                className="absolute right-0 top-full mt-1 w-44 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 shadow-xl z-50 py-1 text-xs"
-              >
-                <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                  Move to...
-                </div>
-                {QUADRANTS.map(q => {
-                  const isCurrent = quadId === q.id;
-                  return (
-                    <button
-                      key={q.id}
-                      type="button"
-                      role="menuitem"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setIsMoveMenuOpen(false);
-                        if (!isCurrent) {
-                          haptics.select?.();
-                          onUpdateTaskQuadrant(task.id, q.id);
-                        }
-                      }}
-                      className={`w-full text-left px-2.5 py-1.5 flex items-center justify-between gap-2 hover:bg-slate-100 dark:hover:bg-zinc-800 transition cursor-pointer ${
-                        isCurrent ? 'font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/30' : 'text-slate-700 dark:text-zinc-200'
-                      }`}
-                    >
-                      <span className="flex items-center gap-1.5 truncate">
-                        <span>{q.emoji}</span>
-                        <span>{q.title}</span>
-                        <span className="text-[10px] opacity-65">{q.tag}</span>
-                      </span>
-                      {isCurrent && <Check className="w-3 h-3 shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Immediate pointer drag handle */}
-        <div
-          {...getGripHandleProps(task.id, task.title)}
-          className="w-5 h-6 rounded flex items-center justify-center shrink-0 cursor-grab active:cursor-grabbing touch-none select-none text-slate-300 dark:text-zinc-600 hover:text-slate-500 dark:hover:text-zinc-300"
-        >
-          <GripVertical className="w-3.5 h-3.5" />
-        </div>
       </div>
     </div>
   );
@@ -1238,7 +1153,6 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
                       celebrationActiveKey={celebratingId === task.id ? celebrationKey : null}
                       wasDraggingRef={dndProps.wasDraggingRef}
                       rowDragHandlers={dndProps.rowDragHandlers}
-                      getGripHandleProps={dndProps.getGripHandleProps}
                       onToggleWithAnim={handleToggleWithAnim}
                       onOpenDetailTask={onOpenDetailTask}
                       onUpdateTaskQuadrant={onUpdateTaskQuadrant}
