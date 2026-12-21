@@ -369,30 +369,47 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
             : 'max-w-3xl h-[calc(100dvh-5.25rem)] sm:h-[calc(100dvh-3.5rem)] md:h-[calc(100dvh-4rem)] max-h-[90dvh] rounded-[28px] shadow-[0_24px_64px_-12px_rgba(15,23,42,0.28)]'
         } bg-[#fefcff] dark:bg-[#141418] text-slate-900 dark:text-zinc-100 flex flex-col border border-slate-200/80 dark:border-zinc-800/80 overflow-hidden`}
       >
-        {/* M3 EXPRESSIVE HEADER: Clean title + tiny single selected-model readout + compact circular controls */}
+        {/* M3 EXPRESSIVE HEADER: Title + single merged Model & API settings toggle + compact circular controls */}
         <div
           {...dragHandlers}
-          className="px-4 py-3 sm:px-5 sm:py-3.5 border-b border-slate-200/70 dark:border-zinc-800/80 flex items-center justify-between gap-3 shrink-0 bg-[#f9f8fe] dark:bg-[#191a20] touch-pan-x"
+          className="px-4 py-2.5 sm:px-5 sm:py-3 border-b border-slate-200/70 dark:border-zinc-800/80 flex items-center justify-between gap-2 shrink-0 bg-[#f9f8fe] dark:bg-[#191a20] touch-pan-x"
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div className="w-9 h-9 rounded-[14px] bg-indigo-100 dark:bg-indigo-950/90 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
               <Sparkles className="w-4.5 h-4.5 stroke-[2.2]" />
             </div>
 
-            <div className="min-w-0">
-              <h3 className="font-bold text-[15px] sm:text-base tracking-tight text-slate-900 dark:text-white leading-tight whitespace-nowrap">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <h3 className="font-bold text-[15px] sm:text-base tracking-tight text-slate-900 dark:text-white leading-tight whitespace-nowrap shrink-0">
                 Jivan AI
               </h3>
               <button
+                id="btn-ai-model-config"
                 type="button"
                 onClick={() => setShowConfig(prev => !prev)}
-                title="Change AI model"
-                className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition leading-none whitespace-nowrap cursor-pointer"
+                aria-expanded={showConfig}
+                aria-controls="ai-model-config-panel"
+                aria-label={
+                  showConfig
+                    ? `Hide model and API settings (${selectedModelLabel})`
+                    : `Model and API settings (${selectedModelLabel})`
+                }
+                title={showConfig ? 'Hide model & API settings' : 'Model & API settings'}
+                className={`min-h-[44px] min-w-[44px] max-w-full px-2.5 rounded-full inline-flex items-center gap-1.5 text-[11px] font-semibold transition-[background-color,color,transform] duration-150 leading-none whitespace-nowrap cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.98] ${
+                  showConfig
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'bg-slate-200/70 dark:bg-zinc-800/90 text-slate-700 dark:text-zinc-200 hover:bg-indigo-100/80 dark:hover:bg-zinc-700/90 hover:text-indigo-700 dark:hover:text-indigo-300'
+                }`}
               >
-                <span>{selectedModelLabel}</span>
+                <SlidersHorizontal
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                    showConfig ? 'rotate-90 text-white' : 'opacity-80'
+                  }`}
+                />
+                <span className="truncate">{selectedModelLabel}</span>
                 <ChevronDown
-                  className={`w-3 h-3 opacity-70 transition-transform duration-150 ${
-                    showConfig ? 'rotate-180 text-indigo-600 dark:text-indigo-400' : ''
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                    showConfig ? 'rotate-180 text-white' : 'opacity-70'
                   }`}
                 />
               </button>
@@ -428,21 +445,6 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
 
             <button
               type="button"
-              onClick={() => setShowConfig(prev => !prev)}
-              title="Model & API settings"
-              aria-label="Model settings"
-              aria-expanded={showConfig}
-              className={`w-9 h-9 rounded-full flex items-center justify-center transition cursor-pointer ${
-                showConfig
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-600 dark:text-zinc-300 hover:bg-slate-200/70 dark:hover:bg-zinc-800'
-              }`}
-            >
-              <SlidersHorizontal className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
               onClick={() => setIsMaximized(prev => !prev)}
               title={isMaximized ? 'Restore size' : 'Expand view'}
               aria-label={isMaximized ? 'Restore size' : 'Expand view'}
@@ -465,7 +467,10 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
 
         {/* COMPACT MODEL & KEY SETTINGS PANEL (0fr -> 1fr Grid collapse) */}
         <SmoothCollapse isOpen={showConfig} className="shrink-0">
-          <div className="p-4 bg-[#f4f3fa] dark:bg-[#1a1b22] border-b border-slate-200/80 dark:border-zinc-800 space-y-3 text-xs">
+          <div
+            id="ai-model-config-panel"
+            className="p-4 bg-[#f4f3fa] dark:bg-[#1a1b22] border-b border-slate-200/80 dark:border-zinc-800 space-y-3 text-xs"
+          >
             {/* Provider Tabs */}
             <div className="grid grid-cols-5 gap-1.5">
               {AI_PROVIDERS.map(p => (
@@ -582,7 +587,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
         </SmoothCollapse>
 
         {/* CONVERSATION CANVAS */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5 space-y-4">
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5 space-y-4 overflow-anchor-none">
           {aiMessages.length === 0 ? (
             <div className="py-6 px-2 text-center space-y-5 max-w-md mx-auto">
               <div className="w-14 h-14 rounded-[20px] bg-indigo-100/90 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-300 flex items-center justify-center mx-auto">

@@ -1529,8 +1529,14 @@ textarea:not(.bg-transparent):focus {
 /* Compositor-Only Slide-Over Left Drawer & Scrim (critically damped, clamped [0, 1]) */
 [data-drawer-sidebar="true"] {
   contain: layout style paint;
-  will-change: transform;
   backface-visibility: hidden;
+}
+
+[data-drawer-sidebar="true"][data-gesture-state="dragging"],
+[data-drawer-sidebar="true"][data-gesture-state="opening"],
+[data-drawer-sidebar="true"][data-gesture-state="closing"],
+[data-drawer-sidebar="true"][data-animating="true"] {
+  will-change: transform;
 }
 
 [data-drawer-sidebar="true"][data-open="true"] {
@@ -1547,6 +1553,12 @@ textarea:not(.bg-transparent):focus {
 
 [data-drawer-backdrop="true"] {
   contain: strict;
+}
+
+[data-drawer-backdrop="true"][data-gesture-state="dragging"],
+[data-drawer-backdrop="true"][data-gesture-state="opening"],
+[data-drawer-backdrop="true"][data-gesture-state="closing"],
+[data-drawer-backdrop="true"][data-animating="true"] {
   will-change: opacity;
 }
 
@@ -2435,6 +2447,12 @@ html:not([data-ui-mode="minimal"]) .ui-analytics-bar--animate {
 
 .animate-eisenhower-settle {
   animation: eisenhowerCardSettle 200ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+}
+
+/* HOTFIX N+2 — Prevent browser scroll anchoring from shifting toggle headers during collapse/expand */
+.overflow-anchor-none,
+[data-smooth-collapse="true"] {
+  overflow-anchor: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

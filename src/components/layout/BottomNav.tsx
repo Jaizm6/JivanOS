@@ -156,7 +156,7 @@ export const BottomNav: React.FC = React.memo(() => {
                     if (isAIChatOpen) setIsAIChatOpen(false);
                     if (!isTabSelected) setActiveTab(tab.id);
                   }}
-                  className="group relative isolate shrink-0 flex-1 max-w-[104px] flex flex-col items-center justify-center min-w-[48px] sm:min-w-[64px] h-13.5 min-h-[44px] px-0.5 text-xs font-medium transition-all duration-200 ease-[cubic-bezier(0.2,0,0,1)] select-none cursor-pointer"
+                  className="group relative isolate shrink-0 flex-1 max-w-[104px] flex flex-col items-center justify-center min-w-[48px] sm:min-w-[64px] h-13.5 min-h-[44px] px-0.5 text-xs font-medium transition-[transform,background-color,color,border-radius] duration-200 ease-[cubic-bezier(0.2,0,0,1)] select-none cursor-pointer"
                 >
                   {/* Material 4 Active Pill Indicator around Icon */}
                   <div className="relative flex items-center justify-center w-13 sm:w-15 h-7 rounded-full">
@@ -202,7 +202,7 @@ export const BottomNav: React.FC = React.memo(() => {
                 setIsAIChatOpen(!isAIChatOpen);
               }}
               title="Jivan AI"
-              className="group relative isolate shrink-0 flex-1 max-w-[104px] flex flex-col items-center justify-center min-w-[48px] sm:min-w-[64px] h-13.5 min-h-[44px] px-0.5 text-xs font-medium transition-all duration-200 ease-[cubic-bezier(0.2,0,0,1)] select-none cursor-pointer"
+              className="group relative isolate shrink-0 flex-1 max-w-[104px] flex flex-col items-center justify-center min-w-[48px] sm:min-w-[64px] h-13.5 min-h-[44px] px-0.5 text-xs font-medium transition-[transform,background-color,color,border-radius] duration-200 ease-[cubic-bezier(0.2,0,0,1)] select-none cursor-pointer"
             >
               <div className="relative flex items-center justify-center w-13 sm:w-15 h-7 rounded-full">
                 {isAIChatOpen && (
@@ -245,7 +245,7 @@ export const BottomNav: React.FC = React.memo(() => {
               }}
               aria-expanded={isMenuOpen}
               aria-label="Quick Create"
-              className={`relative flex items-center justify-center w-10 h-10 rounded-[14px] bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-all duration-150 active:scale-92 active:rounded-full cursor-pointer ${
+              className={`relative flex items-center justify-center w-10 h-10 rounded-[14px] bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-[transform,opacity,background-color,border-radius] duration-150 active:scale-92 active:rounded-full cursor-pointer ${
                 isMenuOpen ? 'opacity-0 pointer-events-none scale-90' : 'opacity-100'
               }`}
               title="Quick Create"

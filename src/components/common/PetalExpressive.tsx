@@ -1,16 +1,47 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Check } from 'lucide-react';
 import { useVisualEffects } from '../../utils/visualEffects';
 import { haptics } from '../../utils/haptics';
 import { useMotionProfile } from '../../utils/motion';
 
+function findScrollableAncestor(el: HTMLElement | null): HTMLElement | null {
+  let node = el?.parentElement ?? null;
+  while (node && node !== document.body && node !== document.documentElement) {
+    const inlineOverflowY = node.style?.overflowY;
+    let computedOverflowY = '';
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+      try {
+        computedOverflowY = window.getComputedStyle(node).overflowY;
+      } catch {
+        computedOverflowY = '';
+      }
+    }
+    const overflowY = inlineOverflowY || computedOverflowY;
+    if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return null;
+}
+
+function getCollapseAnchorElement(root: HTMLElement | null): HTMLElement | null {
+  if (!root) return null;
+  const prev = root.previousElementSibling;
+  if (prev instanceof HTMLElement) return prev;
+  return root;
+}
+
 /**
  * ============================================================================
- * 1. SMOOTH COLLAPSE (ZERO-JITTER 120FPS CSS GRID + POPMOTION SPRING OVERSHOOT)
+ * 1. SMOOTH COLLAPSE (BOTTOM-EDGE COLLAPSE + SCROLL-ANCHORED STABILITY)
  * ============================================================================
- * Uses native CSS Grid 0fr <-> 1fr interpolation (zero JS height:'auto' layout
- * thrashing and instant unmount on tab switch) paired with GPU-only Popmotion
- * spring overshoot on the inner wrapper when Part 2 is active.
+ * Uses native CSS Grid 0fr <-> 1fr interpolation (zero height:'auto' layout
+ * thrashing) anchored strictly at the top edge:
+ * - No negative translateY pull on close (shrinks cleanly bottom-edge upward)
+ * - Disables browser CSS scroll-anchoring inside the collapsible wrapper
+ * - Compensates scrollTop if closing ever shifts the toggle relative to viewport
+ * - Mounts content synchronously on open so expanding starts cleanly on frame 1
  */
 interface SmoothCollapseProps {
   isOpen: boolean;
@@ -33,8 +64,103 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
   const { reducedMotion, perfLite } = useMotionProfile();
   const [hasMounted, setHasMounted] = useState(isOpen || eager);
   const [isSettledOpen, setIsSettledOpen] = useState(isOpen);
+  const [isTransitioning, setIsTransitioning] = useState(false);
+
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const prevIsOpenRef = useRef<boolean>(isOpen);
+  const hasMountedOnceRef = useRef<boolean>(false);
+  const lastAnchorTopRef = useRef<number | null>(null);
+  const compensationRafRef = useRef<number | null>(null);
 
   const settleDelayMs = reducedMotion ? 100 : perfLite ? 150 : part2SpringPhysics ? 220 : 160;
+  const shouldRenderChildren = isOpen || hasMounted || eager;
+
+  // Track the toggle/header viewport Y while open so closing never shifts it off-screen
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const anchor = getCollapseAnchorElement(root);
+    const scroller = findScrollableAncestor(root);
+
+    const cancelCompensation = () => {
+      if (compensationRafRef.current !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame(compensationRafRef.current);
+        compensationRafRef.current = null;
+      }
+    };
+
+    const wasOpen = prevIsOpenRef.current;
+    prevIsOpenRef.current = isOpen;
+
+    if (isOpen) {
+      cancelCompensation();
+      if (anchor && typeof anchor.getBoundingClientRect === 'function') {
+        lastAnchorTopRef.current = anchor.getBoundingClientRect().top;
+      }
+      if (!scroller) return undefined;
+
+      const recordAnchorTop = () => {
+        if (anchor && typeof anchor.getBoundingClientRect === 'function') {
+          lastAnchorTopRef.current = anchor.getBoundingClientRect().top;
+        }
+      };
+
+      scroller.addEventListener('scroll', recordAnchorTop, { passive: true });
+      scroller.addEventListener('pointerdown', recordAnchorTop, { passive: true, capture: true });
+      return () => {
+        scroller.removeEventListener('scroll', recordAnchorTop);
+        scroller.removeEventListener('pointerdown', recordAnchorTop, { capture: true });
+      };
+    }
+
+    // Transitioning open -> closed: pin toggle element at its pre-close viewport Y
+    if (wasOpen && !isOpen && scroller && anchor && typeof anchor.getBoundingClientRect === 'function') {
+      const savedTop = lastAnchorTopRef.current;
+      if (savedTop !== null) {
+        const applyCompensation = () => {
+          const currentTop = anchor.getBoundingClientRect().top;
+          const delta = currentTop - savedTop;
+          if (Math.abs(delta) > 0.5) {
+            const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+            const nextScrollTop = Math.min(maxScroll, Math.max(0, scroller.scrollTop + delta));
+            scroller.scrollTop = nextScrollTop;
+          }
+        };
+
+        applyCompensation();
+
+        // Keep the toggle pinned across the collapse transition frames unless the user scrolls manually
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          const startTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          const stopOnUserInput = () => {
+            cancelCompensation();
+          };
+          scroller.addEventListener('wheel', stopOnUserInput, { passive: true, once: true });
+          scroller.addEventListener('touchmove', stopOnUserInput, { passive: true, once: true });
+
+          const step = () => {
+            applyCompensation();
+            const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            if (now - startTime < settleDelayMs + 40) {
+              compensationRafRef.current = window.requestAnimationFrame(step);
+            } else {
+              compensationRafRef.current = null;
+              scroller.removeEventListener('wheel', stopOnUserInput);
+              scroller.removeEventListener('touchmove', stopOnUserInput);
+            }
+          };
+          compensationRafRef.current = window.requestAnimationFrame(step);
+
+          return () => {
+            cancelCompensation();
+            scroller.removeEventListener('wheel', stopOnUserInput);
+            scroller.removeEventListener('touchmove', stopOnUserInput);
+          };
+        }
+      }
+    }
+
+    return cancelCompensation;
+  }, [isOpen, settleDelayMs]);
 
   useEffect(() => {
     if (isOpen) {
@@ -57,6 +183,19 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
     return undefined;
   }, [isOpen, eager, hasMounted, settleDelayMs]);
 
+  useEffect(() => {
+    if (!hasMountedOnceRef.current) {
+      hasMountedOnceRef.current = true;
+      return undefined;
+    }
+    setIsTransitioning(true);
+    const transitionTimer = window.setTimeout(
+      () => setIsTransitioning(false),
+      settleDelayMs + 20
+    );
+    return () => window.clearTimeout(transitionTimer);
+  }, [isOpen, settleDelayMs]);
+
   const rowTransitionClass = reducedMotion
     ? 'transition-opacity duration-[100ms] ease-linear'
     : perfLite
@@ -65,11 +204,19 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
     ? 'transition-[grid-template-rows,opacity] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
     : 'transition-[grid-template-rows,opacity] duration-[160ms] ease-out';
 
+  const willChangeClass = isTransitioning
+    ? reducedMotion
+      ? 'will-change-[opacity]'
+      : 'will-change-[grid-template-rows,opacity]'
+    : '';
+
   return (
     <div
+      ref={rootRef}
+      data-smooth-collapse="true"
       onClick={onClick}
       aria-hidden={!isOpen}
-      className={`grid grid-cols-[minmax(0,1fr)] w-full min-w-0 ${rowTransitionClass} ${
+      className={`grid grid-cols-[minmax(0,1fr)] w-full min-w-0 overflow-anchor-none ${rowTransitionClass} ${willChangeClass} ${
         isOpen
           ? 'grid-rows-[1fr] opacity-100'
           : 'grid-rows-[0fr] opacity-0 pointer-events-none'
@@ -77,20 +224,10 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
     >
       <div
         className={`${
-          isSettledOpen ? 'overflow-visible' : 'overflow-hidden'
-        } min-h-0 min-w-0 w-full ${
-          part2SpringPhysics && !reducedMotion && !perfLite
-            ? 'transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
-            : ''
-        } ${
-          part2SpringPhysics && !reducedMotion && !perfLite
-            ? isOpen
-              ? 'translate-y-0'
-              : '-translate-y-1.5'
-            : ''
-        } ${innerClassName}`}
+          isSettledOpen && isOpen ? 'overflow-visible' : 'overflow-hidden'
+        } min-h-0 min-w-0 w-full self-start translate-y-0 overflow-anchor-none ${innerClassName}`}
       >
-        {hasMounted ? children : null}
+        {shouldRenderChildren ? children : null}
       </div>
     </div>
   );

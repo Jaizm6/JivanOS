@@ -424,16 +424,24 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
 
   // Keep strictly inside viewport on window resize with 24px padding
   useEffect(() => {
+    let rafId: number | null = null;
     const handleResize = () => {
-      const widgetWidth = pipMode === 'mini' ? 180 : Math.min(315, window.innerWidth - 24);
-      const widgetHeight = pipMode === 'extended' ? 70 : pipMode === 'mini' ? 36 : 44;
-      setPosition(prev => ({
-        x: Math.max(12, Math.min(window.innerWidth - widgetWidth - 24, prev.x)),
-        y: Math.max(12, Math.min(window.innerHeight - widgetHeight - 24, prev.y)),
-      }));
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        const widgetWidth = pipMode === 'mini' ? 180 : Math.min(315, window.innerWidth - 24);
+        const widgetHeight = pipMode === 'extended' ? 70 : pipMode === 'mini' ? 36 : 44;
+        setPosition(prev => ({
+          x: Math.max(12, Math.min(window.innerWidth - widgetWidth - 24, prev.x)),
+          y: Math.max(12, Math.min(window.innerHeight - widgetHeight - 24, prev.y)),
+        }));
+      });
     };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    window.addEventListener('resize', handleResize, { passive: true });
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', handleResize);
+    };
   }, [pipMode]);
 
   // Track active scrolling on window or nested containers to activate translucent mode

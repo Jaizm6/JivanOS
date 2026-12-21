@@ -24,6 +24,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { SmoothCollapse } from '../common/PetalExpressive';
 import { TaskExportImportModal } from '../tasks/TaskExportImportModal';
 import {
   triggerFileDownload,
@@ -533,8 +534,8 @@ export const UniversalExportHub: React.FC = () => {
           {showNativeGuide ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
         </button>
 
-        {showNativeGuide && (
-          <div className="mt-3 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 space-y-4 animate-in fade-in">
+        <SmoothCollapse isOpen={showNativeGuide}>
+          <div className="mt-3 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 space-y-4">
             {/* 1. Web App */}
             <div className="space-y-1">
               <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 text-xs">
@@ -583,7 +584,7 @@ export const UniversalExportHub: React.FC = () => {
               </p>
             </div>
           </div>
-        )}
+        </SmoothCollapse>
       </div>
 
       {/* Task Export & Import Modal (Accessible directly from Settings) */}

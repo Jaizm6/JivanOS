@@ -453,7 +453,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
         </div>
 
         {/* Drawer Body */}
-        <div className="flex-1 overflow-y-auto px-3.5 py-3.5 space-y-4">
+        <div className="flex-1 overflow-y-auto px-3.5 py-3.5 space-y-4 overflow-anchor-none">
           {sysPerm !== 'granted' && sysPerm !== 'unsupported' && (
             <SoftCard tone="lavender" padding="sm" className="flex items-center justify-between gap-2.5">
               <div className="min-w-0">

@@ -403,6 +403,10 @@ export function animateCompositor(
   }
 
   try {
+    const prevWillChange =
+      el.style.willChange === 'transform, opacity' ? '' : el.style.willChange;
+    el.style.willChange = 'transform, opacity';
+
     const anim = el.animate(safeFrames, {
       duration,
       easing,
@@ -426,6 +430,7 @@ export function animateCompositor(
       const curr = activeElementAnims.get(el);
       if (curr?.anim === anim) {
         activeElementAnims.delete(el);
+        el.style.willChange = prevWillChange;
       }
       options.onFinish?.();
     };
@@ -453,6 +458,7 @@ export function animateCompositor(
       const curr = activeElementAnims.get(el);
       if (curr?.anim === anim) {
         activeElementAnims.delete(el);
+        el.style.willChange = prevWillChange;
       }
     };
 

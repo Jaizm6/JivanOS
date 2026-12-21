@@ -113,6 +113,17 @@ export const HabitTracker: React.FC = React.memo(() => {
 
   // Navigation tab: 'habits' | 'selfcare' | 'reports' (Routines merged into Habits as Tags)
   const [activeTab, setActiveTabState] = useState<'habits' | 'selfcare' | 'reports'>('habits');
+  const [visitedSubTabs, setVisitedSubTabs] = useState<{ selfcare: boolean; reports: boolean }>({
+    selfcare: false,
+    reports: false,
+  });
+  useEffect(() => {
+    if (activeTab === 'selfcare' && !visitedSubTabs.selfcare) {
+      setVisitedSubTabs(prev => ({ ...prev, selfcare: true }));
+    } else if (activeTab === 'reports' && !visitedSubTabs.reports) {
+      setVisitedSubTabs(prev => ({ ...prev, reports: true }));
+    }
+  }, [activeTab, visitedSubTabs.selfcare, visitedSubTabs.reports]);
   const prevTabRef = useRef<'habits' | 'selfcare' | 'reports'>('habits');
   const scrollByTabRef = useRef<Record<'habits' | 'selfcare' | 'reports', number>>({
     habits: 0,
@@ -452,20 +463,92 @@ export const HabitTracker: React.FC = React.memo(() => {
     return groups;
   }, [filteredHabits]);
 
+  const tagGroupModels = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        scheduledHabits: Habit[];
+        restingHabits: Habit[];
+        groupCompletedCount: number;
+        groupTotalCount: number;
+        restBonusCompletedCount: number;
+        isAllRestingGroup: boolean;
+        groupProgressPct: number;
+        soonestRestNext: ReturnType<typeof getNextScheduledDayInfo>;
+      }
+    >();
+    const isDone = (h: Habit) => {
+      const isSyncedWater =
+        Boolean(h.syncHydration) &&
+        (h.habitType === 'counter' || h.habitType === 'measurement');
+      return Boolean(h.completionHistory?.[selectedDateStr]) || (isSyncedWater && currentTotalMl >= targetMl);
+    };
+    for (const [tagGroup, groupHabits] of Object.entries(habitsByTag)) {
+      const scheduledHabits = showArchivedHabits
+        ? groupHabits
+        : groupHabits.filter(h => isHabitScheduledForDate(h, selectedDateStr));
+      const restingHabits = showArchivedHabits
+        ? []
+        : groupHabits.filter(h => !isHabitScheduledForDate(h, selectedDateStr));
+      const groupCompletedCount = scheduledHabits.filter(isDone).length;
+      const groupTotalCount = scheduledHabits.length;
+      const restBonusCompletedCount = restingHabits.filter(isDone).length;
+      const isAllRestingGroup = !showArchivedHabits && groupTotalCount === 0 && restingHabits.length > 0;
+      const groupProgressPct =
+        groupTotalCount > 0 ? Math.round((groupCompletedCount / groupTotalCount) * 100) : 0;
+      let soonestRestNext: ReturnType<typeof getNextScheduledDayInfo> = null;
+      let minDays = 99;
+      for (const h of restingHabits) {
+        const next = getNextScheduledDayInfo(h, selectedDateStr);
+        const days = next?.daysUntil ?? 99;
+        if (days < minDays || (soonestRestNext === null && next !== null)) {
+          minDays = days;
+          soonestRestNext = next;
+        }
+      }
+      map.set(tagGroup, {
+        scheduledHabits,
+        restingHabits,
+        groupCompletedCount,
+        groupTotalCount,
+        restBonusCompletedCount,
+        isAllRestingGroup,
+        groupProgressPct,
+        soonestRestNext,
+      });
+    }
+    return map;
+  }, [habitsByTag, showArchivedHabits, selectedDateStr, currentTotalMl, targetMl]);
+
   const { shouldAnimateItem: shouldStaggerGroup, getItemStaggerStyle: getGroupStaggerStyle } =
     useFirstRenderStagger(Object.keys(habitsByTag).length);
 
   // Today's completed habits calculation (counts scheduled habits for selected date so rest-day habits never block 100%)
-  const scheduledTodayHabits = activeHabits.filter(h => isHabitScheduledForDate(h, selectedDateStr));
-  const completedTodayCount = scheduledTodayHabits.filter(h => {
-    const isSyncedWater =
-      Boolean(h.syncHydration) &&
-      (h.habitType === 'counter' || h.habitType === 'measurement');
-    return Boolean(h.completionHistory?.[selectedDateStr]) || (isSyncedWater && currentTotalMl >= targetMl);
-  }).length;
-  const totalHabitsCount = scheduledTodayHabits.length;
-  const todayProgressPercent = totalHabitsCount > 0 ? Math.round((completedTodayCount / totalHabitsCount) * 100) : 0;
-  const activeStreaksCount = activeHabits.filter(h => (h.currentStreak || 0) > 0).length;
+  const { scheduledTodayHabits, completedTodayCount, totalHabitsCount, todayProgressPercent, activeStreaksCount } =
+    useMemo(() => {
+      const scheduled = activeHabits.filter(h => isHabitScheduledForDate(h, selectedDateStr));
+      let completed = 0;
+      for (const h of scheduled) {
+        const isSyncedWater =
+          Boolean(h.syncHydration) &&
+          (h.habitType === 'counter' || h.habitType === 'measurement');
+        if (Boolean(h.completionHistory?.[selectedDateStr]) || (isSyncedWater && currentTotalMl >= targetMl)) {
+          completed += 1;
+        }
+      }
+      const total = scheduled.length;
+      let streaks = 0;
+      for (const h of activeHabits) {
+        if ((h.currentStreak || 0) > 0) streaks += 1;
+      }
+      return {
+        scheduledTodayHabits: scheduled,
+        completedTodayCount: completed,
+        totalHabitsCount: total,
+        todayProgressPercent: total > 0 ? Math.round((completed / total) * 100) : 0,
+        activeStreaksCount: streaks,
+      };
+    }, [activeHabits, selectedDateStr, currentTotalMl, targetMl]);
   const { effectiveMode } = useUiMode();
   const { perfectDays, completionRatePct } = useMemo(
     () => computePerfectDaysAndRate(activeHabits, selectedDateStr, 30),
@@ -933,19 +1016,20 @@ export const HabitTracker: React.FC = React.memo(() => {
             ) : (
               (() => {
                 const tagEntries = Object.entries(habitsByTag);
-                const renderTagGroupCard = ([tagGroup, groupHabits]: [string, Habit[]], groupIdx: number) => {
+                const renderTagGroupCard = ([tagGroup]: [string, Habit[]], groupIdx: number) => {
                   const tagColor = getTagColor(tagGroup, tags);
                   const tagTitle = formatTagLabel(tagGroup);
                   const isTagCollapsed = Boolean(collapsedTagGroups[tagGroup]);
                   const isRestExpanded = Boolean(expandedRestGroups[tagGroup]);
-
-                // Option A: Split active tag habits into scheduled today vs. resting today
-                const scheduledHabits = showArchivedHabits
-                  ? groupHabits
-                  : groupHabits.filter(h => isHabitScheduledForDate(h, selectedDateStr));
-                const restingHabits = showArchivedHabits
-                  ? []
-                  : groupHabits.filter(h => !isHabitScheduledForDate(h, selectedDateStr));
+                  const model = tagGroupModels.get(tagGroup);
+                  const scheduledHabits = model?.scheduledHabits || [];
+                  const restingHabits = model?.restingHabits || [];
+                  const groupCompletedCount = model?.groupCompletedCount || 0;
+                  const groupTotalCount = model?.groupTotalCount || 0;
+                  const restBonusCompletedCount = model?.restBonusCompletedCount || 0;
+                  const isAllRestingGroup = model?.isAllRestingGroup || false;
+                  const groupProgressPct = model?.groupProgressPct || 0;
+                  const soonestRestNext = model?.soonestRestNext || null;
 
                 const isHabitDoneToday = (h: Habit) => {
                   const isSyncedWater =
@@ -957,19 +1041,6 @@ export const HabitTracker: React.FC = React.memo(() => {
                   );
                 };
 
-                // Group progress counts only today's scheduled habits so rest-day habits never block 100%
-                const groupCompletedCount = scheduledHabits.filter(isHabitDoneToday).length;
-                const groupTotalCount = scheduledHabits.length;
-                const restBonusCompletedCount = restingHabits.filter(isHabitDoneToday).length;
-                const isAllRestingGroup = !showArchivedHabits && groupTotalCount === 0 && restingHabits.length > 0;
-                const groupProgressPct =
-                  groupTotalCount > 0 ? Math.round((groupCompletedCount / groupTotalCount) * 100) : 0;
-
-                // Compute soonest upcoming scheduled day across resting habits for shelf preview
-                const restNextInfos = restingHabits
-                  .map(h => ({ habit: h, next: getNextScheduledDayInfo(h, selectedDateStr) }))
-                  .sort((a, b) => (a.next?.daysUntil ?? 99) - (b.next?.daysUntil ?? 99));
-                const soonestRestNext = restNextInfos[0]?.next || null;
 
                 const renderHabitCard = (
                   habit: Habit,
@@ -1212,24 +1283,28 @@ export const HabitTracker: React.FC = React.memo(() => {
           </div>
       </MotionTabContent>
 
-      {/* Self-Care Tab Section (keep-alive) */}
+      {/* Self-Care Tab Section (mount on first visit, keep-alive thereafter) */}
       <MotionTabContent active={activeTab === 'selfcare'} direction="right" className="w-full min-w-0">
-        <div id="section-selfcare" data-m3-tonal-card="true" data-tonal-tone="neutral" className="rounded-[22px] p-3 sm:p-4 space-y-2.5">
-          <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-zinc-100 pb-2 border-b border-slate-200/70 dark:border-zinc-800 flex items-center gap-2">
-            💚 Wellness & Daily Self-Care
-          </h3>
-          <HabitsSelfCareSection />
-        </div>
+        {(visitedSubTabs.selfcare || activeTab === 'selfcare') && (
+          <div id="section-selfcare" data-m3-tonal-card="true" data-tonal-tone="neutral" className="rounded-[22px] p-3 sm:p-4 space-y-2.5">
+            <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-zinc-100 pb-2 border-b border-slate-200/70 dark:border-zinc-800 flex items-center gap-2">
+              💚 Wellness & Daily Self-Care
+            </h3>
+            <HabitsSelfCareSection />
+          </div>
+        )}
       </MotionTabContent>
 
-      {/* Reports Tab Section (keep-alive) */}
+      {/* Reports Tab Section (mount on first visit, keep-alive thereafter) */}
       <MotionTabContent active={activeTab === 'reports'} direction="right" className="w-full min-w-0">
-        <div id="section-reports" data-m3-tonal-card="true" data-tonal-tone="neutral" className="rounded-[22px] p-3 sm:p-4 space-y-2.5">
-          <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-zinc-100 pb-2 border-b border-slate-200/70 dark:border-zinc-800 flex items-center gap-2">
-            📊 Reports & Progress Analytics
-          </h3>
-          <HabitsReportSection habits={activeHabits} />
-        </div>
+        {(visitedSubTabs.reports || activeTab === 'reports') && (
+          <div id="section-reports" data-m3-tonal-card="true" data-tonal-tone="neutral" className="rounded-[22px] p-3 sm:p-4 space-y-2.5">
+            <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-zinc-100 pb-2 border-b border-slate-200/70 dark:border-zinc-800 flex items-center gap-2">
+              📊 Reports & Progress Analytics
+            </h3>
+            <HabitsReportSection habits={activeHabits} />
+          </div>
+        )}
       </MotionTabContent>
 
       {/* Add / Edit Habit Modal (kept mounted so AnimatePresence animates closed) */}

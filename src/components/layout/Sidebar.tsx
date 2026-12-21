@@ -467,7 +467,19 @@ export const Sidebar: React.FC = React.memo(() => {
   const thumbY = dialCenter + dialRadius * Math.sin(handRad);
 
   const isOpen = !isSidebarCollapsed;
+  const [isDrawerAnimating, setIsDrawerAnimating] = useState(false);
+  const drawerMountedOnceRef = useRef(false);
   const [syncStateTick, setSyncStateTick] = useState(0);
+
+  useEffect(() => {
+    if (!drawerMountedOnceRef.current) {
+      drawerMountedOnceRef.current = true;
+      return undefined;
+    }
+    setIsDrawerAnimating(true);
+    const timer = window.setTimeout(() => setIsDrawerAnimating(false), 290);
+    return () => window.clearTimeout(timer);
+  }, [isOpen]);
 
   useEffect(() => {
     const bump = () => setSyncStateTick(t => t + 1);
@@ -517,6 +529,7 @@ export const Sidebar: React.FC = React.memo(() => {
       <aside
         data-drawer-sidebar="true"
         data-open={isOpen ? 'true' : 'false'}
+        data-animating={isDrawerAnimating ? 'true' : undefined}
         aria-hidden={!isOpen}
         className="fixed inset-y-0 left-0 z-[80] w-[288px] sm:w-[304px] bg-[#edf2fa] dark:bg-[#090b10] border-r border-slate-200/90 dark:border-zinc-800/90 flex flex-col select-none touch-pan-y overscroll-contain shadow-2xl"
       >
@@ -603,7 +616,7 @@ export const Sidebar: React.FC = React.memo(() => {
           </div>
 
           {/* 2. SCROLLABLE MATERIAL 3 EXPRESSIVE BODY (overscroll-contain locks scroll inside drawer) */}
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar space-y-2 pr-0.5">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar space-y-2 pr-0.5 overflow-anchor-none">
             {/* REVAMPED DIGITAL & ANALOG CLOCK WIDGET */}
             <SidebarClockCard />
 
@@ -790,7 +803,7 @@ export const Sidebar: React.FC = React.memo(() => {
                   type="button"
                   id="sidebar-btn-entities"
                   onClick={() => handleNavigate('tags')}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 min-h-[46px] rounded-l-[20px] rounded-r-[10px] text-[13px] transition-all duration-200 active:scale-[0.97] cursor-pointer border ${
+                  className={`flex items-center gap-2.5 px-3 py-2.5 min-h-[46px] rounded-l-[20px] rounded-r-[10px] text-[13px] transition-[transform,background-color,border-color,color,box-shadow] duration-200 active:scale-[0.97] cursor-pointer border ${
                     activeTab === 'tags'
                       ? 'bg-indigo-600 text-white border-indigo-600 font-bold shadow-xs'
                       : 'bg-white dark:bg-zinc-900/95 hover:bg-indigo-50/70 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-100 border-slate-200/80 dark:border-zinc-800/80 font-semibold'
@@ -812,7 +825,7 @@ export const Sidebar: React.FC = React.memo(() => {
                   id="sidebar-nav-quotes"
                   type="button"
                   onClick={() => handleNavigate('quotes')}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 min-h-[46px] rounded-r-[20px] rounded-l-[10px] text-[13px] transition-all duration-200 active:scale-[0.97] cursor-pointer border ${
+                  className={`flex items-center gap-2.5 px-3 py-2.5 min-h-[46px] rounded-r-[20px] rounded-l-[10px] text-[13px] transition-[transform,background-color,border-color,color,box-shadow] duration-200 active:scale-[0.97] cursor-pointer border ${
                     activeTab === 'quotes'
                       ? 'bg-indigo-600 text-white border-indigo-600 font-bold shadow-xs'
                       : 'bg-white dark:bg-zinc-900/95 hover:bg-indigo-50/70 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-100 border-slate-200/80 dark:border-zinc-800/80 font-semibold'
@@ -837,7 +850,7 @@ export const Sidebar: React.FC = React.memo(() => {
                   id="sidebar-nav-analytics"
                   type="button"
                   onClick={() => handleNavigate('analytics')}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 min-h-[46px] rounded-l-[20px] rounded-r-[10px] text-[13px] transition-all duration-200 active:scale-[0.97] cursor-pointer border ${
+                  className={`flex items-center gap-2.5 px-3 py-2.5 min-h-[46px] rounded-l-[20px] rounded-r-[10px] text-[13px] transition-[transform,background-color,border-color,color,box-shadow] duration-200 active:scale-[0.97] cursor-pointer border ${
                     activeTab === 'analytics'
                       ? 'bg-indigo-600 text-white border-indigo-600 font-bold shadow-xs'
                       : 'bg-white dark:bg-zinc-900/95 hover:bg-indigo-50/70 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-100 border-slate-200/80 dark:border-zinc-800/80 font-semibold'
@@ -863,7 +876,7 @@ export const Sidebar: React.FC = React.memo(() => {
                     setIsAIChatOpen(true);
                     setIsSidebarCollapsed(true);
                   }}
-                  className="flex items-center gap-2.5 px-3 py-2.5 min-h-[46px] rounded-r-[20px] rounded-l-[10px] text-[13px] font-semibold bg-white dark:bg-zinc-900/95 hover:bg-violet-50/70 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-100 border border-slate-200/80 dark:border-zinc-800/80 transition-all duration-200 active:scale-[0.97] cursor-pointer"
+                  className="flex items-center gap-2.5 px-3 py-2.5 min-h-[46px] rounded-r-[20px] rounded-l-[10px] text-[13px] font-semibold bg-white dark:bg-zinc-900/95 hover:bg-violet-50/70 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-100 border border-slate-200/80 dark:border-zinc-800/80 transition-[transform,background-color,border-color,color,box-shadow] duration-200 active:scale-[0.97] cursor-pointer"
                 >
                   <span className="w-7 h-7 rounded-xl bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
                     <Sparkles className="w-4 h-4" />
@@ -1282,7 +1295,7 @@ export const Sidebar: React.FC = React.memo(() => {
                   showAndroidToast(nextTheme === 'dark' ? 'Dark mode' : 'Light mode');
                 }}
                 title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
-                className="flex-1 min-w-0 py-2.5 px-2.5 min-h-[44px] rounded-l-[18px] rounded-r-[10px] flex items-center justify-center gap-1.5 text-xs font-bold transition-all duration-200 active:scale-[0.97] cursor-pointer border bg-white dark:bg-zinc-900/95 hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-200 border-slate-200/80 dark:border-zinc-800/80 shadow-2xs whitespace-nowrap"
+                className="flex-1 min-w-0 py-2.5 px-2.5 min-h-[44px] rounded-l-[18px] rounded-r-[10px] flex items-center justify-center gap-1.5 text-xs font-bold transition-[transform,background-color,border-color,color,box-shadow] duration-200 active:scale-[0.97] cursor-pointer border bg-white dark:bg-zinc-900/95 hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-200 border-slate-200/80 dark:border-zinc-800/80 shadow-2xs whitespace-nowrap"
               >
                 {theme === 'dark' ? (
                   <>
@@ -1302,7 +1315,7 @@ export const Sidebar: React.FC = React.memo(() => {
                 id="btn-sidebar-settings"
                 onClick={() => handleNavigate('settings')}
                 title="Open System Settings"
-                className={`flex-1 min-w-0 py-2.5 px-2.5 min-h-[44px] rounded-[10px] flex items-center justify-center gap-1.5 text-xs font-bold transition-all duration-200 active:scale-[0.97] cursor-pointer border whitespace-nowrap ${
+                className={`flex-1 min-w-0 py-2.5 px-2.5 min-h-[44px] rounded-[10px] flex items-center justify-center gap-1.5 text-xs font-bold transition-[transform,background-color,border-color,color,box-shadow] duration-200 active:scale-[0.97] cursor-pointer border whitespace-nowrap ${
                   activeTab === 'settings'
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                     : 'bg-white dark:bg-zinc-900/95 hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-200 border-slate-200/80 dark:border-zinc-800/80 shadow-2xs'
@@ -1329,7 +1342,7 @@ export const Sidebar: React.FC = React.memo(() => {
                     : 'Bin (30-day deleted items)'
                 }
                 aria-label="Open Bin"
-                className="relative w-11 min-h-[44px] shrink-0 rounded-r-[18px] rounded-l-[10px] flex items-center justify-center transition-all duration-200 active:scale-[0.97] cursor-pointer border bg-white dark:bg-zinc-900/95 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-600 dark:text-zinc-300 hover:text-rose-600 dark:hover:text-rose-400 border-slate-200/80 dark:border-zinc-800/80 shadow-2xs"
+                className="relative w-11 min-h-[44px] shrink-0 rounded-r-[18px] rounded-l-[10px] flex items-center justify-center transition-[transform,background-color,border-color,color,box-shadow] duration-200 active:scale-[0.97] cursor-pointer border bg-white dark:bg-zinc-900/95 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-600 dark:text-zinc-300 hover:text-rose-600 dark:hover:text-rose-400 border-slate-200/80 dark:border-zinc-800/80 shadow-2xs"
               >
                 <Trash2 className="w-4 h-4" />
                 {trashBin.length > 0 && (

@@ -305,7 +305,7 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
               e.stopPropagation();
               onToggleExpand(sched.id);
             }}
-            className={`w-[20px] h-[20px] inline-flex items-center justify-center rounded-full transition-all shrink-0 cursor-pointer active:scale-95 ${
+            className={`w-[20px] h-[20px] inline-flex items-center justify-center rounded-full transition-[transform,background-color,color] shrink-0 cursor-pointer active:scale-95 ${
               isExpanded
                 ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
                 : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'

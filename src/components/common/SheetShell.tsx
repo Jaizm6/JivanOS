@@ -21,7 +21,7 @@ export const SHEET_PANEL_COMPACT_CLASS =
   'relative z-10 w-full sm:max-w-lg max-h-[92dvh] sm:max-h-[88dvh] min-h-0 bg-white dark:bg-slate-900 text-slate-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden touch-auto';
 
 export const SHEET_BODY_CLASS =
-  'flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y custom-scrollbar';
+  'flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y custom-scrollbar overflow-anchor-none';
 
 export const SHEET_FOOTER_CLASS =
   'shrink-0 bg-white/95 dark:bg-[#141418]/95 border-t border-zinc-200/60 dark:border-zinc-800/70 px-4 py-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 z-10';

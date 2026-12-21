@@ -28,6 +28,7 @@ import {
   ProviderSyncBackupModals,
 } from './ProviderSyncBackupModals';
 import { showAndroidToast } from '../common/AndroidToast';
+import { SmoothCollapse } from '../common/PetalExpressive';
 import {
   DRIVE_SYNC_STATE_EVENT,
   formatDriveFileSize,
@@ -1016,7 +1017,7 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
               <span>Advanced (S3 / R2 / MinIO)</span>
             </button>
 
-            {(showAdvancedS3 || isS3Connected) && (
+            <SmoothCollapse isOpen={showAdvancedS3 || isS3Connected}>
               <div
                 className={`mt-1 rounded-2xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 ${
                   isS3Unavailable ? 'opacity-60' : ''
@@ -1185,7 +1186,7 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
                   }
                 />
               </div>
-            )}
+            </SmoothCollapse>
           </div>
         </section>
 
@@ -1318,7 +1319,7 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
                   )}
                 </button>
 
-                {showSnapshots && (
+                <SmoothCollapse isOpen={showSnapshots}>
                   <div className="px-4 pb-3 space-y-2">
                     {snapshots.map((snap) => (
                       <div
@@ -1344,7 +1345,7 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
                       </div>
                     ))}
                   </div>
-                )}
+                </SmoothCollapse>
               </div>
             )}
           </div>

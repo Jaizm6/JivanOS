@@ -511,8 +511,19 @@ export const FormHeroTitleCard: React.FC<FormHeroTitleCardProps> = ({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    window.addEventListener('resize', checkOverflow);
-    return () => window.removeEventListener('resize', checkOverflow);
+    let rafId: number | null = null;
+    const onResize = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        checkOverflow();
+      });
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', onResize);
+    };
   }, [checkOverflow]);
 
   // Auto-size the full-width textarea above the card whenever it opens or value changes
@@ -529,8 +540,9 @@ export const FormHeroTitleCard: React.FC<FormHeroTitleCardProps> = ({
     <div className="space-y-2 shrink-0">
       {/* Full-width Title Bar ABOVE the card (GPU-smooth grid-rows expansion, zero height: 'auto' layout animation) */}
       <div
+        data-smooth-collapse="true"
         aria-hidden={!isExpanded}
-        className={`grid transition-[grid-template-rows,opacity] duration-180 ease-out ${
+        className={`grid transition-[grid-template-rows,opacity] duration-180 ease-out overflow-anchor-none ${
           isExpanded
             ? 'grid-rows-[1fr] opacity-100'
             : 'grid-rows-[0fr] opacity-0 pointer-events-none'

@@ -11,7 +11,7 @@ import {
 } from '../../utils/audio';
 import { haptics } from '../../utils/haptics';
 import { getProgressScaleStyle } from '../../utils/motion';
-import { M3Switch } from '../common/PetalExpressive';
+import { M3Switch, SmoothCollapse } from '../common/PetalExpressive';
 
 type SoundDrawer = 'alarm' | 'notification' | 'actions' | 'channels' | null;
 
@@ -196,7 +196,7 @@ export const SoundHapticsSettingsSection: React.FC = () => {
             </div>
           </button>
 
-          {openDrawer === 'alarm' && (
+          <SmoothCollapse isOpen={openDrawer === 'alarm'}>
             <div className="px-4 pb-4 pt-1 space-y-3 border-t border-slate-100 dark:border-zinc-800/80">
               <div className="flex items-center justify-between gap-2 pt-2">
                 <span className="text-xs text-slate-500 dark:text-zinc-400 tabular-nums">
@@ -263,7 +263,7 @@ export const SoundHapticsSettingsSection: React.FC = () => {
                 })}
               </div>
             </div>
-          )}
+          </SmoothCollapse>
 
           <div className="mx-4 border-t border-slate-100 dark:border-zinc-800/80" />
 
@@ -286,7 +286,7 @@ export const SoundHapticsSettingsSection: React.FC = () => {
             </div>
           </button>
 
-          {openDrawer === 'notification' && (
+          <SmoothCollapse isOpen={openDrawer === 'notification'}>
             <div className="px-4 pb-4 pt-3 border-t border-slate-100 dark:border-zinc-800/80">
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-0.5">
                 {NOTIFICATION_SOUND_OPTIONS.map((opt) => {
@@ -323,7 +323,7 @@ export const SoundHapticsSettingsSection: React.FC = () => {
                 })}
               </div>
             </div>
-          )}
+          </SmoothCollapse>
 
           <div className="mx-4 border-t border-slate-100 dark:border-zinc-800/80" />
 
@@ -346,7 +346,7 @@ export const SoundHapticsSettingsSection: React.FC = () => {
             </div>
           </button>
 
-          {openDrawer === 'actions' && (
+          <SmoothCollapse isOpen={openDrawer === 'actions'}>
             <div className="px-4 pb-3 pt-1 divide-y divide-slate-100 dark:divide-zinc-800/80 border-t border-slate-100 dark:border-zinc-800/80">
               {EVENT_SOUND_ITEMS.map((item) => {
                 const currentVal = eventSounds[item.id] || item.defaultTone;
@@ -397,7 +397,7 @@ export const SoundHapticsSettingsSection: React.FC = () => {
                 );
               })}
             </div>
-          )}
+          </SmoothCollapse>
 
           <div className="mx-4 border-t border-slate-100 dark:border-zinc-800/80" />
 
@@ -422,7 +422,7 @@ export const SoundHapticsSettingsSection: React.FC = () => {
             </div>
           </button>
 
-          {openDrawer === 'channels' && (
+          <SmoothCollapse isOpen={openDrawer === 'channels'}>
             <div className="px-4 pb-2 divide-y divide-slate-100 dark:divide-zinc-800/80 border-t border-slate-100 dark:border-zinc-800/80">
               {SOUND_CHANNELS.map((cat) => {
                 const isOn = soundToggles[cat.key] !== false;
@@ -454,7 +454,7 @@ export const SoundHapticsSettingsSection: React.FC = () => {
                 );
               })}
             </div>
-          )}
+          </SmoothCollapse>
         </div>
       </div>
     </div>

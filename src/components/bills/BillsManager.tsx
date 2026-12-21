@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useRef, useLayoutEffect } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useLayoutEffect, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Plus,
@@ -32,6 +32,7 @@ import {
   distributeIntoTwoColumns,
 } from '../common/PetalExpressive';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
+import { ListWindowSentinel } from '../common/ListWindowSentinel';
 import {
   useModalScrollLock,
 } from '../common/FormPrimitives';
@@ -217,6 +218,17 @@ export const BillsManager: React.FC = React.memo(() => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [sortBy, setSortBy] = useState<'dueDate' | 'amountDesc' | 'amountAsc' | 'title'>('dueDate');
+  const BILLS_WINDOW_INITIAL = 80;
+  const BILLS_WINDOW_STEP = 80;
+  const [visibleBillsCount, setVisibleBillsCount] = useState(BILLS_WINDOW_INITIAL);
+
+  useEffect(() => {
+    setVisibleBillsCount(BILLS_WINDOW_INITIAL);
+  }, [filterPaid, selectedCategory, searchQuery, sortBy]);
+
+  const handleLoadMoreBills = useCallback(() => {
+    setVisibleBillsCount(prev => prev + BILLS_WINDOW_STEP);
+  }, []);
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [showConverterModal, setShowConverterModal] = useState(false);
@@ -987,23 +999,41 @@ export const BillsManager: React.FC = React.memo(() => {
             );
           };
 
-            if (isDesktopMd && filteredBills.length > 1) {
-              const [leftBills, rightBills] = distributeIntoTwoColumns(filteredBills);
+            const visibleBills =
+              filteredBills.length > visibleBillsCount
+                ? filteredBills.slice(0, visibleBillsCount)
+                : filteredBills;
+            const remainingBills = Math.max(0, filteredBills.length - visibleBills.length);
+
+            if (isDesktopMd && visibleBills.length > 1) {
+              const [leftBills, rightBills] = distributeIntoTwoColumns(visibleBills);
               return (
-                <div className="grid grid-cols-2 gap-2.5 items-start w-full min-w-0">
-                  <div className="flex flex-col gap-[3px] min-w-0">
-                    {leftBills.map((b, idx) => renderBillCard(b, idx, leftBills.length))}
+                <div className="space-y-2 w-full min-w-0">
+                  <div className="grid grid-cols-2 gap-2.5 items-start w-full min-w-0">
+                    <div className="flex flex-col gap-[3px] min-w-0">
+                      {leftBills.map((b, idx) => renderBillCard(b, idx, leftBills.length))}
+                    </div>
+                    <div className="flex flex-col gap-[3px] min-w-0">
+                      {rightBills.map((b, idx) => renderBillCard(b, idx, rightBills.length))}
+                    </div>
                   </div>
-                  <div className="flex flex-col gap-[3px] min-w-0">
-                    {rightBills.map((b, idx) => renderBillCard(b, idx, rightBills.length))}
-                  </div>
+                  <ListWindowSentinel
+                    remaining={remainingBills}
+                    step={BILLS_WINDOW_STEP}
+                    onLoadMore={handleLoadMoreBills}
+                  />
                 </div>
               );
             }
 
             return (
               <div className="flex flex-col gap-[3px] w-full min-w-0">
-                {filteredBills.map((b, idx) => renderBillCard(b, idx, filteredBills.length))}
+                {visibleBills.map((b, idx) => renderBillCard(b, idx, visibleBills.length))}
+                <ListWindowSentinel
+                  remaining={remainingBills}
+                  step={BILLS_WINDOW_STEP}
+                  onLoadMore={handleLoadMoreBills}
+                />
               </div>
             );
           })()

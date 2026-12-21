@@ -244,6 +244,7 @@ export interface ScheduledOneMinuteTestInfo {
 export class NotificationService {
   private static instance: NotificationService;
   private worker: Worker | null = null;
+  private fallbackInterval: ReturnType<typeof setInterval> | null = null;
   private workerCallbacks: Set<() => void> = new Set();
   private swRegistration: ServiceWorkerRegistration | null = null;
   private scheduledReminders: Map<string, ScheduledReminder> = new Map();
@@ -652,9 +653,11 @@ export class NotificationService {
 
       this.worker.postMessage('start');
     } catch {
-      setInterval(() => {
-        this.triggerCallbacks();
-      }, 1500);
+      if (!this.fallbackInterval) {
+        this.fallbackInterval = setInterval(() => {
+          this.triggerCallbacks();
+        }, 1500);
+      }
     }
   }
 
