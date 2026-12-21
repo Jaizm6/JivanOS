@@ -2406,6 +2406,13 @@ html:not([data-ui-mode="minimal"]) .ui-analytics-bar--animate {
 
 .clock-hm-digits {
   font-size: clamp(32px, 10.5vw, 44px);
+  padding-inline: 1px;
+}
+
+.clock-hm-digits [data-clock-part="hours"],
+.clock-hm-digits [data-clock-part="minutes"] {
+  -webkit-text-stroke: 2px currentColor;
+  paint-order: stroke fill;
 }
 
 @supports (font-size: 1cqw) {

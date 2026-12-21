@@ -147,8 +147,10 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
     expect(hm?.className).toContain('clock-hm-digits');
     expect(hm?.className).toContain('tabular-nums');
     expect(hours?.className).toContain('w-[1.2em]');
-    expect(hours?.className).toContain('text-[#c8102e]');
+    expect(hours?.className).toContain('gap-[2px]');
+    expect(hours?.className).toContain('text-[#b3001b]');
     expect(minutes?.className).toContain('w-[1.2em]');
+    expect(minutes?.className).toContain('gap-[2px]');
     expect(minutes?.className).toContain('text-[#0f172a]');
     expect(sideStack?.className).toContain('w-[42px]');
     expect(sideStack?.className).toContain('min-w-[42px]');

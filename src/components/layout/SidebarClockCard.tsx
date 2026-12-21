@@ -82,9 +82,10 @@ export const SidebarClockCard: React.FC = React.memo(() => {
             >
               <span
                 data-clock-part="hours"
-                className="inline-block w-[1.2em] text-center text-[#c8102e] dark:text-[#ef233c] font-black tabular-nums"
+                className="inline-flex items-baseline justify-center gap-[2px] w-[1.2em] text-center tracking-normal text-[#b3001b] dark:text-[#d9142f] font-black tabular-nums overflow-visible"
               >
-                {clock.hours}
+                <span>{clock.hours[0]}</span>
+                <span>{clock.hours[1]}</span>
               </span>
               <span
                 aria-hidden="true"
@@ -94,9 +95,10 @@ export const SidebarClockCard: React.FC = React.memo(() => {
               </span>
               <span
                 data-clock-part="minutes"
-                className="inline-block w-[1.2em] text-center text-[#0f172a] dark:text-white font-black tabular-nums"
+                className="inline-flex items-baseline justify-center gap-[2px] w-[1.2em] text-center tracking-normal text-[#0f172a] dark:text-white font-black tabular-nums overflow-visible"
               >
-                {clock.minutes}
+                <span>{clock.minutes[0]}</span>
+                <span>{clock.minutes[1]}</span>
               </span>
             </div>
           </div>
@@ -125,7 +127,7 @@ export const SidebarClockCard: React.FC = React.memo(() => {
 
         {/* Date Row (untouched text and colors) */}
         <div
-          className="flex items-baseline gap-[4.2px] mt-2 pt-2 border-t border-[#e2e8f0] dark:border-zinc-800 whitespace-nowrap leading-[1.1] tabular-nums"
+          className="flex items-baseline gap-[4.2px] mt-2 pt-2 pl-[12px] border-t border-[#e2e8f0] dark:border-zinc-800 whitespace-nowrap leading-[1.1] tabular-nums"
           aria-label="Current date"
         >
           <span className="shrink-0 text-[#c8102e] dark:text-[#ef233c] text-[10.5px] sm:text-[11px] font-black tracking-[0.038em] scale-y-[1.12] origin-left">

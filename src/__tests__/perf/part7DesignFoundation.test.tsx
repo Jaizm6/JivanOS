@@ -474,9 +474,9 @@ describe('Part 7 — Design Foundation, Home Clock & Notification Cleanup', () =
       expect(seconds.textContent).toBe('39');
       expect(ampm.textContent).toBe('PM');
 
-      // Original color tokens preserved, zero new hex colors introduced
-      expect(hm.innerHTML).toContain('text-[#c8102e]');
-      expect(hm.innerHTML).toContain('dark:text-[#ef233c]');
+      // Hour uses requested OnePlus dark red; minutes and side stack remain unchanged
+      expect(hm.innerHTML).toContain('text-[#b3001b]');
+      expect(hm.innerHTML).toContain('dark:text-[#d9142f]');
       expect(hm.innerHTML).toContain('text-[#0f172a]');
       expect(hm.innerHTML).toContain('dark:text-white');
       expect(seconds.className).toContain('text-[#16a34a]');
