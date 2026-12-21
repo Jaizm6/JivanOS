@@ -1,6 +1,5 @@
-import React, { useState, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Pill,
   Plus,
@@ -28,17 +27,16 @@ import {
 } from '../common/PetalExpressive';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import {
-  FORM_EASE,
-  FORM_EXIT_TRANSITION,
-  CRISP_TRANSFORM_TEMPLATE,
   useModalScrollLock,
 } from '../common/FormPrimitives';
 import { CountUp } from '../../ui/MotionPrimitives';
 import {
-  MOTION_DURATIONS,
-  getMotionTransition,
-  getSpringTransition,
-} from '../../ui/motion';
+  MOTION_TOKENS,
+  MotionTabContent,
+  getProgressScaleStyle,
+  useFirstRenderStagger,
+  useUnifiedGestureSurface,
+} from '../../utils/motion';
 import { formatLocalDate } from '../../utils/date';
 import {
   checkDoseSpacingWarning,
@@ -66,6 +64,136 @@ import { useUiMode } from '../../ui/uiMode';
 import { haptics } from '../../utils/haptics';
 import { CompletionPop } from '../../ui/MotionPrimitives';
 import { Clock, SkipForward } from 'lucide-react';
+
+const MedRefillModal: React.FC<{
+  refillMedId: string | null;
+  refillTargetMed: Medication | null | undefined;
+  refillAmount: string;
+  setRefillAmount: (v: string) => void;
+  isDarkMode: boolean;
+  onClose: () => void;
+  onSubmit: (e: React.FormEvent) => void;
+}> = ({
+  refillMedId,
+  refillTargetMed,
+  refillAmount,
+  setRefillAmount,
+  isDarkMode,
+  onClose,
+  onSubmit,
+}) => {
+  const lastMedNameRef = useRef<string | undefined>(refillTargetMed?.name);
+  if (refillTargetMed?.name) lastMedNameRef.current = refillTargetMed.name;
+
+  const scrimRef = useRef<HTMLDivElement | null>(null);
+  const { shouldRender, attachRef, controller } = useUnifiedGestureSurface(
+    Boolean(refillMedId),
+    next => {
+      if (!next) onClose();
+    },
+    {
+      axis: 'y',
+      closeDirection: 1,
+      fallbackSpanPx: 320,
+      openDurationMs: MOTION_TOKENS.durations.sheetOpen,
+      closeDurationMs: MOTION_TOKENS.durations.sheetClose,
+      onProgressFrame: p => {
+        if (scrimRef.current) {
+          scrimRef.current.style.opacity = String(Math.max(0, Math.min(1, p)));
+        }
+      },
+    }
+  );
+
+  if (!shouldRender && !refillMedId) return null;
+
+  return (
+    <div
+      key="med-refill-modal-root"
+      data-unified-modal="true"
+      className="fixed inset-0 z-[220] flex items-center justify-center p-4 overscroll-none"
+    >
+      <div
+        ref={scrimRef}
+        data-unified-modal="true"
+        className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
+        onClick={() => controller.close()}
+      />
+      <div
+        ref={attachRef}
+        data-unified-modal="true"
+        onClick={e => e.stopPropagation()}
+        className="relative z-10 w-full max-w-sm rounded-[28px] bg-white dark:bg-[#0d0d11] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex items-center gap-3">
+          <PetalShapeBadge
+            shape="cookie9"
+            sizeClass="w-11 h-11"
+            fillColor={isDarkMode ? 'rgba(99, 102, 241, 0.2)' : 'rgba(79, 70, 229, 0.12)'}
+            strokeColor={isDarkMode ? 'rgba(129, 140, 248, 0.35)' : 'rgba(79, 70, 229, 0.25)'}
+          >
+            <Package className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+          </PetalShapeBadge>
+          <div className="min-w-0">
+            <h3 className="text-base font-extrabold text-slate-900 dark:text-white truncate">
+              Refill Supply
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-zinc-400 truncate">
+              {refillTargetMed?.name || lastMedNameRef.current || 'Add tablets or doses to stock'}
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={onSubmit} className="space-y-3.5">
+          <div className="p-3.5 rounded-[20px] bg-[#f4f7fc] dark:bg-[#141418] space-y-2.5">
+            <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 block">
+              Quantity to add
+            </label>
+            <input
+              type="number"
+              value={refillAmount}
+              onChange={e => setRefillAmount(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-[14px] bg-white dark:bg-[#0d0d11] text-slate-900 dark:text-white font-mono font-extrabold text-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/40 tabular-nums"
+            />
+            <div className="grid grid-cols-4 gap-1.5">
+              {['15', '30', '60', '90'].map(qty => (
+                <button
+                  key={qty}
+                  type="button"
+                  onClick={() => setRefillAmount(qty)}
+                  className={`py-1.5 text-xs font-bold transition-colors cursor-pointer tabular-nums ${
+                    refillAmount === qty
+                      ? 'rounded-full bg-indigo-600 text-white'
+                      : 'rounded-full bg-white dark:bg-[#0d0d11] text-slate-600 dark:text-zinc-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40'
+                  }`}
+                >
+                  +{qty}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => controller.close()}
+              className="px-4 py-2 rounded-full text-xs font-bold text-slate-600 dark:text-zinc-400 hover:bg-[#eff2f9] dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-[0.97] text-white text-xs font-bold transition-[transform,background-color] duration-[160ms] cursor-pointer flex items-center gap-1.5"
+            >
+              <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>Confirm Refill</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
 
 export interface MedConsumptionStats {
   dailyRate: number;
@@ -213,7 +341,34 @@ export const MedicationManager: React.FC = React.memo(() => {
   const { effectiveMode: uiMode, isMinimal } = useUiMode();
   const isDesktopMd = useIsDesktopMd();
 
-  const [activeSubTab, setActiveSubTab] = useState<'schedule' | 'inventory' | 'history' | 'archived'>('schedule');
+  const [activeSubTab, setActiveSubTabState] = useState<'schedule' | 'inventory' | 'history' | 'archived'>('schedule');
+  const [subTabDirection, setSubTabDirection] = useState<'left' | 'right'>('right');
+  const scrollBySubTabRef = useRef<Record<'schedule' | 'inventory' | 'history' | 'archived', number>>({
+    schedule: 0,
+    inventory: 0,
+    history: 0,
+    archived: 0,
+  });
+  const setActiveSubTab = useCallback((nextTab: 'schedule' | 'inventory' | 'history' | 'archived') => {
+    const order = { schedule: 0, inventory: 1, history: 2, archived: 3 } as const;
+    setActiveSubTabState(prev => {
+      if (prev === nextTab) return prev;
+      if (typeof window !== 'undefined') {
+        scrollBySubTabRef.current[prev] = window.scrollY || 0;
+      }
+      setSubTabDirection(order[nextTab] >= order[prev] ? 'right' : 'left');
+      return nextTab;
+    });
+  }, []);
+  useLayoutEffect(() => {
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      try {
+        window.scrollTo({ top: scrollBySubTabRef.current[activeSubTab] || 0, behavior: 'auto' });
+      } catch {
+        // Ignore jsdom scrollTo errors
+      }
+    }
+  }, [activeSubTab]);
   const [recentPopKey, setRecentPopKey] = useState<string | null>(null);
   const popTimerRef = useRef<number | null>(null);
   const [showModal, setShowModal] = useState(false);
@@ -315,6 +470,8 @@ export const MedicationManager: React.FC = React.memo(() => {
     () => medications.filter(m => Boolean(m.archived)),
     [medications]
   );
+  const { shouldAnimateItem: shouldStaggerMed, getItemStaggerStyle: getMedStaggerStyle } =
+    useFirstRenderStagger(activeMedications.length);
   const [pendingArchiveMed, setPendingArchiveMed] = useState<Medication | null>(null);
 
   const executeToggleArchiveMed = (med: Medication) => {
@@ -593,8 +750,8 @@ export const MedicationManager: React.FC = React.memo(() => {
                   className="h-[4px] flex-1 min-w-0 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden"
                 >
                   <div
-                    className="h-full rounded-full bg-[var(--ui-brand)] transition-[width] duration-300"
-                    style={{ width: `${Math.max(0, Math.min(100, pct))}%` }}
+                    className="w-full h-full rounded-full bg-[var(--ui-brand)]"
+                    style={getProgressScaleStyle(pct, 'x')}
                   />
                 </div>
                 <span className="text-[12px] font-semibold text-[var(--ui-muted)] whitespace-nowrap shrink-0 tabular-nums leading-none">
@@ -716,9 +873,9 @@ export const MedicationManager: React.FC = React.memo(() => {
         </div>
       )}
 
-      {/* Main Tab Content */}
-      {activeSubTab === 'schedule' && (
-        activeMedications.length === 0 ? (
+      {/* Main Tab Content (Keep-Alive MotionTabContent, never remounted) */}
+      <MotionTabContent active={activeSubTab === 'schedule'} direction={subTabDirection}>
+        {activeMedications.length === 0 ? (
           <SoftCard
             tone={isMinimal ? 'default' : 'lavender'}
             className={`p-7 text-center flex flex-col items-center justify-center gap-3 ${!isMinimal ? 'border-dashed' : ''}`}
@@ -932,24 +1089,29 @@ export const MedicationManager: React.FC = React.memo(() => {
             {/* All Medication Cards */}
             {(() => {
               const renderMedCard = (med: Medication, medIdx: number, colTotal: number) => (
-                <MedicationCardItem
+                <div
                   key={med.id}
-                  med={med}
-                  medIdx={medIdx}
-                  colTotal={colTotal}
-                  todayStr={todayStr}
-                  summary={summaryByMedId[med.id]}
-                  pendingSpacingConfirm={pendingSpacingConfirm && pendingSpacingConfirm.medId === med.id ? pendingSpacingConfirm : null}
-                  rowPerfClass={activeMedications.length > 150 ? 'cv-list-card' : ''}
-                  uiMode={uiMode}
-                  onSelectDetail={setSelectedMedDetail}
-                  onAttemptTakeDose={attemptTakeDose}
-                  onSkipDose={handleSkipDose}
-                  onUnlogDose={unlogDose}
-                  onConfirmSpacingLogAnyway={handleConfirmSpacingLogAnyway}
-                  onCancelSpacingConfirm={handleCancelSpacingConfirm}
-                  onSendRefillReminder={handleSendRefillReminder}
-                />
+                  className={shouldStaggerMed(medIdx) ? 'animate-first-stagger' : undefined}
+                  style={getMedStaggerStyle(medIdx)}
+                >
+                  <MedicationCardItem
+                    med={med}
+                    medIdx={medIdx}
+                    colTotal={colTotal}
+                    todayStr={todayStr}
+                    summary={summaryByMedId[med.id]}
+                    pendingSpacingConfirm={pendingSpacingConfirm && pendingSpacingConfirm.medId === med.id ? pendingSpacingConfirm : null}
+                    rowPerfClass={activeMedications.length > 150 ? 'cv-list-card' : ''}
+                    uiMode={uiMode}
+                    onSelectDetail={setSelectedMedDetail}
+                    onAttemptTakeDose={attemptTakeDose}
+                    onSkipDose={handleSkipDose}
+                    onUnlogDose={unlogDose}
+                    onConfirmSpacingLogAnyway={handleConfirmSpacingLogAnyway}
+                    onCancelSpacingConfirm={handleCancelSpacingConfirm}
+                    onSendRefillReminder={handleSendRefillReminder}
+                  />
+                </div>
               );
 
               if (isDesktopMd && activeMedications.length > 1) {
@@ -973,11 +1135,11 @@ export const MedicationManager: React.FC = React.memo(() => {
               );
             })()}
           </div>
-        )
-      )}
+        )}
+      </MotionTabContent>
 
       {/* Pill Inventory Table View */}
-      {activeSubTab === 'inventory' && (
+      <MotionTabContent active={activeSubTab === 'inventory'} direction={subTabDirection}>
         <div
           data-m3-tonal-card="true"
           data-tonal-tone="neutral"
@@ -1113,10 +1275,10 @@ export const MedicationManager: React.FC = React.memo(() => {
             </table>
           </div>
         </div>
-      )}
+      </MotionTabContent>
 
       {/* Adherence Dose Logs View */}
-      {activeSubTab === 'history' && (
+      <MotionTabContent active={activeSubTab === 'history'} direction={subTabDirection}>
         <div
           data-m3-tonal-card="true"
           data-tonal-tone="neutral"
@@ -1176,11 +1338,11 @@ export const MedicationManager: React.FC = React.memo(() => {
             </div>
           )}
         </div>
-      )}
+      </MotionTabContent>
 
       {/* Archived Medications View */}
-      {activeSubTab === 'archived' && (
-        archivedMedications.length === 0 ? (
+      <MotionTabContent active={activeSubTab === 'archived'} direction={subTabDirection}>
+        {archivedMedications.length === 0 ? (
           <div
             data-m3-tonal-card="true"
             data-tonal-tone="neutral"
@@ -1293,8 +1455,8 @@ export const MedicationManager: React.FC = React.memo(() => {
               </div>
             );
           })()
-        )
-      )}
+        )}
+      </MotionTabContent>
 
       {/* Unified Medication Add / Edit Modal */}
       <MedicationFormModal
@@ -1309,125 +1471,39 @@ export const MedicationManager: React.FC = React.memo(() => {
       {/* Material 3 Expressive Refill Modal (Portaled above Bottom Nav Bar) */}
       {typeof document !== 'undefined' &&
         createPortal(
-          <AnimatePresence>
-            {refillMedId && (
-              <div
-                key="med-refill-modal-root"
-                data-unified-modal="true"
-                className="fixed inset-0 z-[220] flex items-center justify-center p-4 overscroll-none"
-              >
-                <motion.div
-                  data-unified-modal="true"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
-                  exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-                  className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
-                  onClick={() => setRefillMedId(null)}
-                />
-                <motion.div
-                  data-unified-modal="true"
-                  initial={{ opacity: 0, y: 12, scale: 0.985 }}
-                  animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
-                  exit={{ opacity: 0, y: 8, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-                  transformTemplate={CRISP_TRANSFORM_TEMPLATE}
-                  onClick={e => e.stopPropagation()}
-                  className="relative z-10 w-full max-w-sm rounded-[28px] bg-white dark:bg-[#0d0d11] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl p-5 sm:p-6 space-y-4"
-                >
-                  <div className="flex items-center gap-3">
-                    <PetalShapeBadge
-                      shape="cookie9"
-                      sizeClass="w-11 h-11"
-                      fillColor={isDarkMode ? 'rgba(99, 102, 241, 0.2)' : 'rgba(79, 70, 229, 0.12)'}
-                      strokeColor={isDarkMode ? 'rgba(129, 140, 248, 0.35)' : 'rgba(79, 70, 229, 0.25)'}
-                    >
-                      <Package className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-                    </PetalShapeBadge>
-                    <div className="min-w-0">
-                      <h3 className="text-base font-extrabold text-slate-900 dark:text-white truncate">
-                        Refill Supply
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-zinc-400 truncate">
-                        {refillTargetMed?.name || 'Add tablets or doses to stock'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <form onSubmit={handleRefillSubmit} className="space-y-3.5">
-                    <div className="p-3.5 rounded-[20px] bg-[#f4f7fc] dark:bg-[#141418] space-y-2.5">
-                      <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 block">
-                        Quantity to add
-                      </label>
-                      <input
-                        type="number"
-                        value={refillAmount}
-                        onChange={e => setRefillAmount(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-[14px] bg-white dark:bg-[#0d0d11] text-slate-900 dark:text-white font-mono font-extrabold text-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/40 tabular-nums"
-                      />
-                      <div className="grid grid-cols-4 gap-1.5">
-                        {['15', '30', '60', '90'].map(qty => (
-                          <button
-                            key={qty}
-                            type="button"
-                            onClick={() => setRefillAmount(qty)}
-                            className={`py-1.5 text-xs font-bold transition-colors cursor-pointer tabular-nums ${
-                              refillAmount === qty
-                                ? 'rounded-full bg-indigo-600 text-white'
-                                : 'rounded-full bg-white dark:bg-[#0d0d11] text-slate-600 dark:text-zinc-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40'
-                            }`}
-                          >
-                            +{qty}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="flex justify-end gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setRefillMedId(null)}
-                        className="px-4 py-2 rounded-full text-xs font-bold text-slate-600 dark:text-zinc-400 hover:bg-[#eff2f9] dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="submit"
-                        className="px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
-                      >
-                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                        <span>Confirm Refill</span>
-                      </button>
-                    </div>
-                  </form>
-                </motion.div>
-              </div>
-            )}
-          </AnimatePresence>,
+          <MedRefillModal
+            refillMedId={refillMedId}
+            refillTargetMed={refillTargetMed}
+            refillAmount={refillAmount}
+            setRefillAmount={setRefillAmount}
+            isDarkMode={isDarkMode}
+            onClose={() => setRefillMedId(null)}
+            onSubmit={handleRefillSubmit}
+          />,
           document.body
         )}
 
       {/* Medication Detail & History Modal */}
-      <AnimatePresence>
-        {selectedMedDetail && (
-          <MedicationDetailModal
-            key={selectedMedDetail.id}
-            medication={selectedMedDetail}
-            doseLogs={doseLogs}
-            onClose={() => setSelectedMedDetail(null)}
-            onEdit={med => {
-              setSelectedMedDetail(null);
-              handleOpenEditModal(med);
-            }}
-            onDelete={id => {
-              deleteMedication(id);
-              setSelectedMedDetail(null);
-            }}
-            onRefill={id => {
-              setSelectedMedDetail(null);
-              setRefillMedId(id);
-            }}
-          />
-        )}
-      </AnimatePresence>
+      {selectedMedDetail && (
+        <MedicationDetailModal
+          key={selectedMedDetail.id}
+          medication={selectedMedDetail}
+          doseLogs={doseLogs}
+          onClose={() => setSelectedMedDetail(null)}
+          onEdit={med => {
+            setSelectedMedDetail(null);
+            handleOpenEditModal(med);
+          }}
+          onDelete={id => {
+            deleteMedication(id);
+            setSelectedMedDetail(null);
+          }}
+          onRefill={id => {
+            setSelectedMedDetail(null);
+            setRefillMedId(id);
+          }}
+        />
+      )}
 
       {/* Archive Medication Confirmation Modal */}
       <ArchiveConfirmModal

@@ -20,6 +20,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useAppSelector, useAppActions } from '../../../context/AppContext';
+import { getProgressScaleStyle } from '../../../utils/motion';
 
 export const HydrationWidget: React.FC = React.memo(() => {
   const hydration = useAppSelector(s => s.hydration);
@@ -528,8 +529,8 @@ export const HydrationWidget: React.FC = React.memo(() => {
             {/* Glowing Dual-Tone Progress Bar */}
             <div className="w-full bg-slate-200/70 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden shadow-inner">
               <div
-                className="bg-gradient-to-r from-cyan-500 via-teal-400 to-blue-500 h-2.5 rounded-full transition-all duration-500 shadow-xs"
-                style={{ width: `${Math.min(100, percent)}%` }}
+                className="w-full bg-gradient-to-r from-cyan-500 via-teal-400 to-blue-500 h-2.5 rounded-full shadow-xs"
+                style={getProgressScaleStyle(Math.min(100, percent), 'x')}
               />
             </div>
 

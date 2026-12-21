@@ -104,7 +104,7 @@ export const TrashBinModal: React.FC<TrashBinModalProps> = React.memo(({ isOpen,
       role="dialog"
       aria-modal="true"
       aria-labelledby="trash-bin-modal-title"
-      className="fixed inset-0 z-[100005] h-[100dvh] bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] overflow-hidden"
+      className="fixed inset-0 z-[100005] h-[100dvh] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] overflow-hidden"
       onClick={onClose}
     >
       <div

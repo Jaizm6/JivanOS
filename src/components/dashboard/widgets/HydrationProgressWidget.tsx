@@ -21,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useAppSelector, useAppActions } from '../../../context/AppContext';
+import { getProgressScaleStyle } from '../../../utils/motion';
 
 export const HydrationProgressWidget: React.FC = React.memo(() => {
   const hydration = useAppSelector(s => s.hydration);
@@ -173,7 +174,7 @@ export const HydrationProgressWidget: React.FC = React.memo(() => {
     if (active && payload && payload.length) {
       const data = payload[0].payload;
       return (
-        <div className="p-2.5 rounded-xl bg-slate-900/95 dark:bg-slate-900/95 text-white border border-cyan-500/40 shadow-xl text-xs space-y-1 backdrop-blur-md">
+        <div className="p-2.5 rounded-xl bg-slate-900/95 dark:bg-slate-900/95 text-white border border-cyan-500/40 shadow-xl text-xs space-y-1">
           <p className="font-bold text-cyan-400 font-mono">{label} Window</p>
           <div className="flex items-center gap-1.5 text-slate-200">
             <Droplets className="w-3.5 h-3.5 text-cyan-400" />
@@ -385,8 +386,8 @@ export const HydrationProgressWidget: React.FC = React.memo(() => {
       <div className="space-y-1 pt-1">
         <div className="w-full bg-slate-100 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
           <div
-            className="bg-gradient-to-r from-cyan-500 via-teal-400 to-blue-600 h-2.5 rounded-full transition-all duration-500"
-            style={{ width: `${Math.min(100, achievementPct)}%` }}
+            className="bg-gradient-to-r from-cyan-500 via-teal-400 to-blue-600 h-2.5 rounded-full transition-transform duration-300"
+            style={getProgressScaleStyle(achievementPct, 'x')}
           />
         </div>
         <div className="flex justify-between text-[11px] font-mono text-slate-500">

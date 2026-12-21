@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sparkles,
   Send,
@@ -29,8 +28,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { ActionableItem } from '../../types';
-import { FORM_EXIT_TRANSITION, CRISP_TRANSFORM_TEMPLATE } from '../common/FormPrimitives';
-import { MOTION_DURATIONS, MOTION_EASE, getMotionTransition, getSpringTransition } from '../../ui/motion';
+import { SmoothCollapse } from '../common/PetalExpressive';
+import { MOTION_TOKENS, useUnifiedGestureSurface } from '../../utils/motion';
 
 interface AIChatDrawerProps {
   isOpen: boolean;
@@ -139,6 +138,27 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
   const [showApiKey, setShowApiKey] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
+
+  const scrimRef = useRef<HTMLDivElement | null>(null);
+  const { state: gestureState, shouldRender, attachRef, controller, dragHandlers } =
+    useUnifiedGestureSurface(
+      isOpen,
+      next => {
+        if (!next) onClose();
+      },
+      {
+        axis: 'y',
+        closeDirection: 1,
+        fallbackSpanPx: 480,
+        openDurationMs: MOTION_TOKENS.durations.sheetOpen,
+        closeDurationMs: MOTION_TOKENS.durations.sheetClose,
+        onProgressFrame: p => {
+          if (scrimRef.current) {
+            scrimRef.current.style.opacity = String(Math.max(0, Math.min(1, p)));
+          }
+        },
+      }
+    );
 
   useBackHandler(isOpen && showConfig, () => setShowConfig(false), {
     priority: BACK_PRIORITY.SUB_MODAL,
@@ -315,46 +335,45 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
   const selectedModelLabel = formatSelectedModelName(model);
   const hasConversation = aiMessages.some(m => m.sender === 'user') || aiMessages.length > 1;
 
+  if (!shouldRender && !isOpen) return null;
+
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div
-          key="jivan-ai-drawer-root"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Jivan AI"
-          data-unified-modal="true"
-          className={`fixed inset-0 z-50 flex items-center justify-center ${
-            isMaximized ? 'p-0' : 'p-2.5 pb-20 sm:p-4 sm:pb-6 md:p-6'
-          }`}
-        >
-          <motion.div
-            data-unified-modal="true"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.standard }) }}
-            exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-            onClick={handleBackdropClick}
-            className={`fixed inset-0 touch-none ${
-              isMaximized
-                ? 'bg-black/75 dark:bg-black/85'
-                : 'bg-black/50 dark:bg-black/75'
-            }`}
-          />
-          <motion.div
-            data-unified-modal="true"
-            initial={{ opacity: 0, y: 12, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
-            exit={{ opacity: 0, y: 10, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-            transformTemplate={CRISP_TRANSFORM_TEMPLATE}
-            onClick={e => e.stopPropagation()}
-            className={`relative z-10 w-full ${
-              isMaximized
-                ? 'h-full max-h-none rounded-none'
-                : 'max-w-3xl h-[calc(100dvh-5.25rem)] sm:h-[calc(100dvh-3.5rem)] md:h-[calc(100dvh-4rem)] max-h-[90dvh] rounded-[28px] shadow-[0_24px_64px_-12px_rgba(15,23,42,0.28)]'
-            } bg-[#fefcff] dark:bg-[#141418] text-slate-900 dark:text-zinc-100 flex flex-col border border-slate-200/80 dark:border-zinc-800/80 overflow-hidden`}
-          >
+    <div
+      key="jivan-ai-drawer-root"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Jivan AI"
+      data-unified-modal="true"
+      data-gesture-state={gestureState}
+      className={`fixed inset-0 z-50 flex items-center justify-center ${
+        isMaximized ? 'p-0' : 'p-2.5 pb-20 sm:p-4 sm:pb-6 md:p-6'
+      } ${isOpen ? '' : 'pointer-events-none'}`}
+    >
+      <div
+        ref={scrimRef}
+        data-unified-modal="true"
+        onClick={handleBackdropClick}
+        className={`fixed inset-0 touch-none transition-opacity duration-[140ms] ${
+          isMaximized
+            ? 'bg-black/75 dark:bg-black/85'
+            : 'bg-black/50 dark:bg-black/75'
+        }`}
+      />
+      <div
+        ref={attachRef}
+        data-unified-modal="true"
+        onClick={e => e.stopPropagation()}
+        className={`relative z-10 w-full ${
+          isMaximized
+            ? 'h-full max-h-none rounded-none'
+            : 'max-w-3xl h-[calc(100dvh-5.25rem)] sm:h-[calc(100dvh-3.5rem)] md:h-[calc(100dvh-4rem)] max-h-[90dvh] rounded-[28px] shadow-[0_24px_64px_-12px_rgba(15,23,42,0.28)]'
+        } bg-[#fefcff] dark:bg-[#141418] text-slate-900 dark:text-zinc-100 flex flex-col border border-slate-200/80 dark:border-zinc-800/80 overflow-hidden`}
+      >
         {/* M3 EXPRESSIVE HEADER: Clean title + tiny single selected-model readout + compact circular controls */}
-        <div className="px-4 py-3 sm:px-5 sm:py-3.5 border-b border-slate-200/70 dark:border-zinc-800/80 flex items-center justify-between gap-3 shrink-0 bg-[#f9f8fe] dark:bg-[#191a20]">
+        <div
+          {...dragHandlers}
+          className="px-4 py-3 sm:px-5 sm:py-3.5 border-b border-slate-200/70 dark:border-zinc-800/80 flex items-center justify-between gap-3 shrink-0 bg-[#f9f8fe] dark:bg-[#191a20] touch-pan-x"
+        >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-[14px] bg-indigo-100 dark:bg-indigo-950/90 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
               <Sparkles className="w-4.5 h-4.5 stroke-[2.2]" />
@@ -444,9 +463,9 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
           </div>
         </div>
 
-        {/* COMPACT MODEL & KEY SETTINGS PANEL */}
-        {showConfig && (
-          <div className="p-4 bg-[#f4f3fa] dark:bg-[#1a1b22] border-b border-slate-200/80 dark:border-zinc-800 space-y-3 animate-in slide-in-from-top-2 duration-150 text-xs shrink-0">
+        {/* COMPACT MODEL & KEY SETTINGS PANEL (0fr -> 1fr Grid collapse) */}
+        <SmoothCollapse isOpen={showConfig} className="shrink-0">
+          <div className="p-4 bg-[#f4f3fa] dark:bg-[#1a1b22] border-b border-slate-200/80 dark:border-zinc-800 space-y-3 text-xs">
             {/* Provider Tabs */}
             <div className="grid grid-cols-5 gap-1.5">
               {AI_PROVIDERS.map(p => (
@@ -560,7 +579,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
               </button>
             </div>
           </div>
-        )}
+        </SmoothCollapse>
 
         {/* CONVERSATION CANVAS */}
         <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5 space-y-4">
@@ -810,9 +829,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
             )}
           </button>
         </form>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+      </div>
+    </div>
   );
 };

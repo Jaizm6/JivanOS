@@ -18,6 +18,7 @@ import {
   Package,
 } from 'lucide-react';
 import { usePWAInstall } from './usePWAInstall';
+import { useCachedImage } from '../../utils/motion';
 
 interface InstallAppModalProps {
   isOpen: boolean;
@@ -31,8 +32,6 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
   const [copied, setCopied] = useState(false);
   const [showQR, setShowQR] = useState(true);
 
-  if (!isOpen) return null;
-
   const appUrl =
     typeof window !== 'undefined' && window.location.origin.includes('localhost')
       ? 'https://ais-pre-yrafffgams5ziro4or5dgz-892337589346.asia-southeast1.run.app'
@@ -41,6 +40,9 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
         : 'https://ais-pre-yrafffgams5ziro4or5dgz-892337589346.asia-southeast1.run.app';
 
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(appUrl)}&margin=4`;
+  const qrImgProps = useCachedImage(isOpen && showQR ? qrCodeUrl : null);
+
+  if (!isOpen) return null;
 
   const handleCopyLink = async () => {
     try {
@@ -351,8 +353,12 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
                 <img
                   src={qrCodeUrl}
                   alt="QR Code to open JivanOS on phone"
-                  className="w-24 h-24 rounded-lg object-contain"
-                  loading="lazy"
+                  loading={qrImgProps.loading}
+                  decoding={qrImgProps.decoding}
+                  onLoad={qrImgProps.onLoad}
+                  className={`w-24 h-24 rounded-lg object-contain ${
+                    qrImgProps.isLoaded ? 'opacity-100' : 'opacity-0 transition-opacity duration-[140ms]'
+                  }`}
                 />
               </div>
               <div className="space-y-1.5 text-xs flex-1 min-w-0">

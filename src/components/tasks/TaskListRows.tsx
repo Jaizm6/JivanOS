@@ -14,7 +14,6 @@ import {
   Bell,
   Plus,
 } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { Goal, ScheduleItem, AppTag, TaskItem } from '../../types';
 import { getQuadrantLabel } from '../../utils/taskSorter';
 import { SmoothCollapse } from '../common/PetalExpressive';
@@ -23,8 +22,9 @@ import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
 import { SubtaskBranchIcon } from '../common/SubtaskBranchIcon';
 import { formatOSDate } from '../../utils/date';
-import { getSpringTransition, MOTION_DURATIONS } from '../../ui/motion';
 import { isMinimalUiMode } from '../../ui/uiMode';
+import { CompletionPop } from '../../ui/MotionPrimitives';
+import { getProgressScaleStyle } from '../../utils/motion';
 import { PriorityChip, mapTaskPriorityLevel } from '../../ui/PriorityChip';
 export { mapTaskPriorityLevel };
 
@@ -200,15 +200,8 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
               align="left"
             />
           )}
-          <motion.button
+          <button
             type="button"
-            whileTap={isMinimalUiMode() ? undefined : { scale: 0.9 }}
-            animate={isAnimating && !isMinimalUiMode() ? { scale: [1, 1.16, 0.95, 1] } : undefined}
-            transition={
-              isAnimating
-                ? { ...getSpringTransition('pop'), duration: Math.min(0.24, MOTION_DURATIONS.base + 0.04) }
-                : getSpringTransition('tap')
-            }
             onPointerDown={e => e.stopPropagation()}
             onMouseDown={e => e.stopPropagation()}
             onTouchStart={e => e.stopPropagation()}
@@ -216,22 +209,24 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
               e.stopPropagation();
               onToggleScheduleWithAnim(sched.id);
             }}
-            className="absolute -inset-2.5 flex items-center justify-center rounded-full cursor-pointer touch-manipulation z-10 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition-colors"
+            className="absolute -inset-2.5 flex items-center justify-center rounded-full cursor-pointer touch-manipulation z-10 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 active:scale-[0.97] transition-[transform,background-color] duration-[160ms]"
             title={`Time Block (${pDisplay}) — Click to toggle completion`}
             aria-label={isVisuallyDone ? 'Mark incomplete' : 'Mark complete'}
           >
-            <span
-              className={`w-[26px] h-[26px] rounded-full flex items-center justify-center transition-all duration-150 ${getTaskCheckboxPriorityClass({ priority: sched.priority, completed: sched.completed }, isVisuallyDone)}`}
-            >
-              {isVisuallyDone ? (
-                <AnimatedCheckIcon
-                  className="w-3.5 h-3.5 text-white"
-                  strokeWidth={3}
-                  animate={isAnimating}
-                />
-              ) : null}
-            </span>
-          </motion.button>
+            <CompletionPop triggeredKey={isAnimating ? (celebrationKey || 1) : false}>
+              <span
+                className={`w-[26px] h-[26px] rounded-full flex items-center justify-center transition-[transform,background-color,border-color] duration-[140ms] ${getTaskCheckboxPriorityClass({ priority: sched.priority, completed: sched.completed }, isVisuallyDone)}`}
+              >
+                {isVisuallyDone ? (
+                  <AnimatedCheckIcon
+                    className="w-3.5 h-3.5 text-white"
+                    strokeWidth={3}
+                    animate={isAnimating}
+                  />
+                ) : null}
+              </span>
+            </CompletionPop>
+          </button>
         </div>
 
         <div className="flex-1 min-w-0 min-h-[19px] flex flex-col justify-center">
@@ -524,9 +519,9 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
       data-overdue={isOverdueRow ? 'true' : 'false'}
       onPointerDown={onRowPointerDown}
       onClick={() => onRowClick(task)}
-      className={`group ui-list-card relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-all duration-200 cursor-pointer select-none ${groupRadiusClass} ${rowPerfClass} ${
+      className={`group ui-list-card relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-[transform,opacity,background-color,border-color] duration-200 cursor-pointer select-none ${groupRadiusClass} ${rowPerfClass} ${
         isFading
-          ? 'opacity-0 translate-x-6 scale-[0.98] max-h-0 overflow-hidden py-0 my-0 border-transparent pointer-events-none transition-all duration-250 ease-out'
+          ? 'opacity-0 translate-x-6 scale-[0.98] pointer-events-none transition-[transform,opacity] duration-200 ease-out'
           : ''
       } ${
         isDraggingThis
@@ -580,15 +575,8 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                 align="left"
               />
             )}
-            <motion.button
+            <button
               type="button"
-              whileTap={isMinimalUiMode() ? undefined : { scale: 0.9 }}
-              animate={isAnimating && !isMinimalUiMode() ? { scale: [1, 1.16, 0.95, 1] } : undefined}
-              transition={
-                isAnimating
-                  ? { ...getSpringTransition('pop'), duration: Math.min(0.24, MOTION_DURATIONS.base + 0.04) }
-                  : getSpringTransition('tap')
-              }
               onPointerDown={e => e.stopPropagation()}
               onMouseDown={e => e.stopPropagation()}
               onTouchStart={e => e.stopPropagation()}
@@ -596,22 +584,24 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                 e.stopPropagation();
                 onToggleTaskWithAnim(task.id);
               }}
-              className="absolute -inset-2.5 flex items-center justify-center rounded-full cursor-pointer touch-manipulation z-10 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition-colors"
+              className="absolute -inset-2.5 flex items-center justify-center rounded-full cursor-pointer touch-manipulation z-10 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 active:scale-[0.92] transition-[transform,background-color] duration-[160ms]"
               title={`Priority: ${qLabel.name} — Click to toggle completion`}
               aria-label={isVisuallyDone ? 'Mark task incomplete' : 'Mark task complete'}
             >
-              <span
-                className={`w-[26px] h-[26px] rounded-full flex items-center justify-center transition-all duration-150 ${getTaskCheckboxPriorityClass(task, isVisuallyDone)}`}
-              >
-                {isVisuallyDone ? (
-                  <AnimatedCheckIcon
-                    className="w-3.5 h-3.5 text-white"
-                    strokeWidth={3}
-                    animate={isAnimating}
-                  />
-                ) : null}
-              </span>
-            </motion.button>
+              <CompletionPop triggeredKey={isAnimating ? (celebrationKey || 1) : false}>
+                <span
+                  className={`w-[26px] h-[26px] rounded-full flex items-center justify-center transition-[transform,background-color,border-color] duration-150 ${getTaskCheckboxPriorityClass(task, isVisuallyDone)}`}
+                >
+                  {isVisuallyDone ? (
+                    <AnimatedCheckIcon
+                      className="w-3.5 h-3.5 text-white"
+                      strokeWidth={3}
+                      animate={isAnimating}
+                    />
+                  ) : null}
+                </span>
+              </CompletionPop>
+            </button>
           </div>
         </div>
 
@@ -720,10 +710,10 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                     className="w-10 h-1 rounded-full bg-slate-200/90 dark:bg-slate-700/80 overflow-hidden inline-flex shrink-0"
                   >
                     <span
-                      className={`h-full rounded-full transition-all duration-300 ${
+                      className={`w-full h-full rounded-full transition-transform duration-300 ${
                         allSubsDone ? 'bg-emerald-500' : 'bg-[var(--ui-brand)]'
                       }`}
-                      style={{ width: `${subsProgressPct}%` }}
+                      style={getProgressScaleStyle(subsProgressPct, 'x')}
                     />
                   </span>
                 </button>
@@ -771,7 +761,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
               e.stopPropagation();
               onToggleExpand(task.id);
             }}
-            className={`w-[20px] h-[20px] inline-flex items-center justify-center rounded-full transition-all shrink-0 cursor-pointer active:scale-95 ${
+            className={`w-[20px] h-[20px] inline-flex items-center justify-center rounded-full transition-[transform,background-color,color] duration-[160ms] shrink-0 cursor-pointer active:scale-95 ${
               isExpanded
                 ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
                 : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -797,10 +787,10 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                   </span>
                   <div className="w-20 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all duration-300 ${
+                      className={`w-full h-full rounded-full transition-transform duration-300 ${
                         allSubsDone ? 'bg-emerald-500' : 'bg-indigo-500'
                       }`}
-                      style={{ width: `${subsProgressPct}%` }}
+                      style={getProgressScaleStyle(subsProgressPct, 'x')}
                     />
                   </div>
                 </div>
@@ -818,7 +808,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                 >
                   <span className="h-[18px] flex items-center shrink-0">
                     <span
-                      className={`w-[15px] h-[15px] rounded-full border-[1.75px] flex items-center justify-center transition-all shrink-0 ${
+                      className={`w-[15px] h-[15px] rounded-full border-[1.75px] flex items-center justify-center transition-colors shrink-0 ${
                         sub.completed
                           ? 'bg-emerald-500 border-emerald-500 text-white shadow-2xs'
                           : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 group-hover/sub:border-indigo-500'

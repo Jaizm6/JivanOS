@@ -32,6 +32,11 @@ import {
   SoftCard,
   StitchChip,
 } from '../../ui';
+import {
+  MOTION_TOKENS,
+  MotionTabContent,
+  useUnifiedGestureSurface,
+} from '../../utils/motion';
 
 interface NotificationDrawerProps {
   isOpen: boolean;
@@ -185,11 +190,41 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
     };
   }, [isOpen]);
 
+  const [subTabDir, setSubTabDir] = useState<'left' | 'right' | 'none'>('none');
+  const backdropRef = React.useRef<HTMLDivElement | null>(null);
+  const { state: gestureState, shouldRender, attachRef, controller, dragHandlers } =
+    useUnifiedGestureSurface(
+      isOpen,
+      next => {
+        if (!next) onClose();
+      },
+      {
+        axis: 'x',
+        closeDirection: 1,
+        fallbackSpanPx: 400,
+        openDurationMs: MOTION_TOKENS.durations.drawerOpen,
+        closeDurationMs: MOTION_TOKENS.durations.drawerClose,
+        onProgressFrame: p => {
+          if (backdropRef.current) {
+            backdropRef.current.style.opacity = String(Math.max(0, Math.min(1, p)));
+          }
+        },
+      }
+    );
+
+  const selectSubTab = (next: 'reminders' | 'history' | 'alarm_history') => {
+    const order = ['reminders', 'history', 'alarm_history'] as const;
+    const prevIdx = order.indexOf(activeSubTab);
+    const nextIdx = order.indexOf(next);
+    setSubTabDir(nextIdx > prevIdx ? 'right' : nextIdx < prevIdx ? 'left' : 'none');
+    setActiveSubTab(next);
+  };
+
   useBackHandler(isOpen && isSettingsModalOpen, () => setIsSettingsModalOpen(false), {
     priority: BACK_PRIORITY.SUB_MODAL,
   });
 
-  if (!isOpen) return null;
+  if (!shouldRender && !isOpen) return null;
 
   const unreadNotifications = notifications.filter(n => !n.read);
   const urgentTasks = tasks.filter(
@@ -300,18 +335,26 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/45 transition-opacity animate-in fade-in duration-200"
-      onClick={onClose}
+      ref={backdropRef}
+      data-gesture-state={gestureState}
+      className={`fixed inset-0 z-50 flex justify-end bg-black/45 transition-opacity duration-[160ms] ${
+        isOpen ? '' : 'pointer-events-none'
+      }`}
+      onClick={() => controller.close()}
     >
       <div
+        ref={attachRef}
         onClick={e => e.stopPropagation()}
-        className="w-full max-w-[400px] h-full bg-[var(--ui-surface-2)] border-l border-slate-200/80 dark:border-zinc-800/90 rounded-l-[28px] shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-right duration-250"
+        className="w-full max-w-[400px] h-full bg-[var(--ui-surface-2)] border-l border-slate-200/80 dark:border-zinc-800/90 rounded-l-[28px] shadow-2xl flex flex-col overflow-hidden"
         role="dialog"
         aria-modal="true"
         aria-label="Notification Center"
       >
-        {/* Header */}
-        <div className="px-4 pt-4 pb-3 bg-[var(--ui-surface)] border-b border-[var(--ui-divider-dash)] space-y-3">
+        {/* Header (1:1 Pointer Capture horizontal swipe to close) */}
+        <div
+          {...dragHandlers}
+          className="px-4 pt-4 pb-3 bg-[var(--ui-surface)] border-b border-[var(--ui-divider-dash)] space-y-3 touch-pan-y"
+        >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <PetalShapeBadge
@@ -370,10 +413,15 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
           </div>
 
           {/* Consistent Chip Tabs */}
-          <div role="tablist" aria-label="Notification sections" className="grid grid-cols-3 gap-1.5">
+          <div
+            role="tablist"
+            aria-label="Notification sections"
+            className="grid grid-cols-3 gap-1.5"
+            onPointerDown={e => e.stopPropagation()}
+          >
             <StitchChip
               active={activeSubTab === 'reminders'}
-              onClick={() => setActiveSubTab('reminders')}
+              onClick={() => selectSubTab('reminders')}
               icon={<Clock className="w-3 h-3" />}
               count={activeAlertCount}
               size="md"
@@ -383,7 +431,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
             </StitchChip>
             <StitchChip
               active={activeSubTab === 'history'}
-              onClick={() => setActiveSubTab('history')}
+              onClick={() => selectSubTab('history')}
               icon={<History className="w-3 h-3" />}
               count={notificationHistory.length}
               size="md"
@@ -393,7 +441,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
             </StitchChip>
             <StitchChip
               active={activeSubTab === 'alarm_history'}
-              onClick={() => setActiveSubTab('alarm_history')}
+              onClick={() => selectSubTab('alarm_history')}
               icon={<Bell className="w-3 h-3" />}
               count={alarmHistory.length}
               size="md"
@@ -435,7 +483,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
             </SoftCard>
           )}
 
-          {activeSubTab === 'reminders' ? (
+          <MotionTabContent active={activeSubTab === 'reminders'} direction={subTabDir}>
             <div className="space-y-4">
               {/* Missed Reminders Catch-Up Section (Last 12h) */}
               {(() => {
@@ -807,14 +855,17 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
                 )}
               </div>
             </div>
-          ) : activeSubTab === 'alarm_history' ? (() => {
-            const filteredAlarmHistory = alarmHistory.filter(item => {
-              if (alarmHistoryFilter === 'all') return true;
-              return item.status === alarmHistoryFilter;
-            });
+          </MotionTabContent>
 
-            return (
-              <div className="space-y-3">
+          <MotionTabContent active={activeSubTab === 'alarm_history'} direction={subTabDir}>
+            {(() => {
+              const filteredAlarmHistory = alarmHistory.filter(item => {
+                if (alarmHistoryFilter === 'all') return true;
+                return item.status === alarmHistoryFilter;
+              });
+
+              return (
+                <div className="space-y-3">
                 <SectionHeader
                   title="Alarm Log"
                   count={filteredAlarmHistory.length}
@@ -892,10 +943,14 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
                     })}
                   </div>
                 )}
-              </div>
-            );
-          })() : (() => {
-            const filteredHistory = notificationHistory.filter(notif => {
+                </div>
+              );
+            })()}
+          </MotionTabContent>
+
+          <MotionTabContent active={activeSubTab === 'history'} direction={subTabDir}>
+            {(() => {
+              const filteredHistory = notificationHistory.filter(notif => {
               if (historyFilter === 'all') return true;
               if (historyFilter === 'quote') {
                 return (
@@ -1026,6 +1081,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
               </div>
             );
           })()}
+          </MotionTabContent>
         </div>
 
         {/* Footer */}

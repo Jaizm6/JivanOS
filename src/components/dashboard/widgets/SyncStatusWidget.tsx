@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
 import { TaskSyncDiagnosticPanel } from '../../tasks/TaskSyncDiagnosticPanel';
+import { useCachedImage } from '../../../utils/motion';
 
 export const SyncStatusWidget: React.FC = React.memo(() => {
   const {
@@ -49,6 +50,7 @@ export const SyncStatusWidget: React.FC = React.memo(() => {
     }),
     shallowEqual
   );
+  const avatarImgProps = useCachedImage(userProfile?.avatarPhoto);
   const {
     syncWithCloud,
     restoreCloudBackup,
@@ -331,7 +333,12 @@ export const SyncStatusWidget: React.FC = React.memo(() => {
                 <img
                   src={userProfile.avatarPhoto}
                   alt={userProfile?.name || 'User'}
-                  className="w-10 h-10 rounded-full object-cover border-2 border-indigo-500/30 shrink-0 shadow-xs"
+                  loading={avatarImgProps.loading}
+                  decoding={avatarImgProps.decoding}
+                  onLoad={avatarImgProps.onLoad}
+                  className={`w-10 h-10 rounded-full object-cover border-2 border-indigo-500/30 shrink-0 shadow-xs ${
+                    avatarImgProps.isLoaded ? 'opacity-100' : 'opacity-0 transition-opacity duration-[140ms]'
+                  }`}
                 />
               ) : (
                 <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 text-white font-bold flex items-center justify-center shrink-0 shadow-xs text-sm">

@@ -649,7 +649,7 @@ export const BackupModal: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-label="Sync and Backups"
-      className="fixed inset-0 z-[99990] bg-black/60 backdrop-blur-xs sm:p-4 md:p-6 flex items-stretch sm:items-center justify-center animate-in fade-in duration-150"
+      className="fixed inset-0 z-[99990] bg-black/60 sm:p-4 md:p-6 flex items-stretch sm:items-center justify-center animate-in fade-in duration-150"
       onClick={() => setIsBackupModalOpen(false)}
     >
       <div

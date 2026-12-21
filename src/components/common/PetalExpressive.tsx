@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Check } from 'lucide-react';
 import { useVisualEffects } from '../../utils/visualEffects';
 import { haptics } from '../../utils/haptics';
+import { useMotionProfile } from '../../utils/motion';
 
 /**
  * ============================================================================
@@ -29,15 +30,18 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
   eager = false,
 }) => {
   const { part2SpringPhysics } = useVisualEffects();
+  const { reducedMotion, perfLite } = useMotionProfile();
   const [hasMounted, setHasMounted] = useState(isOpen || eager);
   const [isSettledOpen, setIsSettledOpen] = useState(isOpen);
+
+  const settleDelayMs = reducedMotion ? 100 : perfLite ? 150 : part2SpringPhysics ? 220 : 160;
 
   useEffect(() => {
     if (isOpen) {
       if (!hasMounted) setHasMounted(true);
       const settleTimer = window.setTimeout(
         () => setIsSettledOpen(true),
-        part2SpringPhysics ? 220 : 155
+        settleDelayMs
       );
       return () => window.clearTimeout(settleTimer);
     }
@@ -46,22 +50,26 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
     if (!eager && hasMounted) {
       const unmountTimer = window.setTimeout(
         () => setHasMounted(false),
-        part2SpringPhysics ? 220 : 155
+        settleDelayMs
       );
       return () => window.clearTimeout(unmountTimer);
     }
     return undefined;
-  }, [isOpen, eager, hasMounted, part2SpringPhysics]);
+  }, [isOpen, eager, hasMounted, settleDelayMs]);
+
+  const rowTransitionClass = reducedMotion
+    ? 'transition-opacity duration-[100ms] ease-linear'
+    : perfLite
+    ? 'transition-[grid-template-rows,opacity] duration-[150ms] ease-out'
+    : part2SpringPhysics
+    ? 'transition-[grid-template-rows,opacity] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
+    : 'transition-[grid-template-rows,opacity] duration-[160ms] ease-out';
 
   return (
     <div
       onClick={onClick}
       aria-hidden={!isOpen}
-      className={`grid grid-cols-[minmax(0,1fr)] w-full min-w-0 ${
-        part2SpringPhysics
-          ? 'transition-[grid-template-rows,opacity] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
-          : 'transition-[grid-template-rows,opacity] duration-150 ease-out'
-      } ${
+      className={`grid grid-cols-[minmax(0,1fr)] w-full min-w-0 ${rowTransitionClass} ${
         isOpen
           ? 'grid-rows-[1fr] opacity-100'
           : 'grid-rows-[0fr] opacity-0 pointer-events-none'
@@ -71,11 +79,11 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
         className={`${
           isSettledOpen ? 'overflow-visible' : 'overflow-hidden'
         } min-h-0 min-w-0 w-full ${
-          part2SpringPhysics
+          part2SpringPhysics && !reducedMotion && !perfLite
             ? 'transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
             : ''
         } ${
-          part2SpringPhysics
+          part2SpringPhysics && !reducedMotion && !perfLite
             ? isOpen
               ? 'translate-y-0'
               : '-translate-y-1.5'
@@ -776,7 +784,7 @@ export const PetalFourQuadrantSwatch: React.FC<{
       }`}
     >
       <div
-        className={`relative rounded-2xl flex items-center justify-center transition-all duration-200 ${
+        className={`relative rounded-2xl flex items-center justify-center transition-transform duration-[160ms] ${
           isSm ? 'w-11 h-11 p-1' : 'w-13 h-13 sm:w-14 sm:h-14 p-1.5'
         } ${
           selected
@@ -855,14 +863,16 @@ export const M3Switch: React.FC<{
       } ${disabled ? 'opacity-45 cursor-not-allowed' : ''}`}
     >
       <span
-        className={`rounded-full flex items-center justify-center transition-all duration-200 ease-[cubic-bezier(0.2,0,0,1)] ${
+        className={`rounded-full flex items-center justify-center transition-transform duration-[140ms] ease-[cubic-bezier(0.2,0,0,1)] ${
+          isSm ? 'w-3.5 h-3.5' : 'w-4.5 h-4.5'
+        } ${
           checked
             ? isSm
-              ? 'w-3.5 h-3.5 translate-x-4 bg-white text-indigo-700 shadow-2xs'
-              : 'w-4.5 h-4.5 translate-x-5 bg-white text-indigo-700 shadow-2xs'
+              ? 'translate-x-4 scale-100 bg-white text-indigo-700 shadow-2xs'
+              : 'translate-x-5 scale-100 bg-white text-indigo-700 shadow-2xs'
             : isSm
-            ? 'w-2.5 h-2.5 translate-x-0.5 bg-slate-500 dark:bg-zinc-400'
-            : 'w-3.5 h-3.5 translate-x-0.5 bg-slate-500 dark:bg-zinc-400'
+            ? 'translate-x-0.5 scale-[0.72] bg-slate-500 dark:bg-zinc-400'
+            : 'translate-x-0.5 scale-[0.78] bg-slate-500 dark:bg-zinc-400'
         }`}
       >
         {checked && <Check className={isSm ? 'w-2.5 h-2.5 stroke-[3.5]' : 'w-3 h-3 stroke-[3.5]'} />}
@@ -912,7 +922,7 @@ export function M3SegmentedGroup<T extends string>({
             key={opt.id}
             type="button"
             onClick={() => onChange(opt.id)}
-            className={`${shapeClass} px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold transition-all duration-200 ease-[cubic-bezier(0.2,0,0,1)] flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer select-none ${
+            className={`${shapeClass} px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold transition-[transform,background-color,color] duration-[160ms] ease-[cubic-bezier(0.2,0,0,1)] flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer select-none ${
               isActive
                 ? 'bg-indigo-600 text-white shadow-2xs'
                 : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-200/70 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100'

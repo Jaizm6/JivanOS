@@ -1,5 +1,4 @@
-import React, { useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Check,
   Star,
@@ -27,8 +26,7 @@ import { haptics } from '../../utils/haptics';
 import { getFontInlineStyle, getFontSizeClass, getFontTypeClass } from '../../utils/activityStyles';
 import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { SmoothCollapse } from '../common/PetalExpressive';
-import { getSpringTransition, MOTION_DURATIONS } from '../../ui/motion';
-import { isMinimalUiMode } from '../../ui/uiMode';
+import { animateCompositor, MOTION_TOKENS } from '../../utils/motion';
 
 interface UniformTaskCardProps {
   task: TaskItem;
@@ -142,6 +140,34 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
 
   const [isHandleActive, setIsHandleActive] = useState(false);
   const isDraggingRef = useRef(false);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const checkBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!isSuccessScale) return;
+    if (cardRef.current) {
+      animateCompositor(
+        cardRef.current,
+        [{ transform: 'scale(1)' }, { transform: 'scale(1.022)' }, { transform: 'scale(1)' }],
+        {
+          duration: MOTION_TOKENS.durations.pop,
+          easing: MOTION_TOKENS.easings.floatingOvershoot,
+          floating: true,
+        }
+      );
+    }
+    if (checkBtnRef.current) {
+      animateCompositor(
+        checkBtnRef.current,
+        [{ transform: 'scale(1)' }, { transform: 'scale(1.16)' }, { transform: 'scale(1)' }],
+        {
+          duration: MOTION_TOKENS.durations.pop,
+          easing: MOTION_TOKENS.easings.floatingOvershoot,
+          floating: true,
+        }
+      );
+    }
+  }, [isSuccessScale]);
 
   const handleCheckboxClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -212,18 +238,13 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
   })();
 
   return (
-    <motion.div
+    <div
+      ref={cardRef}
       id={id || `task-${task.id}`}
       data-task-id={dataTaskId || task.id}
       data-task-title={dataTaskTitle || task.title}
-      animate={isSuccessScale && !isMinimalUiMode() ? { scale: [1, 1.025, 1] } : { scale: 1 }}
-      transition={
-        isSuccessScale
-          ? { ...getSpringTransition('pop'), duration: Math.min(0.24, MOTION_DURATIONS.base + 0.04) }
-          : getSpringTransition('tap')
-      }
       onPointerDown={onPointerDown}
-      className={`relative group select-none transition-[transform,opacity,background-color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] w-full min-w-0 ${
+      className={`relative group select-none transition-[transform,opacity,background-color,border-color] duration-[160ms] ease-[cubic-bezier(0.22,1,0.36,1)] w-full min-w-0 ${
         isFading ? 'opacity-0 translate-x-4 scale-[0.98] pointer-events-none' : ''
       } ${
         isCompact
@@ -255,21 +276,15 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
             ringColor="border-emerald-500"
             align="left"
           />
-          <motion.button
+          <button
+            ref={checkBtnRef}
             type="button"
-            whileTap={isMinimalUiMode() ? undefined : { scale: 0.9 }}
-            animate={isSuccessScale && !isMinimalUiMode() ? { scale: [1, 1.16, 1] } : { scale: 1 }}
-            transition={
-              isSuccessScale
-                ? { ...getSpringTransition('pop'), duration: Math.min(0.24, MOTION_DURATIONS.base + 0.04) }
-                : getSpringTransition('tap')
-            }
             onPointerDown={e => e.stopPropagation()}
             onMouseDown={e => e.stopPropagation()}
             onTouchStart={e => e.stopPropagation()}
             onClick={handleCheckboxClick}
             title={`Eisenhower: ${(() => { const qMeta = getQuadrantLabel(qStr); return `${qMeta.tag} (${qMeta.subLabel})`; })()} — Click to toggle completion`}
-            className="absolute -inset-2.5 flex items-center justify-center rounded-full cursor-pointer touch-manipulation z-10 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition-colors"
+            className="absolute -inset-2.5 flex items-center justify-center rounded-full cursor-pointer touch-manipulation z-10 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 active:scale-[0.92] transition-[transform,background-color] duration-[160ms]"
             aria-label={isDone ? 'Mark task incomplete' : 'Mark task complete'}
           >
             <span className={`w-[25px] h-[25px] rounded-full flex items-center justify-center transition-[transform,background-color,border-color] duration-150 ${checkboxClasses}`}>
@@ -277,7 +292,7 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
                 <AnimatedCheckIcon className="w-3.5 h-3.5 text-white" strokeWidth={3} animate={isAnimating} />
               )}
             </span>
-          </motion.button>
+          </button>
         </div>
 
         {/* Task Title + Unified Bottom Metadata Line */}
@@ -464,7 +479,7 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
               e.stopPropagation();
               setIsSubtasksExpanded(!isSubtasksExpanded);
             }}
-            className={`w-[20px] h-[20px] inline-flex items-center justify-center rounded-full transition-all shrink-0 cursor-pointer ${
+            className={`w-[20px] h-[20px] inline-flex items-center justify-center rounded-full transition-colors duration-[140ms] shrink-0 cursor-pointer ${
               isSubtasksExpanded
                 ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
                 : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-zinc-800'
@@ -640,6 +655,6 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
               </div>
             </div>
       </SmoothCollapse>
-    </motion.div>
+    </div>
   );
 });

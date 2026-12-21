@@ -6,6 +6,7 @@ import {
   useVisualEffects,
 } from '../../utils/visualEffects';
 import { useUiMode } from '../../ui/uiMode';
+import { MOTION_TOKENS, useMotionProfile } from '../../utils/motion';
 
 interface ActiveBurst {
   id: number;
@@ -24,7 +25,7 @@ const VARIANT_PALETTES: Record<MojsBurstVariant, string[]> = {
   goal: ['#f59e0b', '#a855f7', '#ec4899', '#10b981', '#38bdf8', '#facc15'],
 };
 
-const RAY_ANGLES = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
+const RAY_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315]; // 8 rays + 10 confetti = 18 particles (<= 20 max)
 const PARTICLE_SPECS = [
   { angle: 12, dist: 46, size: 7, shape: 'circle' as const },
   { angle: 48, dist: 56, size: 8, shape: 'star' as const },
@@ -73,7 +74,7 @@ export const GlobalMojsBurstOverlay: React.FC = () => {
 
       window.setTimeout(() => {
         setBursts((prev) => prev.filter((b) => b.id !== id));
-      }, 680);
+      }, MOTION_TOKENS.durations.burst);
     };
 
     window.addEventListener('pointerdown', trackPointer, { capture: true, passive: true });
@@ -86,7 +87,8 @@ export const GlobalMojsBurstOverlay: React.FC = () => {
   }, []);
 
   const { isMinimal } = useUiMode();
-  if (isMinimal || !part1MojsBurst || bursts.length === 0) return null;
+  const { allowParticles } = useMotionProfile();
+  if (isMinimal || !allowParticles || !part1MojsBurst || bursts.length === 0) return null;
 
   return (
     <div

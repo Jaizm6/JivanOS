@@ -40,6 +40,7 @@ import { MEGA_SYNC_STATE_EVENT } from '../../sync/providers/MEGASyncProvider';
 import { JivanLogoMark, useAppLogo } from '../common/JivanLogo';
 import { SidebarClockCard } from './SidebarClockCard';
 import { TrashBinModal } from '../common/TrashBinModal';
+import { useCachedImage } from '../../utils/motion';
 export { JivanLogoMark, useAppLogo };
 
 export const Sidebar: React.FC = React.memo(() => {
@@ -80,6 +81,8 @@ export const Sidebar: React.FC = React.memo(() => {
     }),
     shallowEqual
   );
+  const avatarSrc = googleUser?.photoURL || profile.avatarPhoto;
+  const avatarImgProps = useCachedImage(avatarSrc);
   const {
     setActiveTab,
     setTheme,
@@ -878,12 +881,17 @@ export const Sidebar: React.FC = React.memo(() => {
                 onClick={openBackupSyncDirect}
                 className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer hover:opacity-90 transition"
               >
-                {googleUser?.photoURL || profile.avatarPhoto ? (
+                {avatarSrc ? (
                   <img
-                    src={googleUser?.photoURL || profile.avatarPhoto}
+                    src={avatarSrc}
                     alt={googleUser?.displayName || profile.name || 'User Profile'}
                     referrerPolicy="no-referrer"
-                    className="w-7 h-7 rounded-xl object-cover ring-1 ring-indigo-500/30 dark:ring-indigo-400/30 shrink-0"
+                    loading={avatarImgProps.loading}
+                    decoding={avatarImgProps.decoding}
+                    onLoad={avatarImgProps.onLoad}
+                    className={`w-7 h-7 rounded-xl object-cover ring-1 ring-indigo-500/30 dark:ring-indigo-400/30 shrink-0 ${
+                      avatarImgProps.isLoaded ? 'opacity-100' : 'opacity-0 transition-opacity duration-[140ms]'
+                    }`}
                   />
                 ) : (
                   <span className="w-7 h-7 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">

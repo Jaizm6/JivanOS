@@ -464,7 +464,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
     <div className="flex flex-col h-full min-h-0 overflow-hidden bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 transition-colors">
       {/* UNIFIED M3 EXPRESSIVE STICKY HEADER */}
       {showHeader && (
-        <div className="flex items-center justify-between px-4 py-2.5 min-h-[52px] bg-white/95 dark:bg-[#141418]/95 backdrop-blur-md border-b border-zinc-200/60 dark:border-zinc-800/70 shrink-0 gap-2">
+        <div className="flex items-center justify-between px-4 py-2.5 min-h-[52px] bg-white/95 dark:bg-[#141418]/95 border-b border-zinc-200/60 dark:border-zinc-800/70 shrink-0 gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <PetalShapeBadge
               shape="cookie12"
@@ -1279,7 +1279,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
       </div>
 
       {/* M3 EXPRESSIVE FOOTER ACTIONS */}
-      <div className="px-4 py-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-white/95 dark:bg-[#141418]/95 backdrop-blur-md border-t border-zinc-200/60 dark:border-zinc-800/70 flex items-center justify-between gap-2 shrink-0 z-10">
+      <div className="px-4 py-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-white/95 dark:bg-[#141418]/95 border-t border-zinc-200/60 dark:border-zinc-800/70 flex items-center justify-between gap-2 shrink-0 z-10">
         <div className="flex items-center gap-2">
           {initialHabit?.id && onDelete ? (
             <button

@@ -93,7 +93,7 @@ export const EntitiesManagerModal: React.FC<EntitiesManagerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 backdrop-blur-xs animate-in fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 animate-in fade-in"
       onClick={onClose}
     >
       <div

@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
+import { MOTION_TOKENS, animateCompositor } from '../../utils/motion';
 
 export interface AndroidToastPayload {
   id: number;
@@ -29,36 +30,60 @@ export function showAndroidToast(
 
 export const AndroidToastContainer: React.FC = () => {
   const [toast, setToast] = useState<AndroidToastPayload | null>(null);
-  const [isLeaving, setIsLeaving] = useState(false);
   const [dragX, setDragX] = useState(0);
   const [dragY, setDragY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
 
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const dismissTimerRef = useRef<number | null>(null);
-  const unmountTimerRef = useRef<number | null>(null);
-  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const dismissTokenRef = useRef(0);
+  const pointerStateRef = useRef<{
+    active: boolean;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastTime: number;
+    vx: number;
+  } | null>(null);
 
   const clearTimers = useCallback(() => {
     if (dismissTimerRef.current !== null) {
       window.clearTimeout(dismissTimerRef.current);
       dismissTimerRef.current = null;
     }
-    if (unmountTimerRef.current !== null) {
-      window.clearTimeout(unmountTimerRef.current);
-      unmountTimerRef.current = null;
-    }
   }, []);
 
-  const dismissNow = useCallback(() => {
+  const dismissNow = useCallback((exitX = 0, exitY = 8) => {
     clearTimers();
-    setIsLeaving(true);
-    unmountTimerRef.current = window.setTimeout(() => {
+    const token = ++dismissTokenRef.current;
+    const el = cardRef.current;
+    if (!el) {
       setToast(null);
-      setIsLeaving(false);
       setDragX(0);
       setDragY(0);
       setIsDragging(false);
-    }, 140);
+      return;
+    }
+    el.style.pointerEvents = 'none';
+    animateCompositor(
+      el,
+      [
+        { transform: `translate3d(${exitX}px, ${exitY === 8 ? 0 : exitY}px, 0) scale(1)`, opacity: 1 },
+        { transform: `translate3d(${exitX * 1.4}px, ${exitY + 8}px, 0) scale(0.95)`, opacity: 0 },
+      ],
+      {
+        duration: MOTION_TOKENS.durations.toastClose,
+        easing: MOTION_TOKENS.easings.exit,
+        onFinish: () => {
+          if (dismissTokenRef.current !== token) return;
+          setToast(null);
+          setDragX(0);
+          setDragY(0);
+          setIsDragging(false);
+        },
+      }
+    );
   }, [clearTimers]);
 
   const scheduleAutoDismiss = useCallback(
@@ -75,8 +100,8 @@ export const AndroidToastContainer: React.FC = () => {
     const handleEvent = (e: Event) => {
       const custom = e as CustomEvent<AndroidToastPayload>;
       if (!custom.detail?.message) return;
+      dismissTokenRef.current += 1;
       clearTimers();
-      setIsLeaving(false);
       setDragX(0);
       setDragY(0);
       setIsDragging(false);
@@ -91,61 +116,26 @@ export const AndroidToastContainer: React.FC = () => {
     };
   }, [clearTimers, scheduleAutoDismiss]);
 
-  useEffect(() => {
-    if (!isDragging) return;
-
-    const onMove = (clientX: number, clientY: number) => {
-      if (!dragStartRef.current) return;
-      const dx = clientX - dragStartRef.current.x;
-      const dy = Math.max(-12, clientY - dragStartRef.current.y);
-      setDragX(dx);
-      setDragY(dy);
-    };
-
-    const onMouseMove = (e: MouseEvent) => onMove(e.clientX, e.clientY);
-    const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length > 0) {
-        onMove(e.touches[0].clientX, e.touches[0].clientY);
+  useLayoutEffect(() => {
+    if (!toast || !cardRef.current) return;
+    cardRef.current.style.pointerEvents = '';
+    animateCompositor(
+      cardRef.current,
+      [
+        { transform: 'translate3d(0, 12px, 0) scale(0.96)', opacity: 0 },
+        { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+      ],
+      {
+        duration: MOTION_TOKENS.durations.toastOpen,
+        easing: MOTION_TOKENS.easings.criticallyDamped,
       }
-    };
-
-    const onEnd = () => {
-      dragStartRef.current = null;
-      setIsDragging(false);
-      setDragX(prevX => {
-        setDragY(prevY => {
-          if (Math.abs(prevX) >= 34 || prevY >= 20) {
-            dismissNow();
-            return prevY;
-          }
-          if (toast) {
-            scheduleAutoDismiss(900);
-          }
-          return 0;
-        });
-        return Math.abs(prevX) >= 34 ? prevX : 0;
-      });
-    };
-
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onEnd);
-    window.addEventListener('touchmove', onTouchMove, { passive: true });
-    window.addEventListener('touchend', onEnd);
-    window.addEventListener('touchcancel', onEnd);
-
-    return () => {
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onEnd);
-      window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('touchend', onEnd);
-      window.removeEventListener('touchcancel', onEnd);
-    };
-  }, [isDragging, dismissNow, scheduleAutoDismiss, toast]);
+    );
+  }, [toast?.id]);
 
   if (!toast) return null;
 
   const dragDistance = Math.max(Math.abs(dragX), Math.max(0, dragY));
-  const dragOpacity = isLeaving ? 0 : Math.max(0.15, 1 - dragDistance / 90);
+  const dragOpacity = isDragging ? Math.max(0.2, 1 - dragDistance / 110) : 1;
 
   return (
     <div
@@ -155,33 +145,81 @@ export const AndroidToastContainer: React.FC = () => {
       aria-live="polite"
     >
       <div
-        onTouchStart={e => {
-          if (e.touches.length !== 1) return;
+        ref={cardRef}
+        onPointerDown={e => {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
           e.stopPropagation();
           clearTimers();
-          dragStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          try {
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+          } catch {}
+          pointerStateRef.current = {
+            active: true,
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            lastX: e.clientX,
+            lastTime: performance.now(),
+            vx: 0,
+          };
           setIsDragging(true);
         }}
-        onMouseDown={e => {
-          if (e.button !== 0) return;
-          e.stopPropagation();
-          clearTimers();
-          dragStartRef.current = { x: e.clientX, y: e.clientY };
-          setIsDragging(true);
+        onPointerMove={e => {
+          const st = pointerStateRef.current;
+          if (!st?.active || st.pointerId !== e.pointerId) return;
+          const now = performance.now();
+          const dt = Math.max(1, now - st.lastTime);
+          st.vx = st.vx * 0.35 + ((e.clientX - st.lastX) / dt) * 0.65;
+          st.lastX = e.clientX;
+          st.lastTime = now;
+          setDragX(e.clientX - st.startX);
+          setDragY(Math.max(-12, e.clientY - st.startY));
         }}
-        style={{
-          transform: `translate3d(${dragX}px, ${isLeaving ? dragY + 8 : dragY}px, 0) scale(${isLeaving ? 0.94 : 1})`,
-          opacity: dragOpacity,
-          transition: isDragging
-            ? 'none'
-            : 'transform 160ms cubic-bezier(0.2, 0, 0, 1), opacity 140ms ease-out',
+        onPointerUp={e => {
+          const st = pointerStateRef.current;
+          if (!st?.active || st.pointerId !== e.pointerId) return;
+          try {
+            e.currentTarget.releasePointerCapture?.(e.pointerId);
+          } catch {}
+          const dx = e.clientX - st.startX;
+          const dy = Math.max(-12, e.clientY - st.startY);
+          const vx = Math.abs(st.vx);
+          pointerStateRef.current = null;
+          setIsDragging(false);
+
+          if (Math.abs(dx) >= 36 || dy >= 22 || vx > MOTION_TOKENS.limits.swipeVelocityPxMs) {
+            dismissNow(dx, dy);
+          } else {
+            setDragX(0);
+            setDragY(0);
+            scheduleAutoDismiss(900);
+          }
         }}
-        className={`pointer-events-auto select-none touch-none cursor-grab active:cursor-grabbing px-4 py-2 rounded-full text-[12px] font-semibold tracking-tight shadow-[0_6px_20px_rgba(0,0,0,0.22)] border backdrop-blur-md max-w-[86vw] truncate animate-in fade-in slide-in-from-bottom-2 duration-150 ${
+        onPointerCancel={e => {
+          if (!pointerStateRef.current?.active) return;
+          try {
+            e.currentTarget.releasePointerCapture?.(e.pointerId);
+          } catch {}
+          pointerStateRef.current = null;
+          setIsDragging(false);
+          setDragX(0);
+          setDragY(0);
+          scheduleAutoDismiss(900);
+        }}
+        style={
+          isDragging
+            ? {
+                transform: `translate3d(${dragX}px, ${dragY}px, 0)`,
+                opacity: dragOpacity,
+              }
+            : undefined
+        }
+        className={`pointer-events-auto select-none touch-none cursor-grab active:cursor-grabbing px-4 py-2 rounded-full text-[12px] font-semibold tracking-tight shadow-[0_6px_20px_rgba(0,0,0,0.22)] border max-w-[86vw] truncate ${
           toast.variant === 'error'
             ? 'bg-rose-600 text-white border-rose-500/40'
             : toast.variant === 'success'
             ? 'bg-emerald-700 dark:bg-emerald-600 text-white border-emerald-500/30'
-            : 'bg-zinc-900/92 dark:bg-zinc-100/95 text-white dark:text-zinc-950 border-white/10 dark:border-black/10'
+            : 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 border-white/10 dark:border-black/10'
         }`}
       >
         {toast.message}

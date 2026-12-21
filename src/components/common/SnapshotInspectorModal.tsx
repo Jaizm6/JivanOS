@@ -107,7 +107,7 @@ export const SnapshotInspectorModal: React.FC<SnapshotInspectorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[100001] h-[100dvh] bg-black/65 backdrop-blur-xs p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] flex items-end sm:items-center justify-center overflow-hidden animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-[100001] h-[100dvh] bg-black/65 p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] flex items-end sm:items-center justify-center overflow-hidden animate-in fade-in duration-150">
       <div className="w-full sm:max-w-3xl h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] rounded-t-[28px] sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-slate-50/50 dark:bg-slate-900/50">

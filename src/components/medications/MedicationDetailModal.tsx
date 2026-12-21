@@ -1,6 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { motion } from 'framer-motion';
 import {
   X,
   Edit2,
@@ -21,17 +20,15 @@ import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { PetalShapeBadge, getPetalGroupRadiusClass } from '../common/PetalExpressive';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import {
-  FORM_EASE,
-  FORM_EXIT_TRANSITION,
-  CRISP_TRANSFORM_TEMPLATE,
   UNIFIED_MODAL_POSITION_CLASS,
   useModalScrollLock,
 } from '../common/FormPrimitives';
 import {
-  MOTION_DURATIONS,
-  getMotionTransition,
-  getSpringTransition,
-} from '../../ui/motion';
+  MOTION_TOKENS,
+  animateCompositor,
+  createUnifiedGestureController,
+  getProgressScaleStyle,
+} from '../../utils/motion';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 import { formatLocalDate } from '../../utils/date';
 import { checkDoseSpacingWarning, formatMinutesCompact } from '../../utils/medicationSchedule';
@@ -90,8 +87,45 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
     logDose(medication.id, scheduledTime, 'taken');
   };
 
+  const scrimRef = useRef<HTMLDivElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const gestureController = useMemo(
+    () =>
+      createUnifiedGestureController({
+        axis: 'y',
+        closeDirection: 1,
+        fallbackSpanPx: 420,
+        openDurationMs: MOTION_TOKENS.durations.sheetOpen,
+        closeDurationMs: MOTION_TOKENS.durations.sheetClose,
+        onOpenStateChange: next => {
+          if (!next) onCloseRef.current();
+        },
+        onProgressFrame: p => {
+          if (scrimRef.current) {
+            scrimRef.current.style.opacity = String(Math.max(0, Math.min(1, p)));
+          }
+        },
+      }),
+    []
+  );
+  const dragHandlers = useMemo(() => gestureController.getDragHandlers(), [gestureController]);
+
   useModalScrollLock(true);
   useBackHandler(true, onClose, { priority: BACK_PRIORITY.MODAL });
+
+  useLayoutEffect(() => {
+    gestureController.attachElement(sheetRef.current);
+    animateCompositor(
+      scrimRef.current,
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: MOTION_TOKENS.durations.micro, easing: MOTION_TOKENS.easings.standard }
+    );
+    gestureController.open();
+    return () => gestureController.destroy();
+  }, [gestureController]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -130,28 +164,26 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
       data-unified-modal="true"
       className={`${UNIFIED_MODAL_POSITION_CLASS} z-[200]`}
     >
-      {/* Separate GPU-light Backdrop Scrim */}
-      <motion.div
+      {/* Separate GPU-light Opacity-Only Backdrop Scrim */}
+      <div
+        ref={scrimRef}
         data-unified-modal="true"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
-        exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
         className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
         onClick={onClose}
       />
 
-      {/* Separate Composited Sheet */}
-      <motion.div
+      {/* Separate Composited Sheet (critically damped [0, 1]) */}
+      <div
+        ref={sheetRef}
         data-unified-modal="true"
-        initial={{ opacity: 0, y: 14, scale: 0.985 }}
-        animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
-        exit={{ opacity: 0, y: 10, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-        transformTemplate={CRISP_TRANSFORM_TEMPLATE}
         onClick={e => e.stopPropagation()}
         className="relative z-10 w-full sm:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto"
       >
-        {/* Mobile Drag Handle */}
-        <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0">
+        {/* Mobile Drag Handle (1:1 Pointer Capture) */}
+        <div
+          {...dragHandlers}
+          className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0 touch-none cursor-grab active:cursor-grabbing"
+        >
           <div className="w-10 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
         </div>
 
@@ -291,9 +323,9 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
             </div>
             <div className="w-full h-2 rounded-full bg-zinc-200/80 dark:bg-zinc-800 overflow-hidden">
               <div
-                className="h-full rounded-full transition-[width] duration-300 ease-out"
+                className="w-full h-full rounded-full"
                 style={{
-                  width: `${stockPct}%`,
+                  ...getProgressScaleStyle(stockPct, 'x'),
                   backgroundColor:
                     stockPct < 20 ? '#ef4444' : stockPct < 40 ? '#f59e0b' : accent || '#10b981',
                 }}
@@ -613,7 +645,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => onRefill(medication.id)}
-                className="min-h-[48px] px-3.5 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                className="min-h-[48px] px-3.5 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-[0.97] text-white text-xs font-bold shadow-sm transition-[transform,background-color] duration-[160ms] cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <RefreshCw size={13} />
                 <span>+ Refill</span>
@@ -621,7 +653,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
             )}
           </div>
         </div>
-      </motion.div>
+      </div>
 
       <ArchiveConfirmModal
         isOpen={confirmArchive}

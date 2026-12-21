@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Flame,
   Plus,
@@ -47,8 +47,12 @@ import {
   getNextScheduledDayInfo,
 } from '../../utils/habitSchedule';
 import { haptics } from '../../utils/haptics';
-import { AnimatePresence } from 'framer-motion';
 import { CountUp } from '../../ui/MotionPrimitives';
+import {
+  MotionTabContent,
+  getProgressScaleStyle,
+  useFirstRenderStagger,
+} from '../../utils/motion';
 import {
   AddIconButton,
   HeroNumber,
@@ -108,7 +112,27 @@ export const HabitTracker: React.FC = React.memo(() => {
   const targetMl = hydration?.targetMl || 3000;
 
   // Navigation tab: 'habits' | 'selfcare' | 'reports' (Routines merged into Habits as Tags)
-  const [activeTab, setActiveTab] = useState<'habits' | 'selfcare' | 'reports'>('habits');
+  const [activeTab, setActiveTabState] = useState<'habits' | 'selfcare' | 'reports'>('habits');
+  const prevTabRef = useRef<'habits' | 'selfcare' | 'reports'>('habits');
+  const scrollByTabRef = useRef<Record<'habits' | 'selfcare' | 'reports', number>>({
+    habits: 0,
+    selfcare: 0,
+    reports: 0,
+  });
+  const setActiveTab = useCallback((next: 'habits' | 'selfcare' | 'reports') => {
+    setActiveTabState(prev => {
+      if (prev !== next && typeof window !== 'undefined') {
+        scrollByTabRef.current[prev] = window.scrollY || 0;
+        prevTabRef.current = prev;
+      }
+      return next;
+    });
+  }, []);
+  useLayoutEffect(() => {
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: scrollByTabRef.current[activeTab] ?? 0, behavior: 'auto' });
+    }
+  }, [activeTab]);
   const [showArchivedHabits, setShowArchivedHabits] = useState(false);
 
   useBackHandler(showArchivedHabits, () => setShowArchivedHabits(false), {
@@ -428,6 +452,9 @@ export const HabitTracker: React.FC = React.memo(() => {
     return groups;
   }, [filteredHabits]);
 
+  const { shouldAnimateItem: shouldStaggerGroup, getItemStaggerStyle: getGroupStaggerStyle } =
+    useFirstRenderStagger(Object.keys(habitsByTag).length);
+
   // Today's completed habits calculation (counts scheduled habits for selected date so rest-day habits never block 100%)
   const scheduledTodayHabits = activeHabits.filter(h => isHabitScheduledForDate(h, selectedDateStr));
   const completedTodayCount = scheduledTodayHabits.filter(h => {
@@ -584,7 +611,7 @@ export const HabitTracker: React.FC = React.memo(() => {
             onClick={() => scrollToSection('habits', 'habits')}
             className={`py-1 px-2.5 sm:px-3 ${
               activeTab === 'habits' ? 'rounded-full' : 'rounded-l-full rounded-r-[6px]'
-            } text-[11px] sm:text-xs font-bold transition-all duration-200 flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+            } text-[11px] sm:text-xs font-bold transition-[background-color,color] duration-[160ms] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'habits'
                 ? 'bg-indigo-600 text-white shadow-2xs'
                 : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-200/70 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-white'
@@ -604,7 +631,7 @@ export const HabitTracker: React.FC = React.memo(() => {
             onClick={() => scrollToSection('selfcare', 'selfcare')}
             className={`py-1 px-2.5 sm:px-3 ${
               activeTab === 'selfcare' ? 'rounded-full' : 'rounded-[6px]'
-            } text-[11px] sm:text-xs font-bold transition-all duration-200 flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+            } text-[11px] sm:text-xs font-bold transition-[background-color,color] duration-[160ms] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'selfcare'
                 ? 'bg-indigo-600 text-white shadow-2xs'
                 : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-200/70 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-white'
@@ -618,7 +645,7 @@ export const HabitTracker: React.FC = React.memo(() => {
             onClick={() => scrollToSection('reports', 'reports')}
             className={`py-1 px-2.5 sm:px-3 ${
               activeTab === 'reports' ? 'rounded-full' : 'rounded-r-full rounded-l-[6px]'
-            } text-[11px] sm:text-xs font-bold transition-all duration-200 flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+            } text-[11px] sm:text-xs font-bold transition-[background-color,color] duration-[160ms] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'reports'
                 ? 'bg-indigo-600 text-white shadow-2xs'
                 : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-200/70 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-white'
@@ -773,8 +800,8 @@ export const HabitTracker: React.FC = React.memo(() => {
         </div>
       </div>
 
-      {/* SEGMENTED TAB CONTENT VIEWS */}
-      {activeTab === 'habits' && (
+      {/* SEGMENTED TAB CONTENT VIEWS (keep-alive MotionTabContent: 160ms fade + 8px slide, never remount) */}
+      <MotionTabContent active={activeTab === 'habits'} direction="left" className="w-full min-w-0">
         <div id="section-habits" className="space-y-2 w-full min-w-0 max-w-full">
           {/* Compact Habits Today Summary Card (<=80px target on 390px phone) */}
           {!showArchivedHabits && totalHabitsCount === 0 && (
@@ -841,8 +868,8 @@ export const HabitTracker: React.FC = React.memo(() => {
                   className="h-[4px] flex-1 min-w-0 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden"
                 >
                   <div
-                    className="h-full rounded-full bg-emerald-600 dark:bg-emerald-400 transition-[width] duration-300"
-                    style={{ width: `${Math.max(0, Math.min(100, todayProgressPercent))}%` }}
+                    className="w-full h-full rounded-full bg-emerald-600 dark:bg-emerald-400"
+                    style={getProgressScaleStyle(todayProgressPercent, 'x')}
                   />
                 </div>
                 <span
@@ -1003,12 +1030,13 @@ export const HabitTracker: React.FC = React.memo(() => {
                   data-m3-tonal-card="true"
                   data-tonal-tone="subcard"
                   style={{
+                    ...(shouldStaggerGroup(groupIdx) ? getGroupStaggerStyle(groupIdx) : undefined),
                     backgroundColor: isDarkMode ? '#121620' : '#ffffff',
                     borderWidth: '1.25px',
                     borderStyle: 'solid',
                     borderColor: `${tagColor}${isDarkMode ? '75' : '66'}`,
                   }}
-                  className="rounded-[18px] w-full min-w-0 overflow-visible"
+                  className={`rounded-[18px] w-full min-w-0 overflow-visible ${shouldStaggerGroup(groupIdx) ? 'animate-first-stagger' : ''}`}
                 >
                   {/* Full-Bleed Single-Row Tag-Tinted Header Banner */}
                   <div
@@ -1057,8 +1085,8 @@ export const HabitTracker: React.FC = React.memo(() => {
 
                           <div className="flex-1 min-w-[56px] max-w-[180px] h-1.5 rounded-full bg-white/80 dark:bg-black/35 overflow-hidden">
                             <div
-                              className="h-full rounded-full transition-[width] duration-250 ease-out"
-                              style={{ width: `${groupProgressPct}%`, backgroundColor: tagColor }}
+                              className="w-full h-full rounded-full"
+                              style={{ ...getProgressScaleStyle(groupProgressPct, 'x'), backgroundColor: tagColor }}
                             />
                           </div>
                         </>
@@ -1182,27 +1210,27 @@ export const HabitTracker: React.FC = React.memo(() => {
               )}
             </div>
           </div>
-      )}
+      </MotionTabContent>
 
-      {/* Self-Care Tab Section */}
-      {activeTab === 'selfcare' && (
-        <div id="section-selfcare" data-m3-tonal-card="true" data-tonal-tone="neutral" className="animate-view-enter rounded-[22px] p-3 sm:p-4 space-y-2.5">
+      {/* Self-Care Tab Section (keep-alive) */}
+      <MotionTabContent active={activeTab === 'selfcare'} direction="right" className="w-full min-w-0">
+        <div id="section-selfcare" data-m3-tonal-card="true" data-tonal-tone="neutral" className="rounded-[22px] p-3 sm:p-4 space-y-2.5">
           <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-zinc-100 pb-2 border-b border-slate-200/70 dark:border-zinc-800 flex items-center gap-2">
             💚 Wellness & Daily Self-Care
           </h3>
           <HabitsSelfCareSection />
         </div>
-      )}
+      </MotionTabContent>
 
-      {/* Reports Tab Section */}
-      {activeTab === 'reports' && (
-        <div id="section-reports" data-m3-tonal-card="true" data-tonal-tone="neutral" className="animate-view-enter rounded-[22px] p-3 sm:p-4 space-y-2.5">
+      {/* Reports Tab Section (keep-alive) */}
+      <MotionTabContent active={activeTab === 'reports'} direction="right" className="w-full min-w-0">
+        <div id="section-reports" data-m3-tonal-card="true" data-tonal-tone="neutral" className="rounded-[22px] p-3 sm:p-4 space-y-2.5">
           <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-zinc-100 pb-2 border-b border-slate-200/70 dark:border-zinc-800 flex items-center gap-2">
             📊 Reports & Progress Analytics
           </h3>
           <HabitsReportSection habits={activeHabits} />
         </div>
-      )}
+      </MotionTabContent>
 
       {/* Add / Edit Habit Modal (kept mounted so AnimatePresence animates closed) */}
       <HabitFormModal
@@ -1218,19 +1246,17 @@ export const HabitTracker: React.FC = React.memo(() => {
       />
 
       {/* Habit Detailed View Modal (Pixel Habit Tracker Style) */}
-      <AnimatePresence>
-        {selectedDetailHabit && (
-          <HabitDetailModal
-            key={selectedDetailHabit.id}
-            habit={selectedDetailHabit}
-            onClose={() => setSelectedDetailHabit(null)}
-            onEdit={(h) => {
-              setSelectedDetailHabit(null);
-              openEditModal(h);
-            }}
-          />
-        )}
-      </AnimatePresence>
+      {selectedDetailHabit && (
+        <HabitDetailModal
+          key={selectedDetailHabit.id}
+          habit={selectedDetailHabit}
+          onClose={() => setSelectedDetailHabit(null)}
+          onEdit={(h) => {
+            setSelectedDetailHabit(null);
+            openEditModal(h);
+          }}
+        />
+      )}
 
       {/* Archive Habit Confirmation Modal */}
       <ArchiveConfirmModal

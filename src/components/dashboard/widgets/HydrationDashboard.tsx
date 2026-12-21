@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Droplets, ArrowUpRight, Plus, Minus } from 'lucide-react';
 import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
+import { getProgressScaleStyle } from '../../../utils/motion';
 
 export const HydrationDashboard: React.FC = React.memo(() => {
   const { hydration, habits } = useAppSelector(
@@ -125,8 +126,8 @@ export const HydrationDashboard: React.FC = React.memo(() => {
       {/* Progress Bar */}
       <div className="w-full bg-slate-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
         <div
-          className="bg-gradient-to-r from-cyan-500 to-teal-400 h-1.5 rounded-full transition-all duration-300"
-          style={{ width: `${Math.min(100, achievementPct)}%` }}
+          className="w-full bg-gradient-to-r from-cyan-500 to-teal-400 h-1.5 rounded-full"
+          style={getProgressScaleStyle(Math.min(100, achievementPct), 'x')}
         />
       </div>
 

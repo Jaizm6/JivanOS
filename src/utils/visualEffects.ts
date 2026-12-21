@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { syncLowEffectsAttribute } from './effectCapabilities';
 import { isMinimalUiMode } from '../ui/uiMode';
+import { getMotionProfile } from './motion';
 
 export interface VisualEffectsState {
   part1MojsBurst: boolean;
@@ -92,7 +93,7 @@ export function saveVisualEffectsState(
  */
 export function triggerMojsBurst(detail: MojsBurstEventDetail = {}): void {
   if (typeof window === 'undefined') return;
-  if (isMinimalUiMode()) return;
+  if (isMinimalUiMode() || !getMotionProfile().allowParticles) return;
   if (!getVisualEffectsState().part1MojsBurst) return;
   const now = performance.now();
   if (lastBurstTimestamp > 0 && now >= lastBurstTimestamp && now - lastBurstTimestamp < 90) return;

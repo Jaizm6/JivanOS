@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   Play,
   Pause,
@@ -7,10 +7,9 @@ import {
   X,
   Timer,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
 import { useActiveSession } from '../../context/ActiveSessionContext';
-import { getMotionTransition, getSpringTransition, MOTION_DURATIONS, MOTION_EASE } from '../../ui/motion';
+import { MOTION_TOKENS, animateCompositor, getProgressScaleStyle } from '../../utils/motion';
 
 export const FocusBar: React.FC = React.memo(() => {
   const { pomodoro, tasks } = useAppSelector(
@@ -30,8 +29,59 @@ export const FocusBar: React.FC = React.memo(() => {
 
   // Show whenever a task is actively focused OR pomodoro is running
   const hasActiveSession = Boolean(pomodoro.taskId || pomodoro.isRunning);
+  const [rendered, setRendered] = useState(hasActiveSession);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const exitTokenRef = useRef(0);
 
-  if (!hasActiveSession) {
+  useLayoutEffect(() => {
+    if (hasActiveSession) {
+      exitTokenRef.current += 1;
+      if (!rendered) {
+        setRendered(true);
+        return;
+      }
+      if (cardRef.current) {
+        cardRef.current.style.pointerEvents = '';
+        animateCompositor(
+          cardRef.current,
+          [
+            { transform: 'translate3d(0, -40px, 0) scale(0.95)', opacity: 0 },
+            { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+          ],
+          {
+            duration: MOTION_TOKENS.durations.sheetOpen,
+            easing: MOTION_TOKENS.easings.criticallyDamped,
+          }
+        );
+      }
+      return;
+    }
+
+    if (!rendered) return;
+    const token = ++exitTokenRef.current;
+    const el = cardRef.current;
+    if (!el) {
+      setRendered(false);
+      return;
+    }
+    el.style.pointerEvents = 'none';
+    animateCompositor(
+      el,
+      [
+        { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+        { transform: 'translate3d(0, -40px, 0) scale(0.95)', opacity: 0 },
+      ],
+      {
+        duration: MOTION_TOKENS.durations.sheetClose,
+        easing: MOTION_TOKENS.easings.exit,
+        onFinish: () => {
+          if (exitTokenRef.current === token) setRendered(false);
+        },
+      }
+    );
+  }, [hasActiveSession, rendered]);
+
+  if (!rendered) {
     return null;
   }
 
@@ -55,34 +105,25 @@ export const FocusBar: React.FC = React.memo(() => {
       : 0;
 
   return (
-    <AnimatePresence>
+    <div
+      id="global-floating-focus-timer"
+      className="fixed top-2 sm:top-3 left-1/2 -translate-x-1/2 z-40 w-[95vw] sm:w-auto max-w-2xl pointer-events-auto select-none"
+    >
       <div
-        id="global-floating-focus-timer"
-        className="fixed top-2 sm:top-3 left-1/2 -translate-x-1/2 z-40 w-[95vw] sm:w-auto max-w-2xl pointer-events-auto select-none"
+        ref={cardRef}
+        className="rounded-2xl border border-indigo-200/90 dark:border-indigo-800/80 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
       >
-        <motion.div
-          initial={{ y: -40, opacity: 0, scale: 0.95 }}
-          animate={{ y: 0, opacity: 1, scale: 1, transition: getSpringTransition('sheet') }}
-          exit={{
-            y: -40,
-            opacity: 0,
-            scale: 0.95,
-            pointerEvents: 'none',
-            transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.exit }),
-          }}
-          className="rounded-2xl border border-indigo-200/90 dark:border-indigo-800/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-2xl overflow-hidden"
-        >
-          {/* Subtle Progress Bar */}
-          <div className="w-full bg-indigo-100/60 dark:bg-slate-800 h-1">
-            <div
-              className={`h-1 transition-all duration-300 ${
-                pomodoro.mode === 'work' ? 'bg-indigo-600' : 'bg-emerald-500'
-              }`}
-              style={{ width: `${progress}%` }}
-            />
-          </div>
+        {/* Subtle Compositor Progress Bar (scaleX only) */}
+        <div className="w-full bg-indigo-100/60 dark:bg-slate-800 h-1 overflow-hidden">
+          <div
+            className={`w-full h-1 ${
+              pomodoro.mode === 'work' ? 'bg-indigo-600' : 'bg-emerald-500'
+            }`}
+            style={getProgressScaleStyle(progress, 'x')}
+          />
+        </div>
 
-          <div className="p-3 sm:px-4 sm:py-2.5 flex items-center justify-between gap-3 sm:gap-4">
+        <div className="p-3 sm:px-4 sm:py-2.5 flex items-center justify-between gap-3 sm:gap-4">
             {/* Left: Stopwatch icon + Status + Task Title */}
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <div
@@ -185,8 +226,7 @@ export const FocusBar: React.FC = React.memo(() => {
               </button>
             </div>
           </div>
-        </motion.div>
+        </div>
       </div>
-    </AnimatePresence>
   );
 });

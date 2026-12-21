@@ -33,6 +33,7 @@ import { formatLocalDate } from '../../utils/date';
 import { haptics } from '../../utils/haptics';
 import { soundEngine } from '../../utils/audio';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
+import { getProgressScaleStyle } from '../../utils/motion';
 
 type TagFilter = 'all' | 'used' | 'unused';
 type DetailTab = 'all' | 'tasks' | 'habits' | 'goals';
@@ -687,8 +688,8 @@ export const TagsManager: React.FC = () => {
 
                         <div className="w-full h-1.5 rounded-full bg-slate-200/80 dark:bg-zinc-800 overflow-hidden">
                           <div
-                            className="h-full rounded-full"
-                            style={{ width: `${pct}%`, backgroundColor: goalColor }}
+                            className="w-full h-full rounded-full"
+                            style={{ ...getProgressScaleStyle(pct, 'x'), backgroundColor: goalColor }}
                           />
                         </div>
                       </button>

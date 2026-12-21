@@ -1,19 +1,14 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import { TaskItem, Priority, EisenhowerQuadrant, ScheduleItem, TaskStatus } from '../../types';
 import { TaskForm } from './TaskForm';
 import { useAppActions } from '../../context/AppContext';
 import {
-  FORM_EASE,
-  FORM_EXIT_TRANSITION,
-  CRISP_TRANSFORM_TEMPLATE,
   UNIFIED_MODAL_POSITION_CLASS,
   UNIFIED_FORM_SHEET_CLASS,
   useModalScrollLock,
 } from '../common/FormPrimitives';
-import { getMotionTransition, getSpringTransition, MOTION_DURATIONS } from '../../ui/motion';
-import { isMinimalUiMode } from '../../ui/uiMode';
+import { MOTION_TOKENS, useUnifiedGestureSurface } from '../../utils/motion';
 
 export interface TaskFormModalProps {
   isOpen: boolean;
@@ -98,19 +93,44 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
 
   useModalScrollLock(isOpen);
 
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const {
+    shouldRender,
+    attachRef,
+    controller,
+    dragHandlers,
+  } = useUnifiedGestureSurface(
+    isOpen,
+    next => {
+      if (!next) onClose();
+    },
+    {
+      axis: 'y',
+      closeDirection: 1,
+      fallbackSpanPx: 360,
+      openDurationMs: MOTION_TOKENS.durations.sheetOpen,
+      closeDurationMs: MOTION_TOKENS.durations.sheetClose,
+      onProgressFrame: p => {
+        if (backdropRef.current) {
+          backdropRef.current.style.opacity = String(Math.max(0, Math.min(1, p)));
+        }
+      },
+    }
+  );
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        controller.close();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, controller]);
 
-  if (typeof document === 'undefined') return null;
+  if (typeof document === 'undefined' || (!shouldRender && !isOpen)) return null;
 
   const initialTaskObj: Partial<TaskItem> | undefined = resolvedTask
     ? resolvedTask
@@ -172,37 +192,33 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
     onSwitchToHabit || (onSwitchType ? () => onSwitchType('habit') : undefined);
 
   return createPortal(
-    <AnimatePresence>
-      {isOpen && (
-        <div
-          key="task-form-modal-root"
-          data-unified-modal="true"
-          className={`${UNIFIED_MODAL_POSITION_CLASS} ${zIndexClass}`}
-        >
-          {/* Separate GPU-light Backdrop Scrim */}
-          <motion.div
-            data-unified-modal="true"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
-            exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-            className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
-            onClick={onClose}
-          />
+    <div
+      key="task-form-modal-root"
+      data-unified-modal="true"
+      className={`${UNIFIED_MODAL_POSITION_CLASS} ${zIndexClass}`}
+    >
+      {/* Separate GPU-light Backdrop Scrim */}
+      <div
+        ref={backdropRef}
+        data-unified-modal="true"
+        className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
+        onClick={() => controller.close()}
+      />
 
-          {/* Separate Composited Modal Sheet / Card */}
-          <motion.div
-            data-unified-modal="true"
-            initial={isMinimalUiMode() ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 14, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
-            exit={{ opacity: 0, y: 10, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-            transformTemplate={CRISP_TRANSFORM_TEMPLATE}
-            onClick={e => e.stopPropagation()}
-            className={UNIFIED_FORM_SHEET_CLASS}
-          >
-            {/* Mobile Drag Handle */}
-            <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0">
-              <div className="w-10 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
-            </div>
+      {/* Separate Composited Modal Sheet / Card */}
+      <div
+        ref={attachRef}
+        data-unified-modal="true"
+        onClick={e => e.stopPropagation()}
+        className={UNIFIED_FORM_SHEET_CLASS}
+      >
+        {/* Mobile Drag Handle */}
+        <div
+          {...dragHandlers}
+          className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0 touch-none cursor-grab active:cursor-grabbing"
+        >
+          <div className="w-10 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
+        </div>
 
             <TaskForm
               initialTask={initialTaskObj}
@@ -273,12 +289,10 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
                     }
                   : undefined
               }
-              onClose={onClose}
+              onClose={() => controller.close()}
             />
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>,
+      </div>
+    </div>,
     document.body
   );
 };

@@ -1,6 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useLayoutEffect, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Flame,
   Check,
@@ -25,14 +24,12 @@ import { IconRenderer } from '../common/IconRenderer';
 import { getFontInlineStyle, getSafeFontColor } from '../../utils/activityStyles';
 import { InlineTagMeta } from '../common/TagVisuals';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
-import { FORM_SPRING, FORM_EXIT_TRANSITION, CRISP_TRANSFORM_TEMPLATE } from '../common/FormPrimitives';
 import {
-  MOTION_DURATIONS,
-  MOTION_EASE,
-  getMotionTransition,
-  getSpringTransition,
-} from '../../ui/motion';
-import { isMinimalUiMode } from '../../ui/uiMode';
+  MOTION_TOKENS,
+  MotionTabContent,
+  animateCompositor,
+  getProgressScaleStyle,
+} from '../../utils/motion';
 import { showAndroidToast } from '../common/AndroidToast';
 import { BackButton } from '../common/BackButton';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
@@ -480,18 +477,80 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   const habitTypeLabel =
     habit.habitType === 'counter' ? 'Measurable' : habit.habitType === 'timer' ? 'Timed' : 'Daily';
 
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const checkBtnRef = useRef<HTMLButtonElement | null>(null);
+  const deleteCardRef = useRef<HTMLDivElement | null>(null);
+  const toastRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    animateCompositor(
+      modalRef.current,
+      [
+        { transform: 'translate3d(0, 12px, 0) scale(0.99)', opacity: 0 },
+        { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+      ],
+      {
+        duration: MOTION_TOKENS.durations.sheetOpen,
+        easing: MOTION_TOKENS.easings.criticallyDamped,
+      }
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!celebrationKey || !checkBtnRef.current) return;
+    animateCompositor(
+      checkBtnRef.current,
+      [
+        { transform: 'scale(0.92)' },
+        { transform: 'scale(1)' },
+      ],
+      {
+        duration: MOTION_TOKENS.durations.pop,
+        easing: MOTION_TOKENS.easings.floatingOvershoot,
+        floating: true,
+      }
+    );
+  }, [celebrationKey]);
+
+  useLayoutEffect(() => {
+    if (!showDeleteConfirm || !deleteCardRef.current) return;
+    animateCompositor(
+      deleteCardRef.current,
+      [
+        { transform: 'scale(0.96)', opacity: 0 },
+        { transform: 'scale(1)', opacity: 1 },
+      ],
+      {
+        duration: MOTION_TOKENS.durations.sheetOpen,
+        easing: MOTION_TOKENS.easings.criticallyDamped,
+      }
+    );
+  }, [showDeleteConfirm]);
+
+  useLayoutEffect(() => {
+    if (!toastMessage || !toastRef.current) return;
+    animateCompositor(
+      toastRef.current,
+      [
+        { transform: 'translate3d(-50%, 10px, 0)', opacity: 0 },
+        { transform: 'translate3d(-50%, 0, 0)', opacity: 1 },
+      ],
+      {
+        duration: MOTION_TOKENS.durations.toastOpen,
+        easing: MOTION_TOKENS.easings.criticallyDamped,
+      }
+    );
+  }, [toastMessage]);
+
   const hasSubSteps = Boolean(habit.subSteps && habit.subSteps.length > 0);
   const hasNotes = Boolean(habit.notes && habit.notes.trim().length > 0);
 
   const modalContent = (
-    <motion.div
+    <div
+      ref={modalRef}
       data-unified-modal="true"
       data-habit-detail-modal="true"
       data-dark-modal={isDark ? 'true' : undefined}
-      initial={isMinimalUiMode() ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 12, scale: 0.99 }}
-      animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
-      exit={{ opacity: 0, y: 8, scale: 0.99, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-      transformTemplate={CRISP_TRANSFORM_TEMPLATE}
       style={{ backgroundColor: themeStyles.backdrop, color: themeStyles.textColor }}
       className={`fixed inset-0 z-[100] h-[100dvh] flex flex-col overflow-hidden ${
         isDark ? 'modal-dark' : 'modal-light'
@@ -652,18 +711,12 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
               </button>
             </div>
           ) : (
-            <motion.button
+            <button
+              ref={checkBtnRef}
               type="button"
-              whileTap={isMinimalUiMode() ? undefined : { scale: 0.92 }}
-              animate={celebrationKey && !isMinimalUiMode() ? { scale: [1, 1.16, 0.96, 1] } : undefined}
-              transition={
-                celebrationKey
-                  ? { ...getSpringTransition('pop'), duration: Math.min(0.24, MOTION_DURATIONS.base + 0.04) }
-                  : getSpringTransition('tap')
-              }
               onClick={() => handleToggleDone(todayStr)}
               aria-label={isCheckedToday ? 'Mark incomplete for today' : 'Mark complete for today'}
-              className="w-10 h-10 rounded-full border flex items-center justify-center transition-all cursor-pointer relative overflow-hidden"
+              className="w-10 h-10 rounded-full border flex items-center justify-center transition-[transform,background-color,border-color] duration-[160ms] active:scale-[0.97] cursor-pointer relative overflow-hidden"
               style={{
                 backgroundColor: isCheckedToday ? '#4c6ef5' : themeStyles.btnCheckEmptyBg,
                 borderColor: isCheckedToday ? '#5c7cfa' : themeStyles.btnCheckEmptyBorder,
@@ -683,7 +736,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                   style={{ borderColor: themeStyles.btnCheckEmptyIcon }}
                 />
               )}
-            </motion.button>
+            </button>
           )}
         </div>
       </header>
@@ -871,8 +924,8 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                   style={{ backgroundColor: themeStyles.progressTrack }}
                 >
                   <div
-                    className="h-full rounded-full transition-all duration-300"
-                    style={{ width: `${milestonePct}%`, backgroundColor: themeStyles.progressFill }}
+                    className="w-full h-full rounded-full"
+                    style={{ ...getProgressScaleStyle(milestonePct, 'x'), backgroundColor: themeStyles.progressFill }}
                   />
                 </div>
                 <span className="font-mono font-semibold shrink-0">{milestonePct}%</span>
@@ -908,8 +961,8 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                       style={{ backgroundColor: themeStyles.progressTrack }}
                     >
                       <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{ width: `${period.val}%`, backgroundColor: themeStyles.progressFill }}
+                        className="w-full h-full rounded-full"
+                        style={{ ...getProgressScaleStyle(period.val, 'x'), backgroundColor: themeStyles.progressFill }}
                       />
                     </div>
                   </div>
@@ -955,9 +1008,9 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                           style={{ backgroundColor: themeStyles.progressTrack }}
                         >
                           <div
-                            className="h-full rounded-full transition-all duration-300"
+                            className="w-full h-full rounded-full"
                             style={{
-                              width: `${pct}%`,
+                              ...getProgressScaleStyle(pct, 'x'),
                               backgroundColor: themeStyles.progressFill,
                             }}
                           />
@@ -1022,11 +1075,15 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
               </div>
             </div>
 
-            {/* Week Activity Strip */}
-            {historyTab === 'week' && (
+            {/* Week Activity Strip (mounted in MotionTabContent: 160ms fade + 8px slide, never remounted) */}
+            <MotionTabContent
+              active={historyTab === 'week'}
+              direction="left"
+              className="flex-1 flex flex-col justify-center gap-3 pt-2 min-h-[160px]"
+            >
               <div
                 data-habit-history-view="week"
-                className="flex-1 flex flex-col justify-center gap-3 pt-2 min-h-[160px]"
+                className="flex-1 flex flex-col justify-center gap-3"
               >
                 <div className="grid grid-cols-7 gap-2">
                   {weekStrip.map(day => (
@@ -1035,7 +1092,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                       type="button"
                       onClick={() => handleToggleDone(day.dateStr)}
                       aria-label={`${day.dayLabel} ${day.dayNum}: ${day.done ? 'Completed' : 'Not completed'}`}
-                      className={`flex flex-col items-center justify-center gap-1.5 py-2.5 rounded-2xl border transition cursor-pointer active:scale-95 ${
+                      className={`flex flex-col items-center justify-center gap-1.5 py-2.5 rounded-2xl border transition-[transform,background-color] duration-[140ms] cursor-pointer active:scale-[0.97] ${
                         day.isToday ? 'ring-2 ring-indigo-500/40' : ''
                       }`}
                       style={{
@@ -1056,11 +1113,14 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                   Tap any day above to update this week
                 </div>
               </div>
-            )}
+            </MotionTabContent>
 
-            {/* Month Calendar View */}
-            {historyTab === 'month' && (
-              <div className="flex-1 min-h-0 flex flex-col justify-between pt-1.5 gap-1">
+            {/* Month Calendar View (keep-alive MotionTabContent) */}
+            <MotionTabContent
+              active={historyTab === 'month'}
+              direction="right"
+              className="flex-1 min-h-0 flex flex-col justify-between pt-1.5 gap-1"
+            >
                 {/* Month Nav + Compact Inline Legend */}
                 <div className="flex items-center justify-between gap-2 shrink-0">
                   <div className="flex items-center gap-1">
@@ -1180,14 +1240,17 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                     );
                   })}
                 </div>
-              </div>
-            )}
+            </MotionTabContent>
 
-            {/* Year 52-Week Activity Heatmap Grid */}
-            {historyTab === 'year' && (
+            {/* Year 52-Week Activity Heatmap Grid (keep-alive MotionTabContent) */}
+            <MotionTabContent
+              active={historyTab === 'year'}
+              direction="right"
+              className="flex-1 flex flex-col justify-center gap-2 pt-2 min-h-[160px]"
+            >
               <div
                 data-habit-history-view="year"
-                className="flex-1 flex flex-col justify-center gap-2 pt-2 min-h-[160px]"
+                className="flex-1 flex flex-col justify-center gap-2"
               >
                 <div className="overflow-x-auto pb-1">
                   <div className="inline-flex gap-[3px] min-w-full justify-start">
@@ -1223,54 +1286,56 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                   </span>
                 </div>
               </div>
-            )}
+            </MotionTabContent>
 
-            {/* 13 Weeks / 12 Months Real Completion Bars */}
-            {(historyTab === '13weeks' || historyTab === '12months') && (
-              <div className="flex-1 flex flex-col justify-center pt-2 space-y-2 min-h-[160px]">
-                <div className="h-32 sm:h-40 flex items-end justify-between gap-1.5 pt-2">
-                  {(historyTab === '13weeks' ? thirteenWeeksData : twelveMonthsData).map((bar, idx) => (
-                    <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
-                      <span
-                        className="text-[8.5px] font-mono tabular-nums"
-                        style={{ color: themeStyles.subText }}
-                      >
-                        {bar.pct > 0 ? `${bar.pct}%` : ''}
-                      </span>
+            {/* 13 Weeks / 12 Months Real Completion Bars (keep-alive MotionTabContent, scaleY compositor bars) */}
+            <MotionTabContent
+              active={historyTab === '13weeks' || historyTab === '12months'}
+              direction="right"
+              className="flex-1 flex flex-col justify-center pt-2 space-y-2 min-h-[160px]"
+            >
+              <div className="h-32 sm:h-40 flex items-end justify-between gap-1.5 pt-2">
+                {(historyTab === '13weeks' ? thirteenWeeksData : twelveMonthsData).map((bar, idx) => (
+                  <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+                    <span
+                      className="text-[8.5px] font-mono tabular-nums"
+                      style={{ color: themeStyles.subText }}
+                    >
+                      {bar.pct > 0 ? `${bar.pct}%` : ''}
+                    </span>
+                    <div
+                      className="w-full flex-1 flex items-end rounded-t-md overflow-hidden"
+                      style={{ backgroundColor: themeStyles.barChartTrack }}
+                    >
                       <div
-                        className="w-full flex-1 flex items-end rounded-t-md overflow-hidden"
-                        style={{ backgroundColor: themeStyles.barChartTrack }}
-                      >
-                        <div
-                          className="w-full rounded-t-md transition-all"
-                          style={{
-                            height: `${Math.max(4, bar.pct)}%`,
-                            backgroundColor: themeStyles.progressFill,
-                            opacity: bar.pct > 0 ? 1 : 0.2,
-                          }}
-                        />
-                      </div>
-                      <span
-                        className="text-[9px] font-semibold tabular-nums"
-                        style={{ color: themeStyles.subText }}
-                      >
-                        {bar.label}
-                      </span>
+                        className="w-full h-full rounded-t-md"
+                        style={{
+                          ...getProgressScaleStyle(Math.max(4, bar.pct), 'y'),
+                          backgroundColor: themeStyles.progressFill,
+                          opacity: bar.pct > 0 ? 1 : 0.2,
+                        }}
+                      />
                     </div>
-                  ))}
-                </div>
-                <div className="text-[11px] text-center font-medium" style={{ color: themeStyles.subText }}>
-                  {historyTab === '13weeks' ? 'Weekly' : 'Monthly'} completion consistency
-                </div>
+                    <span
+                      className="text-[9px] font-semibold tabular-nums"
+                      style={{ color: themeStyles.subText }}
+                    >
+                      {bar.label}
+                    </span>
+                  </div>
+                ))}
               </div>
-            )}
+              <div className="text-[11px] text-center font-medium" style={{ color: themeStyles.subText }}>
+                {historyTab === '13weeks' ? 'Weekly' : 'Monthly'} completion consistency
+              </div>
+            </MotionTabContent>
           </section>
         </div>
       </main>
 
       {/* Docked Bottom Action Bar (Never covers calendar) */}
       <footer
-        className="shrink-0 w-full border-t px-3 sm:px-6 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-center backdrop-blur-md"
+        className="shrink-0 w-full border-t px-3 sm:px-6 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-center"
         style={{
           backgroundColor: themeStyles.toolbarBg,
           borderColor: themeStyles.toolbarBorder,
@@ -1332,60 +1397,53 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
         </div>
       </footer>
 
-      <AnimatePresence>
-        {showDeleteConfirm && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.enter }) }}
-            exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.exit }) }}
-            className="fixed inset-0 z-[200] bg-black/75 flex items-center justify-center p-4"
+      {showDeleteConfirm && (
+        <div
+          className="fixed inset-0 z-[200] bg-black/75 flex items-center justify-center p-4 animate-in fade-in duration-[140ms]"
+        >
+          <div
+            ref={deleteCardRef}
+            className="w-full max-w-sm rounded-3xl p-6 shadow-2xl border flex flex-col text-center animate-in fade-in zoom-in-95 duration-200"
+            style={{
+              backgroundColor: isDark ? '#18181b' : '#ffffff',
+              borderColor: isDark ? '#27272a' : '#e2e8f0',
+              color: isDark ? '#f4f4f5' : '#18181b',
+            }}
           >
-            <motion.div
-              initial={isMinimalUiMode() ? { scale: 1, y: 0, opacity: 1 } : { scale: 0.95, y: 15, opacity: 0 }}
-              animate={{ scale: 1, y: 0, opacity: 1, transition: getSpringTransition('sheet') }}
-              exit={{ scale: 0.95, y: 15, opacity: 0, pointerEvents: 'none', transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.exit }) }}
-              className="w-full max-w-sm rounded-3xl p-6 shadow-2xl border flex flex-col text-center"
-              style={{
-                backgroundColor: isDark ? '#18181b' : '#ffffff',
-                borderColor: isDark ? '#27272a' : '#e2e8f0',
-                color: isDark ? '#f4f4f5' : '#18181b',
-              }}
-            >
-              <div className="w-14 h-14 rounded-2xl bg-red-100 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto mb-4">
-                <Trash2 className="w-7 h-7" />
-              </div>
-              <h3 className="text-lg font-black tracking-tight mb-2">Delete Habit?</h3>
-              <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed mb-6">
-                Are you sure you want to permanently delete{' '}
-                <strong className="text-slate-800 dark:text-zinc-200">"{habit.name}"</strong>?
-                All completion history and streak progress will be removed.
-              </p>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowDeleteConfirm(false)}
-                  className="py-3 rounded-2xl text-xs font-bold transition cursor-pointer border hover:bg-slate-50 dark:hover:bg-zinc-800/80"
-                  style={{
-                    backgroundColor: isDark ? '#27272a' : '#f8fafc',
-                    borderColor: isDark ? '#3f3f46' : '#cbd5e1',
-                    color: isDark ? '#d4d4d8' : '#334155',
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmDelete}
-                  className="py-3 rounded-2xl text-xs font-bold text-white transition cursor-pointer hover:bg-red-700 shadow-md shadow-red-500/10 active:scale-98"
-                  style={{ backgroundColor: '#dc2626' }}
-                >
-                  Delete Habit
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            <div className="w-14 h-14 rounded-2xl bg-red-100 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto mb-4">
+              <Trash2 className="w-7 h-7" />
+            </div>
+            <h3 className="text-lg font-black tracking-tight mb-2">Delete Habit?</h3>
+            <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed mb-6">
+              Are you sure you want to permanently delete{' '}
+              <strong className="text-slate-800 dark:text-zinc-200">"{habit.name}"</strong>?
+              All completion history and streak progress will be removed.
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(false)}
+                className="py-3 rounded-2xl text-xs font-bold transition cursor-pointer border hover:bg-slate-50 dark:hover:bg-zinc-800/80"
+                style={{
+                  backgroundColor: isDark ? '#27272a' : '#f8fafc',
+                  borderColor: isDark ? '#3f3f46' : '#cbd5e1',
+                  color: isDark ? '#d4d4d8' : '#334155',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="py-3 rounded-2xl text-xs font-bold text-white transition cursor-pointer hover:bg-red-700 shadow-md shadow-red-500/10 active:scale-[0.97]"
+                style={{ backgroundColor: '#dc2626' }}
+              >
+                Delete Habit
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ArchiveConfirmModal
         isOpen={showArchiveConfirm}
@@ -1398,20 +1456,16 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
         onCancel={() => setShowArchiveConfirm(false)}
       />
 
-      <AnimatePresence>
-        {toastMessage && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.enter }) }}
-            exit={{ opacity: 0, y: 20, pointerEvents: 'none', transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.exit }) }}
-            className="fixed bottom-16 left-1/2 -translate-x-1/2 z-[210] px-4 py-2.5 rounded-2xl bg-slate-900/95 dark:bg-zinc-100/95 text-white dark:text-zinc-900 shadow-xl flex items-center gap-2 border border-white/10 dark:border-black/10 text-xs font-bold whitespace-nowrap"
-          >
-            <Check className="w-4 h-4 text-emerald-500 dark:text-emerald-600" />
-            <span>{toastMessage}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+      {toastMessage && (
+        <div
+          ref={toastRef}
+          className="fixed bottom-16 left-1/2 -translate-x-1/2 z-[210] px-4 py-2.5 rounded-2xl bg-slate-900/95 dark:bg-zinc-100/95 text-white dark:text-zinc-900 shadow-xl flex items-center gap-2 border border-white/10 dark:border-black/10 text-xs font-bold whitespace-nowrap animate-in fade-in slide-in-from-bottom-2 duration-[240ms]"
+        >
+          <Check className="w-4 h-4 text-emerald-500 dark:text-emerald-600" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+    </div>
   );
 
   if (typeof document !== 'undefined') {

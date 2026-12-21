@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useLayoutEffect } from 'react';
 import {
   Target,
   Plus,
@@ -22,6 +22,7 @@ import {
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import { GoalCardItem, GoalCardMetrics, isGoalTaskDone } from './GoalCardItem';
 import { CountUp } from '../../ui/MotionPrimitives';
+import { getProgressScaleStyle, useFirstRenderStagger } from '../../utils/motion';
 import {
   AddIconButton,
   FilterChip,
@@ -79,7 +80,21 @@ export const GoalsManager: React.FC = React.memo(() => {
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [taskModalDefaultGoalId, setTaskModalDefaultGoalId] = useState<string | undefined>(undefined);
 
-  const [filterMode, setFilterMode] = useState<'all' | 'linked' | 'completed' | 'archived'>('all');
+  const [filterMode, setFilterModeState] = useState<'all' | 'linked' | 'completed' | 'archived'>('all');
+  const scrollByFilterRef = useRef<Record<string, number>>({});
+  const setFilterMode = useCallback((next: 'all' | 'linked' | 'completed' | 'archived') => {
+    setFilterModeState(prev => {
+      if (prev !== next && typeof window !== 'undefined') {
+        scrollByFilterRef.current[prev] = window.scrollY || 0;
+      }
+      return next;
+    });
+  }, []);
+  useLayoutEffect(() => {
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: scrollByFilterRef.current[filterMode] ?? 0, behavior: 'auto' });
+    }
+  }, [filterMode]);
   const [pendingArchiveGoal, setPendingArchiveGoal] = useState<Goal | null>(null);
   const isDesktopMd = useIsDesktopMd();
 
@@ -199,15 +214,26 @@ export const GoalsManager: React.FC = React.memo(() => {
     return Math.round(sum / activeGoals.length);
   }, [activeGoals, goalMetricsById]);
 
-  const filteredGoals = useMemo(() => {
-    if (filterMode === 'archived') return archivedGoals;
-    return activeGoals.filter(g => {
+  const goalsByFilterMode = useMemo(() => {
+    const linked: Goal[] = [];
+    const completed: Goal[] = [];
+    for (let i = 0; i < activeGoals.length; i++) {
+      const g = activeGoals[i];
       const metrics = goalMetricsById[g.id];
-      if (filterMode === 'completed') return Boolean(metrics?.isCompleted);
-      if (filterMode === 'linked') return Boolean(metrics?.hasLinkedItems);
-      return true;
-    });
-  }, [activeGoals, archivedGoals, goalMetricsById, filterMode]);
+      if (metrics?.isCompleted) completed.push(g);
+      if (metrics?.hasLinkedItems) linked.push(g);
+    }
+    return {
+      all: activeGoals,
+      linked,
+      completed,
+      archived: archivedGoals,
+    };
+  }, [activeGoals, archivedGoals, goalMetricsById]);
+
+  const filteredGoals = goalsByFilterMode[filterMode];
+  const { shouldAnimateItem: shouldStaggerGoal, getItemStaggerStyle: getGoalStaggerStyle } =
+    useFirstRenderStagger(goals.length);
 
   return (
     <div className="space-y-1.5 animate-in fade-in duration-200 pb-6">
@@ -310,8 +336,8 @@ export const GoalsManager: React.FC = React.memo(() => {
               className="h-[4px] flex-1 min-w-0 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden"
             >
               <div
-                className="h-full rounded-full bg-emerald-600 dark:bg-emerald-400 transition-[width] duration-300"
-                style={{ width: `${Math.max(0, Math.min(100, averageProgressPct))}%` }}
+                className="w-full h-full rounded-full bg-emerald-600 dark:bg-emerald-400"
+                style={getProgressScaleStyle(averageProgressPct, 'x')}
               />
             </div>
             <span className="text-[12px] font-semibold text-[var(--ui-muted)] whitespace-nowrap shrink-0 tabular-nums leading-none">
@@ -406,26 +432,34 @@ export const GoalsManager: React.FC = React.memo(() => {
         </SoftCard>
       ) : (
         (() => {
-          const renderGoalCard = (goal: Goal, goalIdx: number, colTotal: number) => (
-            <GoalCardItem
-              key={goal.id}
-              goal={goal}
-              goalIdx={goalIdx}
-              colTotal={colTotal}
-              metrics={goalMetricsById[goal.id]}
-              todayStr={todayStr}
-              isExpanded={Boolean(expandedGoalIds[goal.id])}
-              isDarkMode={isDarkMode}
-              tags={tags}
-              uiMode={uiMode}
-              onToggleArchive={handleToggleArchiveGoal}
-              onEditGoal={setEditingGoal}
-              onToggleExpanded={toggleGoalExpanded}
-              onToggleTask={toggleTask}
-              onToggleHabitDay={toggleHabitDay}
-              onOpenLinkEntities={handleOpenLinkEntities}
-            />
-          );
+          const renderGoalCard = (goal: Goal, goalIdx: number, colTotal: number) => {
+            const stagger = shouldStaggerGoal(goalIdx);
+            return (
+              <div
+                key={goal.id}
+                className={stagger ? 'animate-first-stagger' : undefined}
+                style={stagger ? getGoalStaggerStyle(goalIdx) : undefined}
+              >
+                <GoalCardItem
+                  goal={goal}
+                  goalIdx={goalIdx}
+                  colTotal={colTotal}
+                  metrics={goalMetricsById[goal.id]}
+                  todayStr={todayStr}
+                  isExpanded={Boolean(expandedGoalIds[goal.id])}
+                  isDarkMode={isDarkMode}
+                  tags={tags}
+                  uiMode={uiMode}
+                  onToggleArchive={handleToggleArchiveGoal}
+                  onEditGoal={setEditingGoal}
+                  onToggleExpanded={toggleGoalExpanded}
+                  onToggleTask={toggleTask}
+                  onToggleHabitDay={toggleHabitDay}
+                  onOpenLinkEntities={handleOpenLinkEntities}
+                />
+              </div>
+            );
+          };
 
           if (isDesktopMd && filteredGoals.length > 1) {
             const [leftGoals, rightGoals] = distributeIntoTwoColumns(filteredGoals);

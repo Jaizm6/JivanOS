@@ -231,7 +231,7 @@ export const SecuritySettingsSection: React.FC = () => {
       </div>
 
       {showPassModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-sm rounded-[24px] bg-white dark:bg-zinc-900 border border-[#E5E7EB] dark:border-zinc-800 p-5 space-y-4">
             <div>
               <h3 className="text-base font-semibold text-slate-900 dark:text-white">

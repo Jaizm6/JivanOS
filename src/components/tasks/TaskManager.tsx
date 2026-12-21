@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, Suspense, lazy } from 'react';
 import {
   CheckSquare,
   Plus,
@@ -78,7 +78,6 @@ import { getEisenhowerMeta } from '../../utils/eisenhower';
 import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { ScrollableCompactDateStrip } from '../common/ScrollableCompactDateStrip';
 import { isScheduleItemOnDate } from '../../utils/scheduleRecurrence';
-import { motion, AnimatePresence } from 'framer-motion';
 
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { prefetchChunk, tabImporters } from '../../utils/tabPrefetch';
@@ -118,6 +117,7 @@ import {
 import { PriorityIcon } from '../common/PriorityIcon';
 import { SubtaskBranchIcon } from '../common/SubtaskBranchIcon';
 import { haptics } from '../../utils/haptics';
+import { useFirstRenderStagger } from '../../utils/motion';
 
 export const EisenhowerIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg
@@ -258,10 +258,31 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   const { effectiveMode } = useUiMode();
   const { session, sessions } = useActiveSession();
 
-  const [viewMode, setViewMode] = useState<'list' | 'events' | 'kanban' | 'matrix' | 'reports'>(initialViewMode);
+  const [viewMode, setViewModeState] = useState<'list' | 'events' | 'kanban' | 'matrix' | 'reports'>(initialViewMode);
+  const scrollByViewModeRef = useRef<Record<string, number>>({});
+  const setViewMode = useCallback((nextMode: 'list' | 'events' | 'kanban' | 'matrix' | 'reports') => {
+    setViewModeState(prev => {
+      if (prev === nextMode) return prev;
+      if (typeof window !== 'undefined') {
+        scrollByViewModeRef.current[prev] = window.scrollY || 0;
+      }
+      return nextMode;
+    });
+  }, []);
   useEffect(() => {
-    setViewMode(initialViewMode);
+    setViewModeState(initialViewMode);
   }, [initialViewMode]);
+  useLayoutEffect(() => {
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      try {
+        window.scrollTo({ top: scrollByViewModeRef.current[viewMode] || 0, behavior: 'auto' });
+      } catch {
+        // Ignore jsdom scrollTo errors
+      }
+    }
+  }, [viewMode]);
+  const { shouldAnimateItem: shouldStaggerTask, getItemStaggerStyle: getTaskStaggerStyle } =
+    useFirstRenderStagger(tasks.length);
   const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [animatingTaskId, setAnimatingTaskId] = useState<string | null>(null);
@@ -516,7 +537,36 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
 
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
   const [isExportImportModalOpen, setIsExportImportModalOpen] = useState(false);
-  const [filter, setFilter] = useState<'all' | 'today' | 'overdue' | 'upcoming' | 'completed' | 'date' | 'archived'>('today');
+  type TaskFilterTab = 'all' | 'today' | 'overdue' | 'upcoming' | 'completed' | 'date' | 'archived';
+  const [filter, setFilterState] = useState<TaskFilterTab>('today');
+  const scrollByFilterRef = useRef<Record<TaskFilterTab, number>>({
+    today: 0,
+    overdue: 0,
+    upcoming: 0,
+    date: 0,
+    all: 0,
+    completed: 0,
+    archived: 0,
+  });
+  const setFilter = useCallback((nextFilter: TaskFilterTab) => {
+    setFilterState(prev => {
+      if (prev === nextFilter) return prev;
+      if (typeof window !== 'undefined') {
+        scrollByFilterRef.current[prev] = window.scrollY || 0;
+      }
+      return nextFilter;
+    });
+  }, []);
+  useLayoutEffect(() => {
+    if (viewMode !== 'list') return;
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      try {
+        window.scrollTo({ top: scrollByFilterRef.current[filter] || 0, behavior: 'auto' });
+      } catch {
+        // Ignore jsdom scrollTo errors
+      }
+    }
+  }, [filter, viewMode]);
   const [isOverdueSectionOpen, setIsOverdueSectionOpen] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('jivanos_tasks_overdue_open');
@@ -1715,18 +1765,8 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     | { kind: 'task'; id: string; task: TaskItem; displayRank: number }
     | { kind: 'event'; id: string; event: ScheduleItem };
 
-  const displayedListEntries = useMemo<UnifiedTaskListEntry[]>(() => {
-    const taskEntries: UnifiedTaskListEntry[] = displayedFilteredTasks.map(({ task, displayRank }) => ({
-      kind: 'task',
-      id: task.id,
-      task,
-      displayRank,
-    }));
-    const eventEntries: UnifiedTaskListEntry[] = filteredScheduleItems.map(event => ({
-      kind: 'event',
-      id: event.id,
-      event,
-    }));
+  // Pre-bucket sorted unified entries across all filter tabs for O(1) tab switching
+  const preBucketedEntriesByTab = useMemo<Record<TaskFilterTab, UnifiedTaskListEntry[]>>(() => {
     const withEffectiveRank = (entry: { kind: 'task'; task: TaskItem; displayRank: number }): TaskItem => {
       const t = entry.task;
       if ((t.weight && t.weight > 0) || (t.rank && t.rank > 0) || (t.order && t.order > 0)) {
@@ -1734,28 +1774,90 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       }
       return { ...t, _displayRank: entry.displayRank } as TaskItem;
     };
-    return [...taskEntries, ...eventEntries].sort((a, b) => {
-      if (recentlyCreatedTaskId) {
-        if (a.id === recentlyCreatedTaskId) return -1;
-        if (b.id === recentlyCreatedTaskId) return 1;
+
+    const sortUnified = (list: UnifiedTaskListEntry[]) =>
+      list.sort((a, b) => {
+        if (recentlyCreatedTaskId) {
+          if (a.id === recentlyCreatedTaskId) return -1;
+          if (b.id === recentlyCreatedTaskId) return 1;
+        }
+        const tierDiff = getUnifiedPriorityTier(a) - getUnifiedPriorityTier(b);
+        if (tierDiff !== 0) return tierDiff;
+        if (a.kind === 'task' && b.kind === 'task') {
+          return compareTasksByDoPlanPassSkip(withEffectiveRank(a), withEffectiveRank(b));
+        }
+        const dateA = a.kind === 'task' ? (a.task.dueDate || '') : (a.event.date || '');
+        const dateB = b.kind === 'task' ? (b.task.dueDate || '') : (b.event.date || '');
+        if (dateA !== dateB) {
+          if (!dateA) return 1;
+          if (!dateB) return -1;
+          return dateA.localeCompare(dateB);
+        }
+        const timeA = a.kind === 'task' ? (a.task.dueTime || '') : (a.event.startTime || '');
+        const timeB = b.kind === 'task' ? (b.task.dueTime || '') : (b.event.startTime || '');
+        return timeA.localeCompare(timeB);
+      });
+
+    const buckets: Record<TaskFilterTab, UnifiedTaskListEntry[]> = {
+      today: [],
+      overdue: [],
+      upcoming: [],
+      date: [],
+      all: [],
+      completed: [],
+      archived: [],
+    };
+    const tabs: TaskFilterTab[] = ['today', 'overdue', 'upcoming', 'date', 'all', 'completed', 'archived'];
+
+    for (let tIdx = 0; tIdx < tasks.length; tIdx++) {
+      const task = tasks[tIdx];
+      const explicit = typeof task.weight === 'number' && task.weight > 0 ? task.weight : typeof task.rank === 'number' && task.rank > 0 ? task.rank : typeof task.order === 'number' && task.order > 0 ? task.order : 0;
+      const displayRank = explicit > 0 ? explicit : (taskGlobalRankMap.get(task.id) ?? (tIdx + 1));
+      const entry: UnifiedTaskListEntry = { kind: 'task', id: task.id, task, displayRank };
+      for (const tab of tabs) {
+        if (matchesFilterTab(task, { overrideFilter: tab })) {
+          buckets[tab].push(entry);
+        }
       }
-      const tierDiff = getUnifiedPriorityTier(a) - getUnifiedPriorityTier(b);
-      if (tierDiff !== 0) return tierDiff;
-      if (a.kind === 'task' && b.kind === 'task') {
-        return compareTasksByDoPlanPassSkip(withEffectiveRank(a), withEffectiveRank(b));
+    }
+
+    for (let sIdx = 0; sIdx < standaloneScheduleItems.length; sIdx++) {
+      const event = standaloneScheduleItems[sIdx];
+      const entry: UnifiedTaskListEntry = { kind: 'event', id: event.id, event };
+      for (const tab of tabs) {
+        if (matchesScheduleTab(event, tab)) {
+          buckets[tab].push(entry);
+        }
       }
-      const dateA = a.kind === 'task' ? (a.task.dueDate || '') : (a.event.date || '');
-      const dateB = b.kind === 'task' ? (b.task.dueDate || '') : (b.event.date || '');
-      if (dateA !== dateB) {
-        if (!dateA) return 1;
-        if (!dateB) return -1;
-        return dateA.localeCompare(dateB);
-      }
-      const timeA = a.kind === 'task' ? (a.task.dueTime || '') : (a.event.startTime || '');
-      const timeB = b.kind === 'task' ? (b.task.dueTime || '') : (b.event.startTime || '');
-      return timeA.localeCompare(timeB);
-    });
-  }, [displayedFilteredTasks, filteredScheduleItems, recentlyCreatedTaskId]);
+    }
+
+    for (const tab of tabs) {
+      sortUnified(buckets[tab]);
+    }
+    return buckets;
+  }, [
+    tasks,
+    standaloneScheduleItems,
+    taskGlobalRankMap,
+    matchesScheduleTab,
+    isSmartSort,
+    selectedTaskDate,
+    todayStr,
+    selectedCategory,
+    selectedPriority,
+    selectedGoal,
+    selectedProject,
+    selectedStageFilter,
+    taskTypeFilter,
+    searchQuery,
+    selectedTag,
+    selectedListId,
+    recentlyCreatedTaskId,
+    completingTaskIds,
+  ]);
+
+  // O(1) lookup on filter tab switches
+  const displayedListEntries = preBucketedEntriesByTab[filter];
 
   // Overdue items shown cleanly in their own collapsible section at the top of Today (TickTick/Todoist pattern)
   const overdueListEntries = useMemo<UnifiedTaskListEntry[]>(() => {
@@ -1894,7 +1996,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
             title="Tasks View"
             className={`flex items-center justify-center gap-1 py-1 px-2.5 sm:px-3 ${
               viewMode === 'list' ? 'rounded-full' : 'rounded-l-full rounded-r-[6px]'
-            } font-semibold text-xs transition-all duration-200 cursor-pointer shrink-0 ${
+            } font-semibold text-xs transition-[background-color,color] duration-[160ms] cursor-pointer shrink-0 ${
               viewMode === 'list'
                 ? 'bg-indigo-600 text-white shadow-2xs font-bold'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70'
@@ -1912,7 +2014,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
             title="Timeline & Time-Blocking Schedule"
             className={`flex items-center justify-center gap-1 py-1 px-2.5 sm:px-3 ${
               viewMode === 'events' ? 'rounded-full' : 'rounded-[6px]'
-            } font-semibold text-xs transition-all duration-200 cursor-pointer shrink-0 ${
+            } font-semibold text-xs transition-[background-color,color] duration-[160ms] cursor-pointer shrink-0 ${
               viewMode === 'events'
                 ? 'bg-indigo-600 text-white shadow-2xs font-bold'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70'
@@ -1933,7 +2035,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
             title="Eisenhower Priority Matrix"
             className={`flex items-center justify-center gap-1 py-1 px-2.5 sm:px-3 ${
               viewMode === 'matrix' ? 'rounded-full' : 'rounded-[6px]'
-            } font-semibold text-xs transition-all duration-200 cursor-pointer shrink-0 ${
+            } font-semibold text-xs transition-[background-color,color] duration-[160ms] cursor-pointer shrink-0 ${
               viewMode === 'matrix'
                 ? 'bg-indigo-600 text-white shadow-2xs font-bold'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70'
@@ -1948,7 +2050,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
             title="Task Analytics & Velocity Reports"
             className={`flex items-center justify-center py-1 px-2.5 ${
               viewMode === 'reports' ? 'rounded-full' : 'rounded-r-full rounded-l-[6px]'
-            } font-semibold text-xs transition-all duration-200 cursor-pointer shrink-0 ${
+            } font-semibold text-xs transition-[background-color,color] duration-[160ms] cursor-pointer shrink-0 ${
               viewMode === 'reports'
                 ? 'bg-indigo-600 text-white shadow-2xs font-bold'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70'
@@ -2441,7 +2543,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
           return (
           <div
             key={groupKey}
-            className="animate-view-enter space-y-[3px] ui-list-stack--funky"
+            className="space-y-[3px] ui-list-stack--funky"
           >
             {groupEntries.map((entry, idx) => {
               const petalPos = getPetalPosition(idx, groupEntries.length);
@@ -2458,13 +2560,21 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                 ? `${prevExpanded ? 'rounded-t-[16px]' : 'rounded-t-[6px]'} rounded-b-[20px]`
                 : `${prevExpanded ? 'rounded-t-[16px]' : 'rounded-t-[6px]'} ${nextExpanded ? 'rounded-b-[16px]' : 'rounded-b-[6px]'}`;
 
+              const wrapFirstStagger = (node: React.ReactNode, itemKey: string) =>
+                shouldStaggerTask(idx) ? (
+                  <div key={itemKey} className="animate-first-stagger" style={getTaskStaggerStyle(idx)}>
+                    {node}
+                  </div>
+                ) : (
+                  <React.Fragment key={itemKey}>{node}</React.Fragment>
+                );
+
               if (entry.kind === 'event') {
                 const sched = entry.event;
                 const schedAnimKey = `sched_${sched.id}`;
                 const isCelebratingSched = celebratingTaskId === schedAnimKey;
-                return (
+                return wrapFirstStagger(
                   <ScheduleEventListRow
-                    key={`event_${sched.id}`}
                     sched={sched}
                     todayStr={todayStr}
                     groupRadiusClass={groupRadiusClass}
@@ -2479,7 +2589,8 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                     onToggleScheduleWithAnim={handleToggleScheduleWithAnim}
                     onToggleExpand={toggleSubtasksView}
                     onDeleteScheduleItem={deleteScheduleItem}
-                  />
+                  />,
+                  `event_${sched.id}`
                 );
               }
 
@@ -2491,9 +2602,8 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
               const isThisTaskFocused = pomodoro.taskId === task.id;
               const isCelebratingTask = celebratingTaskId === task.id;
 
-              return (
+              return wrapFirstStagger(
                 <TaskListRow
-                  key={task.id}
                   task={task}
                   linkedSched={linkedScheduleByTaskId.get(task.id)}
                   todayStr={todayStr}
@@ -2534,7 +2644,8 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                   onUpdateTaskGoal={handleUpdateTaskGoal}
                   onOpenEditTask={openEditTask}
                   onFocusAction={handleFocusAction}
-                />
+                />,
+                task.id
               );
             })}
           </div>
@@ -3012,7 +3123,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
 
       {/* Bulk Selection Floating Action Bar */}
       {isBulkSelectMode && (
-        <div className="fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-24px)] overflow-x-auto scrollbar-none bg-slate-900/95 dark:bg-slate-900/95 backdrop-blur-md text-white px-3.5 py-2.5 rounded-2xl shadow-2xl border border-slate-700 flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div className="fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-24px)] overflow-x-auto scrollbar-none bg-slate-900/95 dark:bg-slate-900/95 text-white px-3.5 py-2.5 rounded-2xl shadow-2xl border border-slate-700 flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-4 duration-200">
           <div className="flex items-center gap-1.5 text-xs font-bold whitespace-nowrap shrink-0">
             <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
             <span>{selectedBulkIds.size} selected</span>
@@ -3071,7 +3182,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
 
       {/* Bulk Delete Confirmation Modal */}
       {showBulkDeleteModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-sm w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
             <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold text-xl">
               <Trash2 className="w-6 h-6" />

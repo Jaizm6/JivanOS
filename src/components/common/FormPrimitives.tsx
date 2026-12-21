@@ -1,6 +1,5 @@
-import React, { useEffect, useLayoutEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
   ChevronRight,
@@ -23,9 +22,11 @@ import {
   MOTION_DURATIONS,
   MOTION_EASE,
   MOTION_SPRINGS,
-  getMotionTransition,
-  getSpringTransition,
 } from '../../ui/motion';
+import {
+  MOTION_TOKENS,
+  useUnifiedGestureSurface,
+} from '../../utils/motion';
 
 // Unified Material 3 Expressive motion tokens
 export const FORM_EASE: [number, number, number, number] = MOTION_EASE.standard;
@@ -157,125 +158,149 @@ export const UnifiedFormModal: React.FC<UnifiedFormModalProps> = ({
   useModalScrollLock(isOpen);
   useBackHandler(isOpen, onClose, { priority: BACK_PRIORITY.MODAL });
 
+  const scrimRef = useRef<HTMLDivElement | null>(null);
+  const { state: gestureState, shouldRender, attachRef, controller, dragHandlers } =
+    useUnifiedGestureSurface(
+      isOpen,
+      next => {
+        if (!next) onClose();
+      },
+      {
+        axis: 'y',
+        closeDirection: 1,
+        fallbackSpanPx: 420,
+        openDurationMs: MOTION_TOKENS.durations.sheetOpen,
+        closeDurationMs: MOTION_TOKENS.durations.sheetClose,
+        onProgressFrame: p => {
+          if (scrimRef.current) {
+            scrimRef.current.style.opacity = String(Math.max(0, Math.min(1, p)));
+          }
+        },
+      }
+    );
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        controller.close();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, controller]);
 
   if (typeof document === 'undefined') return null;
+  if (!shouldRender && !isOpen) return null;
 
   const effectiveAccent = accentColor === '#ffffff' ? '#6366f1' : accentColor;
 
   return createPortal(
-    <AnimatePresence>
-      {isOpen && (
+    <div
+      key="unified-form-modal-root"
+      data-unified-modal="true"
+      data-gesture-state={gestureState}
+      className={`${UNIFIED_MODAL_POSITION_CLASS} ${zIndexClass} ${isOpen ? '' : 'pointer-events-none'}`}
+    >
+      {/* Separate GPU-light Opacity-Only Backdrop Scrim */}
+      <div
+        ref={scrimRef}
+        data-unified-modal="true"
+        className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none transition-opacity duration-[140ms]"
+        onClick={() => controller.close()}
+      />
+
+      {/* Separate Composited Sheet / Modal Container (critically damped [0, 1]) */}
+      <div
+        ref={attachRef}
+        data-unified-modal="true"
+        onClick={e => e.stopPropagation()}
+        className={`relative z-10 w-full ${maxWidthClass === 'sm:max-w-md' ? 'sm:max-w-lg' : maxWidthClass} h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto`}
+      >
+        {/* Mobile Drag Handle Pill (1:1 Pointer Capture) */}
         <div
-          key="unified-form-modal-root"
-          data-unified-modal="true"
-          className={`${UNIFIED_MODAL_POSITION_CLASS} ${zIndexClass}`}
+          {...dragHandlers}
+          className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0 touch-none cursor-grab active:cursor-grabbing"
         >
-          {/* Separate GPU-light Backdrop Scrim */}
-          <motion.div
-            data-unified-modal="true"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.standard }) }}
-            exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-            className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
-            onClick={onClose}
-          />
-
-          {/* Separate Composited Sheet / Modal Container (transform clears to 'none' when settled for razor-sharp PC text) */}
-          <motion.div
-            data-unified-modal="true"
-            initial={{ opacity: 0, y: 14, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
-            exit={{ opacity: 0, y: 10, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-            transformTemplate={CRISP_TRANSFORM_TEMPLATE}
-            onClick={e => e.stopPropagation()}
-            className={`relative z-10 w-full ${maxWidthClass === 'sm:max-w-md' ? 'sm:max-w-lg' : maxWidthClass} h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto`}
-          >
-            {/* Mobile Drag Handle Pill */}
-            <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0">
-              <div className="w-10 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
-            </div>
-
-            {/* Sticky M3 Expressive Header */}
-            <div className="flex items-center justify-between px-4 py-2.5 min-h-[52px] bg-white/95 dark:bg-[#141418]/95 border-b border-zinc-200/60 dark:border-zinc-800/70 shrink-0 gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <PetalShapeBadge
-                  shape={headerShape}
-                  sizeClass="w-8 h-8"
-                  fillColor={`${effectiveAccent}1f`}
-                  strokeColor={`${effectiveAccent}42`}
-                >
-                  {headerIcon || (
-                    <span
-                      className="w-2.5 h-2.5 rounded-full"
-                      style={{ backgroundColor: effectiveAccent }}
-                    />
-                  )}
-                </PetalShapeBadge>
-                <div className="min-w-0">
-                  <div className="font-extrabold text-sm tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
-                    {title}
-                  </div>
-                  {subtitle && (
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      {subtitle}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {headerCenter && <div className="shrink-0">{headerCenter}</div>}
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                {headerRight}
-                {onSave && (
-                  <button
-                    type="button"
-                    onClick={onSave}
-                    disabled={saveDisabled}
-                    className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1"
-                    title={saveLabel}
-                  >
-                    <Check size={13} className="stroke-[2.5]" />
-                    <span>{saveLabel}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="w-8 h-8 rounded-full flex items-center justify-center bg-[#f1f4fa] dark:bg-zinc-800/80 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
-                  title="Close (Esc)"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            </div>
-
-            {/* Scrollable Body */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-3 sm:px-3.5 py-3 space-y-2.5 custom-scrollbar [scrollbar-gutter:stable] bg-[#f6f8fc] dark:bg-[#0d0d11]">
-              {children}
-            </div>
-
-            {/* Sticky Footer */}
-            {footer && (
-              <div className="shrink-0 bg-white/95 dark:bg-[#141418]/95 border-t border-zinc-200/60 dark:border-zinc-800/70 px-4 py-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] z-10">
-                {footer}
-              </div>
-            )}
-          </motion.div>
+          <div className="w-10 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
         </div>
-      )}
-    </AnimatePresence>,
+
+        {/* Sticky M3 Expressive Header */}
+        <div
+          {...dragHandlers}
+          className="flex items-center justify-between px-4 py-2.5 min-h-[52px] bg-white/95 dark:bg-[#141418]/95 border-b border-zinc-200/60 dark:border-zinc-800/70 shrink-0 gap-2 touch-pan-x"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <PetalShapeBadge
+              shape={headerShape}
+              sizeClass="w-8 h-8"
+              fillColor={`${effectiveAccent}1f`}
+              strokeColor={`${effectiveAccent}42`}
+            >
+              {headerIcon || (
+                <span
+                  className="w-2.5 h-2.5 rounded-full"
+                  style={{ backgroundColor: effectiveAccent }}
+                />
+              )}
+            </PetalShapeBadge>
+            <div className="min-w-0">
+              <div className="font-extrabold text-sm tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
+                {title}
+              </div>
+              {subtitle && (
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  {subtitle}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {headerCenter && (
+            <div className="shrink-0" onPointerDown={e => e.stopPropagation()}>
+              {headerCenter}
+            </div>
+          )}
+
+          <div className="flex items-center gap-1.5 shrink-0" onPointerDown={e => e.stopPropagation()}>
+            {headerRight}
+            {onSave && (
+              <button
+                type="button"
+                onClick={onSave}
+                disabled={saveDisabled}
+                className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1"
+                title={saveLabel}
+              >
+                <Check size={13} className="stroke-[2.5]" />
+                <span>{saveLabel}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => controller.close()}
+              className="w-8 h-8 rounded-full flex items-center justify-center bg-[#f1f4fa] dark:bg-zinc-800/80 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+              title="Close (Esc)"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-3 sm:px-3.5 py-3 space-y-2.5 custom-scrollbar [scrollbar-gutter:stable] bg-[#f6f8fc] dark:bg-[#0d0d11]">
+          {children}
+        </div>
+
+        {/* Sticky Footer */}
+        {footer && (
+          <div className="shrink-0 bg-white/95 dark:bg-[#141418]/95 border-t border-zinc-200/60 dark:border-zinc-800/70 px-4 py-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] z-10">
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>,
     document.body
   );
 };
@@ -293,8 +318,8 @@ export interface UnifiedSubModalProps {
 
 /**
  * Unified Contextual Menu / Sub-Modal:
- * Opens in the EXACT same screen position and width (`sm:max-w-md` at `sm:pt-[7dvh]`) as the parent form
- * so contextual menus never jump around the screen.
+ * Opens in the EXACT same screen position and width (`sm:max-w-md` at `sm:pt-[4dvh]`) as the parent form
+ * and uses the unified 5-state Pointer Capture swipe controller.
  */
 export const UnifiedSubModal: React.FC<UnifiedSubModalProps> = ({
   isOpen,
@@ -309,84 +334,105 @@ export const UnifiedSubModal: React.FC<UnifiedSubModalProps> = ({
   useModalScrollLock(isOpen);
   useBackHandler(isOpen, onClose, { priority: BACK_PRIORITY.SUB_MODAL });
 
+  const scrimRef = useRef<HTMLDivElement | null>(null);
+  const { state: gestureState, shouldRender, attachRef, controller, dragHandlers } =
+    useUnifiedGestureSurface(
+      isOpen,
+      next => {
+        if (!next) onClose();
+      },
+      {
+        axis: 'y',
+        closeDirection: 1,
+        fallbackSpanPx: 360,
+        openDurationMs: MOTION_TOKENS.durations.sheetOpen,
+        closeDurationMs: MOTION_TOKENS.durations.sheetClose,
+        onProgressFrame: p => {
+          if (scrimRef.current) {
+            scrimRef.current.style.opacity = String(Math.max(0, Math.min(1, p)));
+          }
+        },
+      }
+    );
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        controller.close();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, controller]);
 
   if (typeof document === 'undefined') return null;
+  if (!shouldRender && !isOpen) return null;
 
   return createPortal(
-    <AnimatePresence>
-      {isOpen && (
+    <div
+      key="unified-sub-modal-root"
+      data-unified-modal="true"
+      data-gesture-state={gestureState}
+      className={`${UNIFIED_MODAL_POSITION_CLASS} z-[230] ${isOpen ? '' : 'pointer-events-none'}`}
+    >
+      <div
+        ref={scrimRef}
+        data-unified-modal="true"
+        className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none transition-opacity duration-[140ms]"
+        onClick={() => controller.close()}
+      />
+
+      <div
+        ref={attachRef}
+        data-unified-modal="true"
+        onClick={e => e.stopPropagation()}
+        className={`relative z-10 w-full ${maxWidthClass} h-[76dvh] max-h-[92dvh] sm:h-[min(560px,86dvh)] sm:max-h-[86dvh] min-h-0 bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[26px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto`}
+      >
+        {/* Mobile Drag Handle */}
         <div
-          key="unified-sub-modal-root"
-          data-unified-modal="true"
-          className={`${UNIFIED_MODAL_POSITION_CLASS} z-[230]`}
+          {...dragHandlers}
+          className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0 touch-none cursor-grab active:cursor-grabbing"
         >
-          <motion.div
-            data-unified-modal="true"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.standard }) }}
-            exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-            className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
-            onClick={onClose}
-          />
-
-          <motion.div
-            data-unified-modal="true"
-            initial={{ opacity: 0, y: 12, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
-            exit={{ opacity: 0, y: 8, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-            transformTemplate={CRISP_TRANSFORM_TEMPLATE}
-            onClick={e => e.stopPropagation()}
-            className={`relative z-10 w-full ${maxWidthClass} h-[76dvh] max-h-[92dvh] sm:h-[min(560px,86dvh)] sm:max-h-[86dvh] min-h-0 bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[26px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto`}
-          >
-            {/* Mobile Drag Handle */}
-            <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0">
-              <div className="w-9 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
-            </div>
-
-            {/* Sub-Modal Header */}
-            <div className="flex items-center justify-between px-4 py-2.5 min-h-[50px] border-b border-zinc-200/60 dark:border-zinc-800/70 bg-white/95 dark:bg-[#141418]/95 shrink-0 gap-2">
-              <div className="flex items-center gap-2.5 text-xs sm:text-sm font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100 min-w-0">
-                {icon && (
-                  <PetalShapeBadge
-                    shape={iconShape}
-                    sizeClass="w-7 h-7"
-                    fillClass="text-slate-100 dark:text-zinc-800"
-                    strokeClass="text-slate-200/90 dark:text-zinc-700/80"
-                  >
-                    {icon}
-                  </PetalShapeBadge>
-                )}
-                <span className="truncate">{title}</span>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1 shrink-0"
-              >
-                <Check size={13} className="stroke-[2.5]" />
-                <span>{doneLabel}</span>
-              </button>
-            </div>
-
-            {/* Sub-Modal Scrollable Body */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-3.5 sm:p-4 space-y-3 custom-scrollbar [scrollbar-gutter:stable] bg-[#f6f8fc] dark:bg-[#0d0d11] pb-[max(1rem,env(safe-area-inset-bottom))]">
-              {children}
-            </div>
-          </motion.div>
+          <div className="w-9 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
         </div>
-      )}
-    </AnimatePresence>,
+
+        {/* Sub-Modal Header */}
+        <div
+          {...dragHandlers}
+          className="flex items-center justify-between px-4 py-2.5 min-h-[50px] border-b border-zinc-200/60 dark:border-zinc-800/70 bg-white/95 dark:bg-[#141418]/95 shrink-0 gap-2 touch-pan-x"
+        >
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100 min-w-0">
+            {icon && (
+              <PetalShapeBadge
+                shape={iconShape}
+                sizeClass="w-7 h-7"
+                fillClass="text-slate-100 dark:text-zinc-800"
+                strokeClass="text-slate-200/90 dark:text-zinc-700/80"
+              >
+                {icon}
+              </PetalShapeBadge>
+            )}
+            <span className="truncate">{title}</span>
+          </div>
+          <button
+            type="button"
+            onPointerDown={e => e.stopPropagation()}
+            onClick={() => controller.close()}
+            className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1 shrink-0"
+          >
+            <Check size={13} className="stroke-[2.5]" />
+            <span>{doneLabel}</span>
+          </button>
+        </div>
+
+        {/* Sub-Modal Scrollable Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-3.5 sm:p-4 space-y-3 custom-scrollbar [scrollbar-gutter:stable] bg-[#f6f8fc] dark:bg-[#0d0d11] pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {children}
+        </div>
+      </div>
+    </div>,
     document.body
   );
 };
@@ -543,9 +589,9 @@ export const FormHeroTitleCard: React.FC<FormHeroTitleCardProps> = ({
 
       {/* Main Expressive M3 Hero Card */}
       <div className="relative overflow-hidden bg-white dark:bg-[#18181e] ring-1 ring-black/[0.045] dark:ring-white/[0.07] rounded-[24px] p-3.5 shadow-2xs space-y-2.5">
-        {/* Subtle tonal corner aura tinted by item accent */}
+        {/* Subtle tonal corner aura tinted by item accent (opacity-only, zero blur) */}
         <div
-          className="pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full opacity-[0.09] blur-xl"
+          className="pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full opacity-[0.06]"
           style={{ backgroundColor: effectiveAccent }}
         />
 
@@ -914,7 +960,7 @@ export const NotificationStyleSelector: React.FC<{
               type="button"
               data-no-press-scale="true"
               onClick={() => handleSelectStyle(opt.id)}
-              className={`text-left px-2.5 ${compact ? 'py-1.5' : 'py-2'} rounded-[14px] transition-all cursor-pointer flex flex-col ${
+              className={`text-left px-2.5 ${compact ? 'py-1.5' : 'py-2'} rounded-[14px] transition-colors duration-[140ms] cursor-pointer flex flex-col ${
                 isSelected
                   ? 'bg-indigo-600 text-white shadow-xs ring-1 ring-indigo-500'
                   : 'bg-[#f3f5fa] dark:bg-[#111116] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80'
@@ -1127,7 +1173,7 @@ export const CentralizedReminderPicker: React.FC<CentralizedReminderPickerProps>
                   key={item.id}
                   type="button"
                   onClick={() => onChangeReminderTiming(item.id)}
-                  className={`py-2 px-2 text-xs transition-all cursor-pointer tabular-nums ${
+                  className={`py-2 px-2 text-xs transition-colors duration-[140ms] cursor-pointer tabular-nums ${
                     active
                       ? 'rounded-full bg-indigo-600 text-white font-bold shadow-xs'
                       : 'rounded-[12px] bg-[#f1f4fa] dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 font-semibold hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
@@ -1163,7 +1209,7 @@ export const CentralizedReminderPicker: React.FC<CentralizedReminderPickerProps>
                   key={item.days}
                   type="button"
                   onClick={() => onChangeDaysBefore(item.days)}
-                  className={`py-2 px-1.5 text-[11.5px] transition-all cursor-pointer tabular-nums ${
+                  className={`py-2 px-1.5 text-[11.5px] transition-colors duration-[140ms] cursor-pointer tabular-nums ${
                     active
                       ? 'rounded-full bg-indigo-600 text-white font-bold shadow-xs'
                       : 'rounded-[12px] bg-[#f1f4fa] dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 font-semibold hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
@@ -1202,7 +1248,7 @@ export const CentralizedReminderPicker: React.FC<CentralizedReminderPickerProps>
                       onChangeDailyTimes([...dailyTimes, preset.time].sort());
                     }
                   }}
-                  className={`px-3 py-1 text-[11px] font-bold transition-all cursor-pointer tabular-nums ${
+                  className={`px-3 py-1 text-[11px] font-bold transition-colors duration-[140ms] cursor-pointer tabular-nums ${
                     hasTime
                       ? 'rounded-full bg-indigo-600 text-white shadow-xs'
                       : 'rounded-[12px] bg-[#f1f4fa] dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300'

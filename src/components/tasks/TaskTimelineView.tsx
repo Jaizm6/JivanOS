@@ -16,6 +16,7 @@ import {
   Flame,
 } from 'lucide-react';
 import { TaskItem, Priority } from '../../types';
+import { getProgressScaleStyle } from '../../utils/motion';
 
 interface TaskTimelineViewProps {
   tasks: TaskItem[];
@@ -248,8 +249,8 @@ export const TaskTimelineView: React.FC<TaskTimelineViewProps> = ({
                   <div className="flex items-center gap-2 text-xs">
                     <div className="w-24 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                       <div
-                        className="h-full bg-indigo-600 transition-all duration-300 rounded-full"
-                        style={{ width: `${pct}%` }}
+                        className="w-full h-full bg-indigo-600 rounded-full"
+                        style={getProgressScaleStyle(pct, 'x')}
                       />
                     </div>
                     <span className="text-[11px] font-bold text-slate-500">

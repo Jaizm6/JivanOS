@@ -1,6 +1,5 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus,
   Check,
@@ -34,16 +33,14 @@ import {
 } from '../common/PetalExpressive';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import {
-  FORM_EASE,
-  CRISP_TRANSFORM_TEMPLATE,
   useModalScrollLock,
 } from '../common/FormPrimitives';
-import { CountUp } from '../../ui/MotionPrimitives';
+import { CountUp, CompletionPop } from '../../ui/MotionPrimitives';
 import {
-  MOTION_DURATIONS,
-  getMotionTransition,
-  getSpringTransition,
-} from '../../ui/motion';
+  MOTION_TOKENS,
+  useFirstRenderStagger,
+  useUnifiedGestureSurface,
+} from '../../utils/motion';
 import {
   AddIconButton,
   FilterChip,
@@ -55,7 +52,128 @@ import {
 } from '../../ui';
 import { useUiMode } from '../../ui/uiMode';
 import { haptics } from '../../utils/haptics';
-import { CompletionPop } from '../../ui/MotionPrimitives';
+
+const PayModalScrimAndCard: React.FC<{
+  payingBill: Bill | null;
+  currencySymbol: string;
+  isDarkMode: boolean;
+  isMinimal: boolean;
+  payAmount: string;
+  setPayAmount: (val: string) => void;
+  recentPaidBillId: string | null;
+  onClose: () => void;
+  onConfirm: () => void;
+}> = ({
+  payingBill,
+  currencySymbol,
+  isDarkMode,
+  isMinimal,
+  payAmount,
+  setPayAmount,
+  recentPaidBillId,
+  onClose,
+  onConfirm,
+}) => {
+  const lastBillRef = useRef<Bill | null>(payingBill);
+  if (payingBill) lastBillRef.current = payingBill;
+  const activeBill = payingBill || lastBillRef.current;
+
+  const scrimRef = useRef<HTMLDivElement | null>(null);
+  const { shouldRender, attachRef, controller } = useUnifiedGestureSurface(
+    Boolean(payingBill),
+    next => {
+      if (!next) onClose();
+    },
+    {
+      axis: 'y',
+      closeDirection: 1,
+      fallbackSpanPx: 320,
+      openDurationMs: MOTION_TOKENS.durations.sheetOpen,
+      closeDurationMs: MOTION_TOKENS.durations.sheetClose,
+      onProgressFrame: p => {
+        if (scrimRef.current) {
+          scrimRef.current.style.opacity = String(Math.max(0, Math.min(1, p)));
+        }
+      },
+    }
+  );
+
+  if (!shouldRender && !payingBill) return null;
+  if (!activeBill) return null;
+
+  return (
+    <div
+      key="bill-pay-modal-root"
+      data-unified-modal="true"
+      className="fixed inset-0 z-[220] flex items-center justify-center p-4 overscroll-none"
+    >
+      <div
+        ref={scrimRef}
+        data-unified-modal="true"
+        className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
+        onClick={() => controller.close()}
+      />
+      <div
+        ref={attachRef}
+        data-unified-modal="true"
+        onClick={e => e.stopPropagation()}
+        className="relative z-10 w-full max-w-sm bg-white dark:bg-[#0d0d11] rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex items-center gap-3">
+          <PetalShapeBadge
+            shape="cookie12"
+            sizeClass="w-11 h-11"
+            fillColor={isDarkMode ? 'rgba(16, 185, 129, 0.2)' : 'rgba(16, 185, 129, 0.12)'}
+            strokeColor={isDarkMode ? 'rgba(52, 211, 153, 0.35)' : 'rgba(16, 185, 129, 0.25)'}
+          >
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+          </PetalShapeBadge>
+          <div className="min-w-0">
+            <h3 className="font-extrabold text-base text-slate-900 dark:text-white truncate">
+              Record Payment
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-zinc-400 truncate">
+              {activeBill.title}
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-2 p-3.5 rounded-[20px] bg-[#f4f7fc] dark:bg-[#141418]">
+          <label className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400">
+            Amount ({activeBill.currency || currencySymbol || '₹'})
+          </label>
+          <input
+            type="number"
+            step="0.01"
+            value={payAmount}
+            onChange={e => setPayAmount(e.target.value)}
+            className="w-full px-3.5 py-2.5 rounded-[14px] bg-white dark:bg-[#0d0d11] font-mono font-extrabold text-xl text-emerald-600 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 tabular-nums"
+          />
+        </div>
+
+        <div className="flex items-center justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => controller.close()}
+            className="px-4 py-2 rounded-full text-xs font-bold text-slate-600 dark:text-zinc-400 hover:bg-[#eff2f9] dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          >
+            Cancel
+          </button>
+          <CompletionPop triggeredKey={recentPaidBillId && !isMinimal ? recentPaidBillId : false} className="inline-flex">
+            <button
+              type="button"
+              onClick={onConfirm}
+              className="min-h-[44px] px-5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-[0.97] text-white text-xs font-bold shadow-xs transition-[transform,background-color] duration-[160ms] cursor-pointer flex items-center gap-1.5"
+            >
+              <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>Confirm Paid</span>
+            </button>
+          </CompletionPop>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export const BillsManager: React.FC = React.memo(() => {
   const { bills, theme, currencySymbol } = useAppSelector(
@@ -81,7 +199,21 @@ export const BillsManager: React.FC = React.memo(() => {
   const paidPopTimerRef = React.useRef<number | null>(null);
 
   const [selectedCategory, setSelectedCategory] = useState<BillCategory | 'all'>('all');
-  const [filterPaid, setFilterPaid] = useState<'all' | 'unpaid' | 'paid' | 'overdue' | 'soon' | 'archived'>('unpaid');
+  const [filterPaid, setFilterPaidState] = useState<'all' | 'unpaid' | 'paid' | 'overdue' | 'soon' | 'archived'>('unpaid');
+  const scrollByFilterRef = useRef<Record<string, number>>({});
+  const setFilterPaid = useCallback((next: 'all' | 'unpaid' | 'paid' | 'overdue' | 'soon' | 'archived') => {
+    setFilterPaidState(prev => {
+      if (prev !== next && typeof window !== 'undefined') {
+        scrollByFilterRef.current[prev] = window.scrollY || 0;
+      }
+      return next;
+    });
+  }, []);
+  useLayoutEffect(() => {
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: scrollByFilterRef.current[filterPaid] ?? 0, behavior: 'auto' });
+    }
+  }, [filterPaid]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [sortBy, setSortBy] = useState<'dueDate' | 'amountDesc' | 'amountAsc' | 'title'>('dueDate');
@@ -167,27 +299,59 @@ export const BillsManager: React.FC = React.memo(() => {
     [activeBills]
   );
 
-  const filteredBills = useMemo(() => {
-    const result = bills.filter(b => {
-      if (filterPaid === 'archived') {
-        if (!b.archived) return false;
+  // Pre-bucket sorted arrays for O(1) filter tab switching
+  const billsByFilterTab = useMemo(() => {
+    const comparator = (a: Bill, b: Bill) => {
+      if (sortBy === 'dueDate') return a.dueDate.localeCompare(b.dueDate);
+      if (sortBy === 'amountDesc') return b.amount - a.amount;
+      if (sortBy === 'amountAsc') return a.amount - b.amount;
+      if (sortBy === 'title') return a.title.localeCompare(b.title);
+      return 0;
+    };
+    const buckets: Record<'all' | 'unpaid' | 'paid' | 'overdue' | 'soon' | 'archived', Bill[]> = {
+      all: [],
+      unpaid: [],
+      paid: [],
+      overdue: [],
+      soon: [],
+      archived: [],
+    };
+    const nowMs = new Date(todayStr).getTime();
+    for (let i = 0; i < bills.length; i++) {
+      const b = bills[i];
+      if (b.archived) {
+        buckets.archived.push(b);
+        continue;
+      }
+      buckets.all.push(b);
+      if (b.isPaid) {
+        buckets.paid.push(b);
       } else {
-        if (b.archived) return false;
+        buckets.unpaid.push(b);
+        if (b.dueDate < todayStr) {
+          buckets.overdue.push(b);
+        }
+        const diff = (new Date(b.dueDate).getTime() - nowMs) / (1000 * 3600 * 24);
+        if (diff >= 0 && diff <= 3) {
+          buckets.soon.push(b);
+        }
       }
+    }
+    (Object.keys(buckets) as Array<keyof typeof buckets>).forEach(k => {
+      buckets[k].sort(comparator);
+    });
+    return buckets;
+  }, [bills, sortBy, todayStr]);
 
+  const filteredBills = useMemo(() => {
+    const base = billsByFilterTab[filterPaid];
+    if (selectedCategory === 'all' && !searchQuery.trim()) {
+      return base;
+    }
+    const q = searchQuery.toLowerCase().trim();
+    return base.filter(b => {
       if (selectedCategory !== 'all' && b.category !== selectedCategory) return false;
-
-      if (filterPaid === 'unpaid' && b.isPaid) return false;
-      if (filterPaid === 'paid' && !b.isPaid) return false;
-      if (filterPaid === 'overdue' && (b.isPaid || b.dueDate >= todayStr)) return false;
-      if (filterPaid === 'soon') {
-        if (b.isPaid) return false;
-        const diff = (new Date(b.dueDate).getTime() - new Date(todayStr).getTime()) / (1000 * 3600 * 24);
-        if (diff < 0 || diff > 3) return false;
-      }
-
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
+      if (q) {
         const matchesTitle = b.title.toLowerCase().includes(q);
         const matchesCategory = b.category.toLowerCase().includes(q);
         const matchesAccount = b.accountNumberLast4?.includes(q);
@@ -197,18 +361,12 @@ export const BillsManager: React.FC = React.memo(() => {
           return false;
         }
       }
-
       return true;
     });
+  }, [billsByFilterTab, filterPaid, selectedCategory, searchQuery]);
 
-    return result.sort((a, b) => {
-      if (sortBy === 'dueDate') return a.dueDate.localeCompare(b.dueDate);
-      if (sortBy === 'amountDesc') return b.amount - a.amount;
-      if (sortBy === 'amountAsc') return a.amount - b.amount;
-      if (sortBy === 'title') return a.title.localeCompare(b.title);
-      return 0;
-    });
-  }, [bills, selectedCategory, filterPaid, searchQuery, sortBy, todayStr]);
+  const { shouldAnimateItem: shouldStaggerBill, getItemStaggerStyle: getBillStaggerStyle } =
+    useFirstRenderStagger(bills.length);
 
   const openAddModal = useCallback((initialAmt?: number) => {
     setEditingBill(null);
@@ -792,34 +950,40 @@ export const BillsManager: React.FC = React.memo(() => {
           const resolvedCurrency = currencySymbol || '₹';
           const renderBillCard = (bill: Bill, idx: number, colTotal: number) => {
             const badgeInfo = getDueBadgeInfo(bill);
+            const animateFirst = shouldStaggerBill(idx);
             return (
-              <BillCardItem
+              <div
                 key={bill.id}
-                bill={bill}
-                idx={idx}
-                colTotal={colTotal}
-                badgeLabel={badgeInfo.label}
-                badgeTone={badgeInfo.tone}
-                isMenuOpen={activeMenuBillId === bill.id}
-                isConfirmingDelete={confirmDeleteBillId === bill.id}
-                isDarkMode={isDarkMode}
-                currencySymbol={resolvedCurrency}
-                rowPerfClass={filteredBills.length > 150 ? 'cv-list-card' : ''}
-                uiMode={uiMode}
-                paidPopActive={recentPaidBillId === bill.id}
-                onSelectDetail={setSelectedBillDetail}
-                onOpenSplitter={handleOpenSplitterForBill}
-                onOpenEdit={openEditModal}
-                onToggleMenu={handleToggleMenu}
-                onCloseMenu={handleCloseMenu}
-                onDuplicate={handleDuplicateBill}
-                onToggleArchive={handleToggleArchiveBill}
-                onRequestConfirmDelete={handleRequestConfirmDelete}
-                onCancelConfirmDelete={handleCancelConfirmDelete}
-                onConfirmDelete={handleConfirmDeleteBill}
-                onOpenPay={handleOpenPay}
-                onRevertPayment={handleRevertPayment}
-              />
+                className={animateFirst ? 'animate-first-stagger' : undefined}
+                style={animateFirst ? getBillStaggerStyle(idx) : undefined}
+              >
+                <BillCardItem
+                  bill={bill}
+                  idx={idx}
+                  colTotal={colTotal}
+                  badgeLabel={badgeInfo.label}
+                  badgeTone={badgeInfo.tone}
+                  isMenuOpen={activeMenuBillId === bill.id}
+                  isConfirmingDelete={confirmDeleteBillId === bill.id}
+                  isDarkMode={isDarkMode}
+                  currencySymbol={resolvedCurrency}
+                  rowPerfClass={filteredBills.length > 150 ? 'cv-list-card' : ''}
+                  uiMode={uiMode}
+                  paidPopActive={recentPaidBillId === bill.id}
+                  onSelectDetail={setSelectedBillDetail}
+                  onOpenSplitter={handleOpenSplitterForBill}
+                  onOpenEdit={openEditModal}
+                  onToggleMenu={handleToggleMenu}
+                  onCloseMenu={handleCloseMenu}
+                  onDuplicate={handleDuplicateBill}
+                  onToggleArchive={handleToggleArchiveBill}
+                  onRequestConfirmDelete={handleRequestConfirmDelete}
+                  onCancelConfirmDelete={handleCancelConfirmDelete}
+                  onConfirmDelete={handleConfirmDeleteBill}
+                  onOpenPay={handleOpenPay}
+                  onRevertPayment={handleRevertPayment}
+                />
+              </div>
             );
           };
 
@@ -848,85 +1012,17 @@ export const BillsManager: React.FC = React.memo(() => {
       {/* Material 3 Expressive Record Payment Modal (Portaled above Bottom Nav Bar) */}
       {typeof document !== 'undefined' &&
         createPortal(
-          <AnimatePresence>
-            {payingBill && (
-              <div
-                key="bill-pay-modal-root"
-                data-unified-modal="true"
-                className="fixed inset-0 z-[220] flex items-center justify-center p-4 overscroll-none"
-              >
-                <motion.div
-                  data-unified-modal="true"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
-                  exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
-                  className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
-                  onClick={() => setPayingBill(null)}
-                />
-                <motion.div
-                  data-unified-modal="true"
-                  initial={{ opacity: 0, y: 12, scale: 0.985 }}
-                  animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
-                  exit={{ opacity: 0, y: 8, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
-                  transformTemplate={CRISP_TRANSFORM_TEMPLATE}
-                  onClick={e => e.stopPropagation()}
-                  className="relative z-10 w-full max-w-sm bg-white dark:bg-[#0d0d11] rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl p-5 sm:p-6 space-y-4"
-                >
-                  <div className="flex items-center gap-3">
-                    <PetalShapeBadge
-                      shape="cookie12"
-                      sizeClass="w-11 h-11"
-                      fillColor={isDarkMode ? 'rgba(16, 185, 129, 0.2)' : 'rgba(16, 185, 129, 0.12)'}
-                      strokeColor={isDarkMode ? 'rgba(52, 211, 153, 0.35)' : 'rgba(16, 185, 129, 0.25)'}
-                    >
-                      <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                    </PetalShapeBadge>
-                    <div className="min-w-0">
-                      <h3 className="font-extrabold text-base text-slate-900 dark:text-white truncate">
-                        Record Payment
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-zinc-400 truncate">
-                        {payingBill.title}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 p-3.5 rounded-[20px] bg-[#f4f7fc] dark:bg-[#141418]">
-                    <label className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400">
-                      Amount ({payingBill.currency || currencySymbol || '₹'})
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={payAmount}
-                      onChange={e => setPayAmount(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-[14px] bg-white dark:bg-[#0d0d11] font-mono font-extrabold text-xl text-emerald-600 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 tabular-nums"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setPayingBill(null)}
-                      className="px-4 py-2 rounded-full text-xs font-bold text-slate-600 dark:text-zinc-400 hover:bg-[#eff2f9] dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <CompletionPop triggeredKey={recentPaidBillId && !isMinimal ? recentPaidBillId : false} className="inline-flex">
-                      <button
-                        type="button"
-                        onClick={handleConfirmPayment}
-                        className="min-h-[44px] px-5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
-                      >
-                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                        <span>Confirm Paid</span>
-                      </button>
-                    </CompletionPop>
-                  </div>
-                </motion.div>
-              </div>
-            )}
-          </AnimatePresence>,
+          <PayModalScrimAndCard
+            payingBill={payingBill}
+            currencySymbol={currencySymbol}
+            isDarkMode={isDarkMode}
+            isMinimal={isMinimal}
+            payAmount={payAmount}
+            setPayAmount={setPayAmount}
+            recentPaidBillId={recentPaidBillId}
+            onClose={() => setPayingBill(null)}
+            onConfirm={handleConfirmPayment}
+          />,
           document.body
         )}
 
@@ -976,23 +1072,21 @@ export const BillsManager: React.FC = React.memo(() => {
       )}
 
       {/* Bill Detail Modal */}
-      <AnimatePresence>
-        {selectedBillDetail && (
-          <BillDetailModal
-            key={selectedBillDetail.id}
-            bill={selectedBillDetail}
-            onClose={() => setSelectedBillDetail(null)}
-            onEdit={bill => {
-              setSelectedBillDetail(null);
-              openEditModal(bill);
-            }}
-            onDelete={billId => {
-              deleteBill(billId);
-              setSelectedBillDetail(null);
-            }}
-          />
-        )}
-      </AnimatePresence>
+      {selectedBillDetail && (
+        <BillDetailModal
+          key={selectedBillDetail.id}
+          bill={selectedBillDetail}
+          onClose={() => setSelectedBillDetail(null)}
+          onEdit={bill => {
+            setSelectedBillDetail(null);
+            openEditModal(bill);
+          }}
+          onDelete={billId => {
+            deleteBill(billId);
+            setSelectedBillDetail(null);
+          }}
+        />
+      )}
 
       {/* Add / Edit Bill Modal (kept mounted so UnifiedFormModal AnimatePresence animates closed) */}
       <BillFormModal

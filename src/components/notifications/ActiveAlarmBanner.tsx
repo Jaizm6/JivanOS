@@ -689,7 +689,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
           </div>
         ) : (
           /* Expanded Camera i-Land (Dynamic Pill) Capsule */
-          <div className="w-[93vw] max-w-[385px] rounded-[34px] bg-[#050507]/98 text-white border border-white/[0.12] shadow-[0_24px_65px_rgba(0,0,0,0.9)] ring-1 ring-indigo-500/30 backdrop-blur-2xl px-4.5 pt-3 pb-4 flex flex-col gap-2.5">
+          <div className="w-[93vw] max-w-[385px] rounded-[34px] bg-[#050507]/98 text-white border border-white/[0.12] shadow-[0_24px_65px_rgba(0,0,0,0.9)] ring-1 ring-indigo-500/30 px-4.5 pt-3 pb-4 flex flex-col gap-2.5">
             {/* Top Camera Cutout Pill Header */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -890,7 +890,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
         data-no-drawer-swipe="true"
         className="fixed inset-x-3 bottom-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-[430px] z-[99999] pointer-events-auto select-none animate-in slide-in-from-bottom-6 fade-in duration-250"
       >
-        <div className="rounded-[28px] bg-[#1c1c1e]/98 text-white border border-white/[0.08] shadow-[0_24px_70px_rgba(0,0,0,0.85)] backdrop-blur-2xl px-5 pt-4.5 pb-5 flex flex-col justify-between min-h-[250px]">
+        <div className="rounded-[28px] bg-[#1c1c1e]/98 text-white border border-white/[0.08] shadow-[0_24px_70px_rgba(0,0,0,0.85)] px-5 pt-4.5 pb-5 flex flex-col justify-between min-h-[250px]">
           {/* TOP HEADER ROW: Schedule Date/Time + Repeat Icon | List Badge + Concentric Focus Circle + Close X */}
           <div className="flex items-center justify-between gap-2">
             {/* Left: Date & Time Range + Repeat Icon + Alarm indicator */}
@@ -1128,7 +1128,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
             onClick={() => {
               if (!isDraggingPip) setPipMode('extended');
             }}
-            className="flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-zinc-950/95 text-white border border-rose-500/60 shadow-[0_14px_35px_rgba(244,63,94,0.35)] ring-2 ring-rose-500/30 backdrop-blur-2xl cursor-pointer hover:scale-105 transition-transform"
+            className="flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-zinc-950/95 text-white border border-rose-500/60 shadow-[0_14px_35px_rgba(244,63,94,0.35)] ring-2 ring-rose-500/30 cursor-pointer hover:scale-105 transition-transform"
             title="Active Reminder PiP • Tap to expand"
           >
             <span className="relative flex items-center justify-center w-6 h-6 rounded-full bg-rose-500 text-white">
@@ -1149,7 +1149,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
 
         {/* 1B. COMPACT FLOATING PiP BAR MODE */}
         {pipMode === 'compact' && (
-          <div className="w-[310px] sm:w-[340px] rounded-2xl bg-zinc-950/95 text-white border border-indigo-500/50 shadow-[0_18px_45px_rgba(0,0,0,0.65)] ring-2 ring-indigo-500/25 backdrop-blur-2xl p-2.5 flex items-center justify-between gap-2">
+          <div className="w-[310px] sm:w-[340px] rounded-2xl bg-zinc-950/95 text-white border border-indigo-500/50 shadow-[0_18px_45px_rgba(0,0,0,0.65)] ring-2 ring-indigo-500/25 p-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${cfg.color} shadow-sm`}>
                 {isAlarmAlert ? <AlarmClock className="w-4 h-4 animate-bounce" /> : cfg.icon}
@@ -1217,7 +1217,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
         {/* 1C. EXTENDED FLOATING PiP ALARM CARD MODE */}
         {pipMode === 'extended' && (
           <div
-            className={`w-[320px] sm:w-[350px] rounded-3xl bg-zinc-950/95 text-white border bg-gradient-to-b ${cfg.accent} shadow-[0_24px_60px_rgba(0,0,0,0.75)] ring-2 ring-indigo-500/30 backdrop-blur-2xl overflow-hidden flex flex-col`}
+            className={`w-[320px] sm:w-[350px] rounded-3xl bg-zinc-950/95 text-white border bg-gradient-to-b ${cfg.accent} shadow-[0_24px_60px_rgba(0,0,0,0.75)] ring-2 ring-indigo-500/30 overflow-hidden flex flex-col`}
           >
             {/* PiP Drag Bar & Window Controls Header */}
             <div className="px-3.5 pt-2.5 pb-2 border-b border-white/10 flex items-center justify-between gap-2 bg-white/[0.03]">
@@ -1424,7 +1424,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
             return (
               <div
                 key={alert.id || idx}
-                className="pointer-events-auto animate-in slide-in-from-top-6 fade-in duration-200 p-3 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-amber-400/80 dark:border-amber-500/80 shadow-[0_0_25px_rgba(245,158,11,0.25)] ring-2 ring-amber-500/30 text-slate-900 dark:text-slate-100 space-y-1.5 transition-all"
+                className="pointer-events-auto animate-in slide-in-from-top-6 fade-in duration-200 p-3 rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-amber-400/80 dark:border-amber-500/80 shadow-[0_0_25px_rgba(245,158,11,0.25)] ring-2 ring-amber-500/30 text-slate-900 dark:text-slate-100 space-y-1.5 transition-transform duration-[160ms]"
               >
                 <div className="flex items-center justify-between gap-1.5 pb-1 border-b border-amber-100 dark:border-slate-800">
                   <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
@@ -1474,7 +1474,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
           return (
             <div
               key={alert.id}
-              className="pointer-events-auto p-3 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border animate-in slide-in-from-top-6 fade-in duration-200 transition-all shadow-[0_0_25px_rgba(99,102,241,0.25)] ring-2 ring-indigo-500/30 border-indigo-500/90"
+              className="pointer-events-auto p-3 rounded-2xl bg-white/95 dark:bg-slate-900/95 border animate-in slide-in-from-top-6 fade-in duration-200 transition-transform duration-[160ms] shadow-[0_0_25px_rgba(99,102,241,0.25)] ring-2 ring-indigo-500/30 border-indigo-500/90"
             >
               <div className="flex items-center justify-between gap-1.5 pb-1 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">
@@ -1578,7 +1578,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
         return (
           <div
             key={source}
-            className="pointer-events-auto p-3 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border animate-in slide-in-from-top-6 fade-in duration-200 transition-all shadow-[0_0_25px_rgba(99,102,241,0.25)] ring-2 ring-indigo-500/30 border-indigo-500/90 space-y-2"
+            className="pointer-events-auto p-3 rounded-2xl bg-white/95 dark:bg-slate-900/95 border animate-in slide-in-from-top-6 fade-in duration-200 transition-transform duration-[160ms] shadow-[0_0_25px_rgba(99,102,241,0.25)] ring-2 ring-indigo-500/30 border-indigo-500/90 space-y-2"
           >
             {/* Group Header */}
             <div className="flex items-center justify-between gap-1.5 pb-1.5 border-b border-slate-100 dark:border-slate-800">

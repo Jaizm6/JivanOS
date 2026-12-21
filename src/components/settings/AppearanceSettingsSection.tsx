@@ -5,6 +5,7 @@ import { showAndroidToast } from '../common/AndroidToast';
 import { soundEngine } from '../../utils/audio';
 import { haptics } from '../../utils/haptics';
 import { useUiMode, type UiModePreference } from '../../ui/uiMode';
+import { useMotionProfile, type PerfLitePreference } from '../../utils/motion';
 import {
   getVisualPaletteMode,
   setVisualPaletteMode,
@@ -14,6 +15,7 @@ import {
   M3_SETTINGS_SHAPE_OPTIONS,
   M3ExpressiveShapeMode,
   M3Switch,
+  SmoothCollapse,
   PETAL_COLOR_STYLES,
   PETAL_PALETTE_OPTIONS,
   PetalColorStyleId,
@@ -41,11 +43,18 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
 }) => {
   const { theme, setTheme, accentTone, setAccentTone, appLogo, setAppLogo } = useApp();
   const { preference: uiModePref, effectiveMode: uiModeEffective, setMode: setUiModePref } = useUiMode();
+  const { perfPreference, perfLite, setPerfPreference } = useMotionProfile();
 
   const UI_MODE_OPTIONS: { id: UiModePreference; label: string; desc: string }[] = [
     { id: 'auto', label: 'Auto', desc: 'Adapts to device & system motion' },
     { id: 'funky', label: 'Funky', desc: 'Expressive springs, haptics & glow' },
     { id: 'minimal', label: 'Minimal', desc: 'Clean, zero-distraction & instant' },
+  ];
+
+  const PERF_LITE_OPTIONS: { id: PerfLitePreference; label: string; desc: string }[] = [
+    { id: 'auto', label: 'Auto', desc: 'Automatically uses 150ms ease-out on low-end devices' },
+    { id: 'on', label: 'On', desc: '150ms ease-out transitions only; disables stagger & particles' },
+    { id: 'off', label: 'Off', desc: 'Full compositor springs & celebratory particles enabled' },
   ];
 
   const [paletteMode, setPaletteModeState] = useState<VisualPaletteMode>(() =>
@@ -168,7 +177,7 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
                   } catch {}
                   showAndroidToast(`Interface mode: ${opt.label}`);
                 }}
-                className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+                className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-semibold transition-transform duration-[160ms] cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
                   selected
                     ? 'bg-white dark:bg-zinc-900 text-indigo-700 dark:text-indigo-300 shadow-xs ring-1 ring-indigo-500/25'
                     : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
@@ -182,6 +191,60 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
 
         <p className="text-[11px] text-slate-500 dark:text-zinc-400">
           {UI_MODE_OPTIONS.find((o) => o.id === uiModePref)?.desc}
+        </p>
+      </div>
+
+      {/* Card 0B: Performance Lite Profile (Auto / On / Off -> data-perf="lite") */}
+      <div className="rounded-[22px] bg-white dark:bg-zinc-900 border border-[#E5E7EB]/80 dark:border-zinc-800/90 overflow-hidden p-4 space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[15px] font-medium text-slate-900 dark:text-zinc-100">
+              Performance Lite
+            </div>
+            <p className="text-xs text-slate-500 dark:text-zinc-400">
+              Low-end device optimization (150 ms ease-out, no stagger or particles)
+            </p>
+          </div>
+          <span className="text-[12px] font-semibold text-indigo-600 dark:text-indigo-400 capitalize shrink-0">
+            {perfPreference === 'auto' ? `Auto (${perfLite ? 'Lite' : 'Standard'})` : perfPreference}
+          </span>
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label="Performance Lite mode"
+          className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-zinc-800/80 border border-slate-200/70 dark:border-zinc-700/60"
+        >
+          {PERF_LITE_OPTIONS.map((opt) => {
+            const selected = perfPreference === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setPerfPreference(opt.id);
+                  haptics.select();
+                  try {
+                    soundEngine.playClick?.();
+                  } catch {}
+                  showAndroidToast(`Performance Lite: ${opt.label}`);
+                }}
+                className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-semibold transition-transform duration-[160ms] cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+                  selected
+                    ? 'bg-white dark:bg-zinc-900 text-indigo-700 dark:text-indigo-300 shadow-xs ring-1 ring-indigo-500/25'
+                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                }`}
+              >
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+          {PERF_LITE_OPTIONS.find((o) => o.id === perfPreference)?.desc}
         </p>
       </div>
 
@@ -472,7 +535,7 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
             </div>
           </button>
 
-          {isHarmonyExpanded && (
+          <SmoothCollapse isOpen={isHarmonyExpanded}>
             <div className="px-4 pb-4 grid grid-cols-2 sm:grid-cols-3 gap-2">
               {PETAL_COLOR_STYLES.map((st) => {
                 const isActive = colorStyle === st.id;
@@ -481,7 +544,7 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
                     key={st.id}
                     type="button"
                     onClick={() => handleSelectColorStyle(st.id)}
-                    className={`min-h-[54px] p-2.5 rounded-2xl border text-left transition cursor-pointer flex flex-col justify-between gap-0.5 ${
+                    className={`min-h-[54px] p-2.5 rounded-2xl border text-left transition-colors duration-[140ms] cursor-pointer flex flex-col justify-between gap-0.5 ${
                       isActive
                         ? 'bg-[#4F46E5] text-white border-[#4F46E5]'
                         : 'bg-slate-50 dark:bg-zinc-800/70 text-slate-900 dark:text-zinc-100 border-transparent hover:bg-slate-100 dark:hover:bg-zinc-800'
@@ -502,7 +565,7 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
                 );
               })}
             </div>
-          )}
+          </SmoothCollapse>
         </div>
       </div>
 

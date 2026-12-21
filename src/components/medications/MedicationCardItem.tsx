@@ -1,14 +1,13 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
 import { Clock, AlertTriangle, Check, Bell, SkipForward } from 'lucide-react';
 import { Medication, MedicationFrequency } from '../../types';
 import { MedIconRenderer } from './MedicationFormModal';
 import { PetalShapeBadge, getPetalGroupRadiusClass } from '../common/PetalExpressive';
 import { formatMinutesCompact } from '../../utils/medicationSchedule';
 import { DoseTodayStatus } from '../../utils/medicationStats';
-import { getSpringTransition } from '../../ui/motion';
 import { EffectiveUiMode } from '../../ui/uiMode';
 import { CompletionPop } from '../../ui/MotionPrimitives';
+import { getProgressScaleStyle } from '../../utils/motion';
 import { SoftCard } from '../../ui';
 import { haptics } from '../../utils/haptics';
 
@@ -240,12 +239,10 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
           {/* Large Thumb-Friendly Squircle Take / Tick Box */}
           <div className="relative shrink-0">
             <CompletionPop triggeredKey={popActive ? 'pop' : false} className="inline-flex">
-              <motion.button
+              <button
                 type="button"
-                whileTap={isMinimal ? undefined : { scale: 0.94 }}
-                transition={getSpringTransition('tap')}
                 onClick={handleQuickSquircleTake}
-                className={`relative w-[50px] h-[50px] sm:w-[54px] sm:h-[54px] rounded-[16px] sm:rounded-[17px] flex flex-col items-center justify-center gap-0.5 shrink-0 transition-all duration-200 touch-manipulation cursor-pointer ${
+                className={`relative w-[50px] h-[50px] sm:w-[54px] sm:h-[54px] rounded-[16px] sm:rounded-[17px] flex flex-col items-center justify-center gap-0.5 shrink-0 transition-[transform,background-color,color] duration-[160ms] active:scale-[0.94] touch-manipulation cursor-pointer ${
                   allTakenToday
                     ? 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-[0_4px_12px_-3px_rgba(16,185,129,0.5)]'
                     : hasPartialTaken
@@ -277,7 +274,7 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
                     </span>
                   </>
                 )}
-              </motion.button>
+              </button>
             </CompletionPop>
           </div>
         </div>
@@ -485,11 +482,10 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
             </div>
             <div className="w-full bg-slate-200/90 dark:bg-zinc-800 rounded-full h-1.5 overflow-hidden">
               <div
-                className="h-full rounded-full transition-[width] duration-300"
-                style={{
-                  width: `${coursePct}%`,
+                className="h-full rounded-full transition-transform duration-300"
+                style={getProgressScaleStyle(coursePct, 'x', {
                   backgroundColor: accent,
-                }}
+                })}
               />
             </div>
           </div>
@@ -532,11 +528,10 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
 
           <div className="w-full bg-slate-200/90 dark:bg-zinc-800 rounded-full h-1.5 overflow-hidden">
             <div
-              className="h-full rounded-full transition-[width] duration-300"
-              style={{
-                width: `${stockPct}%`,
+              className="h-full rounded-full transition-transform duration-300"
+              style={getProgressScaleStyle(stockPct, 'x', {
                 backgroundColor: isEmptyStock ? '#ef4444' : isLowStock ? '#f59e0b' : accent,
-              }}
+              })}
             />
           </div>
 

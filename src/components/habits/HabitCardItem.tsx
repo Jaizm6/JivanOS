@@ -10,7 +10,6 @@ import {
   Archive,
   ArchiveRestore,
 } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { Habit } from '../../types';
 import {
   getCardThemeStyles,
@@ -33,9 +32,9 @@ import {
 } from '../../utils/habitSchedule';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
 import { SubtaskBranchIcon } from '../common/SubtaskBranchIcon';
-import { getSpringTransition, MOTION_DURATIONS } from '../../ui/motion';
 import { isMinimalUiMode } from '../../ui/uiMode';
 import { CompletionPop } from '../../ui/MotionPrimitives';
+import { getProgressScaleStyle } from '../../utils/motion';
 
 export interface WeekDayStripItem {
   dateStr: string;
@@ -430,11 +429,10 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
                   <div className="flex flex-col items-stretch gap-1 shrink-0">
                     <div className="w-[88%] mx-auto h-1 bg-cyan-200/80 dark:bg-zinc-700/80 rounded-full overflow-hidden">
                       <div
-                        className="h-full rounded-full transition-all duration-300 ease-out"
-                        style={{
-                          width: `${Math.min(100, Math.round(waterProgressRatio * 100))}%`,
+                        className="h-full rounded-full transition-transform duration-300 ease-out"
+                        style={getProgressScaleStyle(Math.round(waterProgressRatio * 100), 'x', {
                           backgroundColor: waterAccent,
-                        }}
+                        })}
                       />
                     </div>
                     <div className="relative flex items-center gap-1 p-1 rounded-[15px] bg-cyan-50/90 dark:bg-zinc-800/95 border border-cyan-200/80 dark:border-cyan-800/80 select-none">
@@ -481,11 +479,10 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
                   <div className="flex flex-col items-stretch gap-1 shrink-0">
                     <div className="w-[88%] mx-auto h-1 bg-slate-200/90 dark:bg-zinc-700/80 rounded-full overflow-hidden">
                       <div
-                        className="h-full rounded-full transition-all duration-300 ease-out"
-                        style={{
-                          width: `${Math.min(100, Math.round(progressRatio * 100))}%`,
+                        className="h-full rounded-full transition-transform duration-300 ease-out"
+                        style={getProgressScaleStyle(Math.round(progressRatio * 100), 'x', {
                           backgroundColor: habitAccent,
-                        }}
+                        })}
                       />
                     </div>
                     <div className="relative flex items-center gap-1 p-1 rounded-[15px] bg-slate-100/90 dark:bg-zinc-800/95 border border-slate-300/80 dark:border-zinc-700/80 select-none">
@@ -540,44 +537,37 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
                     ringColor="border-emerald-500"
                     align="right"
                   />
-                  <motion.button
-                    type="button"
-                    whileTap={isMinimalUiMode() ? undefined : { scale: 0.92 }}
-                    animate={
-                      isAnimating && !isMinimalUiMode() ? { scale: [1, 1.14, 0.96, 1] } : undefined
-                    }
-                    transition={
-                      isAnimating
-                        ? { ...getSpringTransition('pop'), duration: Math.min(0.24, MOTION_DURATIONS.base + 0.04) }
-                        : getSpringTransition('tap')
-                    }
-                    onClick={() => onToggleHabitDay(habit.id, selectedDateStr)}
-                    style={
-                      isCheckedToday
-                        ? {
-                            backgroundColor: doneCheckBg,
-                            color: doneCheckFg,
-                            boxShadow: `0 4px 12px -3px ${doneCheckBg}66`,
-                          }
-                        : undefined
-                    }
-                    className={`relative w-[52px] h-[52px] sm:w-[56px] sm:h-[56px] rounded-[16px] sm:rounded-[18px] flex items-center justify-center transition-[transform,background-color,border-color,color] duration-150 cursor-pointer ${
-                      isCheckedToday
-                        ? ''
-                        : 'bg-slate-100/95 dark:bg-zinc-800/90 hover:bg-slate-200/80 dark:hover:bg-zinc-700/80 text-slate-500 dark:text-zinc-300 border border-slate-200/90 dark:border-zinc-700/90'
-                    }`}
-                    title={isCheckedToday ? 'Completed! Click to uncheck' : 'Click to check off today'}
-                  >
-                    <AnimatedCheckIcon
-                      className={`w-6 h-6 ${
+                  <CompletionPop triggeredKey={isAnimating ? (celebrationKey || 1) : false}>
+                    <button
+                      type="button"
+                      onClick={() => onToggleHabitDay(habit.id, selectedDateStr)}
+                      style={
+                        isCheckedToday
+                          ? {
+                              backgroundColor: doneCheckBg,
+                              color: doneCheckFg,
+                              boxShadow: `0 4px 12px -3px ${doneCheckBg}66`,
+                            }
+                          : undefined
+                      }
+                      className={`relative w-[52px] h-[52px] sm:w-[56px] sm:h-[56px] rounded-[16px] sm:rounded-[18px] flex items-center justify-center transition-[transform,background-color,border-color,color] duration-[160ms] active:scale-[0.92] cursor-pointer ${
                         isCheckedToday
                           ? ''
-                          : 'opacity-50 dark:opacity-70 text-slate-500 dark:text-zinc-300'
+                          : 'bg-slate-100/95 dark:bg-zinc-800/90 hover:bg-slate-200/80 dark:hover:bg-zinc-700/80 text-slate-500 dark:text-zinc-300 border border-slate-200/90 dark:border-zinc-700/90'
                       }`}
-                      strokeWidth={isCheckedToday ? 3 : 2.25}
-                      animate={isAnimating}
-                    />
-                  </motion.button>
+                      title={isCheckedToday ? 'Completed! Click to uncheck' : 'Click to check off today'}
+                    >
+                      <AnimatedCheckIcon
+                        className={`w-6 h-6 ${
+                          isCheckedToday
+                            ? ''
+                            : 'opacity-50 dark:opacity-70 text-slate-500 dark:text-zinc-300'
+                        }`}
+                        strokeWidth={isCheckedToday ? 3 : 2.25}
+                        animate={isAnimating}
+                      />
+                    </button>
+                  </CompletionPop>
                 </div>
               )}
             </>

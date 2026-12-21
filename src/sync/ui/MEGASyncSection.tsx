@@ -547,7 +547,7 @@ export const MEGASyncSection: React.FC<MEGASyncSectionProps> = ({
         <div
           role="alertdialog"
           aria-modal="true"
-          className="fixed inset-0 z-[100001] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[100001] bg-black/50 flex items-center justify-center p-4"
           onClick={() => !isResolvingConflict && setConflictState(null)}
         >
           <div
@@ -607,7 +607,7 @@ export const MEGASyncSection: React.FC<MEGASyncSectionProps> = ({
         <div
           role="alertdialog"
           aria-modal="true"
-          className="fixed inset-0 z-[100001] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[100001] bg-black/50 flex items-center justify-center p-4"
           onClick={() => setShowDisconnectConfirm(false)}
         >
           <div

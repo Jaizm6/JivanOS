@@ -470,7 +470,7 @@ export const DropboxSyncSection: React.FC<DropboxSyncSectionProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="m3-dropbox-connect-title"
-          className="fixed inset-0 z-[100002] bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[100002] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => !isCompletingManual && !isConnecting && setIsConnectSheetOpen(false)}
         >
           <div
@@ -675,7 +675,7 @@ export const DropboxSyncSection: React.FC<DropboxSyncSectionProps> = ({
           aria-modal="true"
           aria-labelledby="m3-dropbox-conflict-title"
           aria-describedby="m3-dropbox-conflict-desc"
-          className="fixed inset-0 z-[100002] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[100002] bg-black/50 flex items-center justify-center p-4"
           onClick={() => !isResolvingConflict && setConflictState(null)}
         >
           <div
@@ -771,7 +771,7 @@ export const DropboxSyncSection: React.FC<DropboxSyncSectionProps> = ({
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="m3-dropbox-disconnect-title"
-          className="fixed inset-0 z-[100002] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[100002] bg-black/50 flex items-center justify-center p-4"
           onClick={() => setShowDisconnectConfirm(false)}
         >
           <div

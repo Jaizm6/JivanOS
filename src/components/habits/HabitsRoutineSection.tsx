@@ -53,17 +53,16 @@ import {
 } from '../../utils/habitSchedule';
 import { formatLocalDate } from '../../utils/date';
 import { haptics } from '../../utils/haptics';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
-  FORM_EASE,
-  FORM_SPRING,
-  FORM_EXIT_TRANSITION,
-  CRISP_TRANSFORM_TEMPLATE,
   UNIFIED_MODAL_POSITION_CLASS,
   useModalScrollLock,
 } from '../common/FormPrimitives';
-import { getMotionTransition, getSpringTransition, MOTION_DURATIONS } from '../../ui/motion';
-import { isMinimalUiMode } from '../../ui/uiMode';
+import { CompletionPop } from '../../ui/MotionPrimitives';
+import {
+  MOTION_TOKENS,
+  getProgressScaleStyle,
+  useUnifiedGestureSurface,
+} from '../../utils/motion';
 
 export interface RoutineWeekDay {
   dateStr: string;
@@ -664,8 +663,8 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                     <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
                       <div className="w-16 sm:w-24 h-1 rounded-full bg-slate-200/80 dark:bg-zinc-800 overflow-hidden shrink-0">
                         <div
-                          className="h-full rounded-full transition-all duration-300 ease-out"
-                          style={{ width: `${progressPercent}%`, backgroundColor: accent }}
+                          className="w-full h-full rounded-full"
+                          style={{ ...getProgressScaleStyle(progressPercent, 'x'), backgroundColor: accent }}
                         />
                       </div>
                       <span className="text-[10px] leading-none font-medium text-slate-500 dark:text-zinc-400 truncate tabular-nums">
@@ -1008,57 +1007,48 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                                       ringColor="border-emerald-500"
                                       align="right"
                                     />
-                                    <motion.button
-                                      type="button"
-                                      whileTap={isMinimalUiMode() ? undefined : { scale: 0.9 }}
-                                      animate={
-                                        animatingHabitId === habit.id && !isMinimalUiMode()
-                                          ? { scale: [1, 1.16, 0.95, 1] }
-                                          : undefined
-                                      }
-                                      transition={
-                                        animatingHabitId === habit.id
-                                          ? { ...getSpringTransition('pop'), duration: Math.min(0.24, MOTION_DURATIONS.base + 0.04) }
-                                          : getSpringTransition('tap')
-                                      }
-                                      onClick={() =>
-                                        handleToggleRoutineStep(
-                                          routine.id,
-                                          habit,
-                                          inRoutineItems,
-                                          selectedDateStr
-                                        )
-                                      }
-                                      style={
-                                        isCheckedOnDate
-                                          ? {
-                                              backgroundColor: doneCheckBg,
-                                              color: doneCheckFg,
-                                              boxShadow: `0 2px 8px -2px ${doneCheckBg}66`,
-                                            }
-                                          : undefined
-                                      }
-                                      className={`relative w-8 h-8 flex items-center justify-center transition-all duration-200 cursor-pointer ${
-                                        isCheckedOnDate
-                                          ? 'rounded-full'
-                                          : 'rounded-[11px] bg-slate-100/95 dark:bg-zinc-800/90 hover:bg-slate-200/80 dark:hover:bg-zinc-700/80 text-slate-500 dark:text-zinc-300 border border-slate-200/80 dark:border-zinc-700'
-                                      }`}
-                                      title={
-                                        isCheckedOnDate
-                                          ? 'Completed! Tap to uncheck'
-                                          : 'Tap to complete step'
-                                      }
-                                    >
-                                      <AnimatedCheckIcon
-                                        className={`w-4 h-4 ${
+                                    <CompletionPop triggeredKey={animatingHabitId === habit.id} className="inline-flex">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleToggleRoutineStep(
+                                            routine.id,
+                                            habit,
+                                            inRoutineItems,
+                                            selectedDateStr
+                                          )
+                                        }
+                                        style={
                                           isCheckedOnDate
-                                            ? ''
-                                            : 'opacity-55 dark:opacity-75 text-slate-500 dark:text-zinc-300'
+                                            ? {
+                                                backgroundColor: doneCheckBg,
+                                                color: doneCheckFg,
+                                                boxShadow: `0 2px 8px -2px ${doneCheckBg}66`,
+                                              }
+                                            : undefined
+                                        }
+                                        className={`relative w-8 h-8 flex items-center justify-center transition-[transform,background-color,border-color,border-radius] duration-[160ms] active:scale-[0.9] cursor-pointer ${
+                                          isCheckedOnDate
+                                            ? 'rounded-full'
+                                            : 'rounded-[11px] bg-slate-100/95 dark:bg-zinc-800/90 hover:bg-slate-200/80 dark:hover:bg-zinc-700/80 text-slate-500 dark:text-zinc-300 border border-slate-200/80 dark:border-zinc-700'
                                         }`}
-                                        strokeWidth={isCheckedOnDate ? 2.8 : 2.2}
-                                        animate={animatingHabitId === habit.id}
-                                      />
-                                    </motion.button>
+                                        title={
+                                          isCheckedOnDate
+                                            ? 'Completed! Tap to uncheck'
+                                            : 'Tap to complete step'
+                                        }
+                                      >
+                                        <AnimatedCheckIcon
+                                          className={`w-4 h-4 ${
+                                            isCheckedOnDate
+                                              ? ''
+                                              : 'opacity-55 dark:opacity-75 text-slate-500 dark:text-zinc-300'
+                                          }`}
+                                          strokeWidth={isCheckedOnDate ? 2.8 : 2.2}
+                                          animate={animatingHabitId === habit.id}
+                                        />
+                                      </button>
+                                    </CompletionPop>
                                   </div>
                                 </>
                               )}
@@ -1300,20 +1290,18 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
       />
 
       {/* Unified HabitDetailModal (full streak/heatmap/edit experience) */}
-      <AnimatePresence>
-        {selectedDetailHabit && (
-          <HabitDetailModal
-            key={selectedDetailHabit.id}
-            habit={selectedDetailHabit}
-            onClose={() => setSelectedDetailHabit(null)}
-            onEdit={h => {
-              setSelectedDetailHabit(null);
-              setEditingHabit(h);
-              setShowHabitForm(true);
-            }}
-          />
-        )}
-      </AnimatePresence>
+      {selectedDetailHabit && (
+        <HabitDetailModal
+          key={selectedDetailHabit.id}
+          habit={selectedDetailHabit}
+          onClose={() => setSelectedDetailHabit(null)}
+          onEdit={h => {
+            setSelectedDetailHabit(null);
+            setEditingHabit(h);
+            setShowHabitForm(true);
+          }}
+        />
+      )}
 
       {/* Archive / Unlink Step Confirmation Modal */}
       <ArchiveConfirmModal
@@ -1345,239 +1333,219 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
 
       {/* Add or Link Habit to Routine Modal */}
       {typeof document !== 'undefined' &&
+        stepPickerRoutine &&
         createPortal(
-          <AnimatePresence>
-            {stepPickerRoutine && (
-              <div
-                key="routine-step-picker-root"
-                data-unified-modal="true"
-                className={UNIFIED_MODAL_POSITION_CLASS}
-              >
-                <motion.div
-                  data-unified-modal="true"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
-                  exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-                  className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
+          <div
+            key="routine-step-picker-root"
+            data-unified-modal="true"
+            className={UNIFIED_MODAL_POSITION_CLASS}
+          >
+            <div
+              data-unified-modal="true"
+              className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none animate-in fade-in duration-[140ms]"
+              onClick={() => setStepPickerRoutine(null)}
+            />
+            <div
+              data-unified-modal="true"
+              onClick={e => e.stopPropagation()}
+              className="relative z-10 w-full sm:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[80svh] max-h-[100dvh] sm:h-[min(86dvh,720px)] sm:min-h-0 sm:max-h-[88dvh] bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-t-[28px] sm:rounded-[28px] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl space-y-3 flex flex-col animate-in fade-in slide-in-from-bottom-4 duration-[260ms]"
+            >
+              <div className="flex items-center justify-between gap-2 shrink-0">
+                <div className="min-w-0">
+                  <h4 className="font-extrabold text-sm text-slate-900 dark:text-white truncate">
+                    Add to {stepPickerRoutine.name}
+                  </h4>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Create a new habit or link an existing habit
+                  </p>
+                </div>
+                <button
+                  type="button"
                   onClick={() => setStepPickerRoutine(null)}
-                />
-                <motion.div
-                  data-unified-modal="true"
-                  initial={isMinimalUiMode() ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 12, scale: 0.985 }}
-                  animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
-                  exit={{ opacity: 0, y: 8, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-                  transformTemplate={CRISP_TRANSFORM_TEMPLATE}
-                  onClick={e => e.stopPropagation()}
-                  className="relative z-10 w-full sm:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[80svh] max-h-[100dvh] sm:h-[min(86dvh,720px)] sm:min-h-0 sm:max-h-[88dvh] bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-t-[28px] sm:rounded-[28px] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl space-y-3 flex flex-col"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
                 >
-                  <div className="flex items-center justify-between gap-2 shrink-0">
-                    <div className="min-w-0">
-                      <h4 className="font-extrabold text-sm text-slate-900 dark:text-white truncate">
-                        Add to {stepPickerRoutine.name}
-                      </h4>
-                      <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-                        Create a new habit or link an existing habit
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setStepPickerRoutine(null)}
-                      className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {/* Primary Create New Habit button */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const routine = stepPickerRoutine;
-                      setStepPickerRoutine(null);
-                      setEditingHabit(null);
-                      setTargetRoutineForCreate(routine);
-                      setShowHabitForm(true);
-                    }}
-                    className="w-full py-2.5 px-3.5 rounded-[16px] bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer shrink-0 shadow-2xs"
-                  >
-                    <Plus className="w-4 h-4 stroke-[2.5]" />
-                    <span>Create New Habit in {stepPickerRoutine.name}</span>
-                  </button>
-
-                  {/* Link Existing Habits List */}
-                  <div className="space-y-1 overflow-y-auto min-h-0 flex-1 pr-0.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 px-1 block">
-                      Link / Unlink Existing Habits
-                    </span>
-                    {habits.filter(h => !h.archived).length === 0 ? (
-                      <p className="text-xs text-slate-400 dark:text-zinc-500 py-4 text-center">
-                        No habits created yet.
-                      </p>
-                    ) : (
-                      habits
-                        .filter(h => !h.archived)
-                        .map(h => {
-                          const rName = stepPickerRoutine.name.toLowerCase().trim();
-                          const isLinked =
-                            stepPickerRoutine.items.some(
-                              i =>
-                                i.id === h.id ||
-                                i.title.toLowerCase().trim() === h.name.toLowerCase().trim()
-                            ) || Boolean(h.tags?.some(t => t.toLowerCase().trim() === rName));
-
-                          return (
-                            <button
-                              key={h.id}
-                              type="button"
-                              onClick={() => handleToggleLinkExistingHabit(stepPickerRoutine, h)}
-                              className={`w-full p-2 rounded-[14px] flex items-center justify-between gap-2 text-left transition cursor-pointer border ${
-                                isLinked
-                                  ? 'bg-indigo-50/90 dark:bg-indigo-950/35 border-indigo-200 dark:border-indigo-800/70'
-                                  : 'bg-[#f3f6fc] dark:bg-zinc-900/70 border-transparent hover:border-slate-200 dark:hover:border-zinc-700'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2 min-w-0 flex-1">
-                                <span className="text-base shrink-0">{h.icon || '🎯'}</span>
-                                <div className="min-w-0">
-                                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                                    {h.name}
-                                  </div>
-                                  <div className="text-[10px] text-slate-500 dark:text-zinc-400 truncate">
-                                    {h.reminderTime ? `${h.reminderTime} · ` : ''}
-                                    {h.currentStreak || 0}d streak
-                                  </div>
-                                </div>
-                              </div>
-                              <span
-                                className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
-                                  isLinked
-                                    ? 'bg-indigo-600 text-white'
-                                    : 'bg-white dark:bg-zinc-800 text-slate-400 border border-slate-200 dark:border-zinc-700'
-                                }`}
-                              >
-                                {isLinked ? (
-                                  <Check className="w-3.5 h-3.5 stroke-[2.75]" />
-                                ) : (
-                                  <Link2 className="w-3 h-3" />
-                                )}
-                              </span>
-                            </button>
-                          );
-                        })
-                    )}
-                  </div>
-                </motion.div>
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-            )}
-          </AnimatePresence>,
+
+              {/* Primary Create New Habit button */}
+              <button
+                type="button"
+                onClick={() => {
+                  const routine = stepPickerRoutine;
+                  setStepPickerRoutine(null);
+                  setEditingHabit(null);
+                  setTargetRoutineForCreate(routine);
+                  setShowHabitForm(true);
+                }}
+                className="w-full py-2.5 px-3.5 rounded-[16px] bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer shrink-0 shadow-2xs"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <span>Create New Habit in {stepPickerRoutine.name}</span>
+              </button>
+
+              {/* Link Existing Habits List */}
+              <div className="space-y-1 overflow-y-auto min-h-0 flex-1 pr-0.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 px-1 block">
+                  Link / Unlink Existing Habits
+                </span>
+                {habits.filter(h => !h.archived).length === 0 ? (
+                  <p className="text-xs text-slate-400 dark:text-zinc-500 py-4 text-center">
+                    No habits created yet.
+                  </p>
+                ) : (
+                  habits
+                    .filter(h => !h.archived)
+                    .map(h => {
+                      const rName = stepPickerRoutine.name.toLowerCase().trim();
+                      const isLinked =
+                        stepPickerRoutine.items.some(
+                          i =>
+                            i.id === h.id ||
+                            i.title.toLowerCase().trim() === h.name.toLowerCase().trim()
+                        ) || Boolean(h.tags?.some(t => t.toLowerCase().trim() === rName));
+
+                      return (
+                        <button
+                          key={h.id}
+                          type="button"
+                          onClick={() => handleToggleLinkExistingHabit(stepPickerRoutine, h)}
+                          className={`w-full p-2 rounded-[14px] flex items-center justify-between gap-2 text-left transition cursor-pointer border ${
+                            isLinked
+                              ? 'bg-indigo-50/90 dark:bg-indigo-950/35 border-indigo-200 dark:border-indigo-800/70'
+                              : 'bg-[#f3f6fc] dark:bg-zinc-900/70 border-transparent hover:border-slate-200 dark:hover:border-zinc-700'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0 flex-1">
+                            <span className="text-base shrink-0">{h.icon || '🎯'}</span>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                {h.name}
+                              </div>
+                              <div className="text-[10px] text-slate-500 dark:text-zinc-400 truncate">
+                                {h.reminderTime ? `${h.reminderTime} · ` : ''}
+                                {h.currentStreak || 0}d streak
+                              </div>
+                            </div>
+                          </div>
+                          <span
+                            className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                              isLinked
+                                ? 'bg-indigo-600 text-white'
+                                : 'bg-white dark:bg-zinc-800 text-slate-400 border border-slate-200 dark:border-zinc-700'
+                            }`}
+                          >
+                            {isLinked ? (
+                              <Check className="w-3.5 h-3.5 stroke-[2.75]" />
+                            ) : (
+                              <Link2 className="w-3 h-3" />
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })
+                )}
+              </div>
+            </div>
+          </div>,
           document.body
         )}
 
       {/* Create New Custom Routine Modal */}
       {typeof document !== 'undefined' &&
+        isCreateRoutineOpen &&
         createPortal(
-          <AnimatePresence>
-            {isCreateRoutineOpen && (
-              <div
-                key="create-routine-modal-root"
-                data-unified-modal="true"
-                className={UNIFIED_MODAL_POSITION_CLASS}
-              >
-                <motion.div
-                  data-unified-modal="true"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
-                  exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-                  className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
+          <div
+            key="create-routine-modal-root"
+            data-unified-modal="true"
+            className={UNIFIED_MODAL_POSITION_CLASS}
+          >
+            <div
+              data-unified-modal="true"
+              className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none animate-in fade-in duration-[140ms]"
+              onClick={onCloseCreateRoutine}
+            />
+            <form
+              onSubmit={handleCreateRoutineSubmit}
+              data-unified-modal="true"
+              onClick={e => e.stopPropagation()}
+              className="relative z-10 w-full sm:max-w-md max-h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] sm:max-h-[88dvh] overflow-y-auto bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-t-[28px] sm:rounded-[24px] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl space-y-3 animate-in fade-in slide-in-from-bottom-4 duration-[260ms]"
+            >
+              <div className="flex items-center justify-between">
+                <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
+                  Create New Routine
+                </h4>
+                <button
+                  type="button"
                   onClick={onCloseCreateRoutine}
-                />
-                <motion.form
-                  onSubmit={handleCreateRoutineSubmit}
-                  data-unified-modal="true"
-                  initial={isMinimalUiMode() ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 12, scale: 0.985 }}
-                  animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
-                  exit={{ opacity: 0, y: 8, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-                  transformTemplate={CRISP_TRANSFORM_TEMPLATE}
-                  onClick={e => e.stopPropagation()}
-                  className="relative z-10 w-full sm:max-w-md max-h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] sm:max-h-[88dvh] overflow-y-auto bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-t-[28px] sm:rounded-[24px] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl space-y-3"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
                 >
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
-                      Create New Routine
-                    </h4>
-                    <button
-                      type="button"
-                      onClick={onCloseCreateRoutine}
-                      className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 block">
-                      Routine Name
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      autoFocus
-                      placeholder="e.g., Deep Work Warmup, Workout Flow..."
-                      value={newRoutineName}
-                      onChange={e => setNewRoutineName(e.target.value)}
-                      className="w-full h-9 px-3 rounded-[12px] bg-[#f3f6fc] dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700/80 text-xs font-semibold text-slate-900 dark:text-white focus:outline-hidden"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 block">
-                      Time Window & Theme
-                    </label>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {ROUTINE_ACCENTS.map(opt => {
-                        const active = newRoutineTimeOfDay === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              setNewRoutineTimeOfDay(opt.id);
-                              setNewRoutineIcon(opt.icon);
-                              setNewRoutineColor(opt.color);
-                            }}
-                            className={`py-2 px-2.5 rounded-[12px] text-xs font-bold flex items-center gap-2 transition cursor-pointer border ${
-                              active
-                                ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-400 text-indigo-700 dark:text-indigo-200'
-                                : 'bg-[#f3f6fc] dark:bg-zinc-900 border-transparent text-slate-700 dark:text-zinc-300 hover:bg-slate-200/60'
-                            }`}
-                          >
-                            <span>{opt.icon}</span>
-                            <span className="truncate">{opt.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-zinc-800">
-                    <button
-                      type="button"
-                      onClick={onCloseCreateRoutine}
-                      className="min-h-[48px] px-4 rounded-full text-xs font-bold bg-[#f3f6fc] dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 cursor-pointer inline-flex items-center justify-center"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="min-h-[48px] px-5 rounded-full text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shadow-2xs inline-flex items-center justify-center"
-                    >
-                      Create Routine
-                    </button>
-                  </div>
-                </motion.form>
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-            )}
-          </AnimatePresence>,
+
+              <div className="space-y-1.5">
+                <label className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 block">
+                  Routine Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  placeholder="e.g., Deep Work Warmup, Workout Flow..."
+                  value={newRoutineName}
+                  onChange={e => setNewRoutineName(e.target.value)}
+                  className="w-full h-9 px-3 rounded-[12px] bg-[#f3f6fc] dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700/80 text-xs font-semibold text-slate-900 dark:text-white focus:outline-hidden"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 block">
+                  Time Window & Theme
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {ROUTINE_ACCENTS.map(opt => {
+                    const active = newRoutineTimeOfDay === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setNewRoutineTimeOfDay(opt.id);
+                          setNewRoutineIcon(opt.icon);
+                          setNewRoutineColor(opt.color);
+                        }}
+                        className={`py-2 px-2.5 rounded-[12px] text-xs font-bold flex items-center gap-2 transition cursor-pointer border ${
+                          active
+                            ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-400 text-indigo-700 dark:text-indigo-200'
+                            : 'bg-[#f3f6fc] dark:bg-zinc-900 border-transparent text-slate-700 dark:text-zinc-300 hover:bg-slate-200/60'
+                        }`}
+                      >
+                        <span>{opt.icon}</span>
+                        <span className="truncate">{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={onCloseCreateRoutine}
+                  className="min-h-[48px] px-4 rounded-full text-xs font-bold bg-[#f3f6fc] dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 cursor-pointer inline-flex items-center justify-center"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[48px] px-5 rounded-full text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shadow-2xs inline-flex items-center justify-center"
+                >
+                  Create Routine
+                </button>
+              </div>
+            </form>
+          </div>,
           document.body
         )}
     </div>

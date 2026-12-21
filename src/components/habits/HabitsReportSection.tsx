@@ -17,6 +17,7 @@ import {
 import { Habit, HabitCategory } from '../../types';
 import { IconRenderer } from '../common/IconRenderer';
 import { useApp } from '../../context/AppContext';
+import { getProgressScaleStyle } from '../../utils/motion';
 
 interface HabitsReportSectionProps {
   habits: Habit[];
@@ -264,8 +265,8 @@ export const HabitsReportSection: React.FC<HabitsReportSectionProps> = ({ habits
           </div>
           <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
             <div
-              className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-              style={{ width: `${completionRate}%` }}
+              className="w-full h-full bg-emerald-500 rounded-full"
+              style={getProgressScaleStyle(completionRate, 'x')}
             />
           </div>
         </div>
@@ -386,8 +387,8 @@ export const HabitsReportSection: React.FC<HabitsReportSectionProps> = ({ habits
               </span>
               <div className="w-full max-w-[32px] bg-slate-100 dark:bg-slate-800 rounded-xl overflow-hidden flex flex-col justify-end h-24">
                 <div
-                  className="w-full bg-emerald-500 rounded-t-xl transition-all duration-500"
-                  style={{ height: `${Math.max(4, item.rate)}%` }}
+                  className="w-full h-full bg-emerald-500 rounded-t-xl"
+                  style={getProgressScaleStyle(Math.max(4, item.rate), 'y')}
                 />
               </div>
               <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
@@ -422,8 +423,8 @@ export const HabitsReportSection: React.FC<HabitsReportSectionProps> = ({ habits
               </div>
               <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
                 <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{ width: `${cat.rate}%`, backgroundColor: cat.color }}
+                  className="w-full h-full rounded-full"
+                  style={{ ...getProgressScaleStyle(cat.rate, 'x'), backgroundColor: cat.color }}
                 />
               </div>
             </div>
@@ -581,8 +582,8 @@ export const HabitsReportSection: React.FC<HabitsReportSectionProps> = ({ habits
               </div>
               <div className="w-full bg-emerald-200/80 dark:bg-emerald-900/60 h-1.5 rounded-full overflow-hidden mt-2">
                 <div
-                  className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-                  style={{ width: `${selectedDayReport.rate}%` }}
+                  className="w-full h-full bg-emerald-500 rounded-full"
+                  style={getProgressScaleStyle(selectedDayReport.rate, 'x')}
                 />
               </div>
             </div>

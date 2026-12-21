@@ -13,6 +13,7 @@ import {
 import { TaskItem, Priority } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { formatLocalDate } from '../../utils/date';
+import { getProgressScaleStyle } from '../../utils/motion';
 
 interface TaskReportSectionProps {
   tasks: TaskItem[];
@@ -186,8 +187,8 @@ export const TaskReportSection: React.FC<TaskReportSectionProps> = ({ tasks }) =
               return (
                 <div key={idx} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group">
                   <div
-                    style={{ height: `${heightPct}%` }}
-                    className={`w-full max-w-[28px] rounded-t-lg transition-all relative ${
+                    style={getProgressScaleStyle(heightPct, 'y')}
+                    className={`w-full h-full max-w-[28px] rounded-t-lg transition-colors relative ${
                       isToday
                         ? 'bg-emerald-500 dark:bg-emerald-400'
                         : item.completedCount > 0
@@ -234,7 +235,7 @@ export const TaskReportSection: React.FC<TaskReportSectionProps> = ({ tasks }) =
                     </span>
                   </div>
                   <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full ${q.color}`} style={{ width: `${pct}%` }} />
+                    <div className={`w-full h-full rounded-full ${q.color}`} style={getProgressScaleStyle(pct, 'x')} />
                   </div>
                 </div>
               );
@@ -271,7 +272,7 @@ export const TaskReportSection: React.FC<TaskReportSectionProps> = ({ tasks }) =
                   </div>
                 </div>
                 <div className="h-2 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                  <div className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500" style={{ width: `${p.rate}%` }} />
+                  <div className="w-full h-full rounded-full bg-indigo-600 dark:bg-indigo-500" style={getProgressScaleStyle(p.rate, 'x')} />
                 </div>
               </div>
             ))}

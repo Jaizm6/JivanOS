@@ -60,6 +60,7 @@ import {
   setSampleRemovalUndoState,
   useSampleRemovalUndoState,
 } from './sampleRemovalUndoStore';
+import { useCachedImage } from '../../utils/motion';
 
 export type SettingsSectionId =
   | 'backup_sync'
@@ -103,6 +104,7 @@ export const SettingsManager: React.FC = () => {
     scheduleItems,
   } = useApp();
   const activeLogo = useAppLogo();
+  const avatarImgProps = useCachedImage(userProfile.avatarPhoto);
 
   const sampleAffectedSlices = useMemo(
     () => ({
@@ -541,7 +543,12 @@ export const SettingsManager: React.FC = () => {
                       src={userProfile.avatarPhoto}
                       alt={displayName}
                       referrerPolicy="no-referrer"
-                      className="w-11 h-11 rounded-full object-cover border border-slate-200 dark:border-zinc-700 shrink-0"
+                      loading={avatarImgProps.loading}
+                      decoding={avatarImgProps.decoding}
+                      onLoad={avatarImgProps.onLoad}
+                      className={`w-11 h-11 rounded-full object-cover border border-slate-200 dark:border-zinc-700 shrink-0 ${
+                        avatarImgProps.isLoaded ? 'opacity-100' : 'opacity-0 transition-opacity duration-[140ms]'
+                      }`}
                     />
                   ) : (
                     <span className="w-11 h-11 rounded-full bg-indigo-100 dark:bg-indigo-950 text-[#4F46E5] dark:text-indigo-300 font-semibold text-base flex items-center justify-center shrink-0">

@@ -327,7 +327,7 @@ export const LocalBackupRestoreSection: React.FC = () => {
           aria-modal="true"
           aria-labelledby="m3-restore-dialog-title"
           aria-describedby="m3-restore-dialog-desc"
-          className="fixed inset-0 z-[100001] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[100001] bg-black/50 flex items-center justify-center p-4"
           onClick={() => !isRestoring && setPendingRestore(null)}
         >
           <div

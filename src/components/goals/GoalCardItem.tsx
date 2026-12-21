@@ -24,6 +24,7 @@ import { DashedDivider, SoftCard } from '../../ui';
 import { EffectiveUiMode } from '../../ui/uiMode';
 import { CompletionPop } from '../../ui/MotionPrimitives';
 import { haptics } from '../../utils/haptics';
+import { getProgressScaleStyle } from '../../utils/motion';
 
 const formatGoalDueDate = (dateStr?: string): string => {
   if (!dateStr) return 'No target date';
@@ -291,9 +292,9 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
 
           <div className="relative w-full h-1.5 rounded-full bg-slate-200/90 dark:bg-zinc-800 overflow-hidden">
             <div
-              className="h-full rounded-full transition-[width] duration-300 ease-out"
+              className="w-full h-full rounded-full"
               style={{
-                width: `${calculatedProgress}%`,
+                ...getProgressScaleStyle(calculatedProgress, 'x'),
                 backgroundColor: isCompleted ? '#10b981' : accentColor,
               }}
             />

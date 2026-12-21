@@ -1,6 +1,6 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { Flame } from 'lucide-react';
+import { MOTION_TOKENS, animateCompositor, useMotionProfile } from '../../utils/motion';
 
 export interface AnimatedStreakBadgeProps {
   streak: number;
@@ -17,8 +17,7 @@ export interface AnimatedStreakBadgeProps {
 
 /**
  * AnimatedStreakBadge: A delightful, animated streak counter for tasks and habits
- * that increments smoothly upon completion with positive reinforcement animations,
- * an ember ripple, and a floating "+1 🔥" celebration badge.
+ * driven by shared compositor WAAPI (180ms floating pop / 600ms badge).
  */
 export const AnimatedStreakBadge: React.FC<AnimatedStreakBadgeProps> = ({
   streak,
@@ -32,9 +31,16 @@ export const AnimatedStreakBadge: React.FC<AnimatedStreakBadgeProps> = ({
   tooltipText,
   variant = 'inline',
 }) => {
+  const { allowParticles } = useMotionProfile();
   const [showPop, setShowPop] = useState(false);
   const prevCompletedRef = useRef<boolean>(isCompleted);
   const prevStreakRef = useRef<number>(streak);
+
+  const plusOneRef = useRef<HTMLSpanElement | null>(null);
+  const mainRef = useRef<HTMLDivElement | null>(null);
+  const flameRef = useRef<HTMLSpanElement | null>(null);
+  const rippleRef = useRef<HTMLSpanElement | null>(null);
+  const digitRef = useRef<HTMLSpanElement | null>(null);
 
   // Trigger positive reinforcement pulse when task or habit completes or streak increases
   useEffect(() => {
@@ -47,16 +53,93 @@ export const AnimatedStreakBadge: React.FC<AnimatedStreakBadgeProps> = ({
     }
 
     if ((!wasCompleted && isCompleted) || (streak > prevStreak && prevStreak > 0)) {
+      if (!allowParticles) return;
       setShowPop(true);
-      const timer = setTimeout(() => setShowPop(false), 950);
+      const timer = setTimeout(() => setShowPop(false), MOTION_TOKENS.durations.burst);
       return () => clearTimeout(timer);
     }
-  }, [isCompleted, streak]);
+  }, [isCompleted, streak, allowParticles]);
 
   useEffect(() => {
     prevCompletedRef.current = isCompleted;
     prevStreakRef.current = streak;
   }, [isCompleted, streak]);
+
+  useLayoutEffect(() => {
+    if (!showPop) return;
+    if (plusOneRef.current) {
+      animateCompositor(
+        plusOneRef.current,
+        [
+          { opacity: 0, transform: 'translate3d(-50%, 4px, 0) scale(0.75)', offset: 0 },
+          { opacity: 1, transform: 'translate3d(-50%, -12px, 0) scale(1.1)', offset: 0.25 },
+          { opacity: 1, transform: 'translate3d(-50%, -15px, 0) scale(1)', offset: 0.72 },
+          { opacity: 0, transform: 'translate3d(-50%, -18px, 0) scale(0.88)', offset: 1 },
+        ],
+        {
+          duration: MOTION_TOKENS.durations.burst,
+          easing: MOTION_TOKENS.easings.lite,
+          floating: true,
+        }
+      );
+    }
+    if (mainRef.current) {
+      animateCompositor(
+        mainRef.current,
+        [
+          { transform: 'scale(1)' },
+          { transform: 'scale(1.16)' },
+          { transform: 'scale(1)' },
+        ],
+        {
+          duration: MOTION_TOKENS.durations.pop,
+          easing: MOTION_TOKENS.easings.floatingOvershoot,
+          floating: true,
+        }
+      );
+    }
+    if (flameRef.current) {
+      animateCompositor(
+        flameRef.current,
+        [
+          { transform: 'scale(1)' },
+          { transform: 'scale(1.22)' },
+          { transform: 'scale(1)' },
+        ],
+        {
+          duration: MOTION_TOKENS.durations.pop,
+          easing: MOTION_TOKENS.easings.floatingOvershoot,
+          floating: true,
+        }
+      );
+    }
+    if (rippleRef.current) {
+      animateCompositor(
+        rippleRef.current,
+        [
+          { transform: 'scale(0.7)', opacity: 0.75 },
+          { transform: 'scale(1.9)', opacity: 0 },
+        ],
+        {
+          duration: 400,
+          easing: MOTION_TOKENS.easings.criticallyDamped,
+        }
+      );
+    }
+    if (digitRef.current) {
+      animateCompositor(
+        digitRef.current,
+        [
+          { transform: 'translate3d(0, 3px, 0)', opacity: 0 },
+          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+        ],
+        {
+          duration: MOTION_TOKENS.durations.micro,
+          easing: MOTION_TOKENS.easings.standard,
+        }
+      );
+    }
+  }, [showPop]);
 
   // If streak is 0 and showZero is false, hide
   if (streak <= 0 && !showZero && !isCompleted && !isAnimating) {
@@ -99,79 +182,45 @@ export const AnimatedStreakBadge: React.FC<AnimatedStreakBadgeProps> = ({
       data-variant={variant}
     >
       {/* Floating "+1" celebratory reinforcement */}
-      <AnimatePresence>
-        {showPop && (
-          <motion.span
-            key="plus-one-badge"
-            initial={{ opacity: 0, y: 4, scale: 0.6 }}
-            animate={{
-              opacity: [0, 1, 1, 0],
-              y: [4, -13, -16, -18],
-              scale: [0.6, 1.15, 1, 0.85],
-            }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute -top-3.5 left-1/2 -translate-x-1/2 text-[10px] font-bold text-amber-500 dark:text-amber-400 pointer-events-none whitespace-nowrap z-30 flex items-center gap-0.5"
-          >
-            +1<Flame className="w-3 h-3 text-amber-500 dark:text-amber-400 inline" strokeWidth={2.2} />
-          </motion.span>
-        )}
-      </AnimatePresence>
+      {showPop && (
+        <span
+          ref={plusOneRef}
+          key="plus-one-badge"
+          className="absolute -top-3.5 left-1/2 -translate-x-1/2 text-[10px] font-bold text-amber-500 dark:text-amber-400 pointer-events-none whitespace-nowrap z-30 flex items-center gap-0.5"
+        >
+          +1<Flame className="w-3 h-3 text-amber-500 dark:text-amber-400 inline" strokeWidth={2.2} />
+        </span>
+      )}
 
       {/* Main Clean Unboxed Streak Display (Outlined Amber Flame + Tabular Count) */}
-      <motion.div
-        animate={
-          showPop
-            ? {
-                scale: [1, 1.22, 0.96, 1.06, 1],
-                rotate: [0, -5, 5, -2, 0],
-              }
-            : {}
-        }
-        transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-        className={`relative inline-flex items-center leading-none tracking-tight transition-colors duration-200 shrink-0 ${sizeClasses.container}`}
+      <div
+        ref={mainRef}
+        className={`relative inline-flex items-center leading-none tracking-tight transition-colors duration-[140ms] shrink-0 ${sizeClasses.container}`}
       >
-        {/* Outlined Flame Icon retaining our warm amber streak color */}
-        <motion.span
-          animate={
-            showPop
-              ? {
-                  scale: [1, 1.35, 1.08, 1],
-                }
-              : {}
-          }
-          transition={{ duration: 0.35 }}
+        <span
+          ref={flameRef}
           className="relative inline-flex items-center justify-center shrink-0"
         >
-          <AnimatePresence>
-            {showPop && (
-              <motion.span
-                key="streak-ripple"
-                initial={{ scale: 0.7, opacity: 0.75 }}
-                animate={{ scale: 1.9, opacity: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.45, ease: 'easeOut' }}
-                className="absolute inset-0 rounded-full bg-amber-400/35 pointer-events-none"
-              />
-            )}
-          </AnimatePresence>
+          {showPop && (
+            <span
+              ref={rippleRef}
+              key="streak-ripple"
+              className="absolute inset-0 rounded-full bg-amber-400/35 pointer-events-none"
+            />
+          )}
           <Flame
             strokeWidth={2.15}
-            className={`${sizeClasses.icon} fill-none transition-colors duration-200 ${
+            className={`${sizeClasses.icon} fill-none transition-colors duration-[140ms] ${
               isActive
                 ? 'text-amber-500 dark:text-amber-400'
                 : 'text-slate-400 dark:text-zinc-500'
             }`}
           />
-        </motion.span>
+        </span>
 
-        {/* Clean Unboxed Counter Digit */}
-        <motion.span
-          key={`digit-${displayStreak}-${showPop}`}
-          initial={showPop ? { y: 3, opacity: 0 } : false}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ duration: 0.2, ease: 'easeOut' }}
-          className={`font-sans font-semibold leading-none inline-block tabular-nums transition-colors duration-200 ${
+        <span
+          ref={digitRef}
+          className={`font-sans font-semibold leading-none inline-block tabular-nums transition-colors duration-[140ms] ${
             showPop
               ? 'text-amber-600 dark:text-amber-400'
               : isActive
@@ -185,8 +234,8 @@ export const AnimatedStreakBadge: React.FC<AnimatedStreakBadgeProps> = ({
               {label}
             </span>
           )}
-        </motion.span>
-      </motion.div>
+        </span>
+      </div>
     </div>
   );
 };

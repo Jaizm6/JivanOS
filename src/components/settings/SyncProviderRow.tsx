@@ -1,5 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronRight,
@@ -13,6 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import type { AutoSyncIntervalMinutes } from '../../utils/googleDriveSync';
+import { SmoothCollapse } from '../common/PetalExpressive';
+import { MOTION_TOKENS, animateCompositor } from '../../utils/motion';
 
 export type SyncRowStatus =
   | 'disconnected'
@@ -122,6 +123,23 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (!menuOpen || !popoverRef.current) return;
+    animateCompositor(
+      popoverRef.current,
+      [
+        { opacity: 0, transform: 'translate3d(0, -4px, 0) scale(0.97)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+      ],
+      {
+        duration: MOTION_TOKENS.durations.micro,
+        easing: MOTION_TOKENS.easings.floatingOvershoot,
+        floating: true,
+      }
+    );
+  }, [menuOpen]);
 
   const shouldTint = highlightTint ?? isConnected;
   const hasMenu = Boolean(
@@ -301,10 +319,8 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
   );
 
   return (
-    <motion.div
+    <div
       id={id}
-      layout="position"
-      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       className={`relative transition-colors ${menuOpen ? 'z-50' : 'z-0'} ${radiusClasses} ${
         shouldTint
           ? 'bg-indigo-50/40 dark:bg-indigo-950/15'
@@ -456,16 +472,12 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
                       <MoreHorizontal className="w-4 h-4" />
                     </button>
 
-                    <AnimatePresence>
-                      {menuOpen && (
-                        <motion.div
-                          role="menu"
-                          initial={{ opacity: 0, y: -4, scale: 0.97 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={{ opacity: 0, y: -4, scale: 0.97 }}
-                          transition={{ duration: 0.14 }}
-                          className="absolute right-0 top-9 z-[100] w-56 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-xl py-1.5"
-                        >
+                    {menuOpen && (
+                      <div
+                        ref={popoverRef}
+                        role="menu"
+                        className="absolute right-0 top-9 z-[100] w-56 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-xl py-1.5"
+                      >
                           {onOpenSyncOptions && (
                             <button
                               type="button"
@@ -578,9 +590,8 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
                               </button>
                             </div>
                           )}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -608,21 +619,10 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
         </div>
       )}
 
-      {/* Expandable inline panel (WebDAV form, MEGA login/resume, S3 form, etc.) */}
-      <AnimatePresence initial={false}>
-        {isExpanded && expandedContent && (
-          <motion.div
-            key="expanded-panel"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="overflow-hidden"
-          >
-            <div className="px-4 pb-3.5 pt-0.5">{expandedContent}</div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+      {/* Expandable inline panel (CSS Grid 0fr -> 1fr, zero height:'auto' animation) */}
+      <SmoothCollapse isOpen={Boolean(isExpanded && expandedContent)}>
+        {expandedContent && <div className="px-4 pb-3.5 pt-0.5">{expandedContent}</div>}
+      </SmoothCollapse>
+    </div>
   );
 };

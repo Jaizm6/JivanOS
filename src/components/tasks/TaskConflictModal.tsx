@@ -59,7 +59,7 @@ export const TaskConflictModal: React.FC<TaskConflictModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-[200] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-[200] bg-slate-950/70 flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-5 my-auto">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">

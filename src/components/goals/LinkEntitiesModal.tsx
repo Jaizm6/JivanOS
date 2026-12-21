@@ -69,7 +69,7 @@ export const LinkEntitiesModal: React.FC<LinkEntitiesModalProps> = ({
   const linkedHabitsCount = habits.filter(isHabitLinked).length;
 
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] bg-slate-950/60 backdrop-blur-xs overflow-hidden animate-in fade-in">
+    <div className="fixed inset-0 z-50 h-[100dvh] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] bg-slate-950/60 overflow-hidden animate-in fade-in">
       <div className="w-full sm:max-w-xl h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(88dvh,740px)] sm:min-h-0 sm:max-h-[90dvh] bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col">
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">

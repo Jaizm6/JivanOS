@@ -19,6 +19,7 @@ import { useApp } from '../../context/AppContext';
 import { compressProfilePhoto, formatFileSize } from '../../utils/imageCompressor';
 import { SupportedCurrency } from '../../types';
 import { DEFAULT_AVATAR_PHOTO } from '../../utils/initialData';
+import { useCachedImage } from '../../utils/motion';
 import {
   getRealSyncOverview,
   requestOpenBackupSyncScreen,
@@ -180,6 +181,7 @@ export const ProfileModal: React.FC = () => {
     }, 800);
   };
 
+  const { resolvedSrc: resolvedAvatarSrc } = useCachedImage(avatarPhoto);
   const displayName = nickname.trim() || fullName.trim().split(' ')[0] || 'User';
   const realSyncOverview = getRealSyncOverview(joplinSyncSettings);
   const openManageSync = () => {
@@ -189,7 +191,7 @@ export const ProfileModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] bg-black/60 backdrop-blur-xs p-0 sm:p-4 md:p-6 pt-[env(safe-area-inset-top,0px)] flex items-end sm:items-center justify-center overflow-hidden animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 h-[100dvh] bg-black/60 p-0 sm:p-4 md:p-6 pt-[env(safe-area-inset-top,0px)] flex items-end sm:items-center justify-center overflow-hidden animate-in fade-in duration-150">
       <div className="w-full sm:max-w-2xl h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] rounded-t-[28px] sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
@@ -269,8 +271,10 @@ export const ProfileModal: React.FC = () => {
             <div className="relative group shrink-0">
               {avatarPhoto ? (
                 <img
-                  src={avatarPhoto}
+                  src={resolvedAvatarSrc || avatarPhoto}
                   alt={displayName}
+                  loading="eager"
+                  decoding="async"
                   className="w-20 h-20 rounded-full object-cover ring-3 ring-indigo-500/60 shadow-md"
                 />
               ) : (

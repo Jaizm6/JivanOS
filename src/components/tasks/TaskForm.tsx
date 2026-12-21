@@ -42,6 +42,7 @@ import {
   NotificationDisplayStyle,
 } from '../../types';
 import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
+import { getProgressScaleStyle } from '../../utils/motion';
 import {
   UnifiedSubModal,
   FormHeroTitleCard,
@@ -1260,7 +1261,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
     <div className="flex flex-col h-full min-h-0 overflow-hidden bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100">
       {/* M3 EXPRESSIVE STICKY HEADER */}
       {showHeader && (
-        <div className="flex items-center justify-between px-4 py-2.5 min-h-[52px] bg-white/95 dark:bg-[#141418]/95 backdrop-blur-md border-b border-zinc-200/60 dark:border-zinc-800/70 shrink-0 gap-2">
+        <div className="flex items-center justify-between px-4 py-2.5 min-h-[52px] bg-white/95 dark:bg-[#141418]/95 border-b border-zinc-200/60 dark:border-zinc-800/70 shrink-0 gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <PetalShapeBadge
               shape="scallop"
@@ -1451,12 +1452,11 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                         </span>
                         <div className="w-14 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-                            style={{
-                              width: `${Math.round(
-                                (subtasks.filter(s => s.completed).length / subtasks.length) * 100
-                              )}%`,
-                            }}
+                            className="h-full rounded-full bg-emerald-500 transition-transform duration-300"
+                            style={getProgressScaleStyle(
+                              Math.round((subtasks.filter(s => s.completed).length / subtasks.length) * 100),
+                              'x'
+                            )}
                           />
                         </div>
                       </div>
@@ -2245,7 +2245,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
       </div>
 
       {/* M3 EXPRESSIVE STICKY FOOTER */}
-      <div className="shrink-0 bg-white/95 dark:bg-[#141418]/95 backdrop-blur-md border-t border-zinc-200/60 dark:border-zinc-800/70 px-4 py-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 z-10">
+      <div className="shrink-0 bg-white/95 dark:bg-[#141418]/95 border-t border-zinc-200/60 dark:border-zinc-800/70 px-4 py-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 z-10">
         <div className="flex items-center gap-1.5">
           {initialTask?.id && onDelete ? (
             <button

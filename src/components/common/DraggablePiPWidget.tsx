@@ -685,7 +685,7 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
 
     return createPortal(
       <div
-        className="fixed z-[100000] w-80 rounded-2xl bg-slate-900/98 dark:bg-slate-950/98 border border-slate-700/90 shadow-2xl backdrop-blur-xl p-3 text-white space-y-3 animate-in fade-in zoom-in-95 duration-150 select-none max-h-[82dvh] overflow-y-auto [scrollbar-width:thin]"
+        className="fixed z-[100000] w-80 rounded-2xl bg-slate-900/98 dark:bg-slate-950/98 border border-slate-700/90 shadow-2xl p-3 text-white space-y-3 animate-in fade-in zoom-in-95 duration-150 select-none max-h-[82dvh] overflow-y-auto [scrollbar-width:thin]"
         style={popoverStyle}
         onClick={e => e.stopPropagation()}
       >
@@ -819,7 +819,7 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
             maxHeight: '34px',
             minHeight: '34px',
           }}
-          className={`fixed z-[99999] touch-none select-none flex items-center gap-1.5 backdrop-blur-xl rounded-full shadow-2xl border px-2.5 py-1 transition-opacity duration-200 cursor-grab active:cursor-grabbing ${containerThemeClasses} ${
+          className={`fixed z-[99999] touch-none select-none flex items-center gap-1.5 rounded-full shadow-2xl border px-2.5 py-1 transition-opacity duration-200 cursor-grab active:cursor-grabbing ${containerThemeClasses} ${
             isDragging ? 'ring-2 ring-indigo-500/50 cursor-grabbing' : ''
           } ${isScrolling ? 'opacity-35 hover:opacity-100' : 'opacity-100'}`}
           title="Draggable Mini Timer"
@@ -905,7 +905,7 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
             maxHeight: '68px',
             minHeight: '68px',
           }}
-          className={`fixed z-[99999] touch-none select-none max-w-[calc(100vw-24px)] w-[285px] sm:w-[315px] backdrop-blur-xl rounded-2xl shadow-2xl border overflow-hidden flex flex-col justify-between transition-opacity duration-200 cursor-grab active:cursor-grabbing ${containerThemeClasses} ${
+          className={`fixed z-[99999] touch-none select-none max-w-[calc(100vw-24px)] w-[285px] sm:w-[315px] rounded-2xl shadow-2xl border overflow-hidden flex flex-col justify-between transition-opacity duration-200 cursor-grab active:cursor-grabbing ${containerThemeClasses} ${
             isDragging ? 'ring-2 ring-indigo-500/50 cursor-grabbing' : ''
           } ${isScrolling ? 'opacity-35 hover:opacity-100' : 'opacity-100'}`}
         >
@@ -1048,7 +1048,7 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
           maxHeight: '42px',
           minHeight: '42px',
         }}
-        className={`fixed z-[99999] touch-none select-none max-w-[calc(100vw-24px)] w-auto backdrop-blur-xl rounded-full shadow-2xl border px-2.5 flex items-center gap-2 transition-opacity duration-200 cursor-grab active:cursor-grabbing ${containerThemeClasses} ${
+        className={`fixed z-[99999] touch-none select-none max-w-[calc(100vw-24px)] w-auto rounded-full shadow-2xl border px-2.5 flex items-center gap-2 transition-opacity duration-200 cursor-grab active:cursor-grabbing ${containerThemeClasses} ${
           isDragging ? 'ring-2 ring-indigo-500/50 cursor-grabbing' : ''
         } ${isScrolling ? 'opacity-35 hover:opacity-100' : 'opacity-100'}`}
         title={totalTimers > 1 ? 'Stacked PiP Timer (Swipe left/right to switch)' : 'PiP Timer'}

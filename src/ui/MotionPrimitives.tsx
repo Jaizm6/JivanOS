@@ -1,12 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import {
-  INSTANT_TRANSITION,
-  MOTION_DURATIONS,
-  MOTION_EASE,
-  MOTION_SPRINGS,
-} from './motion';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { MOTION_DURATIONS } from './motion';
 import { useUiMode } from './uiMode';
+import {
+  MOTION_TOKENS,
+  animateCompositor,
+  cancelElementAnimation,
+  useMotionProfile,
+} from '../utils/motion';
 
 export interface PressableScaleProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   children: React.ReactNode;
@@ -14,8 +14,8 @@ export interface PressableScaleProps extends React.ButtonHTMLAttributes<HTMLButt
 }
 
 /**
- * Instant 1-frame CSS :active feedback with zero JS press delay.
- * Scales smoothly in Funky mode and stays crisp/static in Minimal or reduced-motion mode.
+ * 160ms compositor-only press feedback with scale(0.97) on :active.
+ * Uses opacity-only fade in reduced motion and 150ms ease-out in Perf Lite.
  */
 export const PressableScale: React.FC<PressableScaleProps> = ({
   children,
@@ -26,12 +26,15 @@ export const PressableScale: React.FC<PressableScaleProps> = ({
   ...rest
 }) => {
   const { shouldReduceMotion } = useUiMode();
+  const { reducedMotion } = useMotionProfile();
+  const staticMode = shouldReduceMotion || reducedMotion || disabled;
+
   return (
     <button
       type={type}
       disabled={disabled}
-      className={`touch-manipulation transition-transform duration-75 ${
-        shouldReduceMotion || disabled ? '' : activeScaleClassName
+      className={`touch-manipulation transition-transform duration-[160ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+        staticMode ? '' : activeScaleClassName
       } ${className}`}
       {...rest}
     >
@@ -48,8 +51,9 @@ export interface SheetTransitionProps {
 }
 
 /**
- * Compositor-only (transform + opacity) sheet wrapper using `sheet` spring (380/34).
- * Ensures exiting layers set pointer-events-none and cleanly unmount on exit.
+ * Compositor-only (transform + opacity) sheet wrapper using WAAPI.
+ * Uses critically damped curve clamped strictly to [0, 1] (260ms open, 225ms close).
+ * Unmounts cleanly on exit while setting pointer-events-none during exit.
  */
 export const SheetTransition: React.FC<SheetTransitionProps> = ({
   isOpen,
@@ -58,36 +62,91 @@ export const SheetTransition: React.FC<SheetTransitionProps> = ({
   onExitComplete,
 }) => {
   const { shouldReduceMotion } = useUiMode();
+  const { reducedMotion } = useMotionProfile();
+  const [rendered, setRendered] = useState(isOpen);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const onExitCompleteRef = useRef(onExitComplete);
+  onExitCompleteRef.current = onExitComplete;
+  const exitTokenRef = useRef(0);
+
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (isOpen) {
+      exitTokenRef.current += 1;
+      if (!rendered) {
+        setRendered(true);
+        return;
+      }
+      if (!el) return;
+      el.style.pointerEvents = '';
+      if (shouldReduceMotion && !reducedMotion) {
+        cancelElementAnimation(el);
+        el.style.opacity = '1';
+        el.style.transform = 'none';
+        return;
+      }
+      animateCompositor(
+        el,
+        [
+          {
+            opacity: 0,
+            transform: `translate3d(0, ${MOTION_TOKENS.distances.sheetTranslatePx}px, 0) scale(0.985)`,
+          },
+          {
+            opacity: 1,
+            transform: 'translate3d(0, 0, 0) scale(1)',
+          },
+        ],
+        {
+          duration: MOTION_TOKENS.durations.sheetOpen,
+          easing: MOTION_TOKENS.easings.criticallyDamped,
+          floating: false,
+        }
+      );
+      return;
+    }
+
+    if (!rendered) return;
+    if (!el || (shouldReduceMotion && !reducedMotion)) {
+      setRendered(false);
+      onExitCompleteRef.current?.();
+      return;
+    }
+
+    const token = ++exitTokenRef.current;
+    el.style.pointerEvents = 'none';
+    animateCompositor(
+      el,
+      [
+        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+        { opacity: 0, transform: 'translate3d(0, 10px, 0) scale(0.985)' },
+      ],
+      {
+        duration: MOTION_TOKENS.durations.sheetClose,
+        easing: MOTION_TOKENS.easings.exit,
+        floating: false,
+        onFinish: () => {
+          if (exitTokenRef.current !== token) return;
+          setRendered(false);
+          onExitCompleteRef.current?.();
+        },
+      }
+    );
+  }, [isOpen, rendered, shouldReduceMotion, reducedMotion]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    return () => {
+      cancelElementAnimation(el);
+    };
+  }, []);
+
+  if (!rendered) return null;
 
   return (
-    <AnimatePresence onExitComplete={onExitComplete}>
-      {isOpen && (
-        <motion.div
-          key="sheet-transition"
-          initial={shouldReduceMotion ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 14, scale: 0.985 }}
-          animate={{
-            opacity: 1,
-            y: 0,
-            scale: 1,
-            transition: shouldReduceMotion ? INSTANT_TRANSITION : MOTION_SPRINGS.sheet,
-          }}
-          exit={
-            shouldReduceMotion
-              ? { opacity: 0, transition: INSTANT_TRANSITION }
-              : {
-                  opacity: 0,
-                  y: 10,
-                  scale: 0.985,
-                  pointerEvents: 'none',
-                  transition: { duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.exit },
-                }
-          }
-          className={className}
-        >
-          {children}
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div ref={containerRef} className={className}>
+      {children}
+    </div>
   );
 };
 
@@ -95,41 +154,49 @@ export interface ListItemTransitionProps {
   children: React.ReactNode;
   className?: string;
   itemKey?: string;
+  index?: number;
 }
 
 /**
- * Enter/exit-only list row transition (`list` spring 300/30, transform + opacity only, NO layout prop).
+ * Calm first-render list row transition (transform + opacity only).
  */
 export const ListItemTransition: React.FC<ListItemTransitionProps> = ({
   children,
   className = '',
-  itemKey,
+  index = 0,
 }) => {
   const { shouldReduceMotion } = useUiMode();
+  const { allowStagger } = useMotionProfile();
+  const elRef = useRef<HTMLDivElement | null>(null);
+  const mountedOnceRef = useRef(false);
 
-  if (shouldReduceMotion) {
-    return <div className={className}>{children}</div>;
-  }
+  useLayoutEffect(() => {
+    if (mountedOnceRef.current) return;
+    mountedOnceRef.current = true;
+    const el = elRef.current;
+    if (!el || shouldReduceMotion) return;
+    const delay =
+      allowStagger && index < MOTION_TOKENS.limits.maxStaggerItems
+        ? index * MOTION_TOKENS.durations.staggerStep
+        : 0;
+    animateCompositor(
+      el,
+      [
+        { opacity: 0, transform: `translate3d(0, ${MOTION_TOKENS.distances.tabTranslatePx}px, 0)` },
+        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+      ],
+      {
+        duration: MOTION_TOKENS.durations.tab,
+        easing: MOTION_TOKENS.easings.criticallyDamped,
+        delay,
+      }
+    );
+  }, [allowStagger, index, shouldReduceMotion]);
 
   return (
-    <motion.div
-      key={itemKey}
-      initial={{ opacity: 0, y: 6 }}
-      animate={{
-        opacity: 1,
-        y: 0,
-        transition: MOTION_SPRINGS.list,
-      }}
-      exit={{
-        opacity: 0,
-        y: -4,
-        pointerEvents: 'none',
-        transition: { duration: MOTION_DURATIONS.fast, ease: MOTION_EASE.exit },
-      }}
-      className={className}
-    >
+    <div ref={elRef} className={className}>
       {children}
-    </motion.div>
+    </div>
   );
 };
 
@@ -140,7 +207,7 @@ export interface CompletionPopProps {
 }
 
 /**
- * Snappy completion pop <=260ms (`pop` spring 600/22) for tasks, habits, doses, and bills.
+ * Snappy 180ms badge/star pop (`floatingOvershoot`) for floating elements.
  */
 export const CompletionPop: React.FC<CompletionPopProps> = ({
   triggeredKey,
@@ -148,26 +215,36 @@ export const CompletionPop: React.FC<CompletionPopProps> = ({
   className = '',
 }) => {
   const { shouldReduceMotion } = useUiMode();
-  const active = Boolean(triggeredKey);
+  const { reducedMotion } = useMotionProfile();
+  const spanRef = useRef<HTMLSpanElement | null>(null);
+  const prevKeyRef = useRef(triggeredKey);
 
-  if (shouldReduceMotion) {
-    return <span className={className}>{children}</span>;
-  }
+  useLayoutEffect(() => {
+    const prev = prevKeyRef.current;
+    prevKeyRef.current = triggeredKey;
+    const active = Boolean(triggeredKey);
+    const el = spanRef.current;
+    if (!el || !active || prev === triggeredKey) return;
+    if (shouldReduceMotion && !reducedMotion) return;
+
+    animateCompositor(
+      el,
+      [
+        { transform: 'scale(0.86)', opacity: 0.9 },
+        { transform: 'scale(1)', opacity: 1 },
+      ],
+      {
+        duration: MOTION_TOKENS.durations.pop,
+        easing: MOTION_TOKENS.easings.floatingOvershoot,
+        floating: true,
+      }
+    );
+  }, [triggeredKey, shouldReduceMotion, reducedMotion]);
 
   return (
-    <motion.span
-      key={String(triggeredKey)}
-      initial={active ? { scale: 0.86, opacity: 0.9 } : false}
-      animate={active ? { scale: 1, opacity: 1 } : { scale: 1, opacity: 1 }}
-      transition={
-        active
-          ? { ...MOTION_SPRINGS.pop, duration: Math.min(0.24, MOTION_DURATIONS.base + 0.04) }
-          : INSTANT_TRANSITION
-      }
-      className={`inline-flex items-center justify-center ${className}`}
-    >
+    <span ref={spanRef} className={`inline-flex items-center justify-center ${className}`}>
       {children}
-    </motion.span>
+    </span>
   );
 };
 

@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { motion } from 'framer-motion';
 import {
   ReceiptText,
   X,
@@ -21,14 +20,14 @@ import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { PetalShapeBadge } from '../common/PetalExpressive';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
 import {
-  FORM_EASE,
-  FORM_EXIT_TRANSITION,
-  CRISP_TRANSFORM_TEMPLATE,
   UNIFIED_MODAL_POSITION_CLASS,
   useModalScrollLock,
 } from '../common/FormPrimitives';
-import { getMotionTransition, getSpringTransition, MOTION_DURATIONS } from '../../ui/motion';
-import { isMinimalUiMode } from '../../ui/uiMode';
+import {
+  MOTION_TOKENS,
+  animateCompositor,
+  createUnifiedGestureController,
+} from '../../utils/motion';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 
 interface BillDetailModalProps {
@@ -48,8 +47,45 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
 
+  const scrimRef = useRef<HTMLDivElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const gestureController = useMemo(
+    () =>
+      createUnifiedGestureController({
+        axis: 'y',
+        closeDirection: 1,
+        fallbackSpanPx: 420,
+        openDurationMs: MOTION_TOKENS.durations.sheetOpen,
+        closeDurationMs: MOTION_TOKENS.durations.sheetClose,
+        onOpenStateChange: next => {
+          if (!next) onCloseRef.current();
+        },
+        onProgressFrame: p => {
+          if (scrimRef.current) {
+            scrimRef.current.style.opacity = String(Math.max(0, Math.min(1, p)));
+          }
+        },
+      }),
+    []
+  );
+  const dragHandlers = useMemo(() => gestureController.getDragHandlers(), [gestureController]);
+
   useModalScrollLock(true);
   useBackHandler(true, onClose, { priority: BACK_PRIORITY.MODAL });
+
+  useLayoutEffect(() => {
+    gestureController.attachElement(sheetRef.current);
+    animateCompositor(
+      scrimRef.current,
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: MOTION_TOKENS.durations.micro, easing: MOTION_TOKENS.easings.standard }
+    );
+    gestureController.open();
+    return () => gestureController.destroy();
+  }, [gestureController]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -74,28 +110,26 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
       data-unified-modal="true"
       className={`${UNIFIED_MODAL_POSITION_CLASS} z-[200]`}
     >
-      {/* Separate GPU-light Backdrop Scrim */}
-      <motion.div
+      {/* Separate GPU-light Opacity-Only Backdrop Scrim */}
+      <div
+        ref={scrimRef}
         data-unified-modal="true"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
-        exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
         className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
         onClick={onClose}
       />
 
-      {/* Separate Composited Material 3 Expressive Sheet */}
-      <motion.div
+      {/* Separate Composited Material 3 Expressive Sheet (critically damped [0, 1]) */}
+      <div
+        ref={sheetRef}
         data-unified-modal="true"
-        initial={isMinimalUiMode() ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 14, scale: 0.985 }}
-        animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
-        exit={{ opacity: 0, y: 10, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-        transformTemplate={CRISP_TRANSFORM_TEMPLATE}
         onClick={e => e.stopPropagation()}
         className="relative z-10 w-full sm:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto"
       >
-        {/* Mobile Drag Handle */}
-        <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0">
+        {/* Mobile Drag Handle (1:1 Pointer Capture) */}
+        <div
+          {...dragHandlers}
+          className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0 touch-none cursor-grab active:cursor-grabbing"
+        >
           <div className="w-10 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
         </div>
 
@@ -387,7 +421,7 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
                   type="button"
                   onClick={() => unmarkBillPaid(bill.id)}
                   title="Paid — tap to untick"
-                  className="min-h-[48px] px-4 sm:px-4.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="min-h-[48px] px-4 sm:px-4.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-[0.97] border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition-[transform,background-color] duration-[160ms] cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Check size={14} className="stroke-[2.75]" />
                   <span>Paid</span>
@@ -399,7 +433,7 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
                     markBillPaid(bill.id, bill.amount);
                     onClose();
                   }}
-                  className="min-h-[48px] px-4 sm:px-4.5 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 tabular-nums whitespace-nowrap shrink-0"
+                  className="min-h-[48px] px-4 sm:px-4.5 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-[0.97] text-white text-xs font-bold shadow-sm transition-[transform,background-color] duration-[160ms] cursor-pointer inline-flex items-center justify-center gap-1.5 tabular-nums whitespace-nowrap shrink-0"
                 >
                   <Check size={14} className="stroke-[2.5]" />
                   <span>
@@ -411,7 +445,7 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
             )}
           </div>
         </div>
-      </motion.div>
+      </div>
 
       <ArchiveConfirmModal
         isOpen={confirmArchive}

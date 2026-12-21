@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Timer, Play, Pause, RotateCcw, Briefcase, Check, History, Trash2, X } from 'lucide-react';
 import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
+import { getProgressScaleStyle } from '../../../utils/motion';
 
 export const FocusTimerWidget: React.FC = React.memo(() => {
   const { pomodoro, tasks, pomodoroLogs } = useAppSelector(
@@ -120,10 +121,10 @@ export const FocusTimerWidget: React.FC = React.memo(() => {
         {/* Progress Bar */}
         <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 my-3 overflow-hidden">
           <div
-            className={`h-full transition-all duration-300 ${
+            className={`w-full h-full ${
               pomodoro.mode === 'work' ? 'bg-indigo-600' : 'bg-emerald-500'
             }`}
-            style={{ width: `${progress}%` }}
+            style={getProgressScaleStyle(progress, 'x')}
           />
         </div>
 

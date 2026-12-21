@@ -43,6 +43,7 @@ import {
 import { ScheduleItem } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { formatLocalDate } from '../../utils/date';
+import { getProgressScaleStyle } from '../../utils/motion';
 import {
   findStructuredIconByKey,
   getProgressShadeForColor,
@@ -1700,7 +1701,7 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
       {customizingItem && typeof document !== 'undefined' && createPortal(
         <div
           onClick={() => setCustomizingItemId(null)}
-          className="fixed inset-0 z-[110] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
+          className="fixed inset-0 z-[110] bg-slate-900/45 flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
         >
           <div onClick={e => e.stopPropagation()} className="w-full max-w-[380px]">
             <StructuredIconColorPicker
@@ -1719,7 +1720,7 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
       {inspectedItem && typeof document !== 'undefined' && createPortal(
         <div
           onClick={() => setInspectedItemId(null)}
-          className="fixed inset-0 z-[90] lg:hidden bg-slate-950/50 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-6 animate-in fade-in duration-150"
+          className="fixed inset-0 z-[90] lg:hidden bg-slate-950/50 flex items-end md:items-center justify-center p-0 md:p-6 animate-in fade-in duration-150"
         >
           <div
             onClick={e => e.stopPropagation()}
@@ -2295,13 +2296,13 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                           if (isClusterActive) {
                             return (
                               <>
+                                <div className="w-[2px] bg-slate-200 dark:bg-zinc-800 absolute top-0 bottom-0 left-1/2 -translate-x-1/2 z-0" />
                                 <div
-                                  style={{ height: `${clusterActivePct}%` }}
-                                  className="w-[2px] bg-red-500/85 dark:bg-red-500/80 absolute top-0 left-1/2 -translate-x-1/2 z-0 transition-all duration-500"
-                                />
-                                <div
-                                  style={{ top: `${clusterActivePct}%` }}
-                                  className="w-[2px] bg-slate-200 dark:bg-zinc-800 absolute bottom-0 left-1/2 -translate-x-1/2 z-0"
+                                  style={{
+                                    ...getProgressScaleStyle(clusterActivePct, 'y'),
+                                    transformOrigin: 'center top',
+                                  }}
+                                  className="w-[2px] bg-red-500/85 dark:bg-red-500/80 absolute top-0 bottom-0 left-1/2 -translate-x-1/2 z-0"
                                 />
                               </>
                             );
@@ -2598,11 +2599,10 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                                                 {measurableInfo && (
                                                   <div className="mt-1 h-1 w-full max-w-[110px] rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
                                                     <div
-                                                      className="h-full rounded-full transition-[width] duration-300"
-                                                      style={{
-                                                        width: `${measurableInfo.progressPct}%`,
+                                                      className="h-full rounded-full transition-transform duration-300"
+                                                      style={getProgressScaleStyle(measurableInfo.progressPct, 'x', {
                                                         backgroundColor: measurableInfo.isGoalMet ? '#10b981' : color,
-                                                      }}
+                                                      })}
                                                     />
                                                   </div>
                                                 )}
@@ -2791,10 +2791,11 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                                   {isCurrentlyActive && (
                                     <div
                                       style={{
-                                        height: `${activeProgressPct}%`,
+                                        ...getProgressScaleStyle(activeProgressPct, 'y'),
+                                        transformOrigin: 'center top',
                                         backgroundColor: progressColor,
                                       }}
-                                      className="absolute top-0 left-0 right-0 transition-all duration-500"
+                                      className="absolute inset-0"
                                     />
                                   )}
                                   <IconComponent className="w-[15px] h-[15px] sm:w-[17px] sm:h-[17px] stroke-[2.2] relative z-10" />
@@ -2900,11 +2901,10 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                                       <div className="mt-1 flex items-center gap-1.5">
                                         <div className="flex-1 max-w-[120px] h-1.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
                                           <div
-                                            className="h-full rounded-full transition-[width] duration-300"
-                                            style={{
-                                              width: `${measurableInfo.progressPct}%`,
+                                            className="h-full rounded-full transition-transform duration-300"
+                                            style={getProgressScaleStyle(measurableInfo.progressPct, 'x', {
                                               backgroundColor: measurableInfo.isGoalMet ? '#10b981' : color,
-                                            }}
+                                            })}
                                           />
                                         </div>
                                         <span className="text-[10px] font-semibold text-slate-400 dark:text-zinc-500 tabular-nums">

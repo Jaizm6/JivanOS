@@ -10,6 +10,7 @@ import {
   soundEngine,
 } from '../../utils/audio';
 import { haptics } from '../../utils/haptics';
+import { getProgressScaleStyle } from '../../utils/motion';
 import { M3Switch } from '../common/PetalExpressive';
 
 type SoundDrawer = 'alarm' | 'notification' | 'actions' | 'channels' | null;
@@ -82,8 +83,8 @@ export const SoundHapticsSettingsSection: React.FC = () => {
 
             <div className="relative h-11 rounded-2xl bg-slate-100 dark:bg-zinc-800 overflow-hidden select-none">
               <div
-                className="absolute inset-y-0 left-0 bg-[#4F46E5] transition-[width] duration-75 rounded-2xl"
-                style={{ width: `${Math.max(volumePercent, volumePercent > 0 ? 11 : 0)}%` }}
+                className="absolute inset-0 bg-[#4F46E5] rounded-2xl"
+                style={getProgressScaleStyle(Math.max(volumePercent, volumePercent > 0 ? 11 : 0), 'x', 80)}
               />
               <div className="relative z-10 h-full px-3.5 flex items-center justify-between pointer-events-none">
                 {volumePercent === 0 ? (

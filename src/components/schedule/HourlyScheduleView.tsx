@@ -25,7 +25,6 @@ import {
 } from 'lucide-react';
 import { ScheduleItem } from '../../types';
 import { useApp } from '../../context/AppContext';
-import { motion, AnimatePresence } from 'framer-motion';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
 import { AnimatedStreakBadge } from '../common/AnimatedStreakBadge';
 
@@ -833,7 +832,7 @@ export const HourlyScheduleView: React.FC<HourlyScheduleViewProps> = ({
                     {continuingItems.map(item => (
                       <div
                         key={`cont-${item.id}-${hour}`}
-                        className="rounded-xl border border-dashed p-2.5 sm:p-3 transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 relative bg-indigo-50/25 dark:bg-indigo-950/15 border-indigo-200/80 dark:border-indigo-800/60 hover:bg-indigo-50/40"
+                        className="rounded-xl border border-dashed p-2.5 sm:p-3 transition-colors duration-[140ms] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 relative bg-indigo-50/25 dark:bg-indigo-950/15 border-indigo-200/80 dark:border-indigo-800/60 hover:bg-indigo-50/40"
                       >
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                           <div className="w-4 h-4 rounded-md border border-indigo-400/50 bg-indigo-100/60 dark:bg-indigo-900/40 flex items-center justify-center shrink-0 text-indigo-600 dark:text-indigo-400">
@@ -908,7 +907,7 @@ export const HourlyScheduleView: React.FC<HourlyScheduleViewProps> = ({
                       return (
                         <div
                           key={item.id}
-                          className={`rounded-xl border p-2.5 sm:p-3 transition-all shadow-2xs flex flex-col justify-between gap-2 relative hover:shadow-xs ${
+                          className={`rounded-xl border p-2.5 sm:p-3 transition-colors duration-[140ms] shadow-2xs flex flex-col justify-between gap-2 relative ${
                             accent.bg
                           } ${accent.borderLeft} ${isChecked ? 'opacity-65' : ''}`}
                         >

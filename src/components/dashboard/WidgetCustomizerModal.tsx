@@ -31,7 +31,7 @@ export const WidgetCustomizerModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] overflow-hidden">
+    <div className="fixed inset-0 z-50 h-[100dvh] flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] overflow-hidden">
       <div className="w-full sm:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[80svh] max-h-[100dvh] sm:h-[min(88dvh,740px)] sm:min-h-0 sm:max-h-[90dvh] rounded-t-[28px] sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-4 sm:px-5 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-2">

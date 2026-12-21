@@ -1,4 +1,11 @@
 import { useEffect, useRef } from 'react';
+import {
+  MOTION_TOKENS,
+  clampProgress,
+  resolveMotionDuration,
+  resolveMotionEasing,
+  type GestureSurfaceState,
+} from '../utils/motion';
 
 interface UseDrawerSwipeOptions {
   isOpen: boolean;
@@ -23,6 +30,7 @@ interface DragState {
   axis: 'none' | 'x' | 'y';
   hasMoved: boolean;
   maxMovedDist: number;
+  machineState: GestureSurfaceState;
 }
 
 const LEFT_EDGE_PRIORITY_PX = 28;
@@ -104,6 +112,12 @@ function getCurrentDrawerOffsetPx(
   return fallbackOpen ? drawerWidth : 0;
 }
 
+function syncMachineAttr(sidebar: HTMLElement | null, machineState: GestureSurfaceState) {
+  if (sidebar) {
+    sidebar.setAttribute('data-gesture-state', machineState);
+  }
+}
+
 export function useDrawerSwipe({
   isOpen,
   setIsOpen,
@@ -125,6 +139,21 @@ export function useDrawerSwipe({
   const settleTimerRef = useRef<number | null>(null);
   const stateSyncRafRef = useRef<number | null>(null);
   const suppressClickUntilRef = useRef<number>(0);
+
+  // Reflect button-driven open/close state in the same unified 5-state machine attribute
+  useEffect(() => {
+    const sidebar = document.querySelector<HTMLElement>('[data-drawer-sidebar="true"]');
+    if (!sidebar) return;
+    const targetState: GestureSurfaceState = isOpen ? 'opening' : 'closing';
+    syncMachineAttr(sidebar, targetState);
+    const ms = resolveMotionDuration(
+      isOpen ? MOTION_TOKENS.durations.drawerOpen : MOTION_TOKENS.durations.drawerClose
+    );
+    const timer = window.setTimeout(() => {
+      syncMachineAttr(sidebar, isOpen ? 'open' : 'closed');
+    }, ms);
+    return () => window.clearTimeout(timer);
+  }, [isOpen]);
 
   // Keyboard shortcuts: Ctrl+B / Cmd+B toggle, Escape close
   useEffect(() => {
@@ -150,7 +179,7 @@ export function useDrawerSwipe({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Touch + Mouse real-time 120fps drag physics (passive listeners until horizontal intent locks)
+  // Touch + Mouse real-time 1:1 drag physics using the unified 5-state machine
   useEffect(() => {
     const drag: DragState = {
       active: false,
@@ -168,6 +197,7 @@ export function useDrawerSwipe({
       axis: 'none',
       hasMoved: false,
       maxMovedDist: 0,
+      machineState: isOpenRef.current ? 'open' : 'closed',
     };
 
     const getElements = () => {
@@ -214,12 +244,14 @@ export function useDrawerSwipe({
     const flushDragFrame = (offsetPx: number, drawerWidth: number) => {
       const { sidebar, backdrop } = getElements();
       const clamped = Math.max(0, Math.min(drawerWidth, offsetPx));
-      const progress = clamped / drawerWidth;
+      const progress = clampProgress(clamped / drawerWidth);
 
       if (sidebar) {
         sidebar.style.transition = 'none';
         sidebar.style.transform = `translate3d(${clamped - drawerWidth}px, 0, 0)`;
         sidebar.style.pointerEvents = 'auto';
+        sidebar.setAttribute('data-gesture-state', 'dragging');
+        sidebar.setAttribute('data-drag-progress', progress.toFixed(3));
       }
       if (backdrop) {
         backdrop.style.transition = 'none';
@@ -262,15 +294,22 @@ export function useDrawerSwipe({
 
       const targetPx = targetOpen ? drawerWidth : 0;
       const remainingRatio = Math.abs(targetPx - currentOffsetPx) / Math.max(1, drawerWidth);
-      const speedBoost = Math.min(75, Math.abs(vx) * 65);
-      const baseMs = targetOpen ? 200 : 175;
-      const durationMs = Math.round(
-        Math.max(95, Math.min(220, baseMs * Math.max(0.45, remainingRatio) - speedBoost))
+      const speedBoost = Math.min(60, Math.abs(vx) * 45);
+      const baseMs = targetOpen
+        ? MOTION_TOKENS.durations.drawerOpen
+        : MOTION_TOKENS.durations.drawerClose;
+      const durationMs = resolveMotionDuration(
+        Math.round(Math.max(110, Math.min(baseMs, baseMs * Math.max(0.48, remainingRatio) - speedBoost)))
       );
 
-      const easing = targetOpen
-        ? 'cubic-bezier(0.22, 1, 0.36, 1)'
-        : 'cubic-bezier(0.32, 0.72, 0, 1)';
+      // Edge-anchored panel uses strictly critically damped curve clamped [0, 1] (no overshoot)
+      const easing = resolveMotionEasing(
+        targetOpen ? MOTION_TOKENS.easings.criticallyDamped : MOTION_TOKENS.easings.exit,
+        false
+      );
+
+      drag.machineState = targetOpen ? 'opening' : 'closing';
+      syncMachineAttr(sidebar, drag.machineState);
 
       if (sidebar) {
         sidebar.style.transition = `transform ${durationMs}ms ${easing}`;
@@ -295,9 +334,11 @@ export function useDrawerSwipe({
 
       settleTimerRef.current = window.setTimeout(() => {
         settleTimerRef.current = null;
+        drag.machineState = targetOpen ? 'open' : 'closed';
+        syncMachineAttr(getElements().sidebar, drag.machineState);
         clearInlineStyles();
         onSwipeStateChangeRef.current?.(false);
-      }, durationMs + 35);
+      }, durationMs + 30);
     };
 
     const abortDrag = () => {
@@ -307,6 +348,7 @@ export function useDrawerSwipe({
       drag.pointerId = null;
       detachActiveListeners();
       clearInlineStyles();
+      syncMachineAttr(getElements().sidebar, isOpenRef.current ? 'open' : 'closed');
       onSwipeStateChangeRef.current?.(false);
     };
 
@@ -402,7 +444,6 @@ export function useDrawerSwipe({
           return;
         }
 
-        // Abort opposite horizontal movement quickly
         if (!drag.startOpen && dx <= -4) {
           drag.active = false;
           detachActiveListeners();
@@ -414,7 +455,6 @@ export function useDrawerSwipe({
           return;
         }
 
-        // Require clear horizontal intent (>=10px and dx > 1.5 * dy) before locking
         if (absDx < HORIZ_LOCK_MIN_PX || absDx <= absDy * HORIZ_INTENT_RATIO) {
           return;
         }
@@ -423,7 +463,6 @@ export function useDrawerSwipe({
           return;
         }
 
-        // Respect inner horizontal scrollers unless initiated from the true left edge
         if (hasHorizontalScrollableAncestor(target, dx, drag.isEdgeStart)) {
           drag.active = false;
           detachActiveListeners();
@@ -432,6 +471,7 @@ export function useDrawerSwipe({
 
         drag.axis = 'x';
         drag.hasMoved = true;
+        drag.machineState = 'dragging';
         onSwipeStateChangeRef.current?.(true);
 
         if (drag.mode === 'touch') {
@@ -490,17 +530,28 @@ export function useDrawerSwipe({
         const offsetPx = Math.max(0, Math.min(drawerWidth, startOffsetPx + dx));
         const progress = offsetPx / drawerWidth;
 
+        // Unified velocity (>0.5 px/ms) or distance (>36% = 0.36) settle rules + gentle short flick compat
         if (!startOpen) {
           const shouldOpen =
-            (dx >= 28 || (vx >= 0.16 && dx >= 10) || progress >= 0.2) && vx > -0.25;
+            (vx > MOTION_TOKENS.limits.swipeVelocityPxMs ||
+              progress >= MOTION_TOKENS.limits.swipeDistanceRatio ||
+              dx >= 32 ||
+              (vx >= 0.16 && dx >= 10)) &&
+            vx > -0.25;
           settleDrawer(shouldOpen, offsetPx, drawerWidth, vx);
         } else {
+          const closedRatio = 1 - progress;
           const shouldClose =
-            (dx <= -28 || (vx <= -0.16 && dx <= -10) || progress <= 0.8) && vx < 0.25;
+            (vx < -MOTION_TOKENS.limits.swipeVelocityPxMs ||
+              closedRatio >= MOTION_TOKENS.limits.swipeDistanceRatio ||
+              dx <= -32 ||
+              (vx <= -0.16 && dx <= -10)) &&
+            vx < 0.25;
           settleDrawer(!shouldClose, offsetPx, drawerWidth, vx);
         }
       } else {
         clearInlineStyles();
+        syncMachineAttr(getElements().sidebar, isOpenRef.current ? 'open' : 'closed');
         onSwipeStateChangeRef.current?.(false);
       }
     };

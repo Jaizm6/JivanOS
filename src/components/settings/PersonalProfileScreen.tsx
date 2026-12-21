@@ -4,6 +4,7 @@ import { useApp } from '../../context/AppContext';
 import { SupportedCurrency } from '../../types';
 import { compressProfilePhoto } from '../../utils/imageCompressor';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
+import { useCachedImage } from '../../utils/motion';
 
 interface PersonalProfileScreenProps {
   onBack: () => void;
@@ -33,6 +34,7 @@ export const PersonalProfileScreen: React.FC<PersonalProfileScreenProps> = ({
   const [nicknameInput, setNicknameInput] = useState(userProfile.nickname || '');
   const [emailInput, setEmailInput] = useState(userProfile.email || userProfile.identifier || '');
   const [avatarPhoto, setAvatarPhoto] = useState(userProfile.avatarPhoto || '');
+  const avatarImgProps = useCachedImage(avatarPhoto);
   const [dobInput, setDobInput] = useState(userProfile.dateOfBirth || '');
   const [genderInput, setGenderInput] = useState<'male' | 'female' | 'other' | 'unspecified'>(
     userProfile.gender || 'unspecified'
@@ -178,7 +180,12 @@ export const PersonalProfileScreen: React.FC<PersonalProfileScreenProps> = ({
                   src={avatarPhoto}
                   alt="Profile"
                   referrerPolicy="no-referrer"
-                  className="w-14 h-14 rounded-full object-cover border border-slate-200 dark:border-zinc-700"
+                  loading={avatarImgProps.loading}
+                  decoding={avatarImgProps.decoding}
+                  onLoad={avatarImgProps.onLoad}
+                  className={`w-14 h-14 rounded-full object-cover border border-slate-200 dark:border-zinc-700 ${
+                    avatarImgProps.isLoaded ? 'opacity-100' : 'opacity-0 transition-opacity duration-[140ms]'
+                  }`}
                 />
               ) : (
                 <div className="w-14 h-14 rounded-full bg-[#4F46E5] text-white font-bold text-lg flex items-center justify-center">

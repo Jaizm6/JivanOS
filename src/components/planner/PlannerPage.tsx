@@ -56,7 +56,8 @@ import { DeadlineScheduleView } from '../schedule/DeadlineScheduleView';
 import { PrintableScheduleView } from '../schedule/PrintableScheduleView';
 import { ScheduleEventModal } from '../schedule/ScheduleEventModal';
 import { isScheduleItemOnDate } from '../../utils/scheduleRecurrence';
-import { motion } from 'framer-motion';
+import { CompletionPop } from '../../ui/MotionPrimitives';
+import { getProgressScaleStyle } from '../../utils/motion';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
 import { AnimatedStreakBadge } from '../common/AnimatedStreakBadge';
 import { ScrollableCompactDateStrip } from '../common/ScrollableCompactDateStrip';
@@ -1540,11 +1541,8 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
                             ringColor="border-emerald-500"
                             align="right"
                           />
-                          <motion.button
+                          <button
                             type="button"
-                            whileTap={{ scale: 0.85 }}
-                            animate={celebratingPlannerId === ev.rawItem.id ? { scale: [1, 1.22, 0.94, 1] } : {}}
-                            transition={{ duration: 0.35, ease: 'easeOut' }}
                             onPointerDown={e => e.stopPropagation()}
                             onMouseDown={e => e.stopPropagation()}
                             onTouchStart={e => e.stopPropagation()}
@@ -1552,21 +1550,23 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
                               e.stopPropagation();
                               handleToggleWithCelebration(ev.rawItem.id, 'task');
                             }}
-                            className="absolute -inset-2.5 rounded-full hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition cursor-pointer flex items-center justify-center touch-manipulation"
+                            className="absolute -inset-2.5 rounded-full hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-[transform,background-color] duration-[160ms] active:scale-[0.88] cursor-pointer flex items-center justify-center touch-manipulation"
                             title={ev.completed ? 'Mark task incomplete' : 'Mark task complete'}
                           >
-                            {ev.completed ? (
-                              <div className="w-[18px] h-[18px] rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-2xs">
-                                <AnimatedCheckIcon
-                                  className="w-3 h-3 text-white"
-                                  strokeWidth={3}
-                                  animate={celebratingPlannerId === ev.rawItem.id}
-                                />
-                              </div>
-                            ) : (
-                              <div className="w-[18px] h-[18px] rounded-full border-[1.75px] border-slate-400 dark:border-slate-500 hover:border-emerald-500 transition" />
-                            )}
-                          </motion.button>
+                            <CompletionPop triggeredKey={celebratingPlannerId === ev.rawItem.id ? plannerCelebrationKey : false} className="inline-flex">
+                              {ev.completed ? (
+                                <div className="w-[18px] h-[18px] rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-2xs">
+                                  <AnimatedCheckIcon
+                                    className="w-3 h-3 text-white"
+                                    strokeWidth={3}
+                                    animate={celebratingPlannerId === ev.rawItem.id}
+                                  />
+                                </div>
+                              ) : (
+                                <div className="w-[18px] h-[18px] rounded-full border-[1.75px] border-slate-400 dark:border-slate-500 hover:border-emerald-500 transition" />
+                              )}
+                            </CompletionPop>
+                          </button>
                         </div>
                       )}
                       {ev.type === 'schedule' && (
@@ -1577,11 +1577,8 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
                             ringColor="border-blue-500"
                             align="right"
                           />
-                          <motion.button
+                          <button
                             type="button"
-                            whileTap={{ scale: 0.85 }}
-                            animate={celebratingPlannerId === ev.rawItem.id ? { scale: [1, 1.22, 0.94, 1] } : {}}
-                            transition={{ duration: 0.35, ease: 'easeOut' }}
                             onPointerDown={e => e.stopPropagation()}
                             onMouseDown={e => e.stopPropagation()}
                             onTouchStart={e => e.stopPropagation()}
@@ -1589,21 +1586,23 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
                               e.stopPropagation();
                               handleToggleWithCelebration(ev.rawItem.id, 'schedule');
                             }}
-                            className="absolute -inset-2.5 rounded-full hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition cursor-pointer flex items-center justify-center touch-manipulation"
+                            className="absolute -inset-2.5 rounded-full hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-[transform,background-color] duration-[160ms] active:scale-[0.88] cursor-pointer flex items-center justify-center touch-manipulation"
                             title={ev.completed ? 'Mark event incomplete' : 'Mark event complete'}
                           >
-                            {ev.completed ? (
-                              <div className="w-[18px] h-[18px] rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-2xs">
-                                <AnimatedCheckIcon
-                                  className="w-3 h-3 text-white"
-                                  strokeWidth={3}
-                                  animate={celebratingPlannerId === ev.rawItem.id}
-                                />
-                              </div>
-                            ) : (
-                              <div className="w-[18px] h-[18px] rounded-full border-[1.75px] border-slate-400 dark:border-slate-500 hover:border-emerald-500 transition" />
-                            )}
-                          </motion.button>
+                            <CompletionPop triggeredKey={celebratingPlannerId === ev.rawItem.id ? plannerCelebrationKey : false} className="inline-flex">
+                              {ev.completed ? (
+                                <div className="w-[18px] h-[18px] rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-2xs">
+                                  <AnimatedCheckIcon
+                                    className="w-3 h-3 text-white"
+                                    strokeWidth={3}
+                                    animate={celebratingPlannerId === ev.rawItem.id}
+                                  />
+                                </div>
+                              ) : (
+                                <div className="w-[18px] h-[18px] rounded-full border-[1.75px] border-slate-400 dark:border-slate-500 hover:border-emerald-500 transition" />
+                              )}
+                            </CompletionPop>
+                          </button>
                         </div>
                       )}
                     </div>
@@ -1674,12 +1673,9 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
           )}
 
           {/* Conditional Layout: Hourly only, Timeline only, or Split View */}
-          <motion.div
+          <div
             key={`day-view-submode-${dayViewMode}`}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ type: "spring", stiffness: 380, damping: 28 }}
+            className="animate-view-enter"
           >
             {dayViewMode !== 'week' && (
               <div className="w-full space-y-3">
@@ -1762,11 +1758,9 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
                         </span>
                       </div>
                       <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                        <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${dayStats.percent}%` }}
-                          transition={{ duration: 0.5, ease: 'easeOut' }}
-                          className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 rounded-full"
+                        <div
+                          className="w-full h-full bg-gradient-to-r from-indigo-500 to-emerald-500 rounded-full"
+                          style={getProgressScaleStyle(dayStats.percent, 'x')}
                         />
                       </div>
                     </div>
@@ -2081,7 +2075,7 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
               </div>
             </div>
           )}
-          </motion.div>
+          </div>
         </div>
       )}
 
@@ -2212,12 +2206,9 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
 
       {/* Daily Shutdown & Evening Review Modal */}
       {showShutdownModal && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[90] h-[100dvh] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] bg-slate-900/60 backdrop-blur-xs">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-[28px] sm:rounded-3xl shadow-2xl max-w-lg w-full max-h-[92dvh] overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4"
+        <div className="fixed inset-0 z-[90] h-[100dvh] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] bg-slate-900/60">
+          <div
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-[28px] sm:rounded-3xl shadow-2xl max-w-lg w-full max-h-[92dvh] overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-[260ms]"
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
@@ -2315,7 +2306,7 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
                 Complete Shutdown Ritual
               </button>
             </div>
-          </motion.div>
+          </div>
         </div>,
         document.body
       )}

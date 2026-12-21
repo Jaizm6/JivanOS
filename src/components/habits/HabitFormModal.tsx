@@ -1,19 +1,14 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import { Habit } from '../../types';
 import { HabitForm } from './HabitForm';
 import { useAppActions } from '../../context/AppContext';
 import {
-  FORM_EASE,
-  FORM_EXIT_TRANSITION,
-  CRISP_TRANSFORM_TEMPLATE,
   UNIFIED_MODAL_POSITION_CLASS,
   UNIFIED_FORM_SHEET_CLASS,
   useModalScrollLock,
 } from '../common/FormPrimitives';
-import { getMotionTransition, getSpringTransition, MOTION_DURATIONS } from '../../ui/motion';
-import { isMinimalUiMode } from '../../ui/uiMode';
+import { MOTION_TOKENS, useUnifiedGestureSurface } from '../../utils/motion';
 
 export interface HabitFormModalProps {
   isOpen: boolean;
@@ -51,19 +46,44 @@ export const HabitFormModal: React.FC<HabitFormModalProps> = React.memo(({
 
   useModalScrollLock(isOpen);
 
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const {
+    shouldRender,
+    attachRef,
+    controller,
+    dragHandlers,
+  } = useUnifiedGestureSurface(
+    isOpen,
+    next => {
+      if (!next) onClose();
+    },
+    {
+      axis: 'y',
+      closeDirection: 1,
+      fallbackSpanPx: 360,
+      openDurationMs: MOTION_TOKENS.durations.sheetOpen,
+      closeDurationMs: MOTION_TOKENS.durations.sheetClose,
+      onProgressFrame: p => {
+        if (backdropRef.current) {
+          backdropRef.current.style.opacity = String(Math.max(0, Math.min(1, p)));
+        }
+      },
+    }
+  );
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        controller.close();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, controller]);
 
-  if (typeof document === 'undefined') return null;
+  if (typeof document === 'undefined' || (!shouldRender && !isOpen)) return null;
 
   const initialHabitObj: Partial<Habit> | undefined = resolvedHabit
     ? resolvedHabit
@@ -82,71 +102,65 @@ export const HabitFormModal: React.FC<HabitFormModalProps> = React.memo(({
     onSwitchToEvent || (onSwitchType ? () => onSwitchType('event') : undefined);
 
   return createPortal(
-    <AnimatePresence>
-      {isOpen && (
+    <div
+      key="habit-form-modal-root"
+      data-unified-modal="true"
+      className={`${UNIFIED_MODAL_POSITION_CLASS} ${zIndexClass}`}
+    >
+      {/* Separate GPU-light Backdrop Scrim */}
+      <div
+        ref={backdropRef}
+        data-unified-modal="true"
+        className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
+        onClick={() => controller.close()}
+      />
+
+      {/* Separate Composited Modal Sheet / Card */}
+      <div
+        ref={attachRef}
+        data-unified-modal="true"
+        onClick={e => e.stopPropagation()}
+        className={UNIFIED_FORM_SHEET_CLASS}
+      >
+        {/* Mobile Drag Handle */}
         <div
-          key="habit-form-modal-root"
-          data-unified-modal="true"
-          className={`${UNIFIED_MODAL_POSITION_CLASS} ${zIndexClass}`}
+          {...dragHandlers}
+          className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0 touch-none cursor-grab active:cursor-grabbing"
         >
-          {/* Separate GPU-light Backdrop Scrim */}
-          <motion.div
-            data-unified-modal="true"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: getMotionTransition({ duration: MOTION_DURATIONS.fast, ease: FORM_EASE }) }}
-            exit={{ opacity: 0, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-            className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
-            onClick={onClose}
-          />
-
-          {/* Separate Composited Modal Sheet / Card */}
-          <motion.div
-            data-unified-modal="true"
-            initial={isMinimalUiMode() ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 14, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: getSpringTransition('sheet') }}
-            exit={{ opacity: 0, y: 10, scale: 0.985, pointerEvents: 'none', transition: getMotionTransition(FORM_EXIT_TRANSITION) }}
-            transformTemplate={CRISP_TRANSFORM_TEMPLATE}
-            onClick={e => e.stopPropagation()}
-            className={UNIFIED_FORM_SHEET_CLASS}
-          >
-            {/* Mobile Drag Handle */}
-            <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0">
-              <div className="w-10 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
-            </div>
-
-            <HabitForm
-              initialHabit={initialHabitObj}
-              showHeader={true}
-              onSwitchToTask={handleSwitchToTask}
-              onSwitchToEvent={handleSwitchToEvent}
-              onSubmit={habitData => {
-                if (resolvedHabit && resolvedHabit.id) {
-                  updateHabit({ ...resolvedHabit, ...habitData } as Habit);
-                } else {
-                  const created = addHabit(
-                    habitData as Omit<
-                      Habit,
-                      'id' | 'currentStreak' | 'bestStreak' | 'completionHistory' | 'createdAt'
-                    >
-                  );
-                  onCreatedHabit?.(created);
-                }
-                onClose();
-              }}
-              onDelete={
-                resolvedHabit && resolvedHabit.id
-                  ? id => {
-                      deleteHabit(id);
-                      onClose();
-                    }
-                  : undefined
-              }
-              onClose={onClose}
-            />
-          </motion.div>
+          <div className="w-10 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
         </div>
-      )}
-    </AnimatePresence>,
+
+        <HabitForm
+          initialHabit={initialHabitObj}
+          showHeader={true}
+          onSwitchToTask={handleSwitchToTask}
+          onSwitchToEvent={handleSwitchToEvent}
+          onSubmit={habitData => {
+            if (resolvedHabit && resolvedHabit.id) {
+              updateHabit({ ...resolvedHabit, ...habitData } as Habit);
+            } else {
+              const created = addHabit(
+                habitData as Omit<
+                  Habit,
+                  'id' | 'currentStreak' | 'bestStreak' | 'completionHistory' | 'createdAt'
+                >
+              );
+              onCreatedHabit?.(created);
+            }
+            onClose();
+          }}
+          onDelete={
+            resolvedHabit && resolvedHabit.id
+              ? id => {
+                  deleteHabit(id);
+                  onClose();
+                }
+              : undefined
+          }
+          onClose={() => controller.close()}
+        />
+      </div>
+    </div>,
     document.body
   );
 });

@@ -3,6 +3,7 @@ import { Target, ArrowRight, CheckCircle2, Check } from 'lucide-react';
 import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
 import { PetalShapeBadge, getPetalGroupRadiusClass } from '../../common/PetalExpressive';
 import { InlineTagMeta } from '../../common/TagVisuals';
+import { getProgressScaleStyle } from '../../../utils/motion';
 
 export const ActiveGoalsWidget: React.FC = React.memo(() => {
   const { goals, tasks, habits = [], tags = [] } = useAppSelector(
@@ -129,8 +130,8 @@ export const ActiveGoalsWidget: React.FC = React.memo(() => {
                 {/* M3 Thick Tonal Progress Track */}
                 <div className="w-full bg-slate-200/80 dark:bg-zinc-800 rounded-full h-1.5 overflow-hidden">
                   <div
-                    className="h-full rounded-full transition-[width] duration-300"
-                    style={{ width: `${progress}%`, backgroundColor: accentColor }}
+                    className="w-full h-full rounded-full"
+                    style={{ ...getProgressScaleStyle(progress, 'x'), backgroundColor: accentColor }}
                   />
                 </div>
 

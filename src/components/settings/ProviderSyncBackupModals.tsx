@@ -150,7 +150,7 @@ export const ProviderSyncBackupModals: React.FC<ProviderSyncBackupModalsProps> =
         role="dialog"
         aria-modal="true"
         aria-labelledby="provider-sync-modal-title"
-        className="fixed inset-0 z-[100004] bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+        className="fixed inset-0 z-[100004] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
         onClick={onClose}
       >
         <div
@@ -415,7 +415,7 @@ export const ProviderSyncBackupModals: React.FC<ProviderSyncBackupModalsProps> =
       role="dialog"
       aria-modal="true"
       aria-labelledby="provider-backup-modal-title"
-      className="fixed inset-0 z-[100004] bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[100004] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div

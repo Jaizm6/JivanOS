@@ -1,5 +1,13 @@
-import type { Transition } from 'framer-motion';
 import { shouldDisableMotion } from './uiMode';
+import { MOTION_TOKENS, resolveMotionDuration, resolveMotionEasing } from '../utils/motion';
+
+export interface Transition {
+  type?: 'spring' | 'tween';
+  stiffness?: number;
+  damping?: number;
+  duration?: number;
+  ease?: readonly number[] | string;
+}
 
 /**
  * Unified Motion System Tokens
@@ -19,6 +27,14 @@ export const MOTION_DURATIONS = {
   fast: 0.12,
   base: 0.2,
   slow: 0.32,
+  microMs: MOTION_TOKENS.durations.micro,
+  pressMs: MOTION_TOKENS.durations.press,
+  tabMs: MOTION_TOKENS.durations.tab,
+  sheetOpenMs: MOTION_TOKENS.durations.sheetOpen,
+  sheetCloseMs: MOTION_TOKENS.durations.sheetClose,
+  toastOpenMs: MOTION_TOKENS.durations.toastOpen,
+  toastCloseMs: MOTION_TOKENS.durations.toastClose,
+  popMs: MOTION_TOKENS.durations.pop,
 } as const;
 
 export const MOTION_EASE = {
@@ -46,3 +62,5 @@ export function getSpringTransition(
   }
   return MOTION_SPRINGS[preset];
 }
+
+export { resolveMotionDuration, resolveMotionEasing, MOTION_TOKENS };

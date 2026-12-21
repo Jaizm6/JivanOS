@@ -1,8 +1,7 @@
-import React, { useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { triggerMojsBurst, MojsBurstVariant } from '../../utils/visualEffects';
-import { INSTANT_TRANSITION, MOTION_DURATIONS, MOTION_EASE } from '../../ui/motion';
 import { useUiMode } from '../../ui/uiMode';
+import { MOTION_TOKENS, animateCompositor, useMotionProfile } from '../../utils/motion';
 
 export interface AnimatedCheckIconProps {
   className?: string;
@@ -11,7 +10,7 @@ export interface AnimatedCheckIconProps {
 }
 
 /**
- * Minimalist Animated Checkmark SVG that draws the checkmark stroke with Framer Motion.
+ * Minimalist Animated Checkmark SVG using WAAPI compositor-safe draw/scale settle.
  */
 export const AnimatedCheckIcon: React.FC<AnimatedCheckIconProps> = ({
   className = 'w-3.5 h-3.5',
@@ -19,28 +18,40 @@ export const AnimatedCheckIcon: React.FC<AnimatedCheckIconProps> = ({
   animate = true,
 }) => {
   const { shouldReduceMotion } = useUiMode();
-  const shouldAnimate = animate && !shouldReduceMotion;
+  const { reducedMotion } = useMotionProfile();
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const shouldAnimate = animate && !shouldReduceMotion && !reducedMotion;
+
+  useLayoutEffect(() => {
+    if (!shouldAnimate || !svgRef.current) return;
+    animateCompositor(
+      svgRef.current as unknown as HTMLElement,
+      [
+        { opacity: 0, transform: 'scale(0.8)' },
+        { opacity: 1, transform: 'scale(1)' },
+      ],
+      {
+        duration: MOTION_TOKENS.durations.pop,
+        easing: MOTION_TOKENS.easings.floatingOvershoot,
+        floating: true,
+      }
+    );
+  }, [shouldAnimate]);
 
   return (
     <svg
+      ref={svgRef}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
       className={className}
       aria-hidden="true"
     >
-      <motion.path
+      <path
         d="M4.5 12.75l6 6 9-13.5"
         strokeWidth={strokeWidth}
         strokeLinecap="round"
         strokeLinejoin="round"
-        initial={shouldAnimate ? { pathLength: 0, opacity: 0 } : { pathLength: 1, opacity: 1 }}
-        animate={{ pathLength: 1, opacity: 1 }}
-        transition={
-          shouldAnimate
-            ? { duration: MOTION_DURATIONS.base, ease: MOTION_EASE.enter }
-            : INSTANT_TRANSITION
-        }
       />
     </svg>
   );
@@ -61,8 +72,7 @@ export interface CheckmarkCelebrationProps {
 
 /**
  * Localized micro-pulse ring + horizontal floating completion pill badge,
- * synced with the global viewport-fixed Mo.js particle burst engine so bursts
- * are never clipped by card overflow boundaries.
+ * synced with the global viewport-fixed Mo.js particle burst engine (max 600ms, gated in Perf Lite / reduced motion).
  */
 export const CheckmarkCelebration: React.FC<CheckmarkCelebrationProps> = ({
   activeKey,
@@ -74,15 +84,16 @@ export const CheckmarkCelebration: React.FC<CheckmarkCelebrationProps> = ({
   align = 'center',
 }) => {
   const { isMinimal, shouldReduceMotion } = useUiMode();
+  const { allowParticles } = useMotionProfile();
   const anchorRef = useRef<HTMLDivElement | null>(null);
+  const ringRef = useRef<HTMLDivElement | null>(null);
+  const badgeRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!activeKey || isMinimal) return;
+    if (!activeKey || isMinimal || !allowParticles) return;
     const rect = anchorRef.current?.getBoundingClientRect();
     const variant: MojsBurstVariant = badgeText?.includes('🔥')
       ? 'habit'
-      : badgeText?.includes('✔️')
-      ? 'task'
       : 'task';
     if (rect && rect.width > 0 && rect.height > 0) {
       triggerMojsBurst({
@@ -93,9 +104,49 @@ export const CheckmarkCelebration: React.FC<CheckmarkCelebrationProps> = ({
     } else {
       triggerMojsBurst({ variant });
     }
-  }, [activeKey, badgeText, isMinimal]);
+  }, [activeKey, badgeText, isMinimal, allowParticles]);
 
-  if (!activeKey || isMinimal || shouldReduceMotion) return null;
+  const alignX =
+    align === 'right'
+      ? '0px'
+      : align === 'left'
+      ? '0px'
+      : '-50%';
+
+  useLayoutEffect(() => {
+    if (!activeKey || isMinimal || shouldReduceMotion || !allowParticles) return;
+    if (ringRef.current) {
+      animateCompositor(
+        ringRef.current,
+        [
+          { transform: 'scale(0.92)', opacity: 0.85 },
+          { transform: 'scale(1.6)', opacity: 0 },
+        ],
+        {
+          duration: 420,
+          easing: MOTION_TOKENS.easings.criticallyDamped,
+        }
+      );
+    }
+    if (badgeRef.current && badgeText) {
+      animateCompositor(
+        badgeRef.current,
+        [
+          { opacity: 0, transform: `translate3d(${alignX}, 0px, 0) scale(0.84)`, offset: 0 },
+          { opacity: 1, transform: `translate3d(${alignX}, ${badgeY}px, 0) scale(1.04)`, offset: 0.25 },
+          { opacity: 1, transform: `translate3d(${alignX}, ${badgeY - 3}px, 0) scale(1)`, offset: 0.72 },
+          { opacity: 0, transform: `translate3d(${alignX}, ${badgeY - 6}px, 0) scale(0.96)`, offset: 1 },
+        ],
+        {
+          duration: MOTION_TOKENS.durations.burst,
+          easing: MOTION_TOKENS.easings.lite,
+          floating: true,
+        }
+      );
+    }
+  }, [activeKey, badgeText, badgeY, alignX, isMinimal, shouldReduceMotion, allowParticles]);
+
+  if (!activeKey || isMinimal || shouldReduceMotion || !allowParticles) return null;
 
   const defaultGradient = badgeText?.includes('🔥')
     ? 'bg-gradient-to-r from-[#ff5e00] via-[#ff7a00] to-[#ff9100] text-white shadow-lg shadow-orange-500/35 border border-white/25'
@@ -112,58 +163,38 @@ export const CheckmarkCelebration: React.FC<CheckmarkCelebrationProps> = ({
       ? 'left-0'
       : 'left-1/2';
 
-  const alignX =
-    align === 'right'
-      ? 0
-      : align === 'left'
-      ? 0
-      : '-50%';
-
   return (
     <div
       ref={anchorRef}
       className={`absolute inset-0 pointer-events-none flex items-center justify-center overflow-visible z-50 ${className}`}
     >
-      <AnimatePresence>
-        {/* Localized Micro-Pulse Ring */}
-        <motion.div
-          key={`pulse-ring-${activeKey}`}
-          initial={{ scale: 0.92, opacity: 0.85 }}
-          animate={{ scale: 1.6, opacity: 0 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-          className={`absolute inset-0 rounded-[inherit] border-2 ${ringColor} pointer-events-none`}
-        />
+      {/* Localized Micro-Pulse Ring */}
+      <div
+        ref={ringRef}
+        key={`pulse-ring-${activeKey}`}
+        className={`absolute inset-0 rounded-[inherit] border-2 ${ringColor} pointer-events-none`}
+      />
 
-        {/* Strictly HORIZONTAL Floating Pill Badge */}
-        {badgeText && (
-          <motion.div
-            key={`badge-${activeKey}`}
-            initial={{ opacity: 0, y: 0, x: alignX, scale: 0.8 }}
-            animate={{
-              opacity: [0, 1, 1, 0],
-              y: [0, badgeY, badgeY - 3, badgeY - 6],
-              x: alignX,
-              scale: [0.8, 1.05, 1, 0.95],
-            }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.95, ease: 'easeOut', times: [0, 0.15, 0.75, 1] }}
-            className={`absolute ${alignClass} -top-1 px-2.5 py-0.5 rounded-full text-xs font-bold tracking-tight whitespace-nowrap inline-flex flex-row flex-nowrap items-center justify-center gap-1 pointer-events-none z-50 w-max min-w-max shadow-md select-none ${badgeStyle}`}
-            style={{
-              whiteSpace: 'nowrap',
-              width: 'max-content',
-              minWidth: 'max-content',
-              display: 'inline-flex',
-              flexDirection: 'row',
-              flexWrap: 'nowrap',
-            }}
-          >
-            <span className="whitespace-nowrap inline-block select-none" style={{ whiteSpace: 'nowrap' }}>
-              {badgeText}
-            </span>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Strictly HORIZONTAL Floating Pill Badge */}
+      {badgeText && (
+        <div
+          ref={badgeRef}
+          key={`badge-${activeKey}`}
+          className={`absolute ${alignClass} -top-1 px-2.5 py-0.5 rounded-full text-xs font-bold tracking-tight whitespace-nowrap inline-flex flex-row flex-nowrap items-center justify-center gap-1 pointer-events-none z-50 w-max min-w-max shadow-md select-none ${badgeStyle}`}
+          style={{
+            whiteSpace: 'nowrap',
+            width: 'max-content',
+            minWidth: 'max-content',
+            display: 'inline-flex',
+            flexDirection: 'row',
+            flexWrap: 'nowrap',
+          }}
+        >
+          <span className="whitespace-nowrap inline-block select-none" style={{ whiteSpace: 'nowrap' }}>
+            {badgeText}
+          </span>
+        </div>
+      )}
     </div>
   );
 };

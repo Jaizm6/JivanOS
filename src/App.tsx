@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
-import { MotionConfig } from 'framer-motion';
 import { AppProvider, shallowEqual, useAppActions, useAppSelector } from './context/AppContext';
 import { ActiveSessionProvider } from './context/ActiveSessionContext';
 import { Navbar } from './components/layout/Navbar';
@@ -34,7 +33,8 @@ import {
   getVisualEffectsState,
 } from './utils/visualEffects';
 import { syncLowEffectsAttribute } from './utils/effectCapabilities';
-import { startJankWatchdog, syncUiModeToDOM, useUiMode } from './ui/uiMode';
+import { startJankWatchdog, syncUiModeToDOM } from './ui/uiMode';
+import { syncPerfLiteToDOM } from './utils/motion';
 import { AmbientShaderCanvas } from './components/common/AmbientShaderCanvas';
 import { GlobalMojsBurstOverlay } from './components/common/GlobalMojsBurstOverlay';
 import { lazyWithRetry } from './utils/lazyWithRetry';
@@ -353,7 +353,7 @@ const AppContent: React.FC = () => {
     }
     const timer = window.setTimeout(() => {
       setShouldRenderBackdrop(false);
-    }, 220);
+    }, 230);
     return () => window.clearTimeout(timer);
   }, [isDrawerOpen, isSwipeDraggingDrawer]);
 
@@ -365,7 +365,7 @@ const AppContent: React.FC = () => {
     if (!shouldMountAIChat) return;
     const timer = window.setTimeout(() => {
       setShouldMountAIChat(false);
-    }, 240);
+    }, 230);
     return () => window.clearTimeout(timer);
   }, [isAIChatOpen, shouldMountAIChat]);
 
@@ -445,6 +445,7 @@ const AppContent: React.FC = () => {
       applyVisualEffectsToDOM(getVisualEffectsState());
       syncLowEffectsAttribute();
       syncUiModeToDOM();
+      syncPerfLiteToDOM();
       cancelRefreshProbe = detectDisplayRefreshHz();
     } catch {
       // Ignore initialization errors
@@ -455,6 +456,7 @@ const AppContent: React.FC = () => {
     const handleMotionChange = () => {
       syncLowEffectsAttribute();
       syncUiModeToDOM();
+      syncPerfLiteToDOM();
     };
     try {
       if (typeof window.matchMedia === 'function') {
@@ -811,19 +813,15 @@ const AppContent: React.FC = () => {
 };
 
 export default function App() {
-  const { shouldReduceMotion } = useUiMode();
-
   return (
     <ErrorBoundary fallbackTitle="JivanOS Recovery">
-      <MotionConfig reducedMotion={shouldReduceMotion ? 'always' : 'user'}>
-        <AppProvider>
-          <ActiveSessionProvider>
-            <ErrorBoundary fallbackTitle="JivanOS Workspace Recovery">
-              <AppContent />
-            </ErrorBoundary>
-          </ActiveSessionProvider>
-        </AppProvider>
-      </MotionConfig>
+      <AppProvider>
+        <ActiveSessionProvider>
+          <ErrorBoundary fallbackTitle="JivanOS Workspace Recovery">
+            <AppContent />
+          </ErrorBoundary>
+        </ActiveSessionProvider>
+      </AppProvider>
     </ErrorBoundary>
   );
 }
