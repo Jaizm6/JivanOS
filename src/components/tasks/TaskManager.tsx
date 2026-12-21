@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useDeferredValue, Suspense, lazy } from 'react';
 import {
   CheckSquare,
   Plus,
@@ -62,7 +62,9 @@ import {
 import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
 import { useActiveSession } from '../../context/ActiveSessionContext';
 import { Priority, TaskItem, TaskStatus, EisenhowerQuadrant, DEFAULT_TASK_CATEGORIES, TaskCategory, ScheduleItem } from '../../types';
-import { compareTasksByDoPlanPassSkip, sortTasksByDoPlanPassSkip, getQuadrantLabel } from '../../utils/taskSorter';
+import { compareTasksByDoPlanPassSkip, compareTasksWithRank, sortTasksByDoPlanPassSkip, getQuadrantLabel } from '../../utils/taskSorter';
+import { matchesTaskSearch } from '../../utils/taskSearch';
+import { ListWindowSentinel } from '../common/ListWindowSentinel';
 import { SmoothCollapse, getPetalPosition } from '../common/PetalExpressive';
 import {
   InteractiveTagButton,
@@ -726,6 +728,25 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
 
   // Global Search state (Super Productivity instant title or tag filter)
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+
+  // Progressive list windowing (keeps DOM lean on large datasets while preserving exact counts/search/sort)
+  const LIST_WINDOW_INITIAL = 80;
+  const LIST_WINDOW_STEP = 80;
+  const [windowLimits, setWindowLimits] = useState<Record<string, number>>({});
+  const getGroupWindowLimit = useCallback(
+    (groupKey: string) => windowLimits[groupKey] ?? LIST_WINDOW_INITIAL,
+    [windowLimits]
+  );
+  const expandGroupWindow = useCallback((groupKey: string) => {
+    setWindowLimits(prev => ({
+      ...prev,
+      [groupKey]: (prev[groupKey] ?? LIST_WINDOW_INITIAL) + LIST_WINDOW_STEP,
+    }));
+  }, []);
+  useEffect(() => {
+    setWindowLimits({});
+  }, [filter, deferredSearchQuery, selectedListId, selectedCategory, selectedPriority, selectedGoal, selectedProject, selectedTag, selectedTaskDate, selectedStageFilter, taskTypeFilter]);
 
   // Scroll position preservation strategy using refs and session storage per viewMode
   const scrollPositionsRef = useRef<Record<string, number>>({
@@ -781,10 +802,10 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   >(null);
 
   const handleToggleBulkSelectAll = () => {
-    if (selectedBulkIds.size === filteredTasks.length) {
+    if (selectedBulkIds.size === matchingTaskIds.length && matchingTaskIds.length > 0) {
       setSelectedBulkIds(new Set());
     } else {
-      setSelectedBulkIds(new Set(filteredTasks.map(t => t.id)));
+      setSelectedBulkIds(new Set(matchingTaskIds));
     }
   };
 
@@ -1255,18 +1276,10 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     }).length;
   };
 
-  // Global search matcher: filters tasks by title or tag instantly (matching Super Productivity efficiency)
+  // Global search matcher: WeakMap-cached lowercase haystack (zero re-lowercasing per pass)
   const matchesSearch = (task: TaskItem) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.trim().toLowerCase();
-    const cleanTag = q.startsWith('#') ? q.slice(1) : q;
-
-    const titleMatches = task.title.toLowerCase().includes(q);
-    const tagMatches = !!task.tags?.some(tag => tag.toLowerCase().includes(cleanTag));
-    const projectMatches = (task.project || '').toLowerCase().includes(q);
-    const subtaskMatches = !!task.subtasks?.some(sub => sub.title.toLowerCase().includes(q));
-
-    return titleMatches || tagMatches || projectMatches || subtaskMatches;
+    if (!deferredSearchQuery) return true;
+    return matchesTaskSearch(task, deferredSearchQuery);
   };
 
   // Helper to check if task matches selected priority, project, category, goal, and global search query
@@ -1402,8 +1415,8 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   }, [scheduleItems, tasks]);
 
   const matchesScheduleContext = useCallback((s: ScheduleItem) => {
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase();
+    if (deferredSearchQuery.trim()) {
+      const q = deferredSearchQuery.trim().toLowerCase();
       const hit =
         s.title.toLowerCase().includes(q) ||
         (s.notes || '').toLowerCase().includes(q) ||
@@ -1437,7 +1450,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       }
     }
     return true;
-  }, [searchQuery, selectedCategory, selectedPriority, selectedGoal, selectedProject, selectedTag, taskTypeFilter, selectedStageFilter, selectedListId]);
+  }, [deferredSearchQuery, selectedCategory, selectedPriority, selectedGoal, selectedProject, selectedTag, taskTypeFilter, selectedStageFilter, selectedListId]);
 
   const matchesScheduleTab = useCallback((s: ScheduleItem, tab: 'all' | 'today' | 'overdue' | 'upcoming' | 'completed' | 'date' | 'archived') => {
     if (tab === 'archived') return false;
@@ -1529,7 +1542,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     tasks,
     standaloneScheduleItems,
     matchesScheduleContext,
-    searchQuery,
+    deferredSearchQuery,
     selectedCategory,
     selectedPriority,
     selectedProject,
@@ -1669,49 +1682,21 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     if (quickDueDate && quickDueDate > todayStr && filter === 'today') setFilter('all');
   };
 
-  // Filter tasks for list view with Do -> Plan -> Pass -> Skip ranking hierarchy (memoized for high framerates)
-  const filteredTasks = useMemo(() => {
-    return [...tasks]
-      .filter(t => matchesFilterTab(t))
-      .sort((a, b) => {
-        if (recentlyCreatedTaskId) {
-          if (a.id === recentlyCreatedTaskId) return -1;
-          if (b.id === recentlyCreatedTaskId) return 1;
-        }
-        return compareTasksByDoPlanPassSkip(a, b);
-      });
-  }, [
-    tasks,
-    isSmartSort,
-    filter,
-    selectedTaskDate,
-    todayStr,
-    selectedCategory,
-    selectedPriority,
-    selectedGoal,
-    selectedProject,
-    selectedStageFilter,
-    taskTypeFilter,
-    searchQuery,
-    selectedTag,
-    selectedListId,
-    recentlyCreatedTaskId,
-    completingTaskIds,
-  ]);
-
   // Stable global rank mapping so task numbers remain identical across all platforms and view tabs
   const taskGlobalRankMap = useMemo(() => {
     const map = new Map<string, number>();
     const used = new Set<number>();
-    tasks.forEach(t => {
+    for (let i = 0; i < tasks.length; i++) {
+      const t = tasks[i];
       const explicit = typeof t.weight === 'number' && t.weight > 0 ? t.weight : typeof t.rank === 'number' && t.rank > 0 ? t.rank : typeof t.order === 'number' && t.order > 0 ? t.order : 0;
       if (explicit > 0) {
         map.set(t.id, explicit);
         used.add(explicit);
       }
-    });
+    }
     let seq = 1;
-    tasks.forEach(t => {
+    for (let i = 0; i < tasks.length; i++) {
+      const t = tasks[i];
       if (!map.has(t.id)) {
         while (used.has(seq)) {
           seq++;
@@ -1720,27 +1705,9 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
         used.add(seq);
         seq++;
       }
-    });
+    }
     return map;
   }, [tasks]);
-
-  const displayedFilteredTasks = useMemo(() => {
-    return filteredTasks.map((task, idx) => {
-      const explicit = typeof task.weight === 'number' && task.weight > 0 ? task.weight : typeof task.rank === 'number' && task.rank > 0 ? task.rank : typeof task.order === 'number' && task.order > 0 ? task.order : 0;
-      const displayRank = explicit > 0 ? explicit : (taskGlobalRankMap.get(task.id) ?? (idx + 1));
-      return { task, displayRank };
-    });
-  }, [filteredTasks, taskGlobalRankMap]);
-
-  const filteredScheduleItems = useMemo(() => {
-    return standaloneScheduleItems
-      .filter(s => matchesScheduleTab(s, filter))
-      .sort((a, b) => {
-        const dateDiff = (a.date || '').localeCompare(b.date || '');
-        if (dateDiff !== 0) return dateDiff;
-        return (a.startTime || '').localeCompare(b.startTime || '');
-      });
-  }, [standaloneScheduleItems, matchesScheduleTab, filter]);
 
   const getUnifiedPriorityTier = (entry: { kind: 'task'; task: TaskItem } | { kind: 'event'; event: ScheduleItem }): number => {
     if (entry.kind === 'task') {
@@ -1765,81 +1732,84 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     | { kind: 'task'; id: string; task: TaskItem; displayRank: number }
     | { kind: 'event'; id: string; event: ScheduleItem };
 
-  // Pre-bucket sorted unified entries across all filter tabs for O(1) tab switching
-  const preBucketedEntriesByTab = useMemo<Record<TaskFilterTab, UnifiedTaskListEntry[]>>(() => {
-    const withEffectiveRank = (entry: { kind: 'task'; task: TaskItem; displayRank: number }): TaskItem => {
-      const t = entry.task;
-      if ((t.weight && t.weight > 0) || (t.rank && t.rank > 0) || (t.order && t.order > 0)) {
-        return t;
+  const sortUnifiedEntries = useCallback((list: UnifiedTaskListEntry[], pinRecentId: string | null) => {
+    list.sort((a, b) => {
+      if (pinRecentId) {
+        if (a.id === pinRecentId) return -1;
+        if (b.id === pinRecentId) return 1;
       }
-      return { ...t, _displayRank: entry.displayRank } as TaskItem;
-    };
+      const tierDiff = getUnifiedPriorityTier(a) - getUnifiedPriorityTier(b);
+      if (tierDiff !== 0) return tierDiff;
+      if (a.kind === 'task' && b.kind === 'task') {
+        return compareTasksWithRank(a.task, a.displayRank, b.task, b.displayRank);
+      }
+      const dateA = a.kind === 'task' ? (a.task.dueDate || '') : (a.event.date || '');
+      const dateB = b.kind === 'task' ? (b.task.dueDate || '') : (b.event.date || '');
+      if (dateA !== dateB) {
+        if (!dateA) return 1;
+        if (!dateB) return -1;
+        return dateA < dateB ? -1 : 1;
+      }
+      const timeA = a.kind === 'task' ? (a.task.dueTime || '') : (a.event.startTime || '');
+      const timeB = b.kind === 'task' ? (b.task.dueTime || '') : (b.event.startTime || '');
+      return timeA < timeB ? -1 : timeA > timeB ? 1 : 0;
+    });
+    return list;
+  }, []);
 
-    const sortUnified = (list: UnifiedTaskListEntry[]) =>
-      list.sort((a, b) => {
-        if (recentlyCreatedTaskId) {
-          if (a.id === recentlyCreatedTaskId) return -1;
-          if (b.id === recentlyCreatedTaskId) return 1;
-        }
-        const tierDiff = getUnifiedPriorityTier(a) - getUnifiedPriorityTier(b);
-        if (tierDiff !== 0) return tierDiff;
-        if (a.kind === 'task' && b.kind === 'task') {
-          return compareTasksByDoPlanPassSkip(withEffectiveRank(a), withEffectiveRank(b));
-        }
-        const dateA = a.kind === 'task' ? (a.task.dueDate || '') : (a.event.date || '');
-        const dateB = b.kind === 'task' ? (b.task.dueDate || '') : (b.event.date || '');
-        if (dateA !== dateB) {
-          if (!dateA) return 1;
-          if (!dateB) return -1;
-          return dateA.localeCompare(dateB);
-        }
-        const timeA = a.kind === 'task' ? (a.task.dueTime || '') : (a.event.startTime || '');
-        const timeB = b.kind === 'task' ? (b.task.dueTime || '') : (b.event.startTime || '');
-        return timeA.localeCompare(timeB);
-      });
-
-    const buckets: Record<TaskFilterTab, UnifiedTaskListEntry[]> = {
-      today: [],
-      overdue: [],
-      upcoming: [],
-      date: [],
-      all: [],
-      completed: [],
-      archived: [],
-    };
-    const tabs: TaskFilterTab[] = ['today', 'overdue', 'upcoming', 'date', 'all', 'completed', 'archived'];
+  // Build ONLY the active tab's sorted entries (and overdue section when on 'today') in a single pass
+  const { displayedListEntries, overdueListEntries, matchingTaskIds } = useMemo(() => {
+    const activeEntries: UnifiedTaskListEntry[] = [];
+    const overdueEntries: UnifiedTaskListEntry[] = [];
+    const matchedIds: string[] = [];
+    const collectOverdue = filter === 'today';
 
     for (let tIdx = 0; tIdx < tasks.length; tIdx++) {
       const task = tasks[tIdx];
+      const matchActive = matchesFilterTab(task, { overrideFilter: filter });
+      const matchOverdue = collectOverdue && matchesFilterTab(task, { overrideFilter: 'overdue' });
+      if (!matchActive && !matchOverdue) continue;
+
       const explicit = typeof task.weight === 'number' && task.weight > 0 ? task.weight : typeof task.rank === 'number' && task.rank > 0 ? task.rank : typeof task.order === 'number' && task.order > 0 ? task.order : 0;
       const displayRank = explicit > 0 ? explicit : (taskGlobalRankMap.get(task.id) ?? (tIdx + 1));
       const entry: UnifiedTaskListEntry = { kind: 'task', id: task.id, task, displayRank };
-      for (const tab of tabs) {
-        if (matchesFilterTab(task, { overrideFilter: tab })) {
-          buckets[tab].push(entry);
-        }
+
+      if (matchActive) {
+        activeEntries.push(entry);
+        matchedIds.push(task.id);
+      }
+      if (matchOverdue) {
+        overdueEntries.push(entry);
       }
     }
 
     for (let sIdx = 0; sIdx < standaloneScheduleItems.length; sIdx++) {
       const event = standaloneScheduleItems[sIdx];
-      const entry: UnifiedTaskListEntry = { kind: 'event', id: event.id, event };
-      for (const tab of tabs) {
-        if (matchesScheduleTab(event, tab)) {
-          buckets[tab].push(entry);
-        }
+      if (matchesScheduleTab(event, filter)) {
+        activeEntries.push({ kind: 'event', id: event.id, event });
+      }
+      if (collectOverdue && matchesScheduleTab(event, 'overdue')) {
+        overdueEntries.push({ kind: 'event', id: event.id, event });
       }
     }
 
-    for (const tab of tabs) {
-      sortUnified(buckets[tab]);
+    sortUnifiedEntries(activeEntries, recentlyCreatedTaskId);
+    if (collectOverdue && overdueEntries.length > 1) {
+      sortUnifiedEntries(overdueEntries, null);
     }
-    return buckets;
+
+    return {
+      displayedListEntries: activeEntries,
+      overdueListEntries: overdueEntries,
+      matchingTaskIds: matchedIds,
+    };
   }, [
     tasks,
     standaloneScheduleItems,
     taskGlobalRankMap,
     matchesScheduleTab,
+    sortUnifiedEntries,
+    filter,
     isSmartSort,
     selectedTaskDate,
     todayStr,
@@ -1849,60 +1819,10 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     selectedProject,
     selectedStageFilter,
     taskTypeFilter,
-    searchQuery,
+    deferredSearchQuery,
     selectedTag,
     selectedListId,
     recentlyCreatedTaskId,
-    completingTaskIds,
-  ]);
-
-  // O(1) lookup on filter tab switches
-  const displayedListEntries = preBucketedEntriesByTab[filter];
-
-  // Overdue items shown cleanly in their own collapsible section at the top of Today (TickTick/Todoist pattern)
-  const overdueListEntries = useMemo<UnifiedTaskListEntry[]>(() => {
-    const overdueTasks = tasks
-      .filter(t => matchesFilterTab(t, { overrideFilter: 'overdue' }))
-      .map((task, idx) => {
-        const explicit = typeof task.weight === 'number' && task.weight > 0 ? task.weight : typeof task.rank === 'number' && task.rank > 0 ? task.rank : typeof task.order === 'number' && task.order > 0 ? task.order : 0;
-        const displayRank = explicit > 0 ? explicit : (taskGlobalRankMap.get(task.id) ?? (idx + 1));
-        return { kind: 'task' as const, id: task.id, task, displayRank };
-      });
-    const overdueEvents: UnifiedTaskListEntry[] = standaloneScheduleItems
-      .filter(s => matchesScheduleTab(s, 'overdue'))
-      .map(event => ({ kind: 'event', id: event.id, event }));
-    const withEffectiveRank = (entry: { kind: 'task'; task: TaskItem; displayRank: number }): TaskItem => {
-      const t = entry.task;
-      if ((t.weight && t.weight > 0) || (t.rank && t.rank > 0) || (t.order && t.order > 0)) {
-        return t;
-      }
-      return { ...t, _displayRank: entry.displayRank } as TaskItem;
-    };
-    return [...overdueTasks, ...overdueEvents].sort((a, b) => {
-      const tierDiff = getUnifiedPriorityTier(a) - getUnifiedPriorityTier(b);
-      if (tierDiff !== 0) return tierDiff;
-      if (a.kind === 'task' && b.kind === 'task') {
-        return compareTasksByDoPlanPassSkip(withEffectiveRank(a), withEffectiveRank(b));
-      }
-      const dateA = a.kind === 'task' ? (a.task.dueDate || '') : (a.event.date || '');
-      const dateB = b.kind === 'task' ? (b.task.dueDate || '') : (b.event.date || '');
-      return dateA.localeCompare(dateB);
-    });
-  }, [
-    tasks,
-    standaloneScheduleItems,
-    taskGlobalRankMap,
-    matchesScheduleTab,
-    todayStr,
-    selectedCategory,
-    selectedPriority,
-    selectedGoal,
-    selectedProject,
-    selectedStageFilter,
-    taskTypeFilter,
-    searchQuery,
-    selectedTag,
-    selectedListId,
     completingTaskIds,
   ]);
 
@@ -1949,10 +1869,10 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
 
   // Completed tasks matching current context filters (memoized, excluding archived)
   const completedTasks = useMemo(() => {
-    return tasks
-      .filter(t => !isTaskArchived(t) && (t.completed || t.status === 'done') && matchesPriorityAndProject(t))
-      .sort((a, b) => ((b.completedAt || b.dueDate) || '').localeCompare((a.completedAt || a.dueDate) || ''));
-  }, [tasks, selectedCategory, selectedPriority, selectedGoal, selectedProject, searchQuery, selectedTag, selectedListId]);
+    const matched = tasks.filter(t => !isTaskArchived(t) && (t.completed || t.status === 'done') && matchesPriorityAndProject(t));
+    if (!isCompletedSectionOpen) return matched;
+    return matched.sort((a, b) => ((b.completedAt || b.dueDate) || '').localeCompare((a.completedAt || a.dueDate) || ''));
+  }, [tasks, isCompletedSectionOpen, selectedCategory, selectedPriority, selectedGoal, selectedProject, deferredSearchQuery, selectedTag, selectedListId]);
 
   const completedScheduleItems = useMemo(() => {
     return standaloneScheduleItems
@@ -2085,7 +2005,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
               id="btn-task-search-toggle"
               testId="toolbar-search"
               active={Boolean(isSearchExpanded || searchQuery)}
-              label={searchQuery ? `Search tasks (${filteredTasks.length} results)` : 'Search tasks by title or #tag'}
+              label={searchQuery ? `Search tasks (${matchingTaskIds.length} results)` : 'Search tasks by title or #tag'}
               icon={<Search className="w-4 h-4" />}
               onClick={() => {
                 setIsSearchExpanded(prev => {
@@ -2537,18 +2457,23 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
 
       {/* Tasks List View (Includes Tasks + Time-Bounded Blocks/Events) */}
       {viewMode === 'list' && (() => {
-        const activeTagFilterLower = cleanTagName(searchQuery).toLowerCase();
+        const activeTagFilterLower = cleanTagName(deferredSearchQuery).toLowerCase();
         const renderEntriesGroup = (groupEntries: UnifiedTaskListEntry[], groupKey: string) => {
+          const groupWindowLimit = getGroupWindowLimit(groupKey);
+          const visibleEntries = groupEntries.length > groupWindowLimit
+            ? groupEntries.slice(0, groupWindowLimit)
+            : groupEntries;
+          const remainingCount = groupEntries.length - visibleEntries.length;
           const groupRowPerfClass = groupEntries.length > 150 ? 'cv-list-row' : '';
           return (
           <div
             key={groupKey}
             className="space-y-[3px] ui-list-stack--funky"
           >
-            {groupEntries.map((entry, idx) => {
-              const petalPos = getPetalPosition(idx, groupEntries.length);
-              const prevExpanded = idx > 0 && !!expandedSubtasks[groupEntries[idx - 1].id];
-              const nextExpanded = idx < groupEntries.length - 1 && !!expandedSubtasks[groupEntries[idx + 1].id];
+            {visibleEntries.map((entry, idx) => {
+              const petalPos = getPetalPosition(idx, visibleEntries.length);
+              const prevExpanded = idx > 0 && !!expandedSubtasks[visibleEntries[idx - 1].id];
+              const nextExpanded = idx < visibleEntries.length - 1 && !!expandedSubtasks[visibleEntries[idx + 1].id];
               const isExpanded = !!expandedSubtasks[entry.id];
               const groupRadiusClass = isExpanded
                 ? 'rounded-[20px] my-1.5 shadow-sm ring-1 ring-indigo-500/20 dark:ring-indigo-400/20'
@@ -2648,6 +2573,11 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                 task.id
               );
             })}
+            <ListWindowSentinel
+              remaining={remainingCount}
+              step={LIST_WINDOW_STEP}
+              onLoadMore={() => expandGroupWindow(groupKey)}
+            />
           </div>
           );
         };
@@ -2758,9 +2688,11 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                     </div>
 
                     <SmoothCollapse isOpen={isOverdueSectionOpen}>
-                      <div className="p-1.5 pt-1 border-t border-rose-200/70 dark:border-rose-900/50">
-                        {renderEntriesGroup(overdueListEntries, `overdue-in-today-${todayStr}`)}
-                      </div>
+                      {isOverdueSectionOpen && (
+                        <div className="p-1.5 pt-1 border-t border-rose-200/70 dark:border-rose-900/50">
+                          {renderEntriesGroup(overdueListEntries, `overdue-in-today-${todayStr}`)}
+                        </div>
+                      )}
                     </SmoothCollapse>
                   </div>
                 )}
@@ -2863,8 +2795,9 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
               </button>
 
               <SmoothCollapse isOpen={isCompletedSectionOpen}>
+                {isCompletedSectionOpen && (
                 <div className="mt-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/40 divide-y divide-slate-100 dark:divide-slate-800/70 overflow-hidden">
-                  {completedTasks.map(cTask => (
+                  {completedTasks.slice(0, getGroupWindowLimit('completed-drawer')).map(cTask => (
                     <div
                       key={cTask.id}
                       className="flex items-center justify-between gap-2 px-2.5 py-2 hover:bg-white dark:hover:bg-slate-800/70 transition group"
@@ -2963,7 +2896,17 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                       </div>
                     </div>
                   ))}
+                  {completedTasks.length > getGroupWindowLimit('completed-drawer') && (
+                    <div className="p-2">
+                      <ListWindowSentinel
+                        remaining={completedTasks.length - getGroupWindowLimit('completed-drawer')}
+                        step={LIST_WINDOW_STEP}
+                        onLoadMore={() => expandGroupWindow('completed-drawer')}
+                      />
+                    </div>
+                  )}
                 </div>
+                )}
               </SmoothCollapse>
             </div>
           )}
@@ -3134,7 +3077,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
             onClick={handleToggleBulkSelectAll}
             className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0"
           >
-            {selectedBulkIds.size === filteredTasks.length ? 'Deselect All' : 'Select All'}
+            {selectedBulkIds.size === matchingTaskIds.length && matchingTaskIds.length > 0 ? 'Deselect All' : 'Select All'}
           </button>
           <button
             type="button"

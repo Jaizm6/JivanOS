@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, Suspense } from 'react';
 import {
   CheckCircle2,
   Flame,
@@ -10,11 +10,17 @@ import {
 } from 'lucide-react';
 import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
 import { ActiveTab } from '../../types';
-import { ActivityManager } from '../common/ActivityManager';
 import { UniversalAddMenu } from '../common/UniversalAddMenu';
-import { ScheduleEventModal } from '../schedule/ScheduleEventModal';
 import { haptics } from '../../utils/haptics';
 import { prefetchTab } from '../../utils/tabPrefetch';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+
+const ActivityManager = lazyWithRetry(() =>
+  import('../common/ActivityManager').then(m => ({ default: m.ActivityManager }))
+);
+const ScheduleEventModal = lazyWithRetry(() =>
+  import('../schedule/ScheduleEventModal').then(m => ({ default: m.ScheduleEventModal }))
+);
 
 export const BottomNav: React.FC = React.memo(() => {
   const { activeTab, tasks, todoLists, medications, doseLogs, bills, isSidebarCollapsed, isAIChatOpen } = useAppSelector(
@@ -34,6 +40,7 @@ export const BottomNav: React.FC = React.memo(() => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [selectedAddType, setSelectedAddType] = useState<'task' | 'habit' | 'event' | 'medication' | 'bill' | 'goal'>('task');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [hasOpenedAddModal, setHasOpenedAddModal] = useState(false);
   const [isEventModalOpen, setIsEventModalOpen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -258,25 +265,28 @@ export const BottomNav: React.FC = React.memo(() => {
             setIsEventModalOpen(true);
           } else {
             setSelectedAddType(type);
+            setHasOpenedAddModal(true);
             setIsAddModalOpen(true);
           }
         }}
       />
 
-      {/* Activity Manager for Tasks, Habits, Meds, Bills, Goals (kept mounted so close animations finish) */}
-      <ActivityManager
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        type={selectedAddType as any}
-      />
-
-      {/* Schedule / Event Modal */}
-      {isEventModalOpen && (
-        <ScheduleEventModal
-          isOpen={isEventModalOpen}
-          onClose={() => setIsEventModalOpen(false)}
-        />
-      )}
+      {/* Lazy-loaded Activity Manager & Schedule Modal (kept mounted after first open so close animations finish) */}
+      <Suspense fallback={null}>
+        {hasOpenedAddModal && (
+          <ActivityManager
+            isOpen={isAddModalOpen}
+            onClose={() => setIsAddModalOpen(false)}
+            type={selectedAddType as any}
+          />
+        )}
+        {isEventModalOpen && (
+          <ScheduleEventModal
+            isOpen={isEventModalOpen}
+            onClose={() => setIsEventModalOpen(false)}
+          />
+        )}
+      </Suspense>
     </>
   );
 });

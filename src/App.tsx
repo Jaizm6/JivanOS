@@ -5,7 +5,6 @@ import { Navbar } from './components/layout/Navbar';
 import { Sidebar } from './components/layout/Sidebar';
 import { BottomNav } from './components/layout/BottomNav';
 import { TaskManager } from './components/tasks/TaskManager';
-import { SettingsManager } from './components/settings/SettingsManager';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ActiveAlarmBanner } from './components/notifications/ActiveAlarmBanner';
 import { UndoSnackbar } from './components/common/UndoSnackbar';
@@ -14,7 +13,6 @@ import { OfflineIndicator } from './components/common/OfflineIndicator';
 import { AndroidToastContainer } from './components/common/AndroidToast';
 import { QuoteReminderService } from './components/quotes/QuoteReminderService';
 
-import { NotificationDrawer } from './components/notifications/NotificationDrawer';
 import { ActiveTab } from './types';
 import {
   getSavedPetalColorStyle,
@@ -70,10 +68,12 @@ const GoalsManager = lazyWithRetry(tabImporters.goals);
 const BillsManager = lazyWithRetry(tabImporters.bills);
 const AnalyticsView = lazyWithRetry(tabImporters.analytics);
 const QuotesManager = lazyWithRetry(tabImporters.quotes);
+const SettingsManager = lazyWithRetry(tabImporters.settings);
 
 const WidgetCustomizerModal = lazyWithRetry(() => import('./components/dashboard/WidgetCustomizerModal').then(m => ({ default: m.WidgetCustomizerModal })));
 const ProfileModal = lazyWithRetry(() => import('./components/common/ProfileModal').then(m => ({ default: m.ProfileModal })));
 const AIChatDrawer = lazyWithRetry(() => import('./components/ai/AIChatDrawer').then(m => ({ default: m.AIChatDrawer })));
+const NotificationDrawer = lazyWithRetry(() => import('./components/notifications/NotificationDrawer').then(m => ({ default: m.NotificationDrawer })));
 const TagsManager = lazyWithRetry(tabImporters.tags);
 const ActivityManager = lazyWithRetry(() => import('./components/common/ActivityManager').then(m => ({ default: m.ActivityManager })));
 const InstallAppModal = lazyWithRetry(() => import('./components/pwa/InstallAppModal').then(m => ({ default: m.InstallAppModal })));

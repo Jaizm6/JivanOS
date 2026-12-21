@@ -80,7 +80,25 @@ export const getSingleTaskDateReminder = (task: TaskItem) => {
   }
 };
 
-export const compareTasksByDoPlanPassSkip = (a: TaskItem, b: TaskItem): number => {
+const PRIORITY_ORDER: Record<string, number> = { high: 1, medium: 2, low: 3 };
+const createdAtMsCache = new WeakMap<TaskItem, number>();
+
+const getCreatedAtMs = (task: TaskItem): number => {
+  const cached = createdAtMsCache.get(task);
+  if (cached !== undefined) return cached;
+  const raw = task.createdAt;
+  const ms = raw ? Date.parse(raw) : 0;
+  const valid = Number.isNaN(ms) ? 0 : ms;
+  createdAtMsCache.set(task, valid);
+  return valid;
+};
+
+export const compareTasksWithRank = (
+  a: TaskItem,
+  aFallbackRank: number,
+  b: TaskItem,
+  bFallbackRank: number
+): number => {
   if (!a && !b) return 0;
   if (!a) return 1;
   if (!b) return -1;
@@ -94,20 +112,20 @@ export const compareTasksByDoPlanPassSkip = (a: TaskItem, b: TaskItem): number =
   }
 
   // 2. Weight inside quadrant: Biggest number = highest weight = FIRST in list (descending order)
-  // Tasks with no assigned weight come LAST
-  const weightA = getTaskWeight(a);
-  const weightB = getTaskWeight(b);
+  const rawWeightA = getTaskWeight(a);
+  const rawWeightB = getTaskWeight(b);
+  const weightA = rawWeightA > 0 ? rawWeightA : aFallbackRank;
+  const weightB = rawWeightB > 0 ? rawWeightB : bFallbackRank;
 
   if (weightA !== weightB) {
-    if (weightA === 0) return 1;  // a has no weight, goes after b
-    if (weightB === 0) return -1; // b has no weight, goes after a
-    return weightB - weightA;      // descending: larger weight first
+    if (weightA === 0) return 1;
+    if (weightB === 0) return -1;
+    return weightB - weightA;
   }
 
   // 3. Priority fallback (high -> medium -> low)
-  const priorityOrder: Record<string, number> = { high: 1, medium: 2, low: 3 };
-  const pA = (a.priority && priorityOrder[a.priority]) || 2;
-  const pB = (b.priority && priorityOrder[b.priority]) || 2;
+  const pA = (a.priority && PRIORITY_ORDER[a.priority]) || 2;
+  const pB = (b.priority && PRIORITY_ORDER[b.priority]) || 2;
   if (pA !== pB) {
     return pA - pB;
   }
@@ -116,13 +134,11 @@ export const compareTasksByDoPlanPassSkip = (a: TaskItem, b: TaskItem): number =
   const dueA = typeof a.dueDate === 'string' ? a.dueDate : '';
   const dueB = typeof b.dueDate === 'string' ? b.dueDate : '';
   if (dueA && dueB) {
-    const dateDiff = dueA.localeCompare(dueB);
-    if (dateDiff !== 0) return dateDiff;
+    if (dueA !== dueB) return dueA < dueB ? -1 : 1;
     const timeA = typeof a.dueTime === 'string' ? a.dueTime : '';
     const timeB = typeof b.dueTime === 'string' ? b.dueTime : '';
-    if (timeA && timeB) {
-      const timeDiff = timeA.localeCompare(timeB);
-      if (timeDiff !== 0) return timeDiff;
+    if (timeA && timeB && timeA !== timeB) {
+      return timeA < timeB ? -1 : 1;
     }
   } else if (dueA) {
     return -1;
@@ -130,13 +146,12 @@ export const compareTasksByDoPlanPassSkip = (a: TaskItem, b: TaskItem): number =
     return 1;
   }
 
-  // 5. Created Time
-  const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-  const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-  const validTimeA = isNaN(timeA) ? 0 : timeA;
-  const validTimeB = isNaN(timeB) ? 0 : timeB;
-  return validTimeB - validTimeA;
+  // 5. Created Time (cached)
+  return getCreatedAtMs(b) - getCreatedAtMs(a);
 };
+
+export const compareTasksByDoPlanPassSkip = (a: TaskItem, b: TaskItem): number =>
+  compareTasksWithRank(a, 0, b, 0);
 
 export const sortTasksByDoPlanPassSkip = (taskList: TaskItem[]): TaskItem[] => {
   if (!Array.isArray(taskList)) return [];

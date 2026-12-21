@@ -187,3 +187,48 @@ Measures how many commits and render ms each consumer incurs per single state ac
 - **TODO / FIXME / HACK / XXX in `src/`**: `0`.
 - **`console.log` in client `src/`**: `0` (removed dead log from `src/utils/perfBench.ts`; `server.ts` retains 6 normal server lifecycle logs).
 - **Removed features check**: `AnimationDemoModal` completely absent (`0` references). `TouchDragGhost` is actively rendered in both Eisenhower views (`TaskManager.tsx` & `EisenhowerGoogleBoard.tsx`).
+
+---
+
+## Speed & Smoothness Pass (5,000-Item Stress Test & Code-Splitting)
+
+**Stack Identified:** React 19.0.1 + Vite 6.4.6 (`target: 'es2022'`) + Tailwind v4 + Capacitor Android / Tauri desktop + `localStorage`/IndexedDB deferred idle persistence + Web Worker (`quoteWorker.ts` + WASM).
+
+**Synthetic Stress Dataset (`src/__tests__/perf/speedPassBench.test.tsx`):**
+- **5,000 tasks** (`1,500` today, `1,000` overdue, `2,000` upcoming, `500` completed)
+- **1 huge item** (`bulk_huge_item`: ~20 KB notes + **250 subtasks**), `1,792.1 kB` JSON payload
+
+### Top Bottlenecks Fixed (by Impact)
+1. **Unwindowed DOM mounting (`TaskManager.tsx`)**: Mounted all 2,500 Today rows and 4,500 All rows + 500 hidden completed rows synchronously → added progressive windowing (`80` initial / `+80` step via `IntersectionObserver` `ListWindowSentinel`) and skipped mounting collapsed overdue/completed sections.
+2. **Eager 7-bucket sorting + object cloning (`TaskManager.tsx` & `taskSorter.ts`)**: `preBucketedEntriesByTab` filtered & sorted all 7 tabs × 5,000 items, cloned `{ ...t, _displayRank }` inside comparators, allocated `new Date()` per compare, plus `filteredTasks` re-sorted all items and 2 dead memos (`displayedFilteredTasks`, `filteredScheduleItems`) ran unused → switched to single active-tab pass, zero-alloc `compareTasksWithRank`, hoisted `PRIORITY_ORDER`, `WeakMap`-cached `createdAt` ms, and deleted dead memos.
+3. **Uncached search & synchronous input filtering (`TaskManager.tsx`)**: Re-lowercased every task's title/tags/project/subtasks on every keystroke → added `WeakMap`-cached `src/utils/taskSearch.ts` + `useDeferredValue(searchQuery)`.
+4. **Main-bundle bloat (`App.tsx`, `BottomNav.tsx`, `vite.config.ts`)**: `SettingsManager`, `NotificationDrawer`, `ActivityManager`, `ScheduleEventModal`, `TaskFormModal`, `firebase`, and `react-dom` were trapped in `index-*.js` → lazy-loaded all 5 components/modals, fixed function-based `manualChunks` (`vendor-react`, `vendor-icons`, `vendor-firebase`), removed empty `vendor-charts`/`vendor-motion` shells, set `build.target: 'es2022'`.
+
+### BEFORE vs AFTER — 5,000-Item Benchmark (`speedPassBench.test.tsx`)
+| Metric | BEFORE | AFTER | Improvement |
+|---|---:|---:|---:|
+| `mountMs` (initial paint, 5k tasks) | `6,599.5 ms` | **`1,246.9 ms`** | **5.3× faster (-81.1%)** |
+| `mountedRows` (Today + Overdue DOM) | `2,500` | **`160`** | **-93.6% DOM nodes** |
+| `searchMs` (query matching 1 / 5,000) | `890.4 ms` | **`191.2 ms`** | **4.7× faster (-78.5%)** |
+| `tabAllMs` (switch to All, 4,500 active) | `10,671.1 ms` | **`472.1 ms`** | **22.6× faster (-95.6%)** |
+| `allTabDomRows` (All tab DOM) | `4,500` | **`80`** | **-98.2% DOM nodes** |
+| `toggleMs` (complete 1 task) | `1,583.6 ms` | **`61.6 ms`** | **25.7× faster (-96.1%)** |
+| `saveMs` (flush 1.79 MB payload) | `10.7 ms` | **`10.0 ms`** | **-6.5%** |
+
+### BEFORE vs AFTER — Production Build (`vite build`)
+| Chunk / Metric | BEFORE | AFTER | Delta |
+|---|---:|---:|---:|
+| `dist/assets/index-*.js` (raw / gzip) | `2,944.79 kB` / `669.29 kB` | **`1,483.54 kB` / `363.30 kB`** | **-49.6% raw / -45.7% gzip** |
+| `vendor-react-*.js` (cacheable) | `9.93 kB` (broken) | **`430.30 kB` / `129.22 kB` gzip** | Properly isolated |
+| `SettingsManager-*.js` (lazy) | trapped in main | **`379.58 kB` / `60.70 kB` gzip** | Split out |
+| `vendor-firebase-*.js` (lazy/split) | trapped in main | **`167.40 kB` / `34.63 kB` gzip** | Split out |
+| `TaskFormModal-*.js` (lazy) | trapped in main | **`141.58 kB` / `25.74 kB` gzip** | Split out |
+| `NotificationDrawer-*.js` (lazy) | trapped in main | **`43.02 kB` / `7.01 kB` gzip** | Split out |
+| `vendor-charts` / `vendor-motion` shells | `0.10 kB` / `0.04 kB` | **Removed** | Eliminated |
+| Build time | `17.78 s` | **`16.34 s`** | **-8.1%** |
+
+### Permanent Regression Guards
+- `src/__tests__/perf/speedPassBench.test.tsx`: enforces 5k-task DOM windowing (`<=160` Today, `<=80` All, `"Show 80 more"` present) and latency budgets.
+- `src/__tests__/perf/bundleBudget.test.ts`: enforces main chunk `<=1600 kB` raw / `<=400 kB` gzip, required split chunks, no empty vendor shells, and no forbidden heavy imports in `index-*.js`.
+- Verified `AppContext.tsx` persistence & memory caps already healthy: `scheduleStorageWrite` flushes on `visibilitychange`, `pagehide`, and Capacitor `pause`; `trashBin` capped at 300, `notificationHistory` at 100, `notifications` at 40, `alarmHistory` at 120/60.
+

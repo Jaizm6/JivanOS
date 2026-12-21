@@ -35,6 +35,10 @@ export const tabImporters = {
     import('../components/tasks/EisenhowerGoogleBoard').then(m => ({
       default: m.EisenhowerGoogleBoard,
     })),
+  settings: () =>
+    import('../components/settings/SettingsManager').then(m => ({
+      default: m.SettingsManager,
+    })),
 } as const;
 
 export type PrefetchableKey = keyof typeof tabImporters;

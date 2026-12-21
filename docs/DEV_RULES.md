@@ -20,6 +20,11 @@ Never change unless a task explicitly instructs otherwise:
 ## 4. Performance
 - Performance changes require recorded before/after measurements from the performance harness.
 - Revert immediately if no measurable gain is achieved.
+- **Permanent Speed Pass Budgets** (enforced by `src/__tests__/perf/speedPassBench.test.tsx` & `src/__tests__/perf/bundleBudget.test.ts`):
+  - 5k-task list DOM cap: `<= 160` rows mounted on Today initial paint, `<= 80` rows on All tab (progressive windowing).
+  - 5k-task latency guards: mount `< 4000ms`, search `< 700ms`, All-tab switch `< 2000ms`, single toggle `< 500ms`, storage flush `< 250ms`.
+  - Production main entry chunk (`dist/assets/index-*.js`): `<= 1600 kB` raw / `<= 400 kB` gzip; keep `SettingsManager`, `NotificationDrawer`, `TaskFormModal`, `ActivityManager`, `ScheduleEventModal`, and `vendor-firebase` split out.
+  - Zero `recharts`, `megajs`, `@google/genai`, `sampleData`, or `BackupSyncScreen` in the main entry chunk.
 
 ## 5. Native (Java / Kotlin)
 - Keep changes minimal, additive, wrapped in `try/catch`, and guarded by explicit Android API-level checks.

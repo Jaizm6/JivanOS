@@ -118,4 +118,13 @@
 - **Verified**: `hotfix2And3Layout.test.tsx` (toolbar slot order, `FilterChip` contract, uniform `.ui-list-card`, static `border-dashed` guard, dual-mode smoke render) + `npm run selfcheck` (27 files / 137 tests, `vite build` 17.14s).
 - **Device-Only Unverified**: pixel layout: device-only unverified (Playwright/Chromium unavailable in sandbox; verify 320px/360px/390px/412px toolbar fit, FilterChip long-press tooltips, and uniform solid card borders on device).
 
+## SPEED & SMOOTHNESS PASS — PARTIAL (1 pre-existing clock-drift test)
+- **Main-Thread & DOM (`TaskManager`, `taskSorter`, `taskSearch`, `ListWindowSentinel`)**: Added `WeakMap`-cached search haystack + `useDeferredValue(searchQuery)`, zero-alloc `compareTasksWithRank` + cached `createdAt` ms, single active-tab sorting (removed dead `displayedFilteredTasks`/`filteredScheduleItems` and redundant `filteredTasks` sort), progressive windowing (`80` / `+80` `IntersectionObserver`), and skipped mounting collapsed overdue/completed sections.
+- **Measured 5k-Task Gains**: `mountMs` `6,599.5→1,246.9 ms` (5.3×), `mountedRows` `2,500→160`, `searchMs` `890.4→191.2 ms` (4.7×), `tabAllMs` `10,671.1→472.1 ms` (22.6×), `allTabDomRows` `4,500→80`, `toggleMs` `1,583.6→61.6 ms` (25.7×).
+- **Code-Splitting (`App`, `BottomNav`, `tabPrefetch`, `vite.config.ts`)**: Lazy-loaded `SettingsManager`, `NotificationDrawer`, `ActivityManager`, `ScheduleEventModal` (splitting `TaskFormModal` out too), fixed `manualChunks` (`vendor-react`, `vendor-icons`, `vendor-firebase`), set `target: 'es2022'`. Main chunk dropped `2,944.79→1,483.54 kB` raw (`669.29→363.30 kB` gzip, `-49.6%` / `-45.7%`).
+- **Guards & Verification**: Added permanent budgets in `docs/DEV_RULES.md` §4, `docs/PERF.md`, `speedPassBench.test.tsx`, and `bundleBudget.test.ts`. `tsc --noEmit` & `vite build` (`16.34s`) green; `32/33` test files (`158/159` tests) passing.
+- **Pre-existing Unrelated Failure**: `src/__tests__/perf/part12CoreFlows.test.tsx:200` fails because it spies only on `Date.now()` (`2026-12-19`) while `calculateHabitStreaks()` reads `new Date()` (wall clock rolled past `2026-12-20`). Not touched in this pass.
+- **Device-Only Unverified**: Real mobile WebView scroll FPS, progressive windowing feel, and cold-start TTIs on physical Android/desktop hardware.
+
+
 
