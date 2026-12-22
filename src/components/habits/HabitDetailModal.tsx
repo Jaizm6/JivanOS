@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useLayoutEffect, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useLayoutEffect, useEffect, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Flame,
@@ -12,9 +12,16 @@ import {
   ArchiveRestore,
   Minus,
   Plus,
+  Timer,
 } from 'lucide-react';
 import { Habit } from '../../types';
 import { useApp } from '../../context/AppContext';
+import {
+  FocusSessionContext,
+  DEFAULT_FOCUS_MINUTES,
+  resolveHabitFocusMinutes,
+} from '../../context/FocusSessionContext';
+import { formatTimer } from '../../utils/formatTimer';
 import { formatLocalDate } from '../../utils/date';
 import { haptics } from '../../utils/haptics';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
@@ -63,6 +70,8 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
     soundEngine,
     theme,
   } = useApp();
+  const focusCtx = useContext(FocusSessionContext);
+  const defaultFocusMinutes = focusCtx?.settings.focusMinutes ?? DEFAULT_FOCUS_MINUTES;
   const [historyTab, setHistoryTab] = useState<'week' | 'month' | '13weeks' | '12months' | 'year'>('month');
   const [currentCalendarMonth, setCurrentCalendarMonth] = useState(() => new Date());
   const [celebrationKey, setCelebrationKey] = useState<number>(0);
@@ -640,13 +649,72 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
           </div>
         </div>
 
-        {/* Today Check Toggle (or Live Measurable Stepper for Counter/Measurement Habits) */}
-        <div className="relative flex items-center justify-center shrink-0">
-          <CheckmarkCelebration
-            activeKey={celebrationKey}
-            badgeText={`Done🔥 ${Math.max(1, currentStreak + (isCheckedToday ? 0 : 1))}D`}
-            ringColor="border-[#4c6ef5]"
-          />
+        {/* Focus Trigger + Today Check Toggle (or Live Measurable Stepper for Counter/Measurement Habits) */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {(() => {
+            const isActiveOnThis = Boolean(
+              focusCtx &&
+                focusCtx.session.itemType === 'habit' &&
+                focusCtx.session.itemId === habit.id
+            );
+            const isRunningOnThis = isActiveOnThis && focusCtx?.session.status === 'running';
+            const targetMins = resolveHabitFocusMinutes(habit, defaultFocusMinutes);
+            const formattedFocusTimer =
+              isActiveOnThis && focusCtx ? formatTimer(focusCtx.session.remainingSec) : null;
+            return (
+              <button
+                type="button"
+                data-habit-focus-btn={habit.id}
+                onClick={() => {
+                  if (!focusCtx) return;
+                  if (isActiveOnThis) {
+                    if (isRunningOnThis) focusCtx.pause();
+                    else focusCtx.resume();
+                  } else {
+                    focusCtx.start(
+                      { itemType: 'habit', itemId: habit.id, title: habit.name },
+                      targetMins
+                    );
+                  }
+                }}
+                className={`h-5.5 inline-flex items-center justify-center rounded-md transition cursor-pointer shrink-0 shadow-2xs ${
+                  isRunningOnThis
+                    ? 'px-1.5 gap-1 bg-rose-500 hover:bg-rose-600 text-white border border-rose-400 font-mono text-[10px] font-bold'
+                    : isActiveOnThis
+                    ? 'px-1.5 gap-1 bg-amber-500 hover:bg-amber-600 text-white border border-amber-400 font-mono text-[10px] font-bold'
+                    : 'px-1.5 gap-1 bg-white dark:bg-zinc-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-600 hover:text-rose-600 dark:text-zinc-300 dark:hover:text-rose-400 border border-slate-200 dark:border-zinc-700 text-[10px] font-semibold'
+                }`}
+                aria-label={
+                  isActiveOnThis
+                    ? isRunningOnThis
+                      ? `Pause focus timer for ${habit.name}`
+                      : `Resume focus timer for ${habit.name}`
+                    : `Start ${targetMins}m focus timer for ${habit.name}`
+                }
+                title={
+                  isRunningOnThis
+                    ? `Focus Clock Active: ${formattedFocusTimer} (click to pause)`
+                    : isActiveOnThis
+                    ? `Focus Clock Paused: ${formattedFocusTimer} (click to resume)`
+                    : `Start ${targetMins}m Focus Clock`
+                }
+              >
+                <Timer
+                  className={`w-3 h-3 shrink-0 ${isRunningOnThis ? 'animate-pulse text-white' : ''}`}
+                />
+                <span className="tabular-nums">
+                  {isActiveOnThis ? formattedFocusTimer : 'Focus'}
+                </span>
+              </button>
+            );
+          })()}
+
+          <div className="relative flex items-center justify-center shrink-0">
+            <CheckmarkCelebration
+              activeKey={celebrationKey}
+              badgeText={`Done🔥 ${Math.max(1, currentStreak + (isCheckedToday ? 0 : 1))}D`}
+              ringColor="border-[#4c6ef5]"
+            />
           {isMeasurable ? (
             <div
               className="inline-flex items-center gap-1 rounded-full p-1 border"
@@ -738,6 +806,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
               )}
             </button>
           )}
+          </div>
         </div>
       </header>
 

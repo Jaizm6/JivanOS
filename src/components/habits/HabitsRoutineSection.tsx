@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Plus,
@@ -10,7 +10,7 @@ import {
   Moon,
   Heart,
   Play,
-  Pause,
+  Timer,
   Edit3,
   Archive,
   ArchiveRestore,
@@ -24,6 +24,12 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useActiveSession } from '../../context/ActiveSessionContext';
+import {
+  FocusSessionContext,
+  DEFAULT_FOCUS_MINUTES,
+  resolveHabitFocusMinutes,
+} from '../../context/FocusSessionContext';
+import { formatTimer } from '../../utils/formatTimer';
 import { Routine, RoutineItem, Habit } from '../../types';
 import { IconRenderer } from '../common/IconRenderer';
 import { HabitFormModal } from './HabitFormModal';
@@ -116,6 +122,8 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
 
   const isDarkMode = theme === 'dark';
   const { session, startSession, pauseSession, resumeSession, sessions } = useActiveSession();
+  const focusCtx = useContext(FocusSessionContext);
+  const defaultFocusMinutes = focusCtx?.settings.focusMinutes ?? DEFAULT_FOCUS_MINUTES;
 
   const [collapsedRoutines, setCollapsedRoutines] = useState<Record<string, boolean>>({});
   const [expandedStepId, setExpandedStepId] = useState<string | null>(null);
@@ -359,7 +367,7 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
   );
 
   const handleStartTimer = (habit: Habit) => {
-    const mins = habit.timerMinutes || habit.durationMinutes || 15;
+    const mins = resolveHabitFocusMinutes(habit, defaultFocusMinutes);
     startSession(habit.id, 'habit', habit.name, 'focus', mins * 60);
   };
 
@@ -677,12 +685,13 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
 
                 {/* Header Right Actions: Run Next Timer, + Add Step, Delete Custom, Collapse */}
                 <div className="flex items-center gap-1 shrink-0">
-                  {nextUpEntry && (nextUpEntry.habit.timerMinutes || nextUpEntry.habit.durationMinutes) && (
+                  {nextUpEntry && (
                     <button
                       type="button"
+                      data-routine-next-focus={routine.id}
                       onClick={() => handleStartTimer(nextUpEntry.habit)}
                       className="h-6.5 px-2 rounded-full bg-white/90 dark:bg-zinc-800/90 border border-slate-200/80 dark:border-zinc-700/80 text-[10px] font-bold text-slate-700 dark:text-zinc-200 hover:text-indigo-600 dark:hover:text-indigo-400 inline-flex items-center gap-1 transition cursor-pointer active:scale-95 shrink-0"
-                      title={`Start next timed step: ${nextUpEntry.habit.name}`}
+                      title={`Start next step (${resolveHabitFocusMinutes(nextUpEntry.habit, defaultFocusMinutes)}m): ${nextUpEntry.habit.name}`}
                     >
                       <Play className="w-2.5 h-2.5 fill-current" style={{ color: accent }} />
                       <span className="hidden xs:inline">Next</span>
@@ -968,34 +977,58 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                                 </div>
                               ) : (
                                 <>
-                                  {Boolean(habit.timerMinutes || habit.durationMinutes) &&
-                                    session.activeId === habit.id && (
+                                  {(() => {
+                                    const isActiveOnThis = session.activeId === habit.id;
+                                    const targetMins = resolveHabitFocusMinutes(habit, defaultFocusMinutes);
+                                    const formattedFocusTimer = isActiveOnThis
+                                      ? formatTimer(session.timeRemaining)
+                                      : null;
+                                    return (
                                       <button
                                         type="button"
-                                        onClick={() => {
-                                          if (session.isRunning) pauseSession();
-                                          else resumeSession();
+                                        data-habit-focus-btn={habit.id}
+                                        onClick={e => {
+                                          e.stopPropagation();
+                                          if (isActiveOnThis) {
+                                            if (session.isRunning) pauseSession();
+                                            else resumeSession();
+                                          } else {
+                                            handleStartTimer(habit);
+                                          }
                                         }}
-                                        className={`h-7 px-2 rounded-full transition cursor-pointer flex items-center gap-1 ${
-                                          session.isRunning
-                                            ? 'bg-amber-500 text-white animate-pulse'
-                                            : 'bg-indigo-600 text-white'
+                                        className={`h-5.5 inline-flex items-center justify-center rounded-md transition cursor-pointer shrink-0 shadow-2xs ${
+                                          isActiveOnThis && session.isRunning
+                                            ? 'px-1.5 gap-1 bg-rose-500 hover:bg-rose-600 text-white border border-rose-400 font-mono text-[10px] font-bold'
+                                            : isActiveOnThis
+                                            ? 'px-1.5 gap-1 bg-amber-500 hover:bg-amber-600 text-white border border-amber-400 font-mono text-[10px] font-bold'
+                                            : 'px-1.5 gap-1 bg-white dark:bg-zinc-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-600 hover:text-rose-600 dark:text-zinc-300 dark:hover:text-rose-400 border border-slate-200 dark:border-zinc-700 text-[10px] font-semibold'
                                         }`}
+                                        aria-label={
+                                          isActiveOnThis
+                                            ? session.isRunning
+                                              ? `Pause focus timer for ${habit.name}`
+                                              : `Resume focus timer for ${habit.name}`
+                                            : `Start ${targetMins}m focus timer for ${habit.name}`
+                                        }
                                         title={
-                                          session.isRunning ? 'Pause focus timer' : 'Resume focus timer'
+                                          isActiveOnThis && session.isRunning
+                                            ? `Focus Clock Active: ${formattedFocusTimer} (click to pause)`
+                                            : isActiveOnThis
+                                            ? `Focus Clock Paused: ${formattedFocusTimer} (click to resume)`
+                                            : `Start ${targetMins}m Focus Clock`
                                         }
                                       >
-                                        {session.isRunning ? (
-                                          <Pause className="w-2.5 h-2.5 fill-current" />
-                                        ) : (
-                                          <Play className="w-2.5 h-2.5 fill-current" />
-                                        )}
-                                        <span className="text-[10px] font-mono font-bold tabular-nums">
-                                          {Math.floor(session.timeRemaining / 60)}:
-                                          {(session.timeRemaining % 60).toString().padStart(2, '0')}
+                                        <Timer
+                                          className={`w-3 h-3 shrink-0 ${
+                                            isActiveOnThis && session.isRunning ? 'animate-pulse text-white' : ''
+                                          }`}
+                                        />
+                                        <span className="tabular-nums">
+                                          {isActiveOnThis ? formattedFocusTimer : 'Focus'}
                                         </span>
                                       </button>
-                                    )}
+                                    );
+                                  })()}
 
                                   <div className="relative flex items-center justify-center">
                                     <CheckmarkCelebration
@@ -1130,24 +1163,6 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                                     : 'Step Actions'}
                                 </span>
                                 <div className="flex items-center gap-1 flex-wrap">
-                                  {(habit.timerMinutes || habit.durationMinutes) && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        if (session.activeId === habit.id) {
-                                          if (session.isRunning) pauseSession();
-                                          else resumeSession();
-                                        } else {
-                                          handleStartTimer(habit);
-                                        }
-                                      }}
-                                      className="h-5.5 px-2 rounded-full bg-[#f3f6fc] dark:bg-zinc-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-slate-700 dark:text-zinc-300 hover:text-indigo-600 text-[10px] font-semibold inline-flex items-center gap-1 transition cursor-pointer"
-                                    >
-                                      <Play className="w-2.5 h-2.5 fill-current" />
-                                      <span>{habit.timerMinutes || habit.durationMinutes}m</span>
-                                    </button>
-                                  )}
-
                                   <CardCalendarButton
                                     item={{
                                       id: habit.id,

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useContext } from 'react';
 import {
   Flame,
   Plus,
@@ -12,6 +12,11 @@ import {
 import { HabitCardItem } from './HabitCardItem';
 import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
 import { useActiveSession } from '../../context/ActiveSessionContext';
+import {
+  FocusSessionContext,
+  DEFAULT_FOCUS_MINUTES,
+  resolveHabitFocusMinutes,
+} from '../../context/FocusSessionContext';
 import { Habit, HabitCategory, HabitFrequency, HabitType, ReminderType } from '../../types';
 import { soundEngine } from '../../utils/audio';
 import {
@@ -107,6 +112,8 @@ export const HabitTracker: React.FC = React.memo(() => {
   } = useAppActions();
   const isDarkMode = theme === 'dark';
   const { session, sessions, startSession, pauseSession, resumeSession, stopSession } = useActiveSession();
+  const focusCtx = useContext(FocusSessionContext);
+  const defaultFocusMinutes = focusCtx?.settings.focusMinutes ?? DEFAULT_FOCUS_MINUTES;
 
   const currentTotalMl = hydration?.todayLogs?.reduce((acc, curr) => acc + (curr.amountMl || 0), 0) || 0;
   const targetMl = hydration?.targetMl || 3000;
@@ -580,9 +587,9 @@ export const HabitTracker: React.FC = React.memo(() => {
   }, [selectedCategory]);
 
   const handleStartTimer = useCallback((habit: Habit) => {
-    const mins = habit.timerMinutes || habit.durationMinutes || 15;
+    const mins = resolveHabitFocusMinutes(habit, defaultFocusMinutes);
     startSession(habit.id, 'habit', habit.name, 'focus', mins * 60);
-  }, [startSession]);
+  }, [startSession, defaultFocusMinutes]);
 
   const openAddModal = (presetTag?: string, presetColor?: string) => {
     setEditingHabit(null);
@@ -1078,6 +1085,7 @@ export const HabitTracker: React.FC = React.memo(() => {
                       hydrationTargetMl={isSyncedWaterHabit ? targetMl : 0}
                       hydrationPreferredUnit={isSyncedWaterHabit ? (hydration?.preferredUnit || 'ml') : 'ml'}
                       rowPerfClass={filteredHabits.length > 150 ? 'cv-list-card' : ''}
+                      defaultFocusMinutes={defaultFocusMinutes}
                       uiMode={effectiveMode}
                       onSelectDetail={setSelectedDetailHabit}
                       onToggleHabitDay={handleToggleHabitWithAnimation}

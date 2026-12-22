@@ -114,6 +114,17 @@ export function getConfiguredDurationSec(
   return clampFocusMinutes(mins) * 60;
 }
 
+export function resolveHabitFocusMinutes(
+  habit: { timerMinutes?: number; durationMinutes?: number },
+  configuredDefaultMinutes: number
+): number {
+  const saved = habit.timerMinutes || habit.durationMinutes;
+  if (typeof saved === 'number' && Number.isFinite(saved) && saved > 0) {
+    return clampFocusMinutes(saved);
+  }
+  return clampFocusMinutes(configuredDefaultMinutes);
+}
+
 export function computeRemainingSec(session: FocusSession, nowMs: number): number {
   if (session.status === 'running' && session.endAt !== null) {
     return Math.max(0, Math.ceil((session.endAt - nowMs) / 1000));
