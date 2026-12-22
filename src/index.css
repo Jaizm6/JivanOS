@@ -2411,26 +2411,54 @@ html:not([data-ui-mode="minimal"]) .ui-analytics-bar--animate {
   }
 }
 
-/* HOTFIX 1 — Digital clock container-query fill (zero per-second JS measure, no overflow/wrap) */
-.clock-hm-slot {
-  container-type: inline-size;
+/* HOTFIX N+10 — Local bundled Roboto Condensed Bold 700 (latin, woff2 only, font-display: block) */
+@font-face {
+  font-family: 'Roboto Condensed';
+  font-style: normal;
+  font-display: block;
+  font-weight: 700;
+  src: url('@fontsource/roboto-condensed/files/roboto-condensed-latin-700-normal.woff2') format('woff2');
 }
 
-.clock-hm-digits {
-  font-size: clamp(32px, 10.5vw, 44px);
-  padding-inline: 1px;
+.dark .clock-card-surface {
+  fill: #18181b;
+  stroke: #27272a;
 }
 
-.clock-hm-digits [data-clock-part="hours"],
-.clock-hm-digits [data-clock-part="minutes"] {
-  -webkit-text-stroke: 2px currentColor;
-  paint-order: stroke fill;
+.dark .clock-card-squircle {
+  fill: #111318;
+  stroke: #3f3f46;
 }
 
-@supports (font-size: 1cqw) {
-  .clock-hm-digits {
-    font-size: clamp(26px, 36cqw, 68px);
-  }
+.dark .clock-card-divider {
+  stroke: #27272a;
+}
+
+.dark .clock-card-navy-text,
+.dark .clock-card-navy-fill {
+  fill: #f4f4f5;
+}
+
+.dark .clock-card-navy-stroke {
+  stroke: #d4d4d8;
+}
+
+.dark .clock-card-hand-stroke {
+  stroke: #111318;
+}
+
+.dark .clock-card-minute-hand {
+  fill: #f4f4f5;
+  stroke: #111318;
+}
+
+.dark .clock-card-pill {
+  fill: #052e16;
+  stroke: #166534;
+}
+
+.dark .clock-card-cap-dot {
+  fill: #18181b;
 }
 
 /* Eisenhower Matrix drop settle animation (compositor-only, respects reduced motion) */

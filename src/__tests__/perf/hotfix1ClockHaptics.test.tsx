@@ -8,8 +8,6 @@ import { setUiModePreference } from '../../ui/uiMode';
 import { runCoreCheck } from '../../utils/coreCheck';
 import { formatLocalDate } from '../../utils/date';
 import { installMockIndexedDb, MockIndexedDbControls } from '../mockIndexedDb';
-import fs from 'fs';
-import path from 'path';
 
 const mockActions = {
   setActiveTab: vi.fn(),
@@ -124,40 +122,6 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
     debugSpy.mockRestore();
     vi.useRealTimers();
     vi.clearAllMocks();
-  });
-
-  it('uses pure-CSS container queries, fixed tabular slots, 9px gap, and untouched colors on SidebarClockCard', async () => {
-    const css = fs.readFileSync(path.resolve('src/index.css'), 'utf8');
-    expect(css).toContain('container-type: inline-size');
-    expect(css).toContain('cqw');
-    expect(css).toContain('clamp(');
-
-    await act(async () => {
-      root.render(<SidebarClockCard />);
-    });
-
-    const row = container.querySelector('[data-clock-part="digital-row"]');
-    const hmSlot = container.querySelector('[data-clock-part="hm-slot"]');
-    const hm = container.querySelector('[data-clock-part="hm"]');
-    const hours = container.querySelector('[data-clock-part="hours"]');
-    const minutes = container.querySelector('[data-clock-part="minutes"]');
-    const sideStack = container.querySelector('[data-clock-part="side-stack"]');
-
-    expect(row?.className).toContain('gap-[9px]');
-    expect(hmSlot?.className).toContain('clock-hm-slot');
-    expect(hm?.className).toContain('clock-hm-digits');
-    expect(hm?.className).toContain('tabular-nums');
-    expect(hours?.className).toContain('w-[1.2em]');
-    expect(hours?.className).toContain('gap-[2px]');
-    expect(hours?.className).toContain('text-[#b3001b]');
-    expect(minutes?.className).toContain('w-[1.2em]');
-    expect(minutes?.className).toContain('gap-[2px]');
-    expect(minutes?.className).toContain('text-[#0f172a]');
-    expect(sideStack?.className).toContain('w-[42px]');
-    expect(sideStack?.className).toContain('min-w-[42px]');
-    expect(sideStack?.className).toContain('bg-[#f0fdf4]');
-    // Analog clock well size unchanged
-    expect(container.innerHTML).toContain('w-[76px] h-[76px] sm:w-[82px] sm:h-[82px]');
   });
 
   it('isolates clock ticks so only SidebarClockCard re-renders (parent stays at 1 render)', async () => {

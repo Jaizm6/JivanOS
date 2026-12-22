@@ -18,7 +18,6 @@ import {
   setUiModePreference,
   syncUiModeToDOM,
 } from '../../ui/uiMode';
-import { SidebarClockCard } from '../../components/layout/SidebarClockCard';
 import { NotificationDrawer } from '../../components/notifications/NotificationDrawer';
 import type {
   AlarmHistoryItem,
@@ -447,51 +446,6 @@ describe('Part 7 — Design Foundation, Home Clock & Notification Cleanup', () =
         });
       });
     }
-  });
-
-  describe('SidebarClockCard digital layout', () => {
-    it('places bold tabular HH:MM on the left, seconds in the PM slot, and PM directly below seconds with no new colors', () => {
-      vi.setSystemTime(new Date(2026, 11, 18, 14, 7, 39)); // Dec 18, 2026 02:07:39 PM
-
-      act(() => {
-        root.render(<SidebarClockCard />);
-      });
-
-      const hm = container.querySelector('[data-clock-part="hm"]')!;
-      const sideStack = container.querySelector('[data-clock-part="side-stack"]')!;
-      const seconds = container.querySelector('[data-clock-part="seconds"]')!;
-      const ampm = container.querySelector('[data-clock-part="ampm"]')!;
-
-      expect(hm).toBeTruthy();
-      expect(hm.className).toContain('font-black');
-      expect(hm.className).toContain('tabular-nums');
-      expect(hm.textContent).toBe('02:07');
-      expect(hm.textContent).not.toContain('39');
-
-      // Exact DOM order: seconds first, AM/PM directly underneath inside vertical stack
-      expect(sideStack.className).toContain('flex-col');
-      expect(sideStack.children[0]).toBe(seconds);
-      expect(sideStack.children[1]).toBe(ampm);
-      expect(seconds.textContent).toBe('39');
-      expect(ampm.textContent).toBe('PM');
-
-      // Hour uses requested OnePlus dark red; minutes and side stack remain unchanged
-      expect(hm.innerHTML).toContain('text-[#b3001b]');
-      expect(hm.innerHTML).toContain('dark:text-[#d9142f]');
-      expect(hm.innerHTML).toContain('text-[#0f172a]');
-      expect(hm.innerHTML).toContain('dark:text-white');
-      expect(seconds.className).toContain('text-[#16a34a]');
-      expect(seconds.className).toContain('dark:text-emerald-400');
-      expect(sideStack.className).toContain('bg-[#f0fdf4]');
-      expect(sideStack.className).toContain('border-[#dcefe2]');
-
-      // Verify date row remains intact
-      const dateRow = container.querySelector('[aria-label="Current date"]')!;
-      expect(dateRow.textContent).toContain('FRI');
-      expect(dateRow.textContent).toContain('18');
-      expect(dateRow.textContent).toContain('DECEMBER');
-      expect(dateRow.textContent).toContain('2026');
-    });
   });
 
   describe('NotificationDrawer cleanup & data equality', () => {
