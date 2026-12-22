@@ -25,8 +25,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
+import { DEFAULT_FOCUS_MINUTES } from '../../context/FocusSessionContext';
 import { ActiveTab } from '../../types';
 import { soundEngine } from '../../utils/audio';
+import { formatTimer } from '../../utils/formatTimer';
 import { haptics, triggerHaptic } from '../../utils/haptics';
 import { showAndroidToast } from '../common/AndroidToast';
 import {
@@ -385,12 +387,6 @@ export const Sidebar: React.FC = React.memo(() => {
   const [isDurationMenuOpen, setIsDurationMenuOpen] = useState(false);
   const [customMinutesInput, setCustomMinutesInput] = useState('');
 
-  const formatTimer = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  };
-
   const handleNavigate = (tab: ActiveTab) => {
     haptics.select();
     setIsAIChatOpen(false);
@@ -453,7 +449,7 @@ export const Sidebar: React.FC = React.memo(() => {
   const dialCenter = dialSize / 2;
   const dialRadius = 42;
   const dialCircumference = 2 * Math.PI * dialRadius;
-  const totalSec = Math.max(60, pomodoro.initialDuration || 25 * 60);
+  const totalSec = Math.max(60, pomodoro.initialDuration || DEFAULT_FOCUS_MINUTES * 60);
   const maxDialScaleSec = (pomodoro.mode === 'break' ? 30 : 60) * 60;
   const clockFraction = pomodoro.isRunning
     ? Math.max(0, Math.min(1, pomodoro.timeRemaining / totalSec))
@@ -509,7 +505,10 @@ export const Sidebar: React.FC = React.memo(() => {
   }, [setActiveTab, setIsAIChatOpen, setIsSidebarCollapsed]);
 
   const quickPresets = pomodoro.mode === 'break' ? [5, 10, 15, 20] : [15, 25, 45, 60];
-  const currentSetMinutes = Math.max(1, Math.round((pomodoro.timeRemaining || 1500) / 60));
+  const currentSetMinutes = Math.max(
+    1,
+    Math.round((pomodoro.timeRemaining || DEFAULT_FOCUS_MINUTES * 60) / 60)
+  );
   const hasUnreadNotifications = unreadNotificationsCount > 0;
   const currentAlertCard = alertStack[stackIndex] || null;
 

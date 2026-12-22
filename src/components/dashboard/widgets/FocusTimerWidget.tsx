@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Timer, Play, Pause, RotateCcw, Briefcase, Check, History, Trash2, X } from 'lucide-react';
 import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
 import { getProgressScaleStyle } from '../../../utils/motion';
+import { formatTimer } from '../../../utils/formatTimer';
 
 export const FocusTimerWidget: React.FC = React.memo(() => {
   const { pomodoro, tasks, pomodoroLogs } = useAppSelector(
@@ -23,12 +24,6 @@ export const FocusTimerWidget: React.FC = React.memo(() => {
 
   const activeTask = tasks.find(t => t.id === pomodoro.taskId);
   const uncompletedTasks = tasks.filter(t => !t.completed && !t.archived && t.status !== 'archived');
-
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  };
 
   const progress =
     pomodoro.initialDuration > 0
@@ -115,7 +110,7 @@ export const FocusTimerWidget: React.FC = React.memo(() => {
 
         {/* Big Timer Display */}
         <div className="font-mono text-4xl sm:text-5xl font-black tracking-tight text-slate-900 dark:text-white my-1">
-          {formatTime(pomodoro.timeRemaining)}
+          {formatTimer(pomodoro.timeRemaining)}
         </div>
 
         {/* Progress Bar */}

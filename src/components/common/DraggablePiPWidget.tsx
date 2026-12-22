@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom';
 import { useActiveSession } from '../../context/ActiveSessionContext';
 import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
+import { formatTimer } from '../../utils/formatTimer';
 import {
   Play,
   Pause,
@@ -206,6 +207,27 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
     planner_date: 'bg-gradient-to-r from-indigo-950 via-purple-950 to-slate-950 border-t border-indigo-500/30 text-indigo-200 font-bold',
   }[pipTheme];
 
+  const jumpIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const jumpTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const slideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (jumpIntervalRef.current) {
+        clearInterval(jumpIntervalRef.current);
+        jumpIntervalRef.current = null;
+      }
+      if (jumpTimeoutRef.current) {
+        clearTimeout(jumpTimeoutRef.current);
+        jumpTimeoutRef.current = null;
+      }
+      if (slideTimeoutRef.current) {
+        clearTimeout(slideTimeoutRef.current);
+        slideTimeoutRef.current = null;
+      }
+    };
+  }, []);
+
   // Jump to specific active item and trigger highlight blink & routing state (Open Source behavior)
   const handleJumpToTimer = useCallback(
     (targetId: string | null, type: 'task' | 'habit' | 'pomodoro' | 'stopwatch', title?: string) => {
@@ -252,7 +274,11 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
         el.style.position = 'relative';
         el.appendChild(badge);
 
-        setTimeout(() => {
+        if (jumpTimeoutRef.current) {
+          clearTimeout(jumpTimeoutRef.current);
+        }
+        jumpTimeoutRef.current = setTimeout(() => {
+          jumpTimeoutRef.current = null;
           badge.remove();
           el.classList.remove('pip-highlight-blink');
         }, 3500);
@@ -262,6 +288,10 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
         ? [`#habit-${resolvedId}`, `[data-habit-id="${resolvedId}"]`, `[data-id="${resolvedId}"]`]
         : [`#task-${resolvedId}`, `[data-task-id="${resolvedId}"]`, `[data-id="${resolvedId}"]`];
 
+      if (jumpIntervalRef.current) {
+        clearInterval(jumpIntervalRef.current);
+        jumpIntervalRef.current = null;
+      }
       let attempts = 0;
       const interval = setInterval(() => {
         attempts++;
@@ -269,14 +299,17 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
           const found = document.querySelector(sel) as HTMLElement | null;
           if (found) {
             clearInterval(interval);
+            jumpIntervalRef.current = null;
             triggerBlink(found);
             return;
           }
         }
         if (attempts >= 15) {
           clearInterval(interval);
+          jumpIntervalRef.current = null;
         }
       }, 80);
+      jumpIntervalRef.current = interval;
     },
     [habits, tasks, setActiveTab]
   );
@@ -313,50 +346,46 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
             resumeSession(s.activeId || undefined);
           }
         },
-        onReset: () => {},
+        onReset: () => resetPomodoro({ restart: false }),
         onJump: () => handleJumpToTimer(s.activeId, isHabit ? 'habit' : 'task', title),
         onClose: () => stopSession(s.activeId || undefined),
+        onComplete: completePomodoroSession,
       });
     });
 
-    // 2. Pomodoro timer from AppContext (if active and not already included in sessions)
+    // 2. Pomodoro timer from AppContext (only if not already represented by the single FocusSession item)
     const isPomodoroActive = Boolean(pomodoro.taskId || pomodoro.isRunning);
-    if (isPomodoroActive) {
-      const alreadyIncluded = list.some(item => item.activeId === pomodoro.taskId && item.activeId !== null);
-      if (!alreadyIncluded) {
-        const pTask = tasks?.find(t => t.id === pomodoro.taskId);
-        const title = pTask?.title || 'Pomodoro Sprint';
+    if (isPomodoroActive && list.length === 0) {
+      const pTask = tasks?.find(t => t.id === pomodoro.taskId);
+      const title = pTask?.title || 'Pomodoro Sprint';
 
-        list.push({
-          id: `pomodoro_${pomodoro.taskId || 'general'}`,
-          source: 'pomodoro',
-          activeId: pomodoro.taskId,
-          type: 'pomodoro',
-          title,
-          modeLabel: pomodoro.mode === 'break' ? 'Break' : 'Focus',
-          isRunning: pomodoro.isRunning,
-          timeRemaining: pomodoro.timeRemaining,
-          timeElapsed: 0,
-          initialDuration: pomodoro.initialDuration,
-          isStopwatch: false,
-          onTogglePlayPause: () => {
-            if (pomodoro.isRunning) {
-              pausePomodoro();
-            } else {
-              startPomodoro(pomodoro.taskId || undefined);
-            }
-          },
-          onReset: resetPomodoro,
-          onJump: () => handleJumpToTimer(pomodoro.taskId, 'task', title),
-          onClose: () => {
-            stopPomodoro();
-            if (list.length === 1) {
-              setPiPVisible(false);
-            }
-          },
-          onComplete: completePomodoroSession,
-        });
-      }
+      list.push({
+        id: `pomodoro_${pomodoro.taskId || 'general'}`,
+        source: 'pomodoro',
+        activeId: pomodoro.taskId,
+        type: 'pomodoro',
+        title,
+        modeLabel: pomodoro.mode === 'break' ? 'Break' : 'Focus',
+        isRunning: pomodoro.isRunning,
+        timeRemaining: pomodoro.timeRemaining,
+        timeElapsed: 0,
+        initialDuration: pomodoro.initialDuration,
+        isStopwatch: false,
+        onTogglePlayPause: () => {
+          if (pomodoro.isRunning) {
+            pausePomodoro();
+          } else {
+            startPomodoro(pomodoro.taskId || undefined);
+          }
+        },
+        onReset: resetPomodoro,
+        onJump: () => handleJumpToTimer(pomodoro.taskId, 'task', title),
+        onClose: () => {
+          stopPomodoro();
+          setPiPVisible(false);
+        },
+        onComplete: completePomodoroSession,
+      });
     }
 
     return list;
@@ -475,8 +504,9 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
     e.preventDefault();
     e.stopPropagation();
 
+    const captureEl = e.currentTarget;
     try {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      captureEl.setPointerCapture(e.pointerId);
     } catch {}
 
     isDraggingRef.current = true;
@@ -532,8 +562,8 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
       setIsDragging(false);
 
       try {
-        if (target && 'releasePointerCapture' in target) {
-          (target as HTMLElement).releasePointerCapture(upEv.pointerId);
+        if (captureEl && 'releasePointerCapture' in captureEl) {
+          captureEl.releasePointerCapture(upEv.pointerId);
         }
       } catch {}
 
@@ -576,27 +606,29 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
     if (totalTimers <= 1) return;
     setSlideDirection('left');
     setCurrentTimerIndex(prev => (prev + 1) % totalTimers);
-    setTimeout(() => setSlideDirection(null), 250);
+    if (slideTimeoutRef.current) clearTimeout(slideTimeoutRef.current);
+    slideTimeoutRef.current = setTimeout(() => {
+      slideTimeoutRef.current = null;
+      setSlideDirection(null);
+    }, 250);
   }, [totalTimers]);
 
   const handlePrevTimer = useCallback(() => {
     if (totalTimers <= 1) return;
     setSlideDirection('right');
     setCurrentTimerIndex(prev => (prev - 1 + totalTimers) % totalTimers);
-    setTimeout(() => setSlideDirection(null), 250);
+    if (slideTimeoutRef.current) clearTimeout(slideTimeoutRef.current);
+    slideTimeoutRef.current = setTimeout(() => {
+      slideTimeoutRef.current = null;
+      setSlideDirection(null);
+    }, 250);
   }, [totalTimers]);
-
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  };
 
   if (!isAnyTimerActive || !currentTimer || typeof document === 'undefined') return null;
 
   const displayTime = currentTimer.isStopwatch
-    ? formatTime(currentTimer.timeElapsed)
-    : formatTime(currentTimer.timeRemaining);
+    ? formatTimer(currentTimer.timeElapsed)
+    : formatTimer(currentTimer.timeRemaining);
 
   const isCurrentRunning = currentTimer.isRunning;
 

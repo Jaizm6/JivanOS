@@ -22,6 +22,7 @@ import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
 import { SubtaskBranchIcon } from '../common/SubtaskBranchIcon';
 import { formatOSDate } from '../../utils/date';
+import { formatTimer } from '../../utils/formatTimer';
 import { isMinimalUiMode } from '../../ui/uiMode';
 import { CompletionPop } from '../../ui/MotionPrimitives';
 import { getProgressScaleStyle } from '../../utils/motion';
@@ -532,7 +533,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
   );
 
   const formattedFocusTimer = isThisTaskFocused
-    ? `${Math.floor(focusTimeRemaining / 60)}:${String(focusTimeRemaining % 60).padStart(2, '0')}`
+    ? formatTimer(focusTimeRemaining)
     : null;
 
   const activeGoals = goals.length > 0 ? goals : EMPTY_GOALS;

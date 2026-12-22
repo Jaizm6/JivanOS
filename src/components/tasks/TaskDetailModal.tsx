@@ -14,7 +14,6 @@ export interface TaskDetailModalProps {
   onStartPomodoro?: (taskId: string) => void;
   onPausePomodoro?: () => void;
   isPomodoroRunning?: boolean;
-  activePomodoroTaskId?: string | null;
   soundEngine?: any;
 }
 

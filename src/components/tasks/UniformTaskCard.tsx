@@ -15,6 +15,7 @@ import {
   Repeat,
 } from 'lucide-react';
 import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
+import { DEFAULT_FOCUS_MINUTES } from '../../context/FocusSessionContext';
 import { TaskItem, DEFAULT_TASK_CATEGORIES } from '../../types';
 import { getQuadrantLabel, getSingleTaskDateReminder } from '../../utils/taskSorter';
 import { formatOSDate, formatLocalDate } from '../../utils/date';
@@ -22,6 +23,7 @@ import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCele
 import { SubtaskBranchIcon } from '../common/SubtaskBranchIcon';
 import { OverdueIcon } from '../common/OverdueIcon';
 import { soundEngine } from '../../utils/audio';
+import { formatTimer } from '../../utils/formatTimer';
 import { haptics } from '../../utils/haptics';
 import { getFontInlineStyle, getFontSizeClass, getFontTypeClass } from '../../utils/activityStyles';
 import { CardCalendarButton } from '../common/CardReminderCalendarModal';
@@ -84,8 +86,14 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
     s => (s.pomodoro.taskId === task.id ? s.pomodoro : null),
     shallowEqual
   );
-  const pomodoro = activeTaskPomodoro ?? { taskId: null, timeRemaining: 0, isRunning: false, mode: 'work' as const, initialDuration: 1500 };
-  const { startPomodoro, pausePomodoro, stopPomodoro, pushNotification } = useAppActions();
+  const pomodoro = activeTaskPomodoro ?? {
+    taskId: null,
+    timeRemaining: 0,
+    isRunning: false,
+    mode: 'work' as const,
+    initialDuration: DEFAULT_FOCUS_MINUTES * 60,
+  };
+  const { startPomodoro, pausePomodoro, stopPomodoro } = useAppActions();
   const [isAnimating, setIsAnimating] = useState(false);
   const [isFading, setIsFading] = useState(false);
   const [isSuccessScale, setIsSuccessScale] = useState(false);
@@ -469,7 +477,7 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
             const isThisTaskFocused = pomodoro.taskId === task.id;
             const isPomRunning = isThisTaskFocused && pomodoro.isRunning;
             if (!isPomRunning) return null;
-            const formattedFocusTimer = `${Math.floor(pomodoro.timeRemaining / 60)}:${String(pomodoro.timeRemaining % 60).padStart(2, '0')}`;
+            const formattedFocusTimer = formatTimer(pomodoro.timeRemaining);
             return (
               <span className="h-[18px] px-1.5 inline-flex items-center gap-1 rounded-full bg-rose-500 text-white text-[9.5px] font-sans font-bold animate-pulse shadow-2xs shrink-0">
                 <Timer className="w-2.5 h-2.5 text-white" />
@@ -611,7 +619,7 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
                       const isThisTaskFocused = pomodoro.taskId === task.id;
                       const isPomRunning = isThisTaskFocused && pomodoro.isRunning;
                       const formattedFocusTimer = isThisTaskFocused
-                        ? `${Math.floor(pomodoro.timeRemaining / 60)}:${String(pomodoro.timeRemaining % 60).padStart(2, '0')}`
+                        ? formatTimer(pomodoro.timeRemaining)
                         : null;
 
                       return (
@@ -622,17 +630,11 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
                             if (isThisTaskFocused) {
                               if (pomodoro.isRunning) {
                                 pausePomodoro();
-                                soundEngine?.playClick?.();
-                                pushNotification('Focus Paused', `Paused focus timer for "${task.title}".`, 'task');
                               } else {
                                 startPomodoro(task.id);
-                                soundEngine?.playSuccessChime?.();
-                                pushNotification('Focus Resumed', `Resumed focus timer for "${task.title}".`, 'task');
                               }
                             } else {
-                              startPomodoro(task.id, 25);
-                              soundEngine?.playSuccessChime?.();
-                              pushNotification('Focus Started', `Started 25m focus timer for "${task.title}".`, 'task');
+                              startPomodoro(task.id);
                             }
                           }}
                           className={`h-5.5 inline-flex items-center justify-center rounded-md transition cursor-pointer shrink-0 shadow-2xs ${

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CheckSquare, Plus, ArrowRight, Play, Pause, Check, Calendar, Flag, Edit2 } from 'lucide-react';
 import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
 import { Priority } from '../../../types';
+import { formatTimer } from '../../../utils/formatTimer';
 
 export const TasksWidget: React.FC = React.memo(() => {
   const { tasks, pomodoro } = useAppSelector(
@@ -11,12 +12,6 @@ export const TasksWidget: React.FC = React.memo(() => {
   const { toggleTask, addTask, startPomodoro, pausePomodoro, setActiveTab } = useAppActions();
   const [quickTitle, setQuickTitle] = useState('');
   const [quickPriority, setQuickPriority] = useState<Priority>('medium');
-
-  const formatTimer = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  };
 
   const todayStr = new Date().toISOString().split('T')[0];
 

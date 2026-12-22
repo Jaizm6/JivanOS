@@ -1,4 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
+import {
+  DEFAULT_FOCUS_MINUTES,
+  FocusSessionContext,
+} from './FocusSessionContext';
 
 export type ActiveSessionType = 'task' | 'habit' | null;
 export type ActiveTimerMode = 'focus' | 'stopwatch' | null;
@@ -21,7 +25,13 @@ interface ActiveSessionContextType {
   setActiveSessionIndex: (index: number) => void;
   isPiPVisible: boolean;
   setPiPVisible: (visible: boolean) => void;
-  startSession: (id: string, type: ActiveSessionType, title: string, timerMode: ActiveTimerMode, duration?: number) => void;
+  startSession: (
+    id: string,
+    type: ActiveSessionType,
+    title: string,
+    timerMode: ActiveTimerMode,
+    duration?: number
+  ) => void;
   pauseSession: (targetId?: string) => void;
   resumeSession: (targetId?: string) => void;
   stopSession: (targetId?: string) => void;
@@ -38,211 +48,134 @@ const defaultEmptySession: ActiveSessionState = {
   title: '',
   timerMode: null,
   isRunning: false,
-  timeRemaining: 25 * 60,
+  timeRemaining: DEFAULT_FOCUS_MINUTES * 60,
   timeElapsed: 0,
-  initialDuration: 25 * 60,
+  initialDuration: DEFAULT_FOCUS_MINUTES * 60,
 };
 
+// TODO(N+12): remove — compatibility wrapper over FocusSessionContext
 export const ActiveSessionProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [sessions, setSessions] = useState<ActiveSessionState[]>(() => {
-    try {
-      const savedSessions = localStorage.getItem('jivanos_active_sessions');
-      if (savedSessions) {
-        const parsed = JSON.parse(savedSessions);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((s: ActiveSessionState) => ({ ...s, isRunning: false }));
-        }
-      }
-      const savedSingle = localStorage.getItem('jivanos_active_session');
-      if (savedSingle) {
-        const parsed = JSON.parse(savedSingle);
-        if (parsed && parsed.activeId) {
-          return [{ ...parsed, isRunning: false }];
-        }
-      }
-    } catch {}
-    return [];
-  });
+  const focus = useContext(FocusSessionContext);
+  const [pipHidden, setPipHidden] = useState(false);
 
-  const [activeSessionIndex, setActiveSessionIndex] = useState(0);
-  const [isPiPVisible, setIsPiPVisible] = useState(false);
+  const hasActive = Boolean(
+    focus && (focus.session.status === 'running' || (focus.session.itemType && focus.session.itemId))
+  );
 
-  // Active primary session (safe fallback)
-  const session: ActiveSessionState =
-    sessions[activeSessionIndex] || sessions[0] || defaultEmptySession;
-
-  // Debounced persist sessions so 1s timer ticks don't call JSON.stringify every second
   useEffect(() => {
-    const timer = setTimeout(() => {
-      try {
-        localStorage.setItem('jivanos_active_sessions', JSON.stringify(sessions));
-        if (sessions.length > 0) {
-          localStorage.setItem('jivanos_active_session', JSON.stringify(session));
-        } else {
-          localStorage.removeItem('jivanos_active_session');
-        }
-      } catch {}
-    }, 1500);
-    return () => clearTimeout(timer);
-  }, [sessions, session]);
-
-  // Keep active index within bounds
-  useEffect(() => {
-    if (sessions.length > 0 && activeSessionIndex >= sessions.length) {
-      setActiveSessionIndex(sessions.length - 1);
+    if (focus?.session.status === 'running') {
+      setPipHidden(false);
     }
-  }, [sessions.length, activeSessionIndex]);
+  }, [focus?.session.status, focus?.session.itemType, focus?.session.itemId]);
 
-  const hasRunning = useMemo(() => sessions.some(s => s.isRunning && s.activeId), [sessions]);
+  // TODO(N+12): remove — derived single-session array from FocusSessionContext
+  const session = useMemo<ActiveSessionState>(() => {
+    if (!focus) return defaultEmptySession;
+    const s = focus.session;
+    const type: ActiveSessionType =
+      s.itemType === 'habit' ? 'habit' : s.itemType === 'task' ? 'task' : null;
+    return {
+      activeId: s.itemId,
+      type,
+      title: s.title || (s.mode === 'break' ? 'Break' : 'Focus Session'),
+      timerMode: 'focus',
+      isRunning: s.status === 'running',
+      timeRemaining: s.remainingSec,
+      timeElapsed: Math.round(s.elapsedSec),
+      initialDuration: s.durationSec,
+    };
+  }, [focus]);
 
-  // Timer interval ticking all active sessions without recreating interval every second
-  useEffect(() => {
-    if (!hasRunning) return;
+  // TODO(N+12): remove
+  const sessions = useMemo<ActiveSessionState[]>(
+    () => (hasActive ? [session] : []),
+    [hasActive, session]
+  );
 
-    const interval = setInterval(() => {
-      setSessions(prev =>
-        prev.map(s => {
-          if (!s.isRunning || !s.activeId) return s;
-          if (s.timerMode === 'focus') {
-            if (s.timeRemaining <= 1) {
-              return { ...s, timeRemaining: 0, isRunning: false };
-            }
-            return { ...s, timeRemaining: s.timeRemaining - 1 };
-          } else if (s.timerMode === 'stopwatch') {
-            return { ...s, timeElapsed: s.timeElapsed + 1 };
-          }
-          return s;
-        })
+  // TODO(N+12): remove
+  const startSession = useCallback(
+    (
+      id: string,
+      type: ActiveSessionType,
+      title: string,
+      _timerMode: ActiveTimerMode,
+      duration?: number
+    ) => {
+      if (!focus) return;
+      setPipHidden(false);
+      const minutes =
+        typeof duration === 'number' && Number.isFinite(duration)
+          ? Math.round(duration / 60)
+          : undefined;
+      focus.start(
+        {
+          itemType: type === 'habit' ? 'habit' : 'task',
+          itemId: id,
+          title,
+        },
+        minutes
       );
-    }, 1000);
+    },
+    [focus]
+  );
 
-    return () => clearInterval(interval);
-  }, [hasRunning]);
+  // TODO(N+12): remove
+  const pauseSession = useCallback(
+    (_targetId?: string) => {
+      focus?.pause();
+    },
+    [focus]
+  );
 
-  const activeSessionIndexRef = React.useRef(activeSessionIndex);
-  activeSessionIndexRef.current = activeSessionIndex;
+  // TODO(N+12): remove
+  const resumeSession = useCallback(
+    (_targetId?: string) => {
+      focus?.resume();
+    },
+    [focus]
+  );
 
-  // Start or add session to stack
-  const startSession = useCallback((
-    id: string,
-    type: ActiveSessionType,
-    title: string,
-    timerMode: ActiveTimerMode,
-    duration: number = 25 * 60
-  ) => {
-    setSessions(prev => {
-      const existingIdx = prev.findIndex(s => s.activeId === id);
-      const newSession: ActiveSessionState = {
-        activeId: id,
-        type,
-        title,
-        timerMode,
-        isRunning: true,
-        timeRemaining: timerMode === 'focus' ? duration : 0,
-        timeElapsed: 0,
-        initialDuration: duration,
-      };
-
-      if (existingIdx >= 0) {
-        const next = [...prev];
-        next[existingIdx] = {
-          ...next[existingIdx],
-          ...newSession,
-          isRunning: true,
-        };
-        setActiveSessionIndex(existingIdx);
-        return next;
+  // TODO(N+12): remove
+  const stopSession = useCallback(
+    (targetId?: string) => {
+      if (!focus) return;
+      if (targetId && focus.session.itemId === targetId && focus.session.itemType) {
+        focus.stop({ itemType: focus.session.itemType, itemId: targetId });
       } else {
-        const next = [...prev, newSession];
-        setActiveSessionIndex(next.length - 1);
-        return next;
+        focus.stop();
       }
-    });
+      setPipHidden(true);
+    },
+    [focus]
+  );
 
-    setIsPiPVisible(true);
+  // TODO(N+12): remove
+  const updateTime = useCallback((_updater: (prev: ActiveSessionState) => ActiveSessionState) => {
+    // Timestamp-driven ticking lives exclusively in FocusSessionContext.
   }, []);
 
-  const pauseSession = useCallback((targetId?: string) => {
-    const activeIdx = activeSessionIndexRef.current;
-    setSessions(prev =>
-      prev.map((s, idx) => {
-        if (targetId ? s.activeId === targetId : idx === activeIdx) {
-          return { ...s, isRunning: false };
-        }
-        return s;
-      })
-    );
+  // TODO(N+12): remove
+  const setActiveSessionIndex = useCallback((_index: number) => {}, []);
+
+  // TODO(N+12): remove
+  const nextSession = useCallback(() => {}, []);
+
+  // TODO(N+12): remove
+  const prevSession = useCallback(() => {}, []);
+
+  // TODO(N+12): remove
+  const setPiPVisible = useCallback((visible: boolean) => {
+    setPipHidden(!visible);
   }, []);
 
-  const resumeSession = useCallback((targetId?: string) => {
-    const activeIdx = activeSessionIndexRef.current;
-    setSessions(prev =>
-      prev.map((s, idx) => {
-        if (targetId ? s.activeId === targetId : idx === activeIdx) {
-          return { ...s, isRunning: true };
-        }
-        return s;
-      })
-    );
-  }, []);
-
-  const stopSession = useCallback((targetId?: string) => {
-    const activeIdx = activeSessionIndexRef.current;
-    setSessions(prev => {
-      const filtered = targetId
-        ? prev.filter(s => s.activeId !== targetId)
-        : prev.filter((_, idx) => idx !== activeIdx);
-
-      if (filtered.length === 0) {
-        setIsPiPVisible(false);
-        setActiveSessionIndex(0);
-        try {
-          localStorage.removeItem('jivanos_active_sessions');
-          localStorage.removeItem('jivanos_active_session');
-        } catch {}
-      } else {
-        setActiveSessionIndex(curr => Math.min(curr, Math.max(0, filtered.length - 1)));
-      }
-      return filtered;
-    });
-  }, []);
-
-  const nextSession = useCallback(() => {
-    setSessions(prev => {
-      if (prev.length <= 1) return prev;
-      setActiveSessionIndex(curr => (curr + 1) % prev.length);
-      return prev;
-    });
-  }, []);
-
-  const prevSession = useCallback(() => {
-    setSessions(prev => {
-      if (prev.length <= 1) return prev;
-      setActiveSessionIndex(curr => (curr - 1 + prev.length) % prev.length);
-      return prev;
-    });
-  }, []);
-
-  const updateTime = useCallback((updater: (prev: ActiveSessionState) => ActiveSessionState) => {
-    const activeIdx = activeSessionIndexRef.current;
-    setSessions(prev => {
-      if (prev.length === 0) return prev;
-      const next = [...prev];
-      if (next[activeIdx]) {
-        next[activeIdx] = updater(next[activeIdx]);
-      }
-      return next;
-    });
-  }, []);
-
-  const contextValue = useMemo(
+  const contextValue = useMemo<ActiveSessionContextType>(
     () => ({
       session,
       sessions,
-      activeSessionIndex,
+      activeSessionIndex: 0,
       setActiveSessionIndex,
-      isPiPVisible,
-      setPiPVisible: setIsPiPVisible,
+      isPiPVisible: hasActive && !pipHidden,
+      setPiPVisible,
       startSession,
       pauseSession,
       resumeSession,
@@ -254,8 +187,10 @@ export const ActiveSessionProvider: React.FC<{ children: ReactNode }> = ({ child
     [
       session,
       sessions,
-      activeSessionIndex,
-      isPiPVisible,
+      hasActive,
+      pipHidden,
+      setActiveSessionIndex,
+      setPiPVisible,
       startSession,
       pauseSession,
       resumeSession,
@@ -273,6 +208,7 @@ export const ActiveSessionProvider: React.FC<{ children: ReactNode }> = ({ child
   );
 };
 
+// TODO(N+12): remove
 export const useActiveSession = () => {
   const context = useContext(ActiveSessionContext);
   if (!context) {

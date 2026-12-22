@@ -877,6 +877,8 @@ export interface PomodoroSession {
   id: string;
   taskId?: string;
   taskTitle?: string;
+  itemType?: 'task' | 'habit' | 'goal' | null;
+  itemId?: string | null;
   durationMinutes: number;
   mode: 'work' | 'break';
   completedAt: string;

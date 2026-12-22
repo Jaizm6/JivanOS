@@ -176,15 +176,10 @@ import {
 import { showAndroidToast } from '../components/common/AndroidToast';
 import { setActiveSyncPassphrase } from '../utils/googleDriveSync';
 
-export interface GlobalTimerState {
-  activeId: string | null;
-  type: 'task' | 'habit' | 'event' | null;
-  mode: 'focus' | 'stopwatch' | 'break' | null;
-  isRunning: boolean;
-  timeElapsed: number; // For stopwatch
-  timeRemaining: number; // For focus/break
-  startedAt: number | null; // For accurate elapsed time
-}
+import {
+  FocusSessionContext,
+  useFocusSessionStore,
+} from './FocusSessionContext';
 
 interface PomodoroState {
   taskId: string | null;
@@ -1957,46 +1952,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setIsSidebarCollapsedState(prev => !prev);
   }, []);
 
-  // Global Active Timer State (Task, Habit, or Event)
-  const [activeTimer, setActiveTimer] = useState<GlobalTimerState>({
-    activeId: null,
-    type: null,
-    mode: null,
-    isRunning: false,
-    timeElapsed: 0,
-    timeRemaining: 25 * 60,
-    startedAt: null,
-  });
-
-  // Pomodoro Focus Timer State
-  const [pomodoro, setPomodoro] = useState<PomodoroState>({
-    taskId: null,
-    timeRemaining: 25 * 60,
-    isRunning: false,
-    mode: 'work',
-    initialDuration: 25 * 60,
-  });
-
-  // Pomodoro Session Logs (deletable and resettable)
+  // Pomodoro Session Logs (deletable and resettable; no default seed entries)
   const [pomodoroLogs, setPomodoroLogs] = useState<PomodoroSession[]>(() => {
     try {
       const saved = localStorage.getItem(`${LOCAL_STORAGE_KEY}_pomodoro_logs`);
-      return saved ? JSON.parse(saved) : [
-        {
-          id: 'pomo_init_1',
-          taskTitle: 'Engineering Sprint & Architecture',
-          durationMinutes: 25,
-          mode: 'work',
-          completedAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-        },
-        {
-          id: 'pomo_init_2',
-          taskTitle: 'Health & Hydration Review',
-          durationMinutes: 25,
-          mode: 'work',
-          completedAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-        }
-      ];
+      return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
     }
@@ -2016,22 +1976,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     soundEngine.playSuccessChime();
     pushNotification('Pomodoro Logs Reset', 'All Pomodoro session logs have been cleared.', 'task');
   };
-
-  // Per-task timer memory (preserves paused time and configuration per task)
-  const [taskTimers, setTaskTimers] = useState<
-    Record<string, { timeRemaining: number; mode: 'work' | 'break'; initialDuration: number }>
-  >(() => {
-    try {
-      const saved = localStorage.getItem(`${LOCAL_STORAGE_KEY}_task_timers`);
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
-
-  useEffect(() => {
-    scheduleStorageWrite(`${LOCAL_STORAGE_KEY}_task_timers`, taskTimers);
-  }, [taskTimers]);
 
   // Save to LocalStorage whenever state changes (debounced off main animation thread)
   useEffect(() => {
@@ -2289,59 +2233,74 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     []
   );
 
-  // Pomodoro Timer Interval - Clean single-interval countdown
-  useEffect(() => {
-    if (!pomodoro.isRunning) return;
+  // Unified Focus Session Store (single source of truth for task, habit, goal & free focus timers)
+  const tasksLookupRef = useRef(tasks);
+  tasksLookupRef.current = tasks;
+  const habitsLookupRef = useRef(habits);
+  habitsLookupRef.current = habits;
+  const goalsLookupRef = useRef(goals);
+  goalsLookupRef.current = goals;
 
-    const timer = setInterval(() => {
-      setPomodoro(prev => {
-        if (prev.timeRemaining <= 1) {
-          return {
-            ...prev,
-            timeRemaining: 0,
-            isRunning: false,
-          };
-        }
-        return { ...prev, timeRemaining: prev.timeRemaining - 1 };
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [pomodoro.isRunning]);
-
-  // Handle Pomodoro session completion when time reaches 0
-  useEffect(() => {
-    if (!pomodoro.isRunning && pomodoro.timeRemaining === 0) {
-      soundEngine.playSuccessChime();
-      const completedMode = pomodoro.mode;
-      const nextMode = completedMode === 'work' ? 'break' : 'work';
-      const nextDuration = nextMode === 'work' ? 25 * 60 : 5 * 60;
-
-      if (pomodoro.taskId && completedMode === 'work') {
-        const targetTaskId = pomodoro.taskId;
-        setTasks(currTasks =>
-          currTasks.map(t =>
-            t.id === targetTaskId
-              ? { ...t, completedPomodoros: (t.completedPomodoros || 0) + 1 }
-              : t
-          )
-        );
-      }
-
-      pushNotification(
-        completedMode === 'work' ? 'Focus Session Complete!' : 'Break Over!',
-        completedMode === 'work' ? 'Great focus block logged! Take a 5-minute restorative break.' : 'Break completed! Ready to resume your next sprint?',
-        'task'
+  const focusSession = useFocusSessionStore({
+    onIncrementTaskPomodoro: useCallback((taskId: string) => {
+      setTasks(currTasks =>
+        currTasks.map(t =>
+          t.id === taskId
+            ? { ...t, completedPomodoros: (t.completedPomodoros || 0) + 1 }
+            : t
+        )
       );
+    }, []),
+    onAddLog: useCallback((entry: PomodoroSession) => {
+      setPomodoroLogs(prev => [entry, ...prev]);
+    }, []),
+    onNotify: pushNotification,
+    resolveItemTitle: useCallback((itemType, itemId) => {
+      if (itemType === 'task') {
+        return tasksLookupRef.current.find(t => t.id === itemId)?.title;
+      }
+      if (itemType === 'habit') {
+        return habitsLookupRef.current.find(h => h.id === itemId)?.name;
+      }
+      if (itemType === 'goal') {
+        return goalsLookupRef.current.find(g => g.id === itemId)?.title;
+      }
+      return undefined;
+    }, []),
+  });
 
-      setPomodoro(prev => ({
-        ...prev,
-        mode: nextMode,
-        timeRemaining: nextDuration,
-        initialDuration: nextDuration,
-      }));
+  // TODO(N+12): remove derived pomodoro compatibility view
+  const pomodoro: PomodoroState = useMemo(
+    () => ({
+      taskId: focusSession.session.itemType === 'task' ? focusSession.session.itemId : null,
+      timeRemaining: focusSession.session.remainingSec,
+      isRunning: focusSession.session.status === 'running',
+      mode: focusSession.session.mode === 'break' ? 'break' : 'work',
+      initialDuration: focusSession.session.durationSec,
+    }),
+    [focusSession.session]
+  );
+
+  // TODO(N+12): remove derived taskTimers compatibility view
+  const taskTimers = useMemo<
+    Record<string, { timeRemaining: number; mode: 'work' | 'break'; initialDuration: number }>
+  >(() => {
+    const map: Record<
+      string,
+      { timeRemaining: number; mode: 'work' | 'break'; initialDuration: number }
+    > = {};
+    for (const [key, val] of Object.entries(focusSession.pausedByItem)) {
+      if (key.startsWith('task:')) {
+        const id = key.slice('task:'.length);
+        map[id] = {
+          timeRemaining: val.remainingSec,
+          mode: val.mode === 'break' ? 'break' : 'work',
+          initialDuration: val.durationSec,
+        };
+      }
     }
-  }, [pomodoro.isRunning, pomodoro.timeRemaining, pomodoro.mode, pomodoro.taskId, pushNotification]);
+    return map;
+  }, [focusSession.pausedByItem]);
 
   // Helper to parse any date format (YYYY-MM-DD, DD/MM/YYYY, ISO) and HH:mm to milliseconds
   const parseDateTimeToTimestamp = (dateStr?: string, timeStr: string = '00:00'): number | null => {
@@ -4459,6 +4418,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (existing) {
       moveToTrashBin('task', existing, existing.title, existing.dueDate || existing.project);
     }
+    focusSession.stopForItem('task', id);
     haptics.warning();
     recordDeletedId(id);
     setTasks(prev => prev.filter(t => t.id !== id));
@@ -4573,6 +4533,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       });
     });
 
+    if (wasCompleting) {
+      focusSession.stopForItem('task', id);
+    }
     if (wasCompleting && completedTaskSnapshot && !options?.skipUndoSnackbar) {
       const snapshot: TaskItem = completedTaskSnapshot;
       showUndoSnackbar({
@@ -4652,6 +4615,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       });
     });
 
+    if (wasCompleting) {
+      focusSession.stopForItem('task', taskId);
+    }
     if (wasCompleting && completedTaskSnapshot) {
       const snapshot: TaskItem = completedTaskSnapshot;
       showUndoSnackbar({
@@ -4888,6 +4854,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (existing) {
       moveToTrashBin('goal', existing, existing.title, existing.targetDate);
     }
+    focusSession.stopForItem('goal', id);
     haptics.warning();
     recordDeletedId(id);
     const nowIso = new Date().toISOString();
@@ -5145,253 +5112,77 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     pushNotification('Bill Marked Unpaid', `${targetBill.title} reverted to pending.`, 'bills');
   };
 
-  // Pomodoro Handlers
-  const startPomodoro = (taskId?: string, minutes: number = 25) => {
-    // 1. Resuming without a taskId or for the same task that's currently loaded
+  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
+  const startPomodoro = (taskId?: string, minutes?: number) => {
     if (!taskId) {
-      if (!pomodoro.isRunning && pomodoro.timeRemaining > 0) {
-        setPomodoro(prev => ({ ...prev, isRunning: true }));
-        soundEngine.playSuccessChime();
-        return;
-      }
-      const duration = minutes * 60;
-      setPomodoro({
-        taskId: null,
-        timeRemaining: duration,
-        isRunning: true,
-        mode: 'work',
-        initialDuration: duration,
-      });
-      soundEngine.playSuccessChime();
+      focusSession.start(undefined, minutes);
       return;
     }
-
-    // 2. Clicked the SAME task that is currently loaded
-    if (pomodoro.taskId === taskId) {
-      if (!pomodoro.isRunning) {
-        setPomodoro(prev => ({ ...prev, isRunning: true }));
-        soundEngine.playSuccessChime();
-        const taskObj = tasks.find(t => t.id === taskId);
-        pushNotification('Focus Resumed', `Resumed timer for "${taskObj?.title || 'task'}"`, 'task');
-      }
-      return;
-    }
-
-    // 3. Switching from another task: save current timer progress for that previous task!
-    if (pomodoro.taskId && pomodoro.taskId !== taskId) {
-      setTaskTimers(prev => ({
-        ...prev,
-        [pomodoro.taskId!]: {
-          timeRemaining: pomodoro.timeRemaining,
-          mode: pomodoro.mode,
-          initialDuration: pomodoro.initialDuration,
-        },
-      }));
-    }
-
-    // 4. Check if the newly selected task already has a saved timer state
-    const saved = taskTimers[taskId];
-    const duration = saved ? saved.initialDuration : minutes * 60;
-    const remaining = saved ? saved.timeRemaining : duration;
-    const mode = saved ? saved.mode : 'work';
-
-    setPomodoro({
-      taskId,
-      timeRemaining: remaining,
-      isRunning: true,
-      mode,
-      initialDuration: duration,
-    });
-
-    soundEngine.playSuccessChime();
-    const taskObj = tasks.find(t => t.id === taskId);
-    pushNotification(
-      'Focus Started',
-      `Focus timer (${Math.ceil(remaining / 60)}m) started for "${taskObj?.title || 'task'}"`,
-      'task'
+    const taskObj = tasksLookupRef.current.find(t => t.id === taskId);
+    focusSession.start(
+      { itemType: 'task', itemId: taskId, title: taskObj?.title },
+      minutes
     );
   };
 
+  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
   const setPomodoroTask = (taskId: string | null) => {
-    if (taskId && taskId !== pomodoro.taskId) {
-      startPomodoro(taskId);
-    } else {
-      setPomodoro(prev => ({
-        ...prev,
-        taskId,
-      }));
+    if (!taskId) {
+      focusSession.setItem(null);
+      return;
     }
+    const taskObj = tasksLookupRef.current.find(t => t.id === taskId);
+    focusSession.setItem({ itemType: 'task', itemId: taskId, title: taskObj?.title });
   };
 
+  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext (idempotent pause)
   const pausePomodoro = () => {
-    setPomodoro(prev => {
-      const willRun = !prev.isRunning;
-      // When pausing an active task, save its state into per-task cache
-      if (!willRun && prev.taskId) {
-        setTaskTimers(t => ({
-          ...t,
-          [prev.taskId!]: {
-            timeRemaining: prev.timeRemaining,
-            mode: prev.mode,
-            initialDuration: prev.initialDuration,
-          },
-        }));
-      }
-      return { ...prev, isRunning: willRun };
-    });
+    focusSession.pause();
   };
 
+  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
   const resetPomodoro = (options?: { restart?: boolean; clearTask?: boolean }) => {
-    setPomodoro(prev => {
-      if (prev.taskId && options?.clearTask) {
-        setTaskTimers(t => {
-          const copy = { ...t };
-          delete copy[prev.taskId!];
-          return copy;
-        });
-      }
-      const standardDuration = prev.mode === 'work' ? 25 * 60 : 5 * 60;
-      // If clearTask is requested without explicitly specifying restart: true, timer should stop running
-      const willRun = options?.restart !== undefined ? options.restart : (options?.clearTask ? false : prev.isRunning);
-      return {
-        ...prev,
-        taskId: options?.clearTask ? null : prev.taskId,
-        isRunning: willRun,
-        timeRemaining: standardDuration,
-        initialDuration: standardDuration,
-      };
-    });
-    soundEngine?.playClick?.();
+    focusSession.reset({ restart: options?.restart, clearItem: options?.clearTask });
   };
 
-  const clearTaskTimer = useCallback((taskId: string) => {
-    setTaskTimers(t => {
-      const copy = { ...t };
-      delete copy[taskId];
-      return copy;
-    });
-    setPomodoro(prev => {
-      if (prev.taskId === taskId) {
-        const standardDuration = prev.mode === 'work' ? 25 * 60 : 5 * 60;
-        return {
-          ...prev,
-          taskId: null,
-          isRunning: false,
-          timeRemaining: standardDuration,
-          initialDuration: standardDuration,
-        };
-      }
-      return prev;
-    });
-  }, []);
+  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
+  const clearTaskTimer = useCallback(
+    (taskId: string) => {
+      focusSession.stopForItem('task', taskId);
+    },
+    [focusSession.stopForItem]
+  );
 
-  const stopPomodoro = useCallback((taskId?: string) => {
-    setPomodoro(prev => {
-      const targetId = taskId || prev.taskId;
-      if (targetId) {
-        setTaskTimers(t => {
-          const copy = { ...t };
-          delete copy[targetId];
-          return copy;
-        });
+  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
+  const stopPomodoro = useCallback(
+    (taskId?: string) => {
+      if (taskId) {
+        focusSession.stop({ itemType: 'task', itemId: taskId });
+      } else {
+        focusSession.stop();
       }
-      const standardDuration = prev.mode === 'work' ? 25 * 60 : 5 * 60;
-      return {
-        ...prev,
-        taskId: null,
-        isRunning: false,
-        timeRemaining: standardDuration,
-        initialDuration: standardDuration,
-      };
-    });
-    soundEngine?.playClick?.();
-  }, []);
+    },
+    [focusSession.stop]
+  );
 
+  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
   const switchPomodoroMode = (mode: 'work' | 'break') => {
-    const duration = mode === 'work' ? 25 * 60 : 5 * 60;
-    setPomodoro(prev => ({
-      ...prev,
-      mode,
-      isRunning: false,
-      timeRemaining: duration,
-      initialDuration: duration,
-    }));
+    focusSession.switchMode(mode === 'break' ? 'break' : 'focus');
   };
 
+  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
   const setPomodoroDuration = (minutes: number) => {
-    const clamped = Math.max(1, Math.min(90, Math.round(minutes)));
-    const duration = clamped * 60;
-    setPomodoro(prev => ({
-      ...prev,
-      isRunning: false,
-      timeRemaining: duration,
-      initialDuration: duration,
-    }));
+    focusSession.setDuration(minutes);
   };
 
+  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
   const completePomodoroSession = () => {
-    soundEngine.playSuccessChime();
-
-    const activeTaskId = pomodoro.taskId;
-    const activeTask = tasks.find(t => t.id === activeTaskId);
-
-    // Record completed session in logs
-    const newSession: PomodoroSession = {
-      id: `pomo_${Date.now()}`,
-      taskId: activeTaskId || undefined,
-      taskTitle: activeTask ? activeTask.title : 'Free Focus Block',
-      durationMinutes: Math.round(pomodoro.initialDuration / 60) || 25,
-      mode: pomodoro.mode,
-      completedAt: new Date().toISOString(),
-    };
-    setPomodoroLogs(prev => [newSession, ...prev]);
-
-    if (activeTaskId) {
-      setTasks(currTasks =>
-        currTasks.map(t =>
-          t.id === activeTaskId
-            ? { ...t, completedPomodoros: (t.completedPomodoros || 0) + 1 }
-            : t
-        )
-      );
-
-      // Clean up saved timer so next session starts fresh
-      setTaskTimers(prev => {
-        const copy = { ...prev };
-        delete copy[activeTaskId];
-        return copy;
-      });
-    }
-
-    const completedMode = pomodoro.mode;
-    const nextMode = completedMode === 'work' ? 'break' : 'work';
-    const nextDuration = nextMode === 'work' ? 25 * 60 : 5 * 60;
-
-    pushNotification(
-      'Focus Block Recorded!',
-      pomodoro.mode === 'work'
-        ? 'Great focus session logged! Take a 5-minute break.'
-        : 'Break concluded. Ready for your next focus session?',
-      'task'
-    );
-
-    setPomodoro(prev => ({
-      ...prev,
-      isRunning: false,
-      mode: nextMode,
-      timeRemaining: nextDuration,
-      initialDuration: nextDuration,
-    }));
+    focusSession.finish();
   };
 
+  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
   const getTaskTimerRemaining = (taskId: string): number | null => {
-    if (pomodoro.taskId === taskId) {
-      return pomodoro.timeRemaining;
-    }
-    if (taskTimers[taskId]) {
-      return taskTimers[taskId].timeRemaining;
-    }
-    return null;
+    return focusSession.getRemainingForItem('task', taskId);
   };
 
   const incrementTaskPomodoro = (taskId: string) => {
@@ -5791,6 +5582,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (existing) {
       moveToTrashBin('habit', existing, existing.name, existing.category);
     }
+    focusSession.stopForItem('habit', id);
     haptics.warning();
     recordDeletedId(id);
     setHabits(prev => prev.filter(h => h.id !== id));
@@ -8661,13 +8453,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [contextValue]);
 
   return (
-    <AppActionsContext.Provider value={stableActions}>
-      <AppStoreContext.Provider value={appStore}>
-        <AppContext.Provider value={contextValue}>
-          <AppLogoProvider logoId={appLogo}>{children}</AppLogoProvider>
-        </AppContext.Provider>
-      </AppStoreContext.Provider>
-    </AppActionsContext.Provider>
+    <FocusSessionContext.Provider value={focusSession}>
+      <AppActionsContext.Provider value={stableActions}>
+        <AppStoreContext.Provider value={appStore}>
+          <AppContext.Provider value={contextValue}>
+            <AppLogoProvider logoId={appLogo}>{children}</AppLogoProvider>
+          </AppContext.Provider>
+        </AppStoreContext.Provider>
+      </AppActionsContext.Provider>
+    </FocusSessionContext.Provider>
   );
 };
 

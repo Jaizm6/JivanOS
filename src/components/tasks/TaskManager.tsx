@@ -1013,13 +1013,6 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     });
   }, [updateTask, soundEngine]);
 
-  // Helper to format MM:SS
-  const formatTimer = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  };
-
   const todayStr = useMemo(() => formatLocalDate(new Date()), []);
 
   // Auto-reveal newly created tasks: whenever tasks count increases, ensure no active filter hides the new task!
@@ -1132,19 +1125,13 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     if (curPom.taskId === task.id) {
       if (curPom.isRunning) {
         pausePomodoro();
-        soundEngine?.playClick?.();
-        pushNotification('Focus Paused', `Paused focus timer for "${task.title}".`, 'task');
       } else {
         startPomodoro(task.id);
-        soundEngine?.playSuccessChime?.();
-        pushNotification('Focus Resumed', `Resumed focus timer for "${task.title}".`, 'task');
       }
     } else {
-      startPomodoro(task.id, 25);
-      soundEngine?.playSuccessChime?.();
-      pushNotification('Focus Started', `Started 25m focus timer for "${task.title}".`, 'task');
+      startPomodoro(task.id);
     }
-  }, [pausePomodoro, startPomodoro, soundEngine, pushNotification]);
+  }, [pausePomodoro, startPomodoro]);
 
   const priorityOrder: Record<Priority, number> = {
     high: 1,
@@ -3090,7 +3077,6 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
           onStartPomodoro={taskId => startPomodoro(taskId)}
           onPausePomodoro={() => pausePomodoro()}
           isPomodoroRunning={pomodoro.isRunning}
-          activePomodoroTaskId={pomodoro.taskId}
           soundEngine={soundEngine}
         />
 
