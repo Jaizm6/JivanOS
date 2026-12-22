@@ -20,11 +20,12 @@ import { HabitDetailModal } from '../../components/habits/HabitDetailModal';
 import { formatLocalDate } from '../../utils/date';
 import type { Habit, TaskItem } from '../../types';
 
-const TODAY_STR = formatLocalDate(new Date());
-const YESTERDAY_DATE = new Date();
+const FIXED_NOW = new Date(2026, 11, 19, 10, 0, 0, 0);
+const TODAY_STR = formatLocalDate(FIXED_NOW);
+const YESTERDAY_DATE = new Date(FIXED_NOW.getTime());
 YESTERDAY_DATE.setDate(YESTERDAY_DATE.getDate() - 1);
 const YESTERDAY_STR = formatLocalDate(YESTERDAY_DATE);
-const TOMORROW_DATE = new Date();
+const TOMORROW_DATE = new Date(FIXED_NOW.getTime());
 TOMORROW_DATE.setDate(TOMORROW_DATE.getDate() + 1);
 const TOMORROW_STR = formatLocalDate(TOMORROW_DATE);
 
@@ -204,7 +205,7 @@ function makeSeededHabits(): Habit[] {
         [YESTERDAY_STR]: true,
       },
       tags: ['Health'],
-      createdAt: new Date(Date.now() - 10 * 86400_000).toISOString(),
+      createdAt: new Date(FIXED_NOW.getTime() - 10 * 86400_000).toISOString(),
     } as unknown as Habit,
     {
       id: 'h_quit',
@@ -220,7 +221,7 @@ function makeSeededHabits(): Habit[] {
         [YESTERDAY_STR]: true,
       },
       tags: ['Health'],
-      createdAt: new Date(Date.now() - 10 * 86400_000).toISOString(),
+      createdAt: new Date(FIXED_NOW.getTime() - 10 * 86400_000).toISOString(),
     } as unknown as Habit,
   ];
 }
@@ -256,6 +257,8 @@ describe('Part 8 — Tasks and Habits', () => {
   let root: Root;
 
   beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(FIXED_NOW);
     localStorage.clear();
     resetJankDetection();
     setUiModePreference('funky');
@@ -273,6 +276,7 @@ describe('Part 8 — Tasks and Habits', () => {
       root.unmount();
     });
     container.remove();
+    vi.useRealTimers();
   });
 
   it('maps task priorities and Eisenhower quadrants accurately to restrained PriorityChip levels', () => {

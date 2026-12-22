@@ -24,11 +24,12 @@ import { BillsManager } from '../../components/bills/BillsManager';
 import { GoalsManager } from '../../components/goals/GoalsManager';
 import type { Bill, DoseLog, Goal, Habit, Medication, TaskItem } from '../../types';
 
-const TODAY_STR = formatLocalDate(new Date());
+const FIXED_NOW = new Date(2026, 11, 19, 10, 0, 0, 0);
+const TODAY_STR = formatLocalDate(FIXED_NOW);
 const MONTH_PREFIX = TODAY_STR.slice(0, 7);
 
 function daysAgoStr(n: number): string {
-  const d = new Date();
+  const d = new Date(FIXED_NOW.getTime());
   d.setDate(d.getDate() - n);
   return formatLocalDate(d);
 }
@@ -150,6 +151,8 @@ describe('PART 9 — Meds, Bills, Goals', () => {
   let root: Root;
 
   beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(FIXED_NOW);
     vi.clearAllMocks();
     resetJankDetection();
     setUiModePreference('funky');
@@ -198,6 +201,7 @@ describe('PART 9 — Meds, Bills, Goals', () => {
     });
     container.remove();
     document.body.innerHTML = '';
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 

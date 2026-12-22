@@ -50,6 +50,7 @@ describe('HOTFIX N+3 — Merged AIChatDrawer model & API settings toggle', () =>
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     installShims();
     vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 19, 10, 0, 0, 0));
     localStorage.clear();
     idb = installMockIndexedDb();
     container = document.createElement('div');
@@ -164,4 +165,80 @@ describe('HOTFIX N+3 — Merged AIChatDrawer model & API settings toggle', () =>
     expect(toggleBtn.className).toContain('focus-visible:ring-2');
     expect(toggleBtn.disabled).toBe(false);
   });
+
+  it('reclaims header space and keeps API key, visibility toggle, and base URL reachable', () => {
+    renderDrawer();
+    const toggleBtn = container.querySelector('#btn-ai-model-config') as HTMLButtonElement;
+    const header = toggleBtn.closest('div.border-b') as HTMLElement;
+    expect(header).toBeTruthy();
+
+    // Freed right-hand control group has no duplicate model/settings toggle
+    const rightGroup = header.lastElementChild as HTMLElement;
+    expect(rightGroup.querySelector('#btn-ai-model-config')).toBeNull();
+    expect(rightGroup.querySelector('button[aria-controls="ai-model-config-panel"]')).toBeNull();
+    expect(rightGroup.querySelectorAll('button').length).toBeLessThanOrEqual(2); // Expand (sm+) + Close when empty
+
+    // Label truncates cleanly inside reclaimed flex-1 min-w-0 space
+    expect(toggleBtn.parentElement?.className).toContain('min-w-0');
+    expect(toggleBtn.parentElement?.className).toContain('flex-1');
+    expect(toggleBtn.querySelector('span')?.className).toContain('truncate');
+
+    // API key input, visibility toggle, and custom endpoint URL stay reachable
+    act(() => {
+      toggleBtn.click();
+    });
+    const keyInput = container.querySelector('input[type="password"]') as HTMLInputElement;
+    const visBtn = container.querySelector('button[aria-label="Toggle API key visibility"]') as HTMLButtonElement;
+    const urlInput = container.querySelector('input[placeholder="Custom endpoint URL (optional)"]') as HTMLInputElement;
+    expect(keyInput).toBeTruthy();
+    expect(visBtn).toBeTruthy();
+    expect(urlInput).toBeTruthy();
+
+    act(() => {
+      visBtn.click();
+    });
+    expect(keyInput.type).toBe('text');
+  });
+
+  it('preserves N+2 bottom-edge collapse and fixed toggle stability when opening and closing', () => {
+    renderDrawer();
+    const toggleBtn = container.querySelector('#btn-ai-model-config') as HTMLButtonElement;
+    const header = toggleBtn.closest('div.border-b') as HTMLElement;
+    const collapse = container.querySelector('[data-smooth-collapse="true"]') as HTMLElement;
+    const inner = collapse.firstElementChild as HTMLElement;
+    const conversationScroller = collapse.nextElementSibling as HTMLElement;
+
+    // Header stays shrink-0 above the overflow-anchor-none scroller
+    expect(header.className).toContain('shrink-0');
+    expect(collapse.className).toContain('shrink-0');
+    expect(collapse.className).toContain('overflow-anchor-none');
+    expect(conversationScroller.className).toContain('overflow-anchor-none');
+
+    // Initial closed state
+    expect(collapse.className).toContain('grid-rows-[0fr]');
+    expect(collapse.className).toContain('opacity-0');
+    expect(inner.className).toContain('self-start');
+    expect(inner.className).toContain('translate-y-0');
+    expect(inner.className).not.toContain('-translate-y-');
+
+    // Open synchronously on frame 1
+    act(() => {
+      toggleBtn.click();
+    });
+    expect(collapse.className).toContain('grid-rows-[1fr]');
+    expect(collapse.className).toContain('opacity-100');
+    expect(container.querySelector('#ai-model-config-panel')).toBeTruthy();
+
+    // Close from bottom edge upward (no negative translateY pull, overflow clipped)
+    act(() => {
+      toggleBtn.click();
+    });
+    expect(collapse.className).toContain('grid-rows-[0fr]');
+    expect(collapse.className).toContain('opacity-0');
+    expect(inner.className).toContain('overflow-hidden');
+    expect(inner.className).toContain('translate-y-0');
+    expect(inner.className).not.toContain('-translate-y-');
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+  });
 });
+

@@ -49,7 +49,7 @@ function installTestShims() {
 async function flushMicrotasks(rounds = 3) {
   for (let i = 0; i < rounds; i++) {
     await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 10));
+      await vi.advanceTimersByTimeAsync(10);
     });
   }
 }
@@ -68,6 +68,8 @@ describe('PART 12 — Core Flows Integration Suite', () => {
   const FIXED_NOW = new Date(2026, 11, 19, 8, 0, 0, 0); // Dec 19, 2026 08:00 local
 
   beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(FIXED_NOW);
     installTestShims();
     localStorage.clear();
     mockIdb = installMockIndexedDb();
@@ -75,7 +77,6 @@ describe('PART 12 — Core Flows Integration Suite', () => {
     document.body.appendChild(container);
     root = createRoot(container);
     apiRef = { current: null };
-    vi.spyOn(Date, 'now').mockImplementation(() => FIXED_NOW.getTime());
   });
 
   afterEach(async () => {
@@ -86,6 +87,7 @@ describe('PART 12 — Core Flows Integration Suite', () => {
     mockIdb.uninstall();
     localStorage.clear();
     globalThis.fetch = originalFetch;
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 

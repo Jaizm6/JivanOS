@@ -11,11 +11,12 @@ import { haptics } from '../../utils/haptics';
 import { formatLocalDate } from '../../utils/date';
 import type { Bill, Goal, Habit, Medication, TaskItem } from '../../types';
 
-const TODAY_STR = formatLocalDate(new Date());
-const YESTERDAY_DATE = new Date();
+const FIXED_NOW = new Date(2026, 11, 19, 10, 0, 0, 0);
+const TODAY_STR = formatLocalDate(FIXED_NOW);
+const YESTERDAY_DATE = new Date(FIXED_NOW.getTime());
 YESTERDAY_DATE.setDate(YESTERDAY_DATE.getDate() - 1);
 const YESTERDAY_STR = formatLocalDate(YESTERDAY_DATE);
-const TOMORROW_DATE = new Date();
+const TOMORROW_DATE = new Date(FIXED_NOW.getTime());
 TOMORROW_DATE.setDate(TOMORROW_DATE.getDate() + 1);
 const TOMORROW_STR = formatLocalDate(TOMORROW_DATE);
 
@@ -232,6 +233,8 @@ describe('HOTFIX 2 (REVISED) & HOTFIX 3 — Add controls, compact cards, toolbar
 
   beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+    vi.useFakeTimers();
+    vi.setSystemTime(FIXED_NOW);
     localStorage.clear();
     setUiModePreference('funky');
     syncUiModeToDOM();
@@ -377,7 +380,6 @@ describe('HOTFIX 2 (REVISED) & HOTFIX 3 — Add controls, compact cards, toolbar
   });
 
   it('enforces FilterChip contract: unselected icon-only, selected icon+label+count, aria-label, long-press tooltip, haptics.select()', () => {
-    vi.useFakeTimers();
     const selectSpy = vi.spyOn(haptics, 'select');
     const onSelect = vi.fn();
 

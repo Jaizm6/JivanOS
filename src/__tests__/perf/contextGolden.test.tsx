@@ -36,7 +36,7 @@ function installTestShims() {
 async function flushMicrotasks(rounds = 4) {
   for (let i = 0; i < rounds; i++) {
     await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 15));
+      await vi.advanceTimersByTimeAsync(15);
     });
   }
 }
@@ -94,13 +94,14 @@ describe('AppContext Golden-Master & Selector Isolation', () => {
   let root: Root;
 
   beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(1765929600000));
     installTestShims();
     localStorage.clear();
     mockIdb = installMockIndexedDb();
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    vi.spyOn(Date, 'now').mockImplementation(() => 1765929600000);
   });
 
   afterEach(async () => {
@@ -110,10 +111,12 @@ describe('AppContext Golden-Master & Selector Isolation', () => {
     container.remove();
     mockIdb.uninstall();
     localStorage.clear();
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
   async function runScriptedSequence(mode: 'legacyUseApp' | 'splitSelectors') {
+    vi.setSystemTime(new Date(1765929600000));
     localStorage.clear();
     let api: ReturnType<typeof useApp> | null = null;
     let splitActions: ReturnType<typeof useAppActions> | null = null;

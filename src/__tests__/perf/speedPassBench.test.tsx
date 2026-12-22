@@ -1,5 +1,6 @@
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
+import { performance as realPerf } from 'node:perf_hooks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskItem } from '../../types';
 import { formatLocalDate } from '../../utils/date';
@@ -128,6 +129,8 @@ describe('Speed Pass — 5,000-Item Benchmark & Budget Suite', () => {
   let root: Root;
 
   beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 19, 10, 0, 0, 0));
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     installShims();
     localStorage.clear();
@@ -147,6 +150,7 @@ describe('Speed Pass — 5,000-Item Benchmark & Budget Suite', () => {
     idb.uninstall();
     localStorage.clear();
     __resetStorageWriteCacheForTest();
+    vi.useRealTimers();
   });
 
   it('measures 5k-task mount, DOM count, search latency, tab switch, and single-task toggle + save', async () => {
@@ -156,7 +160,7 @@ describe('Speed Pass — 5,000-Item Benchmark & Budget Suite', () => {
     localStorage.setItem('jivanos_onboarding_dismissed_v1', 'true');
 
     // 1) Initial mount of TaskManager with 5,000 tasks (1,500 due today + 1,000 overdue + 1 huge item)
-    const tMount0 = performance.now();
+    const tMount0 = realPerf.now();
     await act(async () => {
       root.render(
         <AppProvider>
@@ -166,7 +170,7 @@ describe('Speed Pass — 5,000-Item Benchmark & Budget Suite', () => {
         </AppProvider>
       );
     });
-    const mountMs = performance.now() - tMount0;
+    const mountMs = realPerf.now() - tMount0;
     const mountedTaskRows = container.querySelectorAll('[data-task-id]').length;
 
     // 2) Open search & type query matching 1 unique item out of 5,000
@@ -178,13 +182,13 @@ describe('Speed Pass — 5,000-Item Benchmark & Budget Suite', () => {
     const input = container.querySelector('#input-task-global-search') as HTMLInputElement | null;
     expect(input).toBeTruthy();
 
-    const tSearch0 = performance.now();
+    const tSearch0 = realPerf.now();
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
     await act(async () => {
       setter?.call(input, 'Unique Needle');
       input!.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    const searchMs = performance.now() - tSearch0;
+    const searchMs = realPerf.now() - tSearch0;
 
     // Clear search
     await act(async () => {
@@ -195,25 +199,25 @@ describe('Speed Pass — 5,000-Item Benchmark & Budget Suite', () => {
     // 3) Switch to "All" tab (4,500 active items)
     const allChip = container.querySelector('[data-testid="tasks-chip-row"] button[aria-label^="All"]') as HTMLButtonElement | null;
     expect(allChip).toBeTruthy();
-    const tTab0 = performance.now();
+    const tTab0 = realPerf.now();
     await act(async () => {
       allChip!.click();
     });
-    const tabSwitchAllMs = performance.now() - tTab0;
+    const tabSwitchAllMs = realPerf.now() - tTab0;
     const allTabDomRows = container.querySelectorAll('[data-task-id]').length;
 
     // 4) Toggle one task and flush save
     const firstCheckBtn = container.querySelector('button[aria-label="Mark task complete"]') as HTMLButtonElement | null;
     expect(firstCheckBtn).toBeTruthy();
-    const tToggle0 = performance.now();
+    const tToggle0 = realPerf.now();
     await act(async () => {
       firstCheckBtn!.click();
     });
-    const toggleMs = performance.now() - tToggle0;
+    const toggleMs = realPerf.now() - tToggle0;
 
-    const tSave0 = performance.now();
+    const tSave0 = realPerf.now();
     flushPendingStorageWrites();
-    const saveMs = performance.now() - tSave0;
+    const saveMs = realPerf.now() - tSave0;
 
     const searchResultRows = container.querySelectorAll('[data-task-id]');
     expect(searchResultRows.length).toBeGreaterThanOrEqual(0);

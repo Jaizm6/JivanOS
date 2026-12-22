@@ -99,6 +99,7 @@ describe('Part 7 — Design Foundation, Home Clock & Notification Cleanup', () =
 
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 19, 10, 0, 0, 0));
     setReducedMotionMock(false);
     setHardwareSpecs(8, 8);
     localStorage.clear();

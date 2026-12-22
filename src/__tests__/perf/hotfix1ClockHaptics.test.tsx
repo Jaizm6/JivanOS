@@ -6,6 +6,7 @@ import { Sidebar } from '../../components/layout/Sidebar';
 import { haptics, HapticFeedbackService } from '../../utils/haptics';
 import { setUiModePreference } from '../../ui/uiMode';
 import { runCoreCheck } from '../../utils/coreCheck';
+import { formatLocalDate } from '../../utils/date';
 import { installMockIndexedDb, MockIndexedDbControls } from '../mockIndexedDb';
 import fs from 'fs';
 import path from 'path';
@@ -43,7 +44,7 @@ vi.mock('../../components/common/JivanLogo', () => ({
 }));
 
 function buildMockState(overrides: Partial<any> = {}) {
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = formatLocalDate(new Date());
   return {
     activeTab: 'dashboard',
     theme: 'light',

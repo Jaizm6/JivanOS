@@ -1,4 +1,5 @@
 import React, { Profiler, ProfilerOnRenderCallback, act } from 'react';
+import { performance as realPerf } from 'node:perf_hooks';
 import { createRoot, Root } from 'react-dom/client';
 import { MotionConfig } from 'framer-motion';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -112,6 +113,8 @@ describe('HOTFIX N+4 — Performance Harness & Golden-Master Regression Suite', 
   let idb: MockIndexedDbControls;
 
   beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 21, 10, 0, 0, 0));
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     installShims();
     localStorage.clear();
@@ -129,6 +132,7 @@ describe('HOTFIX N+4 — Performance Harness & Golden-Master Regression Suite', 
     container.remove();
     idb.uninstall();
     localStorage.clear();
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -193,21 +197,21 @@ describe('HOTFIX N+4 — Performance Harness & Golden-Master Regression Suite', 
 
     // 1. TaskManager mount (550 tasks)
     commits = 0;
-    let t0 = performance.now();
+    let t0 = realPerf.now();
     await act(async () => {
       root.render(wrap('TaskManager', <TaskManager />));
     });
-    const taskMountMs = performance.now() - t0;
+    const taskMountMs = realPerf.now() - t0;
     const taskMountCommits = commits;
     record('taskMount', taskMountMs);
 
     // 2. HabitTracker mount (120 habits with rest-day schedules)
     commits = 0;
-    t0 = performance.now();
+    t0 = realPerf.now();
     await act(async () => {
       root.render(wrap('HabitTracker', <HabitTracker />));
     });
-    const habitMountMs = performance.now() - t0;
+    const habitMountMs = realPerf.now() - t0;
     const habitMountCommits = commits;
     record('habitMount', habitMountMs);
 
@@ -218,58 +222,61 @@ describe('HOTFIX N+4 — Performance Harness & Golden-Master Regression Suite', 
     // 3. Habit card expand (triggers HabitTracker re-render on 120 habits)
     commits = 0;
     const habitCardBtn = container.querySelector('[data-testid="habit-card-item"], button[title*="details"], button[aria-expanded]') as HTMLButtonElement | null;
-    t0 = performance.now();
+    t0 = realPerf.now();
     if (habitCardBtn) {
       await act(async () => {
         habitCardBtn.click();
       });
     }
-    const habitExpandMs = performance.now() - t0;
+    const habitExpandMs = realPerf.now() - t0;
     const habitExpandCommits = commits;
     record('habitExpand', habitExpandMs);
 
     // 4. Drawer open (AIChatDrawer)
     commits = 0;
-    t0 = performance.now();
+    t0 = realPerf.now();
     await act(async () => {
       root.render(wrap('AIChatDrawer', <AIChatDrawer isOpen={true} onClose={() => {}} />));
     });
-    const aiDrawerOpenMs = performance.now() - t0;
+    const aiDrawerOpenMs = realPerf.now() - t0;
     const aiDrawerCommits = commits;
     record('aiDrawerOpen', aiDrawerOpenMs);
 
     // 5. Sidebar mount (left drawer)
     commits = 0;
-    t0 = performance.now();
+    t0 = realPerf.now();
     await act(async () => {
       root.render(wrap('Sidebar', <Sidebar />));
     });
-    const sidebarMountMs = performance.now() - t0;
+    const sidebarMountMs = realPerf.now() - t0;
     const sidebarCommits = commits;
     record('sidebarMount', sidebarMountMs);
 
     // 6. Tab switch simulation (Meds -> Bills)
     commits = 0;
-    t0 = performance.now();
+    t0 = realPerf.now();
     await act(async () => {
       root.render(wrap('MedicationManager', <MedicationManager />));
     });
-    const medsMs = performance.now() - t0;
+    const medsMs = realPerf.now() - t0;
     const medsCommits = commits;
     record('medsMount', medsMs);
 
     commits = 0;
-    t0 = performance.now();
+    t0 = realPerf.now();
     await act(async () => {
       root.render(wrap('BillsManager', <BillsManager />));
     });
-    const billsMs = performance.now() - t0;
+    const billsMs = realPerf.now() - t0;
     const billsCommits = commits;
     record('billsMount', billsMs);
 
-    // 7. SmoothCollapse open/close toggle
+    // 7. SmoothCollapse open/close toggle (measure isolated after clearing previous heavy view)
+    await act(async () => {
+      root.render(wrap('SmoothCollapseSetup', <div />));
+    });
     commits = 0;
-    t0 = performance.now();
+    t0 = realPerf.now();
     await act(async () => {
       root.render(
         wrap(
@@ -280,8 +287,9 @@ describe('HOTFIX N+4 — Performance Harness & Golden-Master Regression Suite', 
         )
       );
     });
-    const collapseMs = performance.now() - t0;
+    const collapseMs = realPerf.now() - t0;
     const collapseCommits = commits;
+    record('collapseOpen', collapseMs);
 
     const report = {
       dataset: { tasks: ds.tasks.length, habits: ds.habits.length, meds: ds.medications.length, bills: ds.bills.length },

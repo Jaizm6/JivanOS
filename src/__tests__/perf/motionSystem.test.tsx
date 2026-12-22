@@ -207,6 +207,7 @@ describe('Shared Zero-Dependency Motion System', () => {
 
   it('drives button open/close and 1:1 Pointer Capture swipes through one unified 5-state machine', () => {
     vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 19, 10, 0, 0, 0));
 
     const el = document.createElement('div');
     const setPointerCapture = vi.fn();
@@ -300,6 +301,7 @@ describe('Shared Zero-Dependency Motion System', () => {
 
   it('staggers only up to 12 items 20ms apart on first render, keeps MotionTabContent mounted, and detects cached images synchronously', () => {
     vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 19, 10, 0, 0, 0));
 
     const StaggerProbe: React.FC<{ tab: 'a' | 'b' }> = ({ tab }) => {
       const { shouldAnimateItem, getItemStaggerStyle } = useFirstRenderStagger(16);

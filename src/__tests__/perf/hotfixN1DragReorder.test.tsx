@@ -138,6 +138,7 @@ describe('HOTFIX N+1 — Reorder & Drag Regression Tests', () => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     installShims();
     vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 19, 10, 0, 0, 0));
     localStorage.clear();
     __resetStorageWriteCacheForTest();
     idb = installMockIndexedDb();
@@ -186,7 +187,9 @@ describe('HOTFIX N+1 — Reorder & Drag Regression Tests', () => {
   }
 
   it('persists reorder for drop before/after, first/last item, and preserves hidden items in filtered lists', () => {
-    const tomorrow = formatLocalDate(new Date(Date.now() + 86400000));
+    const tomorrowDate = new Date();
+    tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+    const tomorrow = formatLocalDate(tomorrowDate);
     const seed: TaskItem[] = [
       makeTask('t1', 'First Task', 40),
       makeTask('t2', 'Second Task', 30),

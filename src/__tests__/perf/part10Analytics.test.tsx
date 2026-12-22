@@ -24,7 +24,8 @@ import { AnalyticsSnapshotWidget } from '../../components/dashboard/widgets/Anal
 import type { Bill, DoseLog, Habit, HydrationState, PomodoroSession, TaskItem } from '../../types';
 
 const TODAY = '2026-12-18';
-const TODAY_LIVE = formatLocalDate(new Date());
+const FIXED_NOW = new Date(2026, 11, 18, 12, 0, 0, 0);
+const TODAY_LIVE = formatLocalDate(FIXED_NOW);
 
 function daysBefore(baseStr: string, offset: number): string {
   const [y, m, d] = baseStr.split('-').map(Number);
@@ -323,6 +324,8 @@ describe('Part 10 — AnalyticsView & Widget Render Smoke Tests', () => {
   let root: Root;
 
   beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(FIXED_NOW);
     localStorage.clear();
     resetJankDetection();
     container = document.createElement('div');
@@ -365,6 +368,7 @@ describe('Part 10 — AnalyticsView & Widget Render Smoke Tests', () => {
     });
     container.remove();
     localStorage.clear();
+    vi.useRealTimers();
   });
 
   it('renders max 6 cards in funky mode, switches Week/Month/Year, and opens detail sheet on tap', async () => {

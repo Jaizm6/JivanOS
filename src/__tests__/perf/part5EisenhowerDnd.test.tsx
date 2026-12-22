@@ -105,6 +105,7 @@ describe('Part 5 — Restore Eisenhower Drag-and-Drop (Pointer Events)', () => {
   beforeEach(() => {
     installTestShims();
     vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 19, 10, 0, 0, 0));
     idb = installMockIndexedDb();
     localStorage.clear();
     localStorage.setItem(UI_MODE_STORAGE_KEY, 'funky');

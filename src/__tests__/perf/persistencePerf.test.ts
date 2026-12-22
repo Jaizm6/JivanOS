@@ -10,6 +10,7 @@ describe('Step 2c — scheduleStorageWrite & flushPendingStorageWrites', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 19, 10, 0, 0, 0));
     localStorage.clear();
     __resetStorageWriteCacheForTest();
   });

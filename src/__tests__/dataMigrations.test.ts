@@ -81,6 +81,7 @@ describe('dataMigrations (runStartupDataSafety)', () => {
     localStorage.setItem('jivanos_state_v1_tasks', JSON.stringify([{ id: 't1', title: 'Safe' }]));
 
     vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 19, 10, 0, 0, 0));
     idb.setHangOpen(true);
 
     const promise = runStartupDataSafety({

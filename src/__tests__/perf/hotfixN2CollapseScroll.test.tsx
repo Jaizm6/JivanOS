@@ -52,6 +52,7 @@ describe('HOTFIX N+2 — SmoothCollapse Direction & Scroll Stability', () => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     installShims();
     vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 19, 10, 0, 0, 0));
     localStorage.clear();
     idb = installMockIndexedDb();
     container = document.createElement('div');

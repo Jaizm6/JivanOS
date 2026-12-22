@@ -103,6 +103,7 @@ describe('Part 6 — Motion Tokens, Minimal/Funky UI Mode & Semantic Haptics', (
   beforeEach(() => {
     installTestShims();
     vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 19, 10, 0, 0, 0));
     idb = installMockIndexedDb();
     localStorage.clear();
     resetJankDetection();

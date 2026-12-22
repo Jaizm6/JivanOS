@@ -212,6 +212,7 @@ describe('Eisenhower Matrix Drag-and-Drop — Full Acceptance Suite', () => {
   beforeEach(() => {
     installTestShims();
     vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 19, 10, 0, 0, 0));
     idb = installMockIndexedDb();
     __resetStorageWriteCacheForTest();
     localStorage.clear();

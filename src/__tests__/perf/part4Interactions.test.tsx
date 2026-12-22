@@ -80,7 +80,7 @@ function installTestShims() {
 async function flushTicks(ticks = 4, delayMs = 15) {
   for (let i = 0; i < ticks; i++) {
     await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, delayMs));
+      await vi.advanceTimersByTimeAsync(delayMs);
     });
   }
 }
@@ -135,6 +135,8 @@ describe('Part 4 — Taps, Scroll, Full-Height Panels, Navigation', () => {
   let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 19, 10, 0, 0, 0));
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     installTestShims();
     localStorage.clear();
@@ -158,6 +160,7 @@ describe('Part 4 — Taps, Scroll, Full-Height Panels, Navigation', () => {
     container.remove();
     idb.uninstall();
     localStorage.clear();
+    vi.useRealTimers();
   });
 
   it('commits Eisenhower & TaskManager taps immediately (0ms delay) with synchronous DOM commit', async () => {
@@ -351,7 +354,7 @@ describe('Part 4 — Taps, Scroll, Full-Height Panels, Navigation', () => {
       expect(onClick).toHaveBeenCalledTimes(1);
 
       // Wait >120ms -> click passes through again cleanly
-      await new Promise(resolve => setTimeout(resolve, 145));
+      await vi.advanceTimersByTimeAsync(145);
       await act(async () => {
         target.click();
       });
