@@ -94,6 +94,8 @@ export const ProfileModal: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
+  const { resolvedSrc: resolvedAvatarSrc } = useCachedImage(avatarPhoto);
+
   if (!isAuthModalOpen) return null;
 
   const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -181,7 +183,6 @@ export const ProfileModal: React.FC = () => {
     }, 800);
   };
 
-  const { resolvedSrc: resolvedAvatarSrc } = useCachedImage(avatarPhoto);
   const displayName = nickname.trim() || fullName.trim().split(' ')[0] || 'User';
   const realSyncOverview = getRealSyncOverview(joplinSyncSettings);
   const openManageSync = () => {
