@@ -19,6 +19,12 @@ import {
 import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
 import { Bill, BillCategory } from '../../types';
 import { soundEngine } from '../../utils/audio';
+import {
+  consumePendingDeepLink,
+  DEEP_LINK_EVENT,
+  DeepLinkEventDetail,
+  scrollAndHighlightElement,
+} from '../../utils/notificationDeepLink';
 import { CurrencyConverterModal } from './CurrencyConverterModal';
 import { BillSplitterModal } from './BillSplitterModal';
 import { BillDetailModal } from './BillDetailModal';
@@ -247,6 +253,43 @@ export const BillsManager: React.FC = React.memo(() => {
   const [payingBill, setPayingBill] = useState<Bill | null>(null);
   const [payAmount, setPayAmount] = useState<string>('');
   useModalScrollLock(Boolean(payingBill));
+
+  const applyBillDeepLink = useCallback(
+    (detail: DeepLinkEventDetail | null) => {
+      if (!detail || detail.type !== 'bill' || !detail.id) return;
+      const target = bills.find(b => b.id === detail.id);
+      if (!target) return;
+      setSearchQuery('');
+      setSelectedCategory('all');
+      if (detail.openView === 'archived' || target.archived) {
+        setFilterPaid('archived');
+      } else if (detail.openView === 'completed' || target.isPaid) {
+        setFilterPaid('paid');
+      } else {
+        setFilterPaid('all');
+      }
+      setVisibleBillsCount(prev => Math.max(prev, bills.length));
+      setSelectedBillDetail(target);
+      window.setTimeout(() => {
+        scrollAndHighlightElement(document.querySelector<HTMLElement>(`[data-deeplink-id="${target.id}"]`));
+      }, 80);
+    },
+    [bills, setFilterPaid]
+  );
+
+  useEffect(() => {
+    const pending = consumePendingDeepLink('bill');
+    if (pending) applyBillDeepLink(pending);
+    const onDeepLink = (e: Event) => {
+      const detail = (e as CustomEvent<DeepLinkEventDetail>)?.detail;
+      if (detail?.type === 'bill') {
+        const consumed = consumePendingDeepLink('bill');
+        applyBillDeepLink(consumed || detail);
+      }
+    };
+    window.addEventListener(DEEP_LINK_EVENT, onDeepLink);
+    return () => window.removeEventListener(DEEP_LINK_EVENT, onDeepLink);
+  }, [applyBillDeepLink]);
 
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
   const categoryIcons = BILL_CATEGORY_META;
@@ -966,6 +1009,7 @@ export const BillsManager: React.FC = React.memo(() => {
             return (
               <div
                 key={bill.id}
+                data-deeplink-id={bill.id}
                 className={animateFirst ? 'animate-first-stagger' : undefined}
                 style={animateFirst ? getBillStaggerStyle(idx) : undefined}
               >

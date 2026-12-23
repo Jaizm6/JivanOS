@@ -17,7 +17,6 @@ import { getProgressScaleStyle } from '../../utils/motion';
 
 interface TaskReportSectionProps {
   tasks: TaskItem[];
-  taskTimers?: Record<string, { timeRemaining: number; mode: 'work' | 'break'; initialDuration: number }>;
 }
 
 export const TaskReportSection: React.FC<TaskReportSectionProps> = ({ tasks }) => {

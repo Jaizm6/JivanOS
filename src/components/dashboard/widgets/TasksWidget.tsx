@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
 import { CheckSquare, Plus, ArrowRight, Play, Pause, Check, Calendar, Flag, Edit2 } from 'lucide-react';
 import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
+import { useFocusSession } from '../../../context/FocusSessionContext';
 import { Priority } from '../../../types';
 import { formatTimer } from '../../../utils/formatTimer';
 
 export const TasksWidget: React.FC = React.memo(() => {
-  const { tasks, pomodoro } = useAppSelector(
-    s => ({ tasks: s.tasks, pomodoro: s.pomodoro }),
+  const { tasks } = useAppSelector(
+    s => ({ tasks: s.tasks }),
     shallowEqual
   );
-  const { toggleTask, addTask, startPomodoro, pausePomodoro, setActiveTab } = useAppActions();
+  const { toggleTask, addTask, setActiveTab } = useAppActions();
+  const focus = useFocusSession();
   const [quickTitle, setQuickTitle] = useState('');
   const [quickPriority, setQuickPriority] = useState<Priority>('medium');
 
@@ -137,33 +139,37 @@ export const TasksWidget: React.FC = React.memo(() => {
                     <Edit2 className="w-3.5 h-3.5" />
                   </button>
 
-                  {/* Pomodoro Focus Action */}
-                  {pomodoro.taskId === task.id ? (
+                  {/* Focus Action */}
+                  {focus.session.itemType === 'task' &&
+                  focus.session.itemId === task.id &&
+                  focus.session.status !== 'idle' ? (
                     <button
+                      type="button"
                       id={`btn-focus-task-${task.id}`}
-                      onClick={() => {
-                        if (pomodoro.isRunning) {
-                          pausePomodoro();
-                        } else {
-                          startPomodoro(task.id);
-                        }
-                      }}
-                      title={pomodoro.isRunning ? 'Pause Pomodoro' : 'Resume Pomodoro'}
-                      className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-white transition text-xs font-semibold shrink-0 shadow-xs ${
-                        pomodoro.isRunning
-                          ? 'bg-amber-500 hover:bg-amber-600 animate-pulse'
+                      aria-label={`Open focus timer for ${task.title}`}
+                      onClick={() => focus.openFocus('task', task.id, task.title)}
+                      title="Open Focus timer"
+                      className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-white transition text-xs font-semibold shrink-0 shadow-xs cursor-pointer ${
+                        focus.session.status === 'paused'
+                          ? 'bg-amber-500 hover:bg-amber-600'
                           : 'bg-indigo-600 hover:bg-indigo-700'
                       }`}
                     >
-                      {pomodoro.isRunning ? <Pause className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
-                      <span>{formatTimer(pomodoro.timeRemaining)}</span>
+                      {focus.session.status === 'running' ? (
+                        <Pause className="w-3 h-3 fill-current" />
+                      ) : (
+                        <Play className="w-3 h-3 fill-current" />
+                      )}
+                      <span>{formatTimer(focus.session.remainingSec)}</span>
                     </button>
                   ) : (
                     <button
+                      type="button"
                       id={`btn-focus-task-${task.id}`}
-                      onClick={() => startPomodoro(task.id)}
-                      title="Launch 25-minute Pomodoro for this task"
-                      className="opacity-80 group-hover:opacity-100 p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600 hover:text-white transition shrink-0"
+                      aria-label={`Focus on ${task.title}`}
+                      onClick={() => focus.openFocus('task', task.id, task.title)}
+                      title="Open Focus timer for this task"
+                      className="opacity-80 group-hover:opacity-100 p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600 hover:text-white transition shrink-0 cursor-pointer"
                     >
                       <Play className="w-3 h-3 fill-current" />
                     </button>

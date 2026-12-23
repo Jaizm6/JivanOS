@@ -1,8 +1,8 @@
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppProvider, useAppActions, useAppSelector, shallowEqual } from '../context/AppContext';
-import { ActiveSessionProvider } from '../context/ActiveSessionContext';
+import { AppProvider } from '../context/AppContext';
+import { useFocusSession } from '../context/FocusSessionContext';
 import { TasksWidget } from '../components/dashboard/widgets/TasksWidget';
 import { installMockIndexedDb, MockIndexedDbControls } from './mockIndexedDb';
 import {
@@ -87,95 +87,85 @@ describe('Focus Timer Wrapper Baseline Regression', () => {
   });
 
   it('supports start, pause, reset, switch mode, complete, and displays task chip text', async () => {
-    let captured: {
-      pomodoro: ReturnType<typeof useAppSelector<any>>;
-      tasks: TaskItem[];
-      actions: ReturnType<typeof useAppActions>;
-    } | null = null;
+    let focusApi!: ReturnType<typeof useFocusSession>;
 
     const Probe: React.FC = () => {
-      const { pomodoro, tasks } = useAppSelector(
-        s => ({ pomodoro: s.pomodoro, tasks: s.tasks }),
-        shallowEqual
-      );
-      const actions = useAppActions();
-      captured = { pomodoro, tasks, actions };
+      focusApi = useFocusSession();
       return <TasksWidget />;
     };
 
     await act(async () => {
       root.render(
         <AppProvider>
-          <ActiveSessionProvider>
-            <Probe />
-          </ActiveSessionProvider>
+          <Probe />
         </AppProvider>
       );
     });
 
-    expect(captured!.pomodoro.isRunning).toBe(false);
-    expect(captured!.pomodoro.mode).toBe('work');
-    expect(captured!.pomodoro.timeRemaining).toBe(EXPECTED_DEFAULT_FOCUS_MINUTES * 60);
+    expect(focusApi.session.status).toBe('idle');
+    expect(focusApi.session.mode).toBe('focus');
+    expect(focusApi.session.remainingSec).toBe(EXPECTED_DEFAULT_FOCUS_MINUTES * 60);
 
     // Start on task A
     await act(async () => {
-      captured!.actions.startPomodoro(SAMPLE_TASK_A.id, EXPECTED_DEFAULT_FOCUS_MINUTES);
+      focusApi.start(
+        { itemType: 'task', itemId: SAMPLE_TASK_A.id, title: SAMPLE_TASK_A.title },
+        EXPECTED_DEFAULT_FOCUS_MINUTES
+      );
     });
-    expect(captured!.pomodoro.isRunning).toBe(true);
-    expect(captured!.pomodoro.taskId).toBe(SAMPLE_TASK_A.id);
+    expect(focusApi.session.status).toBe('running');
+    expect(focusApi.session.itemId).toBe(SAMPLE_TASK_A.id);
     expect(container.textContent).toContain('25:00');
 
     // Advance 65 seconds and verify chip updates
     await act(async () => {
       await vi.advanceTimersByTimeAsync(65_000);
     });
-    expect(captured!.pomodoro.timeRemaining).toBe(EXPECTED_DEFAULT_FOCUS_MINUTES * 60 - 65);
+    expect(focusApi.session.remainingSec).toBe(EXPECTED_DEFAULT_FOCUS_MINUTES * 60 - 65);
     expect(container.textContent).toContain('23:55');
 
     // Pause stops ticking and preserves remaining time
     await act(async () => {
-      captured!.actions.pausePomodoro();
+      focusApi.pause();
     });
-    expect(captured!.pomodoro.isRunning).toBe(false);
-    const pausedAt = captured!.pomodoro.timeRemaining;
+    expect(focusApi.session.status).toBe('paused');
+    const pausedAt = focusApi.session.remainingSec;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
-    expect(captured!.pomodoro.timeRemaining).toBe(pausedAt);
+    expect(focusApi.session.remainingSec).toBe(pausedAt);
 
     // Reset restores full duration for current mode
     await act(async () => {
-      captured!.actions.resetPomodoro({ restart: false });
+      focusApi.reset({ restart: false });
     });
-    expect(captured!.pomodoro.isRunning).toBe(false);
-    expect(captured!.pomodoro.timeRemaining).toBe(EXPECTED_DEFAULT_FOCUS_MINUTES * 60);
-    expect(captured!.pomodoro.taskId).toBe(SAMPLE_TASK_A.id);
+    expect(focusApi.session.status).toBe('idle');
+    expect(focusApi.session.remainingSec).toBe(EXPECTED_DEFAULT_FOCUS_MINUTES * 60);
+    expect(focusApi.session.itemId).toBe(SAMPLE_TASK_A.id);
 
     // Switch mode to break loads break duration
     await act(async () => {
-      captured!.actions.switchPomodoroMode('break');
+      focusApi.switchMode('break');
     });
-    expect(captured!.pomodoro.mode).toBe('break');
-    expect(captured!.pomodoro.isRunning).toBe(false);
-    expect(captured!.pomodoro.timeRemaining).toBe(EXPECTED_DEFAULT_BREAK_MINUTES * 60);
+    expect(focusApi.session.mode).toBe('break');
+    expect(focusApi.session.status).toBe('idle');
+    expect(focusApi.session.remainingSec).toBe(EXPECTED_DEFAULT_BREAK_MINUTES * 60);
 
-    // Switch back to work, start, advance 120s, and complete
+    // Switch back to focus, start, advance 120s, and complete
     await act(async () => {
-      captured!.actions.switchPomodoroMode('work');
+      focusApi.switchMode('focus');
     });
     await act(async () => {
-      captured!.actions.startPomodoro(SAMPLE_TASK_A.id);
+      focusApi.start({ itemType: 'task', itemId: SAMPLE_TASK_A.id, title: SAMPLE_TASK_A.title });
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(120_000);
     });
     await act(async () => {
-      captured!.actions.completePomodoroSession();
+      focusApi.finish();
     });
 
-    expect(captured!.pomodoro.isRunning).toBe(false);
-    expect(captured!.pomodoro.mode).toBe('break');
-    const updatedTask = captured!.tasks.find(t => t.id === SAMPLE_TASK_A.id);
-    expect(updatedTask?.completedPomodoros).toBe(1);
+    expect(focusApi.session.status).toBe('idle');
+    expect(focusApi.session.mode).toBe('break');
   });
 });

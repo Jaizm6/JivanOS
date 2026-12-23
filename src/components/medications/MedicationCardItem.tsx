@@ -162,6 +162,7 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
     <SoftCard
       tone={isMinimal ? 'default' : allTakenToday ? 'sage' : isEmptyStock ? 'pink' : 'default'}
       onClick={() => onSelectDetail(med)}
+      data-deeplink-id={med.id}
       data-m3-tonal-card="true"
       data-tonal-tone="neutral"
       className={`p-2.5 sm:p-3 ${isMinimal ? 'rounded-[14px]' : medRadius} ui-list-card flex flex-col justify-between gap-2 cursor-pointer ${rowPerfClass || ''}`}

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { ScheduleItem } from '../../types';
 import { useApp } from '../../context/AppContext';
+import { useFocusSession } from '../../context/FocusSessionContext';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
 import { AnimatedStreakBadge } from '../common/AnimatedStreakBadge';
 
@@ -170,8 +171,6 @@ export const HourlyScheduleView: React.FC<HourlyScheduleViewProps> = ({
     updateHabit,
     pushNotification,
     soundEngine,
-    startPomodoro,
-    setPomodoroTask,
     scheduleStartHour,
     setScheduleStartHour,
     scheduleEndHour,
@@ -182,6 +181,7 @@ export const HourlyScheduleView: React.FC<HourlyScheduleViewProps> = ({
     removeLaterScheduleHour,
     setScheduleTimingPreset,
   } = useApp();
+  const focus = useFocusSession();
 
   const [showTimingCustomizer, setShowTimingCustomizer] = useState(false);
   const [isAnytimeExpanded, setIsAnytimeExpanded] = useState(true);
@@ -469,9 +469,10 @@ export const HourlyScheduleView: React.FC<HourlyScheduleViewProps> = ({
   const handleStartFocus = (item: any) => {
     const taskId = item.sourceType === 'task' ? item.rawTask?.id : item.rawSchedule?.taskId;
     if (taskId) {
-      setPomodoroTask(taskId);
+      focus.openFocus('task', taskId, item.title);
+    } else {
+      focus.openFocus();
     }
-    startPomodoro();
   };
 
   return (

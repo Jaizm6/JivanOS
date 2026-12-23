@@ -9,7 +9,6 @@ import {
   __resetStorageWriteCacheForTest,
   flushPendingStorageWrites,
 } from '../../context/AppContext';
-import { ActiveSessionProvider } from '../../context/ActiveSessionContext';
 import { TaskManager } from '../../components/tasks/TaskManager';
 import { installMockIndexedDb, MockIndexedDbControls } from '../mockIndexedDb';
 
@@ -164,9 +163,7 @@ describe('Speed Pass — 5,000-Item Benchmark & Budget Suite', () => {
     await act(async () => {
       root.render(
         <AppProvider>
-          <ActiveSessionProvider>
-            <TaskManager initialViewMode="list" />
-          </ActiveSessionProvider>
+          <TaskManager initialViewMode="list" />
         </AppProvider>
       );
     });

@@ -26,6 +26,7 @@ import {
   Pill,
 } from 'lucide-react';
 import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
+import { useFocusSession } from '../../context/FocusSessionContext';
 import {
   soundEngine,
   AlarmPopupStyle,
@@ -34,10 +35,11 @@ import {
 } from '../../utils/audio';
 import { formatLocalDate } from '../../utils/date';
 import { showAndroidToast } from '../common/AndroidToast';
+import { buildNotificationPayload, NotificationPayloadV1 } from '../../utils/notificationDeepLink';
 
 export interface ActiveAlarmData {
   id: string;
-  source: 'task' | 'medication' | 'bill' | 'habit' | 'schedule' | 'water' | 'quote';
+  source: 'task' | 'medication' | 'bill' | 'habit' | 'schedule' | 'water' | 'quote' | 'goal' | 'focus';
   title: string;
   subtitle?: string;
   dueTime?: string;
@@ -50,6 +52,8 @@ export interface ActiveAlarmData {
   notificationStyle?: NotificationDisplayStyle;
   forcePreview?: boolean;
   rawId?: string;
+  occurrenceDate?: string;
+  payload?: NotificationPayloadV1;
   triggeredAtMs?: number;
 }
 
@@ -148,8 +152,9 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
     addWater,
     recordAlarmHistory,
     setActiveTab,
-    startPomodoro,
+    navigateFromNotification,
   } = useAppActions();
+  const focus = useFocusSession();
 
   const [activeAlerts, setActiveAlerts] = useState<ActiveAlarmData[]>([]);
   const [isMuted, setIsMuted] = useState(false);
@@ -164,7 +169,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
   const [isIslandExpanded, setIsIslandExpanded] = useState<boolean>(true);
 
   // Floating PiP Alarm Card State
-  const [pipMode, setPipMode] = useState<AlarmPiPSizeMode>('extended');
+  const [alarmSizeMode, setAlarmSizeMode] = useState<AlarmPiPSizeMode>('extended');
   const [activePipIndex, setActivePipIndex] = useState(0);
   const [pipPosition, setPipPosition] = useState<{ x: number; y: number }>(() => {
     if (typeof window !== 'undefined') {
@@ -373,6 +378,14 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
         subtitle: alert.subtitle,
         category: alert.source,
         status,
+        payload:
+          alert.payload ??
+          buildNotificationPayload({
+            type: alert.source,
+            id: alert.rawId || alert.id,
+            occurrenceDate: alert.occurrenceDate,
+            scheduledTime: alert.scheduledTime || alert.dueTime,
+          }),
       });
     }
     setActiveAlerts(prev => {
@@ -390,6 +403,14 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
         subtitle: alert.subtitle,
         category: alert.source,
         status: 'dismissed',
+        payload:
+          alert.payload ??
+          buildNotificationPayload({
+            type: alert.source,
+            id: alert.rawId || alert.id,
+            occurrenceDate: alert.occurrenceDate,
+            scheduledTime: alert.scheduledTime || alert.dueTime,
+          }),
       });
     });
     setActiveAlerts(prev => {
@@ -492,21 +513,19 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
   };
 
   const handleJumpToItem = (alert: ActiveAlarmData) => {
-    if (alert.source === 'task') {
-      setActiveTab('tasks');
-    } else if (alert.source === 'habit') {
-      setActiveTab('habits');
-    } else if (alert.source === 'medication') {
-      setActiveTab('medications');
-    } else if (alert.source === 'bill') {
-      setActiveTab('bills');
-    } else if (alert.source === 'schedule') {
-      setActiveTab('planner');
-    } else if (alert.source === 'water') {
-      setActiveTab('medications');
-    } else if (alert.source === 'quote') {
-      setActiveTab('quotes');
+    const payload =
+      alert.payload ??
+      buildNotificationPayload({
+        type: alert.source,
+        id: alert.rawId || alert.id,
+        occurrenceDate: alert.occurrenceDate,
+        scheduledTime: alert.scheduledTime || alert.dueTime,
+      });
+    if (typeof navigateFromNotification === 'function') {
+      navigateFromNotification(payload, { bypassDedupe: true, closeDrawers: true });
+      return;
     }
+    if (alert.source === 'task') setActiveTab('tasks');
   };
 
   const toggleCategoryExpand = (source: string) => {
@@ -961,9 +980,10 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
                 type="button"
                 onClick={() => {
                   if (matchedTask) {
-                    startPomodoro(matchedTask.id);
+                    focus.openFocus('task', matchedTask.id, matchedTask.title);
+                  } else {
+                    handleJumpToItem(currentAlert);
                   }
-                  handleJumpToItem(currentAlert);
                 }}
                 className="text-[#a1a1aa] hover:text-white transition-colors cursor-pointer p-0.5"
                 title="Start Focus Timer / Open Item"
@@ -1123,10 +1143,10 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
         }`}
       >
         {/* 1A. MINI FLOATING ORB / PILL MODE */}
-        {pipMode === 'mini' && (
+        {alarmSizeMode === 'mini' && (
           <div
             onClick={() => {
-              if (!isDraggingPip) setPipMode('extended');
+              if (!isDraggingPip) setAlarmSizeMode('extended');
             }}
             className="flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-zinc-950/95 text-white border border-rose-500/60 shadow-[0_14px_35px_rgba(244,63,94,0.35)] ring-2 ring-rose-500/30 cursor-pointer hover:scale-105 transition-transform"
             title="Active Reminder PiP • Tap to expand"
@@ -1148,7 +1168,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
         )}
 
         {/* 1B. COMPACT FLOATING PiP BAR MODE */}
-        {pipMode === 'compact' && (
+        {alarmSizeMode === 'compact' && (
           <div className="w-[310px] sm:w-[340px] rounded-2xl bg-zinc-950/95 text-white border border-indigo-500/50 shadow-[0_18px_45px_rgba(0,0,0,0.65)] ring-2 ring-indigo-500/25 p-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${cfg.color} shadow-sm`}>
@@ -1196,7 +1216,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
               </button>
               <button
                 type="button"
-                onClick={() => setPipMode('extended')}
+                onClick={() => setAlarmSizeMode('extended')}
                 className="p-1.5 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-white transition cursor-pointer"
                 title="Expand PiP Card"
               >
@@ -1215,7 +1235,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
         )}
 
         {/* 1C. EXTENDED FLOATING PiP ALARM CARD MODE */}
-        {pipMode === 'extended' && (
+        {alarmSizeMode === 'extended' && (
           <div
             className={`w-[320px] sm:w-[350px] rounded-3xl bg-zinc-950/95 text-white border bg-gradient-to-b ${cfg.accent} shadow-[0_24px_60px_rgba(0,0,0,0.75)] ring-2 ring-indigo-500/30 overflow-hidden flex flex-col`}
           >
@@ -1279,7 +1299,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
 
                 <button
                   type="button"
-                  onClick={() => setPipMode('compact')}
+                  onClick={() => setAlarmSizeMode('compact')}
                   className="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition cursor-pointer"
                   title="Compact PiP Bar"
                 >
@@ -1288,7 +1308,7 @@ export const ActiveAlarmBanner: React.FC = React.memo(() => {
 
                 <button
                   type="button"
-                  onClick={() => setPipMode('mini')}
+                  onClick={() => setAlarmSizeMode('mini')}
                   className="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition cursor-pointer"
                   title="Minimize to Floating Pill"
                 >

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Check, Clock, Plus, Trash2, Edit2, Play, Sparkles } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useFocusSession } from '../../context/FocusSessionContext';
 import { Priority, ScheduleItem } from '../../types';
 
 interface PriorityScheduleViewProps {
@@ -62,13 +63,15 @@ export const PriorityScheduleView: React.FC<PriorityScheduleViewProps> = ({
   onAddNew,
   onEditItem,
 }) => {
-  const { toggleScheduleItem, deleteScheduleItem, startPomodoro, setPomodoroTask } = useApp();
+  const { toggleScheduleItem, deleteScheduleItem } = useApp();
+  const focus = useFocusSession();
 
   const handleStartFocus = (item: ScheduleItem) => {
     if (item.taskId) {
-      setPomodoroTask(item.taskId);
+      focus.openFocus('task', item.taskId, item.title);
+    } else {
+      focus.openFocus();
     }
-    startPomodoro();
   };
 
   return (

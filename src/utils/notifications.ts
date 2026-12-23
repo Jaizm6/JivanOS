@@ -1,4 +1,11 @@
 import { soundEngine, AlarmToneType, NotificationDisplayStyle } from './audio';
+import {
+  NOTIFICATION_ACTION_EVENT,
+  NOTIFICATION_OPEN_EVENT,
+  NotificationPayloadV1,
+  buildNotificationPayload,
+  parseNotificationPayload,
+} from './notificationDeepLink';
 
 export type NotificationPermissionStatus = 'default' | 'granted' | 'denied' | 'unsupported';
 
@@ -17,13 +24,15 @@ export interface ScheduledSystemReminder {
   id: string;
   entityId?: string;
   scheduledTime?: string;
+  occurrenceDate?: string;
   title: string;
   body: string;
   targetTs: number;
-  category: 'task' | 'medication' | 'habit' | 'bill' | 'schedule' | 'water';
+  category: 'task' | 'medication' | 'habit' | 'bill' | 'schedule' | 'water' | 'quote' | 'goal' | 'focus';
   isAlarm?: boolean;
   notificationStyle?: NotificationDisplayStyle;
   sound?: 'pill' | 'water' | 'task' | 'alarm' | 'drop' | 'drip';
+  payload?: NotificationPayloadV1;
 }
 
 export interface NativeReminderFireDiag {
@@ -83,6 +92,8 @@ interface JivanSystemNotificationsBridge {
       category: string;
       entityId?: string;
       scheduledTime?: string;
+      occurrenceDate?: string;
+      payload?: NotificationPayloadV1;
       notificationStyle: NotificationDisplayStyle;
       isAlarm: boolean;
       targetTs: number;
@@ -95,6 +106,8 @@ interface JivanSystemNotificationsBridge {
     category: string;
     entityId?: string;
     scheduledTime?: string;
+    occurrenceDate?: string;
+    payload?: NotificationPayloadV1;
     notificationStyle: NotificationDisplayStyle;
     isAlarm: boolean;
   }) => Promise<{ delivered: boolean }>;
@@ -105,6 +118,8 @@ interface JivanSystemNotificationsBridge {
       taskId?: string;
       category?: string;
       scheduledTime?: string;
+      occurrenceDate?: string;
+      payload?: NotificationPayloadV1 | string;
     }>;
   }>;
   addListener?: (eventName: string, listenerFunc: (event: any) => void) => Promise<{ remove: () => void }>;
@@ -282,23 +297,67 @@ export class NotificationService {
 
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.addEventListener('message', event => {
-          const { type, action, entityId, taskId, category, scheduledTime } = event.data || {};
-          if (type === 'NOTIFICATION_ACTION' && action) {
+          const msg = event.data || {};
+          const { type, action, entityId, taskId, category, scheduledTime, occurrenceDate, subtaskId, tag } = msg;
+          const payload =
+            parseNotificationPayload(msg.payload) ||
+            parseNotificationPayload({ category: category || 'task', entityId: entityId || taskId, taskId, scheduledTime, occurrenceDate, subtaskId, action });
+          if (tag) {
+            void this.clearNotificationByTag(tag);
+          }
+          if (type === 'NOTIFICATION_OPEN') {
             window.dispatchEvent(
-              new CustomEvent('jivanos_notification_action', {
-                detail: { action, entityId: entityId || taskId, taskId: taskId || entityId, category, scheduledTime },
+              new CustomEvent(NOTIFICATION_OPEN_EVENT, {
+                detail: {
+                  payload,
+                  entityId: payload?.id || entityId || taskId,
+                  taskId: taskId || payload?.id || entityId,
+                  category: category || payload?.type,
+                  scheduledTime: payload?.scheduledTime || scheduledTime,
+                  occurrenceDate: payload?.occurrenceDate || occurrenceDate,
+                  tag,
+                },
               })
             );
-          } else if (type === 'NOTIFICATION_ACTION_SNOOZE' && (entityId || taskId)) {
+          } else if (type === 'NOTIFICATION_ACTION' && action) {
             window.dispatchEvent(
-              new CustomEvent('jivanos_notification_action', {
-                detail: { action: 'snooze_5', entityId: entityId || taskId, taskId: taskId || entityId, category: category || 'task', scheduledTime },
+              new CustomEvent(NOTIFICATION_ACTION_EVENT, {
+                detail: {
+                  action,
+                  payload,
+                  entityId: payload?.id || entityId || taskId,
+                  taskId: taskId || payload?.id || entityId,
+                  category: category || payload?.type,
+                  scheduledTime: payload?.scheduledTime || scheduledTime,
+                  occurrenceDate: payload?.occurrenceDate || occurrenceDate,
+                  tag,
+                },
               })
             );
-          } else if (type === 'NOTIFICATION_ACTION_COMPLETE' && (entityId || taskId)) {
+          } else if (type === 'NOTIFICATION_ACTION_SNOOZE' && (entityId || taskId || payload?.id)) {
             window.dispatchEvent(
-              new CustomEvent('jivanos_notification_action', {
-                detail: { action: 'complete', entityId: entityId || taskId, taskId: taskId || entityId, category: category || 'task', scheduledTime },
+              new CustomEvent(NOTIFICATION_ACTION_EVENT, {
+                detail: {
+                  action: 'snooze_5',
+                  payload,
+                  entityId: payload?.id || entityId || taskId,
+                  taskId: taskId || payload?.id || entityId,
+                  category: category || payload?.type || 'task',
+                  scheduledTime: payload?.scheduledTime || scheduledTime,
+                },
+              })
+            );
+          } else if (type === 'NOTIFICATION_ACTION_COMPLETE' && (entityId || taskId || payload?.id)) {
+            window.dispatchEvent(
+              new CustomEvent(NOTIFICATION_ACTION_EVENT, {
+                detail: {
+                  action: 'complete',
+                  payload,
+                  entityId: payload?.id || entityId || taskId,
+                  taskId: taskId || payload?.id || entityId,
+                  category: category || payload?.type || 'task',
+                  scheduledTime: payload?.scheduledTime || scheduledTime,
+                },
               })
             );
           }
@@ -406,6 +465,19 @@ export class NotificationService {
     }
   }
 
+  async clearNotificationByTag(tag?: string): Promise<void> {
+    if (!tag) return;
+    try {
+      const reg = await this.getActiveSwRegistration();
+      if (reg && typeof reg.getNotifications === 'function') {
+        const list = await reg.getNotifications({ tag });
+        list.forEach(n => n.close());
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
   async flushPendingNativeActions() {
     const sysPlugin = this.getSystemOverlayPlugin();
     if (!sysPlugin || !sysPlugin.consumePendingActions) return;
@@ -414,19 +486,31 @@ export class NotificationService {
       const list = res?.actions || [];
       if (Array.isArray(list)) {
         list.forEach(item => {
-          if (item && item.action) {
-            window.dispatchEvent(
-              new CustomEvent('jivanos_notification_action', {
-                detail: {
-                  action: item.action,
-                  entityId: item.entityId || item.taskId,
-                  taskId: item.taskId || item.entityId,
-                  category: item.category || 'task',
-                  scheduledTime: item.scheduledTime,
-                },
-              })
-            );
-          }
+          if (!item || !item.action) return;
+          const payload =
+            parseNotificationPayload(item.payload) ||
+            parseNotificationPayload({
+              category: item.category || 'task',
+              entityId: item.entityId || item.taskId,
+              taskId: item.taskId,
+              scheduledTime: item.scheduledTime,
+              occurrenceDate: item.occurrenceDate,
+              action: item.action,
+            });
+          const isTap = item.action === 'tap' || item.action === 'open';
+          window.dispatchEvent(
+            new CustomEvent(isTap ? NOTIFICATION_OPEN_EVENT : NOTIFICATION_ACTION_EVENT, {
+              detail: {
+                action: item.action,
+                payload,
+                entityId: payload?.id || item.entityId || item.taskId,
+                taskId: item.taskId || payload?.id || item.entityId,
+                category: item.category || payload?.type || 'task',
+                scheduledTime: payload?.scheduledTime || item.scheduledTime,
+                occurrenceDate: payload?.occurrenceDate || item.occurrenceDate,
+              },
+            })
+          );
         });
       }
     } catch {
@@ -445,14 +529,27 @@ export class NotificationService {
         if (sysPlugin.addListener) {
           await sysPlugin.addListener('reminderActionPerformed', (event: any) => {
             if (!event?.action) return;
+            const payload =
+              parseNotificationPayload(event.payload) ||
+              parseNotificationPayload({
+                category: event.category || 'task',
+                entityId: event.entityId || event.taskId,
+                taskId: event.taskId,
+                scheduledTime: event.scheduledTime,
+                occurrenceDate: event.occurrenceDate,
+                action: event.action,
+              });
+            const isTap = event.action === 'tap' || event.action === 'open';
             window.dispatchEvent(
-              new CustomEvent('jivanos_notification_action', {
+              new CustomEvent(isTap ? NOTIFICATION_OPEN_EVENT : NOTIFICATION_ACTION_EVENT, {
                 detail: {
                   action: event.action,
-                  entityId: event.entityId || event.taskId,
-                  taskId: event.taskId || event.entityId,
-                  category: event.category || 'task',
-                  scheduledTime: event.scheduledTime,
+                  payload,
+                  entityId: payload?.id || event.entityId || event.taskId,
+                  taskId: event.taskId || payload?.id || event.entityId,
+                  category: event.category || payload?.type || 'task',
+                  scheduledTime: payload?.scheduledTime || event.scheduledTime,
+                  occurrenceDate: payload?.occurrenceDate || event.occurrenceDate,
                 },
               })
             );
@@ -542,18 +639,44 @@ export class NotificationService {
         await plugin.addListener('localNotificationActionPerformed', (event: any) => {
           const actionId = event?.actionId;
           const extra = event?.notification?.extra || {};
-          const entityId = extra.entityId || extra.taskId;
-          const category = extra.category || 'task';
-          const scheduledTime = extra.scheduledTime;
-          if (!actionId || actionId === 'tap') return;
+          const payload =
+            parseNotificationPayload(extra.payload) ||
+            parseNotificationPayload({
+              category: extra.category || 'task',
+              entityId: extra.entityId || extra.taskId,
+              taskId: extra.taskId,
+              scheduledTime: extra.scheduledTime,
+              occurrenceDate: extra.occurrenceDate,
+              subtaskId: extra.subtaskId,
+            });
+          const entityId = payload?.id || extra.entityId || extra.taskId;
+          const category = extra.category || payload?.type || 'task';
+          const scheduledTime = payload?.scheduledTime || extra.scheduledTime;
+          if (!actionId || actionId === 'tap' || actionId === 'open') {
+            window.dispatchEvent(
+              new CustomEvent(NOTIFICATION_OPEN_EVENT, {
+                detail: {
+                  payload,
+                  entityId,
+                  taskId: extra.taskId || entityId,
+                  category,
+                  scheduledTime,
+                  occurrenceDate: payload?.occurrenceDate || extra.occurrenceDate,
+                },
+              })
+            );
+            return;
+          }
           window.dispatchEvent(
-            new CustomEvent('jivanos_notification_action', {
+            new CustomEvent(NOTIFICATION_ACTION_EVENT, {
               detail: {
                 action: actionId,
+                payload,
                 entityId,
                 taskId: extra.taskId || entityId,
                 category,
                 scheduledTime,
+                occurrenceDate: payload?.occurrenceDate || extra.occurrenceDate,
               },
             })
           );
@@ -876,6 +999,8 @@ export class NotificationService {
             taskId: item.entityId,
             entityId: item.entityId,
             scheduledTime: item.scheduledTime,
+            occurrenceDate: item.occurrenceDate,
+            payload: item.payload,
             category: item.category,
             sound: item.sound || (item.isAlarm ? 'alarm' : 'task'),
             isAlarm: item.isAlarm,
@@ -910,6 +1035,15 @@ export class NotificationService {
             category: item.category,
             entityId: item.entityId,
             scheduledTime: item.scheduledTime,
+            occurrenceDate: item.occurrenceDate,
+            payload:
+              item.payload ||
+              buildNotificationPayload({
+                type: item.category,
+                id: item.entityId,
+                occurrenceDate: item.occurrenceDate,
+                scheduledTime: item.scheduledTime,
+              }),
             notificationStyle: resolvedStyle,
             isAlarm: Boolean(item.isAlarm),
             targetTs: item.targetTs,
@@ -965,6 +1099,14 @@ export class NotificationService {
           : resolvedStyle === 'normal_panel'
             ? NORMAL_PANEL_CHANNEL_ID
             : REMINDER_CHANNEL_ID;
+        const payload =
+          item.payload ||
+          buildNotificationPayload({
+            type: item.category,
+            id: item.entityId,
+            occurrenceDate: item.occurrenceDate,
+            scheduledTime: item.scheduledTime,
+          });
         return {
           id: numId,
           title: item.title,
@@ -975,9 +1117,11 @@ export class NotificationService {
               ? getActionTypeIdForCategory(item.category)
               : undefined,
           extra: {
+            payload,
             taskId: item.entityId,
             entityId: item.entityId,
             scheduledTime: item.scheduledTime,
+            occurrenceDate: item.occurrenceDate,
             category: item.category,
             notificationStyle: resolvedStyle,
             isAlarm: Boolean(item.isAlarm),
@@ -1009,6 +1153,9 @@ export class NotificationService {
       taskId?: string;
       entityId?: string;
       scheduledTime?: string;
+      occurrenceDate?: string;
+      subtaskId?: string;
+      payload?: NotificationPayloadV1;
       vibrate?: boolean;
       category?: string;
       isAlarm?: boolean;
@@ -1018,6 +1165,15 @@ export class NotificationService {
   ) {
     const category = options?.category || 'task';
     const resolvedEntityId = options?.entityId || options?.taskId;
+    const resolvedPayload =
+      options?.payload ||
+      buildNotificationPayload({
+        type: category,
+        id: resolvedEntityId,
+        occurrenceDate: options?.occurrenceDate,
+        scheduledTime: options?.scheduledTime,
+        subtaskId: options?.subtaskId,
+      });
     const soundAllowed = soundEngine.isSoundEnabled(category);
     const resolvedStyle = soundEngine.resolveEffectiveDisplayStyle(
       options?.notificationStyle,
@@ -1053,6 +1209,8 @@ export class NotificationService {
           category,
           entityId: resolvedEntityId,
           scheduledTime: options?.scheduledTime,
+          occurrenceDate: options?.occurrenceDate,
+          payload: resolvedPayload,
           notificationStyle: resolvedStyle,
           isAlarm: Boolean(options?.isAlarm),
         });
@@ -1088,9 +1246,12 @@ export class NotificationService {
                     ? getActionTypeIdForCategory(category)
                     : undefined,
                 extra: {
+                  payload: resolvedPayload,
                   taskId: resolvedEntityId,
                   entityId: resolvedEntityId,
                   scheduledTime: options?.scheduledTime,
+                  occurrenceDate: options?.occurrenceDate,
+                  subtaskId: options?.subtaskId,
                   category,
                   notificationStyle: resolvedStyle,
                   isAlarm: Boolean(options?.isAlarm),
@@ -1123,9 +1284,12 @@ export class NotificationService {
         // Strict zero-vibration rule for alarms
         vibrate: options?.isAlarm || options?.vibrate === false ? undefined : [220, 100, 220],
         data: {
+          payload: resolvedPayload,
           taskId: resolvedEntityId,
           entityId: resolvedEntityId,
           scheduledTime: options?.scheduledTime,
+          occurrenceDate: options?.occurrenceDate,
+          subtaskId: options?.subtaskId,
           category,
           notificationStyle: resolvedStyle,
           isAlarm: Boolean(options?.isAlarm),

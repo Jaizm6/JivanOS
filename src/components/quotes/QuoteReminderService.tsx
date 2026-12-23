@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAppSelector } from '../../context/AppContext';
 import { notificationService } from '../../utils/notifications';
 import { toSentenceCase } from '../../utils/quoteText';
+import { buildNotificationPayload } from '../../utils/notificationDeepLink';
 
 export const QUOTE_REMINDER_ENABLED_KEY = 'jivanos_quote_reminder_enabled';
 export const QUOTE_REMINDER_MORNING_KEY = 'jivanos_quote_reminder_morning';
@@ -105,6 +106,14 @@ export const QuoteReminderService: React.FC = React.memo(() => {
         body: `"${formattedQuoteText}" — ${selectedQuote.author}`,
         sound: 'task',
         tag: `quote_reminder_${slot}_${todayKey}`,
+        category: 'quote',
+        entityId: selectedQuote.id,
+        occurrenceDate: todayKey,
+        payload: buildNotificationPayload({
+          type: 'quote',
+          id: selectedQuote.id,
+          occurrenceDate: todayKey,
+        }),
       });
     };
 

@@ -14,6 +14,7 @@ import {
 } from './medicationSchedule';
 import { ScheduledSystemReminder } from './notifications';
 import { isScheduleItemOnDate } from './scheduleRecurrence';
+import { buildNotificationPayload } from './notificationDeepLink';
 
 export const MULTI_DAY_REMINDER_HORIZON_DAYS = 14;
 
@@ -169,11 +170,18 @@ export function generateRecurringRemindersForDate(
   ) => {
     const title = `💊 Medication: ${med.name}`;
     const body = `${label || scheduledTime} • ${med.dosage}`;
+    const payload = buildNotificationPayload({
+      type: 'medication',
+      id: med.id,
+      occurrenceDate: dateStr,
+      scheduledTime,
+    });
     if (ts > nowTs) {
       out.push({
         id: baseId,
         entityId: med.id,
         scheduledTime,
+        occurrenceDate: dateStr,
         title,
         body,
         targetTs: ts,
@@ -181,6 +189,7 @@ export function generateRecurringRemindersForDate(
         isAlarm,
         notificationStyle,
         sound: 'pill',
+        payload,
       });
     }
 
@@ -199,6 +208,7 @@ export function generateRecurringRemindersForDate(
             id: `${baseId}_again${k}`,
             entityId: med.id,
             scheduledTime,
+            occurrenceDate: dateStr,
             title: `💊 Medication: ${med.name} (Repeat ${k}/3)`,
             body,
             targetTs: againTs,
@@ -206,6 +216,7 @@ export function generateRecurringRemindersForDate(
             isAlarm,
             notificationStyle,
             sound: 'pill',
+            payload,
           });
         }
       }
@@ -274,6 +285,7 @@ export function generateRecurringRemindersForDate(
           id: buildReminderId('habit', habit.id, dateStr, timeStr),
           entityId: habit.id,
           scheduledTime: timeStr,
+          occurrenceDate: dateStr,
           title: `🔥 Habit: ${habit.name}`,
           body: 'Time to complete your daily habit!',
           targetTs: ts,
@@ -281,6 +293,12 @@ export function generateRecurringRemindersForDate(
           isAlarm: habit.reminderType === 'alarm',
           notificationStyle: habit.notificationStyle,
           sound: 'water',
+          payload: buildNotificationPayload({
+            type: 'habit',
+            id: habit.id,
+            occurrenceDate: dateStr,
+            scheduledTime: timeStr,
+          }),
         });
       }
     });
@@ -294,6 +312,7 @@ export function generateRecurringRemindersForDate(
             id: buildReminderId('habit', `${habit.id}_custom_${cdt.id}`, cdt.date, cdt.time),
             entityId: habit.id,
             scheduledTime: cdt.time,
+            occurrenceDate: cdt.date,
             title: `🔥 Habit: ${habit.name}`,
             body: 'Time to complete your daily habit!',
             targetTs: ts,
@@ -301,6 +320,12 @@ export function generateRecurringRemindersForDate(
             isAlarm: habit.reminderType === 'alarm',
             notificationStyle: habit.notificationStyle,
             sound: 'water',
+            payload: buildNotificationPayload({
+              type: 'habit',
+              id: habit.id,
+              occurrenceDate: cdt.date,
+              scheduledTime: cdt.time,
+            }),
           });
         }
       });
@@ -326,6 +351,7 @@ export function generateRecurringRemindersForDate(
           id: buildReminderId('routine', item.id, dateStr, rTime),
           entityId: item.id,
           scheduledTime: rTime,
+          occurrenceDate: dateStr,
           title: `🔥 ${item.title}`,
           body: `${routine.name} • Routine`,
           targetTs: ts,
@@ -333,6 +359,12 @@ export function generateRecurringRemindersForDate(
           isAlarm: item.reminderType === 'alarm',
           notificationStyle: item.notificationStyle,
           sound: 'water',
+          payload: buildNotificationPayload({
+            type: 'habit',
+            id: item.id,
+            occurrenceDate: dateStr,
+            scheduledTime: rTime,
+          }),
         });
       }
     });
@@ -350,6 +382,7 @@ export function generateRecurringRemindersForDate(
         id: buildReminderId('sched', item.id, dateStr, item.startTime),
         entityId: item.id,
         scheduledTime: item.startTime,
+        occurrenceDate: dateStr,
         title: `📅 ${item.title}`,
         body: `${item.startTime} - ${item.endTime} • ${item.category || 'Timeline'}`,
         targetTs: ts,
@@ -357,6 +390,12 @@ export function generateRecurringRemindersForDate(
         isAlarm: item.reminderType === 'alarm',
         notificationStyle: item.notificationStyle,
         sound: 'task',
+        payload: buildNotificationPayload({
+          type: 'schedule',
+          id: item.id,
+          occurrenceDate: dateStr,
+          scheduledTime: item.startTime,
+        }),
       });
     }
   });
@@ -427,6 +466,7 @@ export function generateUpcomingReminders(
         id: `task_due_${task.id}_${task.dueDate}_${task.dueTime}`,
         entityId: task.id,
         scheduledTime: task.dueTime,
+        occurrenceDate: task.dueDate,
         title: `${effectiveType === 'alarm' ? '🚨' : '⏰'} ${task.title}`,
         body: `Due at ${task.dueTime} • ${task.category || task.project || 'Task'}`,
         targetTs: ts,
@@ -434,6 +474,12 @@ export function generateUpcomingReminders(
         isAlarm: effectiveType === 'alarm',
         notificationStyle: task.notificationStyle,
         sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
+        payload: buildNotificationPayload({
+          type: 'task',
+          id: task.id,
+          occurrenceDate: task.dueDate,
+          scheduledTime: task.dueTime,
+        }),
       });
     }
 
@@ -468,6 +514,7 @@ export function generateUpcomingReminders(
             id: `task_alert_${task.id}_${alert.id || alert.type}_${targetDate}_${scheduledTimeLabel}`,
             entityId: task.id,
             scheduledTime: scheduledTimeLabel,
+            occurrenceDate: targetDate,
             title: `🔔 ${task.title}`,
             body: `${alert.label || 'Upcoming task'} • Due at ${scheduledTimeLabel}`,
             targetTs: alertTs,
@@ -475,6 +522,12 @@ export function generateUpcomingReminders(
             isAlarm: effectiveType === 'alarm',
             notificationStyle: alert.notificationStyle || task.notificationStyle,
             sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
+            payload: buildNotificationPayload({
+              type: 'task',
+              id: task.id,
+              occurrenceDate: targetDate,
+              scheduledTime: scheduledTimeLabel,
+            }),
           });
         }
       });
@@ -491,6 +544,7 @@ export function generateUpcomingReminders(
             id: `task_ds_due_${task.id}_${ds.date}_${dsBaseTime}`,
             entityId: task.id,
             scheduledTime: dsBaseTime,
+            occurrenceDate: ds.date,
             title: `${effectiveType === 'alarm' ? '🚨' : '⏰'} ${task.title}`,
             body: `Due at ${dsBaseTime} • ${task.category || task.project || 'Task'}`,
             targetTs: dsTs,
@@ -498,6 +552,12 @@ export function generateUpcomingReminders(
             isAlarm: effectiveType === 'alarm',
             notificationStyle: task.notificationStyle,
             sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
+            payload: buildNotificationPayload({
+              type: 'task',
+              id: task.id,
+              occurrenceDate: ds.date,
+              scheduledTime: dsBaseTime,
+            }),
           });
         }
         if (ds.alerts && ds.alerts.length > 0) {
@@ -516,6 +576,7 @@ export function generateUpcomingReminders(
                 id: `task_ds_alert_${task.id}_${alert.id || alert.type}_${ds.date}_${alertTime}`,
                 entityId: task.id,
                 scheduledTime: alertTime,
+                occurrenceDate: ds.date,
                 title: `🔔 ${task.title}`,
                 body: `${alert.label || 'Upcoming task'} • Due at ${alertTime}`,
                 targetTs: alertTs,
@@ -523,6 +584,12 @@ export function generateUpcomingReminders(
                 isAlarm: effectiveType === 'alarm',
                 notificationStyle: alert.notificationStyle || task.notificationStyle,
                 sound: effectiveType === 'alarm' ? 'alarm' : 'drop',
+                payload: buildNotificationPayload({
+                  type: 'task',
+                  id: task.id,
+                  occurrenceDate: ds.date,
+                  scheduledTime: alertTime,
+                }),
               });
             }
           });
@@ -562,6 +629,7 @@ export function generateUpcomingReminders(
         id: `bill_${bill.id}_${reminderDateStr}`,
         entityId: bill.id,
         scheduledTime: '09:00',
+        occurrenceDate: bill.dueDate.slice(0, 10),
         title: `💳 Bill Due: ${bill.title}`,
         body: `Due on ${bill.dueDate} • ₹${bill.amount}`,
         targetTs: ts,
@@ -569,6 +637,12 @@ export function generateUpcomingReminders(
         isAlarm: bill.reminderType === 'alarm',
         notificationStyle: bill.notificationStyle,
         sound: 'task',
+        payload: buildNotificationPayload({
+          type: 'bill',
+          id: bill.id,
+          occurrenceDate: bill.dueDate,
+          scheduledTime: '09:00',
+        }),
       });
     }
   });

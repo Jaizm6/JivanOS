@@ -87,6 +87,46 @@ vi.mock('../../context/AppContext', async () => {
   };
 });
 
+vi.mock('../../context/FocusSessionContext', async () => {
+  const actual = await vi.importActual<typeof import('../../context/FocusSessionContext')>(
+    '../../context/FocusSessionContext'
+  );
+  return {
+    ...actual,
+    useFocusSession: () => ({
+      session: {
+        itemType: null,
+        itemId: null,
+        title: '',
+        mode: 'focus',
+        status: 'idle',
+        durationSec: 1500,
+        remainingSec: 1500,
+        endAt: null,
+        startedAt: null,
+        elapsedSec: 0,
+      },
+      pausedByItem: {},
+      settings: { focusMinutes: 25, breakMinutes: 5 },
+      pendingTarget: null,
+      openFocus: vi.fn(),
+      selectFocusTarget: vi.fn(),
+      clearPendingFocusTarget: vi.fn(),
+      start: vi.fn(),
+      pause: vi.fn(),
+      resume: vi.fn(),
+      reset: vi.fn(),
+      switchMode: vi.fn(),
+      setDuration: vi.fn(),
+      finish: vi.fn(),
+      stop: vi.fn(),
+      stopForItem: vi.fn(),
+      setItem: vi.fn(),
+      getRemainingForItem: vi.fn(() => null),
+    }),
+  };
+});
+
 function makeMed(overrides: Partial<Medication> = {}): Medication {
   return {
     id: 'med-1',

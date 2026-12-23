@@ -78,6 +78,7 @@ const QuoteCardInner: React.FC<QuoteCardProps> = ({
 
   return (
     <article
+      data-deeplink-id={quote.id}
       style={cardStyle}
       className={`relative min-w-0 w-full rounded-[24px] px-[15px] pt-[15px] pb-[12px] flex flex-col justify-between gap-[11px] text-left motion-reduce:transition-none ${
         isLong ? 'col-span-2' : 'col-span-1'

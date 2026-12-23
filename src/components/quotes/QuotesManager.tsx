@@ -28,6 +28,13 @@ import { CURATED_QUOTES, QuoteItem } from '../../data/quotes';
 import { AddIconButton } from '../../ui';
 import { notificationService } from '../../utils/notifications';
 import {
+  buildNotificationPayload,
+  consumePendingDeepLink,
+  DEEP_LINK_EVENT,
+  DeepLinkEventDetail,
+  scrollAndHighlightElement,
+} from '../../utils/notificationDeepLink';
+import {
   UnifiedFormModal,
   FormHeroTitleCard,
   UnifiedSubModal,
@@ -168,6 +175,39 @@ export const QuotesManager: React.FC = () => {
     window.addEventListener('jivanos_focus_quote', handleFocusQuote);
     return () => window.removeEventListener('jivanos_focus_quote', handleFocusQuote);
   }, []);
+
+  const applyQuoteDeepLink = useCallback(
+    (detail: DeepLinkEventDetail | null) => {
+      if (!detail || detail.type !== 'quote') return;
+      if (!detail.id) return;
+      const idx = quotes.findIndex(q => q.id === detail.id);
+      if (idx === -1) return;
+      setSearchQuery('');
+      setDebouncedSearchQuery('');
+      setSelectedCategory('all');
+      setSourceFilter('all');
+      setFocusedQuoteId(detail.id);
+      setCurrentPage(Math.floor(idx / itemsPerPage) + 1);
+      window.setTimeout(() => {
+        scrollAndHighlightElement(document.querySelector<HTMLElement>(`[data-deeplink-id="${detail.id}"]`));
+      }, 80);
+    },
+    [quotes, itemsPerPage]
+  );
+
+  useEffect(() => {
+    const pending = consumePendingDeepLink('quote');
+    if (pending) applyQuoteDeepLink(pending);
+    const onDeepLink = (e: Event) => {
+      const detail = (e as CustomEvent<DeepLinkEventDetail>)?.detail;
+      if (detail?.type === 'quote') {
+        const consumed = consumePendingDeepLink('quote');
+        applyQuoteDeepLink(consumed || detail);
+      }
+    };
+    window.addEventListener(DEEP_LINK_EVENT, onDeepLink);
+    return () => window.removeEventListener(DEEP_LINK_EVENT, onDeepLink);
+  }, [applyQuoteDeepLink]);
 
   const clearFocusedQuote = useCallback(() => {
     setFocusedQuoteId(null);
@@ -312,6 +352,12 @@ export const QuotesManager: React.FC = () => {
       body: `"${formattedQuoteText}" — ${selectedQuote.author}`,
       sound: 'task',
       tag: 'quote_test_alert',
+      category: 'quote',
+      entityId: selectedQuote.id,
+      payload: buildNotificationPayload({
+        type: 'quote',
+        id: selectedQuote.id,
+      }),
     });
   };
 

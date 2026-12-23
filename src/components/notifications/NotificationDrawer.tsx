@@ -37,6 +37,7 @@ import {
   MotionTabContent,
   useUnifiedGestureSurface,
 } from '../../utils/motion';
+import { buildNotificationPayload, NOTIFICATION_ACTION_EVENT } from '../../utils/notificationDeepLink';
 
 interface NotificationDrawerProps {
   isOpen: boolean;
@@ -127,9 +128,20 @@ const UnifiedNotificationRow: React.FC<UnifiedRowProps> = ({
           </p>
         )}
       </div>
-      {trailing && <div className="shrink-0">{trailing}</div>}
+      {trailing && (
+        <div className="shrink-0" onClick={e => e.stopPropagation()}>
+          {trailing}
+        </div>
+      )}
     </div>
-    {actions && <div className="flex items-center gap-1.5 pl-10 flex-wrap">{actions}</div>}
+    {actions && (
+      <div
+        className="flex items-center gap-1.5 pl-10 flex-wrap"
+        onClick={e => e.stopPropagation()}
+      >
+        {actions}
+      </div>
+    )}
   </div>
 );
 
@@ -163,7 +175,26 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
     markNotificationRead,
     addWater,
     setActiveTab,
+    navigateFromNotification,
   } = useAppActions();
+
+  const openNotificationTarget = (
+    payloadInput: Parameters<typeof buildNotificationPayload>[0],
+    existingPayload?: unknown,
+    markReadId?: string
+  ) => {
+    const resolvedPayload = existingPayload ?? buildNotificationPayload(payloadInput);
+    if (typeof navigateFromNotification === 'function') {
+      navigateFromNotification(resolvedPayload, {
+        markReadId,
+        closeDrawers: true,
+        bypassDedupe: true,
+      });
+      return;
+    }
+    if (markReadId) markNotificationRead(markReadId);
+    onClose();
+  };
 
   const [activeSubTab, setActiveSubTab] = useState<'reminders' | 'history' | 'alarm_history'>('reminders');
   const [historyFilter, setHistoryFilter] = useState<'all' | 'quote' | 'task' | 'medication'>('all');
@@ -526,15 +557,38 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
                                 ? { primaryAction: 'drink', primaryLabel: '+250 ml', skipLabel: 'Skip' }
                                 : { primaryAction: 'done', primaryLabel: 'Done', skipLabel: 'Skip' };
 
+                        const itemPayload =
+                          notif.payload ??
+                          buildNotificationPayload({
+                            type: resolvedSource,
+                            id: resolvedEntityId || notif.id,
+                            occurrenceDate: notif.occurrenceDate,
+                            scheduledTime: notif.scheduledTime,
+                          });
+
                         const triggerMissedAction = (action: string) => {
+                          const actionPayload = buildNotificationPayload({
+                            type: itemPayload.type,
+                            id: itemPayload.id,
+                            occurrenceDate: itemPayload.occurrenceDate ?? notif.occurrenceDate,
+                            subtaskId: itemPayload.subtaskId,
+                            scheduledTime: itemPayload.scheduledTime ?? notif.scheduledTime,
+                            action,
+                          });
                           window.dispatchEvent(
-                            new CustomEvent('jivanos_notification_action', {
+                            new CustomEvent(NOTIFICATION_ACTION_EVENT, {
                               detail: {
                                 action,
                                 entityId: resolvedEntityId,
                                 taskId: notif.taskId || resolvedEntityId,
-                                scheduledTime: notif.scheduledTime,
+                                ...(actionPayload.occurrenceDate
+                                  ? { occurrenceDate: actionPayload.occurrenceDate }
+                                  : {}),
+                                ...(actionPayload.scheduledTime
+                                  ? { scheduledTime: actionPayload.scheduledTime }
+                                  : {}),
                                 category: resolvedSource,
+                                payload: actionPayload,
                               },
                             })
                           );
@@ -546,6 +600,18 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
                           <UnifiedNotificationRow
                             key={notif.id}
                             className={`${getPetalGroupRadiusClass(idx, missedUnread.length, true)} border-amber-300/80 dark:border-amber-800/60 bg-amber-50/75 dark:bg-amber-950/25`}
+                            onClick={() =>
+                              openNotificationTarget(
+                                {
+                                  type: resolvedSource,
+                                  id: resolvedEntityId || notif.id,
+                                  occurrenceDate: notif.occurrenceDate,
+                                  scheduledTime: notif.scheduledTime,
+                                },
+                                notif.payload,
+                                notif.id
+                              )
+                            }
                             icon={renderCategoryBadge(notif.category)}
                             badge={
                               <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[9px] font-extrabold uppercase shrink-0">
@@ -635,14 +701,38 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
                                   ? { primaryAction: 'done', primaryLabel: 'Done', skipLabel: 'Skip Today', snoozes: [5, 10] }
                                   : { primaryAction: 'done', primaryLabel: 'Done', skipLabel: 'Skip', snoozes: [5, 10] };
 
+                        const itemPayload =
+                          notif.payload ??
+                          buildNotificationPayload({
+                            type: resolvedSource,
+                            id: resolvedEntityId || notif.id,
+                            occurrenceDate: notif.occurrenceDate,
+                            scheduledTime: notif.scheduledTime,
+                          });
+
                         const triggerDrawerAction = (action: string) => {
+                          const actionPayload = buildNotificationPayload({
+                            type: itemPayload.type,
+                            id: itemPayload.id,
+                            occurrenceDate: itemPayload.occurrenceDate ?? notif.occurrenceDate,
+                            subtaskId: itemPayload.subtaskId,
+                            scheduledTime: itemPayload.scheduledTime ?? notif.scheduledTime,
+                            action,
+                          });
                           window.dispatchEvent(
-                            new CustomEvent('jivanos_notification_action', {
+                            new CustomEvent(NOTIFICATION_ACTION_EVENT, {
                               detail: {
                                 action,
                                 entityId: resolvedEntityId,
                                 taskId: notif.taskId || resolvedEntityId,
+                                ...(actionPayload.occurrenceDate
+                                  ? { occurrenceDate: actionPayload.occurrenceDate }
+                                  : {}),
+                                ...(actionPayload.scheduledTime
+                                  ? { scheduledTime: actionPayload.scheduledTime }
+                                  : {}),
                                 category: resolvedSource,
+                                payload: actionPayload,
                               },
                             })
                           );
@@ -654,6 +744,18 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
                           <UnifiedNotificationRow
                             key={notif.id}
                             className={`${getPetalGroupRadiusClass(idx, regularUnread.length, true)} border-indigo-200/80 dark:border-indigo-900/50`}
+                            onClick={() =>
+                              openNotificationTarget(
+                                {
+                                  type: resolvedSource,
+                                  id: resolvedEntityId || notif.id,
+                                  occurrenceDate: notif.occurrenceDate,
+                                  scheduledTime: notif.scheduledTime,
+                                },
+                                notif.payload,
+                                notif.id
+                              )
+                            }
                             icon={renderCategoryBadge(notif.category)}
                             title={notif.title}
                             body={notif.body}
@@ -766,6 +868,13 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
                       <UnifiedNotificationRow
                         key={m.id}
                         className={getPetalGroupRadiusClass(idx, scheduledMeds.length, true)}
+                        onClick={() =>
+                          openNotificationTarget({
+                            type: 'medication',
+                            id: m.id,
+                            scheduledTime: m.schedules[0]?.time,
+                          })
+                        }
                         icon={renderCategoryBadge('medication')}
                         title={m.name}
                         body={m.dosage}
@@ -805,6 +914,13 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
                       <UnifiedNotificationRow
                         key={t.id}
                         className={getPetalGroupRadiusClass(idx, arr.length, true)}
+                        onClick={() =>
+                          openNotificationTarget({
+                            type: 'task',
+                            id: t.id,
+                            occurrenceDate: t.dueDate,
+                          })
+                        }
                         icon={renderCategoryBadge('task')}
                         badge={<PriorityChip priority={t.priority === 'high' ? 'high' : 'medium'} />}
                         title={t.title}
@@ -845,6 +961,13 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
                       <UnifiedNotificationRow
                         key={b.id}
                         className={getPetalGroupRadiusClass(idx, arr.length, true)}
+                        onClick={() =>
+                          openNotificationTarget({
+                            type: 'bill',
+                            id: b.id,
+                            occurrenceDate: b.dueDate,
+                          })
+                        }
                         icon={renderCategoryBadge('bills')}
                         title={b.title}
                         body={`Due: ${b.dueDate}`}
@@ -929,6 +1052,15 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
                         <UnifiedNotificationRow
                           key={item.id}
                           className={getPetalGroupRadiusClass(idx, filteredAlarmHistory.length, true)}
+                          onClick={() =>
+                            openNotificationTarget(
+                              {
+                                type: item.category,
+                                id: item.alarmId,
+                              },
+                              item.payload
+                            )
+                          }
                           icon={renderCategoryBadge(item.category)}
                           badge={
                             <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider shrink-0 ${statusPill}`}>
@@ -1050,15 +1182,18 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
                               <UnifiedNotificationRow
                                 key={notif.id}
                                 className={getPetalGroupRadiusClass(idx, items.length, true)}
-                                onClick={() => {
-                                  if (notif.category === 'task') setActiveTab('tasks');
-                                  if (notif.category === 'medication') setActiveTab('medications');
-                                  if (notif.category === 'quote') setActiveTab('quotes');
-                                  if (notif.category === 'calendar') setActiveTab('planner');
-                                  if (notif.category === 'bills') setActiveTab('bills');
-                                  if (notif.category === 'habit') setActiveTab('habits');
-                                  onClose();
-                                }}
+                                onClick={() =>
+                                  openNotificationTarget(
+                                    {
+                                      type: notif.source || notif.category,
+                                      id: notif.entityId || notif.taskId || notif.id,
+                                      occurrenceDate: notif.occurrenceDate,
+                                      scheduledTime: notif.scheduledTime,
+                                    },
+                                    notif.payload,
+                                    notif.read ? undefined : notif.id
+                                  )
+                                }
                                 icon={renderCategoryBadge(notif.category)}
                                 badge={
                                   notif.isMissed || notif.id.startsWith('missed_') ? (

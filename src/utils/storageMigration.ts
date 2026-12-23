@@ -45,8 +45,6 @@ const EXACT_KEY_MAP: Record<string, string> = {
   omni_quote_reminder_last_fired: 'jivanos_quote_reminder_last_fired',
   omni_quote_pair_offset: 'jivanos_quote_pair_offset',
   omni_focused_quote_id: 'jivanos_focused_quote_id',
-  omni_pip_theme: 'jivanos_pip_theme',
-  omni_pip_mode: 'jivanos_pip_mode',
   omni_quick_water: 'jivanos_quick_water',
   omni_quick_sleep: 'jivanos_quick_sleep',
   omni_quick_exercise: 'jivanos_quick_exercise',

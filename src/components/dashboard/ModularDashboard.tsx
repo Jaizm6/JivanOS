@@ -6,7 +6,6 @@ import { MedsWidget } from './widgets/MedsWidget';
 import { HydrationWidget } from './widgets/HydrationWidget';
 import { TasksWidget } from './widgets/TasksWidget';
 import { HabitsWidget } from './widgets/HabitsWidget';
-import { FocusTimerWidget } from './widgets/FocusTimerWidget';
 import { AnalyticsSnapshotWidget } from './widgets/AnalyticsSnapshotWidget';
 import { QuoteStatsWidget } from './widgets/QuoteStatsWidget';
 import { UpcomingBillsWidget } from './widgets/UpcomingBillsWidget';
@@ -25,7 +24,7 @@ export const ModularDashboard: React.FC = React.memo(() => {
   const categoryMap: Record<DashboardViewCategory, WidgetId[] | null> = {
     all: null,
     health: ['daily_summary', 'meds_today', 'hydration', 'habit_streaks'],
-    productivity: ['sync_status', 'urgent_tasks', 'focus_timer', 'active_goals', 'upcoming_bills'],
+    productivity: ['sync_status', 'urgent_tasks', 'active_goals', 'upcoming_bills'],
     reflection: ['daily_summary', 'analytics_snapshot'],
   };
 
@@ -53,8 +52,6 @@ export const ModularDashboard: React.FC = React.memo(() => {
         return <TasksWidget />;
       case 'habit_streaks':
         return <HabitsWidget />;
-      case 'focus_timer':
-        return <FocusTimerWidget />;
       case 'upcoming_bills':
         return <UpcomingBillsWidget />;
       case 'active_goals':

@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { AppProvider, shallowEqual, useAppActions, useAppSelector } from './context/AppContext';
-import { ActiveSessionProvider } from './context/ActiveSessionContext';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar } from './components/layout/Sidebar';
 import { BottomNav } from './components/layout/BottomNav';
@@ -69,6 +68,7 @@ const BillsManager = lazyWithRetry(tabImporters.bills);
 const AnalyticsView = lazyWithRetry(tabImporters.analytics);
 const QuotesManager = lazyWithRetry(tabImporters.quotes);
 const SettingsManager = lazyWithRetry(tabImporters.settings);
+const FocusPage = lazyWithRetry(tabImporters.focus);
 
 const WidgetCustomizerModal = lazyWithRetry(() => import('./components/dashboard/WidgetCustomizerModal').then(m => ({ default: m.WidgetCustomizerModal })));
 const ProfileModal = lazyWithRetry(() => import('./components/common/ProfileModal').then(m => ({ default: m.ProfileModal })));
@@ -88,7 +88,8 @@ type KeepAliveTabKey =
   | 'quotes'
   | 'tags'
   | 'analytics'
-  | 'settings';
+  | 'settings'
+  | 'focus';
 
 function resolveKeepAliveTabKey(tab: ActiveTab): KeepAliveTabKey {
   switch (tab) {
@@ -105,6 +106,7 @@ function resolveKeepAliveTabKey(tab: ActiveTab): KeepAliveTabKey {
     case 'tags':
     case 'analytics':
     case 'settings':
+    case 'focus':
       return tab;
     default:
       return 'tasks';
@@ -145,6 +147,8 @@ const renderTabContent = (tabKey: KeepAliveTabKey) => {
       return <AnalyticsView />;
     case 'settings':
       return <SettingsManager />;
+    case 'focus':
+      return <FocusPage />;
     default:
       return <TaskManager initialViewMode="list" />;
   }
@@ -201,6 +205,7 @@ const AppContent: React.FC = () => {
     isSidebarCollapsed,
     isAppLocked,
     joplinSyncSettings,
+    pendingDeepLinkConfirm,
   } = useAppSelector(
     s => ({
       activeTab: s.activeTab,
@@ -215,6 +220,7 @@ const AppContent: React.FC = () => {
       isSidebarCollapsed: s.isSidebarCollapsed,
       isAppLocked: Boolean(s.appLock?.isLocked),
       joplinSyncSettings: s.joplinSyncSettings,
+      pendingDeepLinkConfirm: s.pendingDeepLinkConfirm,
     }),
     shallowEqual
   );
@@ -228,6 +234,8 @@ const AppContent: React.FC = () => {
     setIsSidebarCollapsed,
     exportEncryptedJSON,
     syncDriveNow,
+    confirmPendingDeepLink,
+    cancelPendingDeepLink,
   } = useAppActions();
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
 
@@ -733,11 +741,11 @@ const AppContent: React.FC = () => {
         }`}
       >
         {/* Top Navigation */}
-        <Navbar />
+        {activeTab !== 'focus' && <Navbar />}
 
         <div className="flex-1 flex max-w-7xl w-full mx-auto min-w-0 items-stretch">
           {/* Main Application Canvas */}
-          <main className={`flex-1 flex-grow min-h-full min-w-0 w-full max-w-full overflow-x-clip pt-0.5 sm:pt-1 pb-16 sm:pb-18 pb-nav-clearance ${activeTab === 'tasks' || activeTab === 'planner' || activeTab === 'calendar' || activeTab === 'timeline' || activeTab === 'schedule' ? 'px-1 sm:px-2.5 flex flex-col' : 'p-1.5 sm:p-3 lg:p-3.5'}`}>
+          <main className={`flex-1 flex-grow min-h-full min-w-0 w-full max-w-full overflow-x-clip ${activeTab === 'focus' ? 'px-0 pt-0 pb-20' : `pt-0.5 sm:pt-1 pb-16 sm:pb-18 pb-nav-clearance ${activeTab === 'tasks' || activeTab === 'planner' || activeTab === 'calendar' || activeTab === 'timeline' || activeTab === 'schedule' ? 'px-1 sm:px-2.5 flex flex-col' : 'p-1.5 sm:p-3 lg:p-3.5'}`}`}>
             <ErrorBoundary fallbackTitle="View Loading Error">
               <ActiveViewCanvas activeTab={activeTab} navigationDirection={navigationDirection} />
             </ErrorBoundary>
@@ -808,6 +816,51 @@ const AppContent: React.FC = () => {
 
       {/* Part 1: Global Viewport-Fixed Mo.js Particle & Ray Burst Overlay */}
       <GlobalMojsBurstOverlay />
+
+      {/* In-app unsaved-changes guard for foreground notification deep links */}
+      {pendingDeepLinkConfirm && (
+        <div
+          className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="deeplink-unsaved-title"
+          data-testid="deeplink-unsaved-dialog"
+        >
+          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 p-5 shadow-2xl space-y-4">
+            <div className="space-y-1.5">
+              <h2
+                id="deeplink-unsaved-title"
+                className="text-base font-extrabold text-slate-900 dark:text-zinc-100"
+              >
+                Unsaved changes
+              </h2>
+              <p className="text-sm text-slate-600 dark:text-zinc-400 leading-relaxed">
+                Leave your current edits and open{' '}
+                <span className="font-bold text-slate-900 dark:text-zinc-100">
+                  {pendingDeepLinkConfirm.title}
+                </span>
+                ?
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={cancelPendingDeepLink}
+                className="min-h-[48px] px-5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 text-sm font-bold hover:opacity-90 transition cursor-pointer"
+              >
+                Stay
+              </button>
+              <button
+                type="button"
+                onClick={confirmPendingDeepLink}
+                className="min-h-[48px] px-5 rounded-full bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-500 transition cursor-pointer"
+              >
+                Leave &amp; Open
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -816,11 +869,9 @@ export default function App() {
   return (
     <ErrorBoundary fallbackTitle="JivanOS Recovery">
       <AppProvider>
-        <ActiveSessionProvider>
-          <ErrorBoundary fallbackTitle="JivanOS Workspace Recovery">
-            <AppContent />
-          </ErrorBoundary>
-        </ActiveSessionProvider>
+        <ErrorBoundary fallbackTitle="JivanOS Workspace Recovery">
+          <AppContent />
+        </ErrorBoundary>
       </AppProvider>
     </ErrorBoundary>
   );

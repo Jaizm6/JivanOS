@@ -140,6 +140,21 @@ import {
 } from '../utils/dropboxSync';
 import { calculateHabitStreak, formatLocalDate } from '../utils/date';
 import {
+  NOTIFICATION_ACTION_EVENT,
+  NOTIFICATION_OPEN_EVENT,
+  NotificationPayloadV1,
+  NotificationRouteTarget,
+  buildNotificationPayload,
+  buildNotificationTapKey,
+  createDeepLinkDetail,
+  hasDirtyForms,
+  parseDeepLinkUrl,
+  parseNotificationPayload,
+  publishDeepLinkDetail,
+  resolveNotificationTarget,
+  shouldHandleNotificationTap,
+} from '../utils/notificationDeepLink';
+import {
   applyAppLogoFavicon,
   getSavedAppLogo,
   isValidAppLogoId,
@@ -180,14 +195,6 @@ import {
   FocusSessionContext,
   useFocusSessionStore,
 } from './FocusSessionContext';
-
-interface PomodoroState {
-  taskId: string | null;
-  timeRemaining: number;
-  isRunning: boolean;
-  mode: 'work' | 'break';
-  initialDuration: number;
-}
 
 export interface AppContextType {
   theme: AppTheme;
@@ -382,24 +389,12 @@ export interface AppContextType {
   updateWorkflowStage: (stage: WorkflowStage) => void;
   deleteWorkflowStage: (id: string) => void;
 
-  // Pomodoro Focus Timer & Deep Focus Mode
-  pomodoro: PomodoroState;
-  taskTimers: Record<string, { timeRemaining: number; mode: 'work' | 'break'; initialDuration: number }>;
+  // Pomodoro Logs & Task Pomodoro Counts
   pomodoroLogs: PomodoroSession[];
   deletePomodoroLog: (id: string) => void;
   resetPomodoroLogs: () => void;
-  startPomodoro: (taskId?: string, minutes?: number) => void;
-  pausePomodoro: () => void;
-  resetPomodoro: (options?: { restart?: boolean; clearTask?: boolean }) => void;
-  stopPomodoro: (taskId?: string) => void;
-  clearTaskTimer: (taskId: string) => void;
-  switchPomodoroMode: (mode: 'work' | 'break') => void;
-  setPomodoroDuration: (minutes: number) => void;
-  completePomodoroSession: () => void;
-  setPomodoroTask: (taskId: string | null) => void;
   incrementTaskPomodoro: (taskId: string) => void;
   decrementTaskPomodoro: (taskId: string) => void;
-  getTaskTimerRemaining: (taskId: string) => number | null;
 
   // E2E Encryption
   masterPassphrase: string | null;
@@ -449,12 +444,29 @@ export interface AppContextType {
       taskId?: string;
       entityId?: string;
       scheduledTime?: string;
+      occurrenceDate?: string;
+      subtaskId?: string;
+      payload?: NotificationPayloadV1;
       source?: AppNotification['source'];
       vibrate?: boolean;
       silent?: boolean;
       skipSound?: boolean;
+      notificationStyle?: import('../types').NotificationDisplayStyle;
     }
   ) => void;
+  navigateFromNotification: (
+    rawPayload: unknown,
+    options?: {
+      bypassDirtyGuard?: boolean;
+      bypassDedupe?: boolean;
+      closeDrawers?: boolean;
+      markReadId?: string;
+      clearTag?: string;
+    }
+  ) => boolean;
+  pendingDeepLinkConfirm: { title: string; target: NotificationRouteTarget } | null;
+  confirmPendingDeepLink: () => void;
+  cancelPendingDeepLink: () => void;
   markNotificationRead: (id: string) => void;
   dismissNotification: (id: string) => void;
   clearAllNotifications: () => void;
@@ -567,12 +579,11 @@ type AppActionKey =
   | 'addQuote' | 'addQuotes' | 'updateQuote' | 'deleteQuote' | 'resetQuotesToDefault' | 'toggleFavoriteQuote' | 'isQuoteFavorited'
   | 'addQuoteCategory' | 'updateQuoteCategory' | 'deleteQuoteCategory' | 'resetQuoteCategoriesToDefault' | 'getCategoryForQuote'
   | 'setWorkflowStages' | 'addWorkflowStage' | 'updateWorkflowStage' | 'deleteWorkflowStage'
-  | 'deletePomodoroLog' | 'resetPomodoroLogs' | 'startPomodoro' | 'pausePomodoro' | 'resetPomodoro' | 'stopPomodoro' | 'clearTaskTimer'
-  | 'switchPomodoroMode' | 'setPomodoroDuration' | 'completePomodoroSession' | 'setPomodoroTask' | 'incrementTaskPomodoro' | 'decrementTaskPomodoro' | 'getTaskTimerRemaining'
+  | 'deletePomodoroLog' | 'resetPomodoroLogs' | 'incrementTaskPomodoro' | 'decrementTaskPomodoro'
   | 'setMasterPassphrase' | 'updateAppLock' | 'lockAppNow' | 'unlockApp'
   | 'setIsAIChatOpen' | 'sendAIMessage' | 'applyActionableItem' | 'applyMultipleActionableItems' | 'clearAIChat' | 'verifyAIApiKey'
   | 'toggleWidget' | 'reorderWidgets' | 'resetWidgets' | 'setPinnedSidebarItemId'
-  | 'pushNotification' | 'markNotificationRead' | 'dismissNotification' | 'clearAllNotifications' | 'clearNotificationHistory' | 'recordAlarmHistory' | 'clearAlarmHistory'
+  | 'pushNotification' | 'navigateFromNotification' | 'confirmPendingDeepLink' | 'cancelPendingDeepLink' | 'markNotificationRead' | 'dismissNotification' | 'clearAllNotifications' | 'clearNotificationHistory' | 'recordAlarmHistory' | 'clearAlarmHistory'
   | 'setSyncEmail' | 'addSyncEmail' | 'removeSyncEmail' | 'updateOpenSourceCloudConfig' | 'updateJoplinSyncSettings' | 'updateDriveConfig'
   | 'syncDriveNow' | 'checkDriveConfiguration' | 'pickLocalFolderForSync' | 'connectDriveOAuth' | 'setGDriveManualToken' | 'disconnectGDrive'
   | 'retryOfflineQueue' | 'syncWithCloud' | 'restoreCloudBackup' | 'exportEncryptedJSON' | 'downloadLocalBackupFile' | 'importBackupJSON' | 'replaceAllAppDataFromBackup'
@@ -2179,6 +2190,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         taskId?: string;
         entityId?: string;
         scheduledTime?: string;
+        occurrenceDate?: string;
+        subtaskId?: string;
+        payload?: NotificationPayloadV1;
         source?: AppNotification['source'];
         vibrate?: boolean;
         silent?: boolean;
@@ -2195,6 +2209,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       lastNotifRef.current[dedupKey] = now;
 
       const resolvedEntityId = options?.entityId || options?.taskId;
+      const resolvedPayload =
+        options?.payload ||
+        buildNotificationPayload({
+          type: options?.source || category,
+          id: resolvedEntityId,
+          occurrenceDate: options?.occurrenceDate,
+          scheduledTime: options?.scheduledTime,
+          subtaskId: options?.subtaskId,
+        });
       const newNotif: AppNotification = {
         id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         title,
@@ -2202,10 +2225,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         category,
         timestamp: new Date().toISOString(),
         scheduledTime: options?.scheduledTime,
+        occurrenceDate: resolvedPayload.occurrenceDate,
         read: Boolean(options?.silent),
         taskId: options?.taskId,
         entityId: resolvedEntityId,
         source: options?.source,
+        payload: resolvedPayload,
       };
       setNotificationHistory(prev => [newNotif, ...prev.slice(0, 100)]);
 
@@ -2223,6 +2248,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         taskId: options?.taskId,
         entityId: resolvedEntityId,
         scheduledTime: options?.scheduledTime,
+        occurrenceDate: resolvedPayload.occurrenceDate,
+        subtaskId: resolvedPayload.subtaskId,
+        payload: resolvedPayload,
         category: options?.source || category,
         tag: resolvedEntityId ? `${options?.source || category}_${resolvedEntityId}` : undefined,
         vibrate: options?.vibrate,
@@ -2267,40 +2295,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
       return undefined;
     }, []),
+    onOpenFocus: useCallback(() => {
+      setIsSidebarCollapsed(true);
+      setActiveTab('focus');
+    }, [setActiveTab, setIsSidebarCollapsed]),
   });
-
-  // TODO(N+12): remove derived pomodoro compatibility view
-  const pomodoro: PomodoroState = useMemo(
-    () => ({
-      taskId: focusSession.session.itemType === 'task' ? focusSession.session.itemId : null,
-      timeRemaining: focusSession.session.remainingSec,
-      isRunning: focusSession.session.status === 'running',
-      mode: focusSession.session.mode === 'break' ? 'break' : 'work',
-      initialDuration: focusSession.session.durationSec,
-    }),
-    [focusSession.session]
-  );
-
-  // TODO(N+12): remove derived taskTimers compatibility view
-  const taskTimers = useMemo<
-    Record<string, { timeRemaining: number; mode: 'work' | 'break'; initialDuration: number }>
-  >(() => {
-    const map: Record<
-      string,
-      { timeRemaining: number; mode: 'work' | 'break'; initialDuration: number }
-    > = {};
-    for (const [key, val] of Object.entries(focusSession.pausedByItem)) {
-      if (key.startsWith('task:')) {
-        const id = key.slice('task:'.length);
-        map[id] = {
-          timeRemaining: val.remainingSec,
-          mode: val.mode === 'break' ? 'break' : 'work',
-          initialDuration: val.durationSec,
-        };
-      }
-    }
-    return map;
-  }, [focusSession.pausedByItem]);
 
   // Helper to parse any date format (YYYY-MM-DD, DD/MM/YYYY, ISO) and HH:mm to milliseconds
   const parseDateTimeToTimestamp = (dateStr?: string, timeStr: string = '00:00'): number | null => {
@@ -2344,7 +2343,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const remindedScheduleKeysRef = useRef<Set<string>>(new Set());
   const remindedTaskKeysRef = useRef<Set<string>>(new Set());
-  const reminderStateRef = useRef({
+  const reminderStateRef = useRef<{
+    medications: Medication[];
+    doseLogs: DoseLog[];
+    tasks: TaskItem[];
+    scheduleItems: ScheduleItem[];
+    habits: Habit[];
+    routines: Routine[];
+    bills: Bill[];
+    goals: Goal[];
+    quotes: QuoteItem[];
+  }>({
     medications,
     doseLogs,
     tasks,
@@ -2352,10 +2361,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     habits,
     routines,
     bills,
+    goals,
+    quotes: [],
   });
 
   useEffect(() => {
     reminderStateRef.current = {
+      ...reminderStateRef.current,
       medications,
       doseLogs,
       tasks,
@@ -2363,8 +2375,122 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       habits,
       routines,
       bills,
+      goals,
     };
-  }, [medications, doseLogs, tasks, scheduleItems, habits, routines, bills]);
+  }, [medications, doseLogs, tasks, scheduleItems, habits, routines, bills, goals]);
+
+  const [pendingDeepLinkConfirm, setPendingDeepLinkConfirm] = useState<{
+    title: string;
+    target: NotificationRouteTarget;
+  } | null>(null);
+
+  const executeResolvedDeepLink = useCallback(
+    (target: NotificationRouteTarget, closeDrawers = true) => {
+      if (closeDrawers) {
+        setIsNotificationDrawerOpen(false);
+        setIsAIChatOpen(false);
+        setIsSidebarCollapsed(true);
+      }
+
+      if (target.occurrenceDate && (target.tab === 'planner' || target.tab === 'habits')) {
+        setSelectedDate(target.occurrenceDate);
+      }
+
+      setActiveTab(target.tab);
+
+      if (target.toastMessage) {
+        showAndroidToast(target.toastMessage, 2800, 'default');
+      }
+
+      if (target.status !== 'missing') {
+        const detail = createDeepLinkDetail(target);
+        publishDeepLinkDetail(detail);
+        // Dispatch legacy jump events for components that still listen to them
+        if (target.itemType === 'task' && target.itemId) {
+          window.dispatchEvent(
+            new CustomEvent('jivanos-jump-task', { detail: { id: target.itemId, taskId: target.itemId } })
+          );
+        } else if (target.itemType === 'habit' && target.itemId) {
+          window.dispatchEvent(
+            new CustomEvent('jivanos-jump-habit', { detail: { id: target.itemId } })
+          );
+        } else if (target.itemType === 'goal' && target.itemId) {
+          window.dispatchEvent(
+            new CustomEvent('jivanos-jump-goal', { detail: { id: target.itemId } })
+          );
+        }
+      }
+    },
+    [setActiveTab, setIsAIChatOpen, setIsNotificationDrawerOpen, setIsSidebarCollapsed, setSelectedDate]
+  );
+
+  const navigateFromNotification = useCallback(
+    (
+      rawPayload: unknown,
+      options?: {
+        bypassDirtyGuard?: boolean;
+        bypassDedupe?: boolean;
+        closeDrawers?: boolean;
+        markReadId?: string;
+        clearTag?: string;
+      }
+    ): boolean => {
+      const parsed = parseNotificationPayload(rawPayload);
+      if (!parsed) return false;
+
+      if (!options?.bypassDedupe && !shouldHandleNotificationTap(buildNotificationTapKey(parsed))) {
+        return false;
+      }
+
+      if (options?.clearTag) {
+        void notificationService.clearNotificationByTag(options.clearTag);
+      }
+
+      if (options?.markReadId) {
+        setNotifications(prev =>
+          prev.map(n => (n.id === options.markReadId ? { ...n, read: true } : n))
+        );
+      }
+
+      const curr = reminderStateRef.current;
+      const target = resolveNotificationTarget(parsed, {
+        tasks: curr.tasks,
+        scheduleItems: curr.scheduleItems,
+        habits: curr.habits,
+        routines: curr.routines,
+        medications: curr.medications,
+        bills: curr.bills,
+        goals: curr.goals,
+        quotes: curr.quotes,
+      });
+      if (!target) return false;
+
+      if (!options?.bypassDirtyGuard && hasDirtyForms()) {
+        setPendingDeepLinkConfirm({
+          title: 'You have unsaved changes. Leave this form to open the notification?',
+          target,
+        });
+        return true;
+      }
+
+      executeResolvedDeepLink(target, options?.closeDrawers !== false);
+      return true;
+    },
+    [executeResolvedDeepLink]
+  );
+
+  const confirmPendingDeepLink = useCallback(() => {
+    setPendingDeepLinkConfirm(prev => {
+      if (prev) {
+        executeResolvedDeepLink(prev.target, true);
+      }
+      return null;
+    });
+  }, [executeResolvedDeepLink]);
+
+  const cancelPendingDeepLink = useCallback(() => {
+    setPendingDeepLinkConfirm(null);
+  }, []);
 
   // Run catch-up for missed reminders in the last 12h (never re-firing OS/in-app alarms)
   // and log any past-due recurring tasks on open without mutating task due dates.
@@ -2509,11 +2635,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                       subtitle,
                       dueTime: sched.time,
                       scheduledTime: sched.time,
+                      occurrenceDate: localTodayStr,
                       listIcon: '💊',
                       listLabel: 'Medications',
                       reminderType: schedMode,
                       notificationStyle: medNotifStyle,
                       rawId: med.id,
+                      payload: buildNotificationPayload({
+                        type: 'medication',
+                        id: med.id,
+                        occurrenceDate: localTodayStr,
+                        scheduledTime: sched.time,
+                      }),
                     },
                   })
                 );
@@ -2525,6 +2658,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                     category: 'medication',
                     entityId: med.id,
                     scheduledTime: sched.time,
+                    occurrenceDate: localTodayStr,
                     tag: `alarm_med_${med.id}_${sched.time}`,
                     isAlarm: true,
                     notificationStyle: medNotifStyle,
@@ -2539,6 +2673,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                       sound: 'pill',
                       entityId: med.id,
                       scheduledTime: sched.time,
+                      occurrenceDate: localTodayStr,
                       source: 'medication',
                       notificationStyle: medNotifStyle,
                       skipSound: true,
@@ -2578,11 +2713,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                     subtitle,
                     dueTime: cdt.time,
                     scheduledTime: cdt.time,
+                    occurrenceDate: cdt.date,
                     listIcon: '💊',
                     listLabel: 'Medications',
                     reminderType: medMode,
                     notificationStyle: med.notificationStyle,
                     rawId: med.id,
+                    payload: buildNotificationPayload({
+                      type: 'medication',
+                      id: med.id,
+                      occurrenceDate: cdt.date,
+                      scheduledTime: cdt.time,
+                    }),
                   },
                 })
               );
@@ -2594,6 +2736,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   category: 'medication',
                   entityId: med.id,
                   scheduledTime: cdt.time,
+                  occurrenceDate: cdt.date,
                   tag: `alarm_med_custom_${med.id}_${cdt.id}`,
                   isAlarm: true,
                   notificationStyle: med.notificationStyle,
@@ -2608,6 +2751,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                     sound: 'pill',
                     entityId: med.id,
                     scheduledTime: cdt.time,
+                    occurrenceDate: cdt.date,
                     source: 'medication',
                     notificationStyle: med.notificationStyle,
                     skipSound: true,
@@ -2678,6 +2822,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                     reminderType: effectiveReminderType,
                     notificationStyle: task.notificationStyle,
                     rawId: task.id,
+                    occurrenceDate: task.dueDate,
+                    payload: buildNotificationPayload({
+                      type: 'task',
+                      id: task.id,
+                      occurrenceDate: task.dueDate,
+                      scheduledTime: task.dueTime,
+                    }),
                   },
                 })
               );
@@ -2689,6 +2840,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   category: 'task',
                   taskId: task.id,
                   entityId: task.id,
+                  scheduledTime: task.dueTime,
+                  occurrenceDate: task.dueDate,
                   tag: `alarm_task_${task.id}`,
                   isAlarm: true,
                   notificationStyle: task.notificationStyle,
@@ -2704,6 +2857,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                     taskId: task.id,
                     entityId: task.id,
                     scheduledTime: task.dueTime,
+                    occurrenceDate: task.dueDate,
                     source: 'task',
                     notificationStyle: task.notificationStyle,
                     skipSound: true,
@@ -2760,6 +2914,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                         reminderType: finalReminderType,
                         notificationStyle: finalNotifStyle,
                         rawId: task.id,
+                        occurrenceDate: alert.date || task.dueDate,
+                        payload: buildNotificationPayload({
+                          type: 'task',
+                          id: task.id,
+                          occurrenceDate: alert.date || task.dueDate,
+                          scheduledTime: alert.time || task.dueTime,
+                        }),
                       },
                     })
                   );
@@ -2772,6 +2933,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                     category: 'task',
                     taskId: task.id,
                     entityId: task.id,
+                    scheduledTime: alert.time || task.dueTime,
+                    occurrenceDate: alert.date || task.dueDate,
                     tag: `alarm_task_alert_${task.id}_${alert.id || alert.type}`,
                     isAlarm: true,
                     notificationStyle: finalNotifStyle,
@@ -2787,6 +2950,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                       taskId: task.id,
                       entityId: task.id,
                       scheduledTime: alert.time || task.dueTime,
+                      occurrenceDate: alert.date || task.dueDate,
                       source: 'task',
                       notificationStyle: finalNotifStyle,
                       skipSound: true,
@@ -2797,7 +2961,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                     `🔕 Silent Reminder: ${task.title}`,
                     subtitle,
                     'task',
-                    { silent: true, taskId: task.id, entityId: task.id, source: 'task' }
+                    {
+                      silent: true,
+                      taskId: task.id,
+                      entityId: task.id,
+                      occurrenceDate: alert.date || task.dueDate,
+                      source: 'task',
+                    }
                   );
                 }
               }
@@ -2839,6 +3009,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                           reminderType: finalReminderType === 'alarm' ? 'alarm' : 'notification',
                           notificationStyle: finalNotifStyle,
                           rawId: task.id,
+                          occurrenceDate: ds.date,
+                          payload: buildNotificationPayload({
+                            type: 'task',
+                            id: task.id,
+                            occurrenceDate: ds.date,
+                            scheduledTime: alertTime,
+                          }),
                         },
                       })
                     );
@@ -2850,6 +3027,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                         category: 'task',
                         taskId: task.id,
                         entityId: task.id,
+                        scheduledTime: alertTime,
+                        occurrenceDate: ds.date,
                         tag: `alarm_task_ds_${task.id}_${ds.date}`,
                         isAlarm: true,
                         notificationStyle: finalNotifStyle,
@@ -2865,6 +3044,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                           taskId: task.id,
                           entityId: task.id,
                           scheduledTime: alertTime,
+                          occurrenceDate: ds.date,
                           source: 'task',
                           notificationStyle: finalNotifStyle,
                           skipSound: true,
@@ -2915,6 +3095,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 reminderType: schedMode,
                 notificationStyle: item.notificationStyle,
                 rawId: item.id,
+                occurrenceDate: localTodayStr,
+                payload: buildNotificationPayload({
+                  type: 'schedule',
+                  id: item.id,
+                  occurrenceDate: localTodayStr,
+                  scheduledTime: item.startTime,
+                }),
               },
             })
           );
@@ -2925,6 +3112,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               sound: 'alarm',
               category: 'schedule',
               entityId: item.id,
+              scheduledTime: item.startTime,
+              occurrenceDate: localTodayStr,
               tag: `alarm_sched_${item.id}`,
               isAlarm: true,
               notificationStyle: item.notificationStyle,
@@ -2939,6 +3128,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 sound: 'task',
                 entityId: item.id,
                 scheduledTime: item.startTime,
+                occurrenceDate: localTodayStr,
                 source: 'schedule',
                 notificationStyle: item.notificationStyle,
                 skipSound: true,
@@ -2995,6 +3185,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   reminderType: habitMode,
                   notificationStyle: habit.notificationStyle,
                   rawId: habit.id,
+                  occurrenceDate: localTodayStr,
+                  payload: buildNotificationPayload({
+                    type: 'habit',
+                    id: habit.id,
+                    occurrenceDate: localTodayStr,
+                    scheduledTime: timeStr,
+                  }),
                 },
               })
             );
@@ -3005,6 +3202,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 sound: 'alarm',
                 category: 'habit',
                 entityId: habit.id,
+                scheduledTime: timeStr,
+                occurrenceDate: localTodayStr,
                 tag: `alarm_habit_${habit.id}`,
                 isAlarm: true,
                 notificationStyle: habit.notificationStyle,
@@ -3019,6 +3218,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   sound: 'water',
                   entityId: habit.id,
                   scheduledTime: timeStr,
+                  occurrenceDate: localTodayStr,
                   source: 'habit',
                   notificationStyle: habit.notificationStyle,
                   skipSound: true,
@@ -3063,6 +3263,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   reminderType: rMode,
                   notificationStyle: item.notificationStyle,
                   rawId: item.id,
+                  occurrenceDate: localTodayStr,
+                  payload: buildNotificationPayload({
+                    type: 'habit',
+                    id: item.id,
+                    occurrenceDate: localTodayStr,
+                    scheduledTime: rTime,
+                  }),
                 },
               })
             );
@@ -3073,6 +3280,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 sound: 'alarm',
                 category: 'habit',
                 entityId: item.id,
+                scheduledTime: rTime,
+                occurrenceDate: localTodayStr,
                 tag: `alarm_routine_${item.id}`,
                 isAlarm: true,
                 notificationStyle: item.notificationStyle,
@@ -3087,6 +3296,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   sound: 'water',
                   entityId: item.id,
                   scheduledTime: rTime,
+                  occurrenceDate: localTodayStr,
                   source: 'habit',
                   notificationStyle: item.notificationStyle,
                   skipSound: true,
@@ -3132,6 +3342,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   reminderType: billMode,
                   notificationStyle: bill.notificationStyle,
                   rawId: bill.id,
+                  occurrenceDate: bill.dueDate.slice(0, 10),
+                  payload: buildNotificationPayload({
+                    type: 'bill',
+                    id: bill.id,
+                    occurrenceDate: bill.dueDate,
+                    scheduledTime: '09:00',
+                  }),
                 },
               })
             );
@@ -3142,6 +3359,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 sound: 'alarm',
                 category: 'bill',
                 entityId: bill.id,
+                scheduledTime: '09:00',
+                occurrenceDate: bill.dueDate.slice(0, 10),
                 tag: `alarm_bill_${bill.id}`,
                 isAlarm: true,
                 notificationStyle: bill.notificationStyle,
@@ -3156,6 +3375,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   sound: 'task',
                   entityId: bill.id,
                   scheduledTime: '09:00',
+                  occurrenceDate: bill.dueDate.slice(0, 10),
                   source: 'bill',
                   notificationStyle: bill.notificationStyle,
                   skipSound: true,
@@ -3257,21 +3477,61 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       showAndroidToast('Task marked done', 2200, 'success');
     };
 
-    const handleUnifiedNotificationAction = (e: Event) => {
+    const handleUnifiedNotificationOpen = (e: Event) => {
       const ce = e as CustomEvent<{
-        action: string;
+        payload?: unknown;
         entityId?: string;
         taskId?: string;
         category?: string;
         scheduledTime?: string;
+        occurrenceDate?: string;
+        subtaskId?: string;
+        tag?: string;
+      }>;
+      const detail = ce.detail;
+      if (!detail) return;
+      const payload =
+        parseNotificationPayload(detail.payload) ||
+        parseNotificationPayload(detail);
+      if (!payload) return;
+      navigateFromNotification(payload, {
+        clearTag: detail.tag,
+      });
+    };
+
+    const handleUnifiedNotificationAction = (e: Event) => {
+      const ce = e as CustomEvent<{
+        action: string;
+        payload?: unknown;
+        entityId?: string;
+        taskId?: string;
+        category?: string;
+        scheduledTime?: string;
+        occurrenceDate?: string;
+        tag?: string;
       }>;
       const detail = ce.detail;
       if (!detail?.action) return;
       const action = detail.action;
-      const entityId = detail.entityId || detail.taskId || '';
-      const category = (detail.category || 'task').toLowerCase();
+      if (action === 'open' || action === 'tap') {
+        handleUnifiedNotificationOpen(e);
+        return;
+      }
+
+      const parsed =
+        parseNotificationPayload(detail.payload) ||
+        parseNotificationPayload(detail);
+      const entityId = parsed?.id || detail.entityId || detail.taskId || '';
+      const category = (parsed?.type || detail.category || 'task').toLowerCase();
+      const scheduledTime = parsed?.scheduledTime || detail.scheduledTime;
+      const occurrenceDate = parsed?.occurrenceDate || detail.occurrenceDate;
+
+      if (detail.tag) {
+        void notificationService.clearNotificationByTag(detail.tag);
+      }
+
       const now = new Date();
-      const localTodayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const localTodayStr = occurrenceDate || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       const fallbackTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
       if (action.startsWith('snooze')) {
@@ -3285,7 +3545,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               id: `log_${Date.now()}`,
               medicationId: entityId,
               medicationName: med.name,
-              scheduledTime: detail.scheduledTime || fallbackTime,
+              scheduledTime: scheduledTime || fallbackTime,
               loggedAt: now.toISOString(),
               status: 'snoozed',
               updatedAt: now.toISOString(),
@@ -3300,10 +3560,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                   source: 'medication',
                   title: med?.name || 'Medication Reminder',
                   subtitle: `Snoozed dose (${med?.dosage || ''})`,
-                  dueTime: detail.scheduledTime || fallbackTime,
-                  scheduledTime: detail.scheduledTime || fallbackTime,
+                  dueTime: scheduledTime || fallbackTime,
+                  scheduledTime: scheduledTime || fallbackTime,
+                  occurrenceDate: localTodayStr,
                   reminderType: med?.reminderType === 'alarm' ? 'alarm' : 'notification',
                   rawId: entityId,
+                  payload: buildNotificationPayload({
+                    type: 'medication',
+                    id: entityId,
+                    occurrenceDate: localTodayStr,
+                    scheduledTime: scheduledTime || fallbackTime,
+                  }),
                 },
               })
             );
@@ -3311,16 +3578,24 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           showAndroidToast(`Medication snoozed ${parsedMins}m`, 2400, 'default');
         } else {
           setTimeout(() => {
+            const safeSource = (['task', 'medication', 'bill', 'habit', 'schedule', 'water', 'quote'].includes(category) ? category : 'task') as any;
             window.dispatchEvent(
               new CustomEvent('jivanos_trigger_alarm', {
                 detail: {
                   id: `snooze-${category}-${entityId || Date.now()}-${Date.now()}`,
-                  source: (['task', 'medication', 'bill', 'habit', 'schedule', 'water'].includes(category) ? category : 'task') as any,
+                  source: safeSource,
                   title: 'Snoozed Reminder',
                   subtitle: `Resurfaced after ${parsedMins}m snooze`,
-                  dueTime: detail.scheduledTime || fallbackTime,
+                  dueTime: scheduledTime || fallbackTime,
+                  occurrenceDate: localTodayStr,
                   reminderType: 'notification',
                   rawId: entityId || undefined,
+                  payload: buildNotificationPayload({
+                    type: safeSource,
+                    id: entityId,
+                    occurrenceDate: localTodayStr,
+                    scheduledTime: scheduledTime || fallbackTime,
+                  }),
                 },
               })
             );
@@ -3335,13 +3610,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           const med = reminderStateRef.current.medications.find(m => m.id === entityId);
           if (med) {
             const nowIso = now.toISOString();
+            const loggedIso = occurrenceDate ? `${occurrenceDate}T${nowIso.slice(11)}` : nowIso;
             setDoseLogs(prev => [
               {
                 id: `log_${Date.now()}`,
                 medicationId: entityId,
                 medicationName: med.name,
-                scheduledTime: detail.scheduledTime || fallbackTime,
-                loggedAt: nowIso,
+                scheduledTime: scheduledTime || fallbackTime,
+                loggedAt: loggedIso,
                 status: 'taken',
                 updatedAt: nowIso,
               },
@@ -3355,33 +3631,76 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               )
             );
             showAndroidToast(`${med.name} logged as taken`, 2400, 'success');
+          } else {
+            showAndroidToast('That item is no longer available', 2400, 'default');
           }
         } else if (category === 'habit' && entityId) {
-          setHabits(prev =>
-            prev.map(h => {
-              if (h.id !== entityId) return h;
-              return {
-                ...h,
-                completionHistory: { ...(h.completionHistory || {}), [localTodayStr]: true },
-                updatedAt: now.toISOString(),
-              };
-            })
-          );
-          showAndroidToast('Habit marked done', 2200, 'success');
+          const habitExists = reminderStateRef.current.habits.some(h => h.id === entityId);
+          if (habitExists) {
+            setHabits(prev =>
+              prev.map(h => {
+                if (h.id !== entityId) return h;
+                return {
+                  ...h,
+                  completionHistory: { ...(h.completionHistory || {}), [localTodayStr]: true },
+                  updatedAt: now.toISOString(),
+                };
+              })
+            );
+            showAndroidToast('Habit marked done', 2200, 'success');
+          } else {
+            // Check routine items
+            let foundRoutine = false;
+            for (const r of reminderStateRef.current.routines) {
+              if ((r.items || []).some(it => it.id === entityId)) {
+                foundRoutine = true;
+                break;
+              }
+            }
+            if (foundRoutine) {
+              setRoutines(prev =>
+                prev.map(r => ({
+                  ...r,
+                  items: (r.items || []).map(it =>
+                    it.id === entityId
+                      ? {
+                          ...it,
+                          completed: true,
+                          completionHistory: { ...(it.completionHistory || {}), [localTodayStr]: true },
+                        }
+                      : it
+                  ),
+                }))
+              );
+              showAndroidToast('Habit marked done', 2200, 'success');
+            } else {
+              showAndroidToast('That item is no longer available', 2400, 'default');
+            }
+          }
         } else if ((category === 'bill' || category === 'bills') && entityId) {
-          setBills(prev =>
-            prev.map(b =>
-              b.id === entityId
-                ? { ...b, isPaid: true, status: 'paid', paidDate: localTodayStr, updatedAt: now.toISOString() }
-                : b
-            )
-          );
-          showAndroidToast('Bill marked paid', 2200, 'success');
+          const billExists = reminderStateRef.current.bills.some(b => b.id === entityId);
+          if (billExists) {
+            setBills(prev =>
+              prev.map(b =>
+                b.id === entityId
+                  ? { ...b, isPaid: true, status: 'paid', paidDate: localTodayStr, updatedAt: now.toISOString() }
+                  : b
+              )
+            );
+            showAndroidToast('Bill marked paid', 2200, 'success');
+          } else {
+            showAndroidToast('That item is no longer available', 2400, 'default');
+          }
         } else if (category === 'schedule' && entityId) {
-          setScheduleItems(prev =>
-            prev.map(s => (s.id === entityId ? { ...s, completed: true, updatedAt: now.toISOString() } : s))
-          );
-          showAndroidToast('Timeline task marked done', 2200, 'success');
+          const schedExists = reminderStateRef.current.scheduleItems.some(s => s.id === entityId);
+          if (schedExists) {
+            setScheduleItems(prev =>
+              prev.map(s => (s.id === entityId ? { ...s, completed: true, updatedAt: now.toISOString() } : s))
+            );
+            showAndroidToast('Timeline task marked done', 2200, 'success');
+          } else {
+            showAndroidToast('That item is no longer available', 2400, 'default');
+          }
         } else if (category === 'water') {
           setHydration(prev => ({
             ...prev,
@@ -3398,7 +3717,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           }));
           showAndroidToast('+250ml water logged', 2200, 'success');
         } else if (entityId) {
-          handleComplete(new CustomEvent('jivanos_complete_task', { detail: { taskId: entityId } }));
+          const taskExists = reminderStateRef.current.tasks.some(t => t.id === entityId);
+          if (taskExists) {
+            handleComplete(new CustomEvent('jivanos_complete_task', { detail: { taskId: entityId } }));
+          } else {
+            showAndroidToast('That item is no longer available', 2400, 'default');
+          }
         }
         return;
       }
@@ -3408,13 +3732,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           const med = reminderStateRef.current.medications.find(m => m.id === entityId);
           if (med) {
             const nowIso = now.toISOString();
+            const loggedIso = occurrenceDate ? `${occurrenceDate}T${nowIso.slice(11)}` : nowIso;
             setDoseLogs(prev => [
               {
                 id: `log_${Date.now()}`,
                 medicationId: entityId,
                 medicationName: med.name,
-                scheduledTime: detail.scheduledTime || fallbackTime,
-                loggedAt: nowIso,
+                scheduledTime: scheduledTime || fallbackTime,
+                loggedAt: loggedIso,
                 status: 'skipped',
                 updatedAt: nowIso,
               },
@@ -3442,27 +3767,33 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     window.addEventListener('jivanos_snooze_task', handleSnooze);
     window.addEventListener('jivanos_complete_task', handleComplete);
-    window.addEventListener('jivanos_notification_action', handleUnifiedNotificationAction);
+    window.addEventListener(NOTIFICATION_OPEN_EVENT, handleUnifiedNotificationOpen);
+    window.addEventListener(NOTIFICATION_ACTION_EVENT, handleUnifiedNotificationAction);
 
-    // Handle cold-start notification actions launched from OS tray (?notifAction=...&taskId=...&entityId=...&category=...)
+    // Handle cold-start deep links & notification actions launched from OS tray / URL
+    // (?open=task:ID&date=YYYY-MM-DD or legacy ?notifAction=...&taskId=...&entityId=...&category=...)
     try {
-      const params = new URLSearchParams(window.location.search);
-      const action = params.get('notifAction');
-      const taskId = params.get('taskId') || '';
-      const entityId = params.get('entityId') || taskId;
-      const category = params.get('category') || 'task';
-      const scheduledTime = params.get('scheduledTime') || undefined;
-      if (action) {
-        handleUnifiedNotificationAction(
-          new CustomEvent('jivanos_notification_action', {
-            detail: { action, entityId, taskId, category, scheduledTime },
-          })
-        );
-        params.delete('notifAction');
-        params.delete('taskId');
-        params.delete('entityId');
-        params.delete('category');
-        params.delete('scheduledTime');
+      const coldPayload = parseDeepLinkUrl(window.location.search);
+      if (coldPayload) {
+        if (coldPayload.action && coldPayload.action !== 'open' && coldPayload.action !== 'tap') {
+          handleUnifiedNotificationAction(
+            new CustomEvent(NOTIFICATION_ACTION_EVENT, {
+              detail: {
+                action: coldPayload.action,
+                payload: coldPayload,
+                entityId: coldPayload.id,
+                taskId: coldPayload.type === 'task' ? coldPayload.id : undefined,
+                category: coldPayload.type,
+                scheduledTime: coldPayload.scheduledTime,
+                occurrenceDate: coldPayload.occurrenceDate,
+              },
+            })
+          );
+        } else {
+          navigateFromNotification(coldPayload, { bypassDirtyGuard: true });
+        }
+        const params = new URLSearchParams(window.location.search);
+        ['open', 'date', 'occurrenceDate', 'subtask', 'subtaskId', 'time', 'notifAction', 'action', 'taskId', 'entityId', 'category', 'source', 'scheduledTime'].forEach(k => params.delete(k));
         const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
         window.history.replaceState({}, '', nextUrl);
       }
@@ -3471,9 +3802,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return () => {
       window.removeEventListener('jivanos_snooze_task', handleSnooze);
       window.removeEventListener('jivanos_complete_task', handleComplete);
-      window.removeEventListener('jivanos_notification_action', handleUnifiedNotificationAction);
+      window.removeEventListener(NOTIFICATION_OPEN_EVENT, handleUnifiedNotificationOpen);
+      window.removeEventListener(NOTIFICATION_ACTION_EVENT, handleUnifiedNotificationAction);
     };
-  }, [pushNotification]);
+  }, [navigateFromNotification, pushNotification]);
 
   // Synchronize upcoming due tasks/habits/meds/routines/schedule/bills with native Android AlarmManager & exact Web timers
   const runReminderSyncRef = useRef<(options?: { force?: boolean }) => void>(() => {});
@@ -4440,6 +4772,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const nowIso = nowDate.toISOString();
     const localTodayStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`;
 
+    const foundBefore = tasksLookupRef.current.find(t => t.id === id);
+    const isRecurringBefore = Boolean(foundBefore && foundBefore.recurring && foundBefore.recurring !== 'none');
+    const isRecurringDoneTodayBefore = Boolean(
+      foundBefore &&
+        isRecurringBefore &&
+        !foundBefore.completed &&
+        (foundBefore.lastCompletedDate === localTodayStr ||
+          foundBefore.completedAt?.startsWith(localTodayStr))
+    );
+    if (foundBefore && !foundBefore.completed && foundBefore.status !== 'done' && !isRecurringDoneTodayBefore) {
+      wasCompleting = true;
+      completedTaskSnapshot = { ...foundBefore };
+    }
+
     setTasks(prev => {
       const found = prev.find(t => t.id === id);
       const isRecurringFound = Boolean(found && found.recurring && found.recurring !== 'none');
@@ -4815,7 +5161,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     };
     setGoals(prev => [newGoal, ...prev]);
     soundEngine.playSuccessChime();
-    pushNotification('Goal Created', `Goal "${newGoal.title}" is now active.`, 'system');
+    pushNotification('Goal Created', `Goal "${newGoal.title}" is now active.`, 'goal', {
+      entityId: newGoal.id,
+      source: 'goal',
+      payload: buildNotificationPayload({ type: 'goal', id: newGoal.id }),
+    });
     return newGoal;
   };
 
@@ -4835,7 +5185,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     };
     setGoals(prev => prev.map(g => (g.id === goal.id ? updated : g)));
     soundEngine.playSuccessChime();
-    pushNotification('Goal Updated', `Goal "${goal.title}" updated successfully.`, 'system');
+    pushNotification('Goal Updated', `Goal "${goal.title}" updated successfully.`, 'goal', {
+      entityId: goal.id,
+      source: 'goal',
+      payload: buildNotificationPayload({ type: 'goal', id: goal.id }),
+    });
   };
 
   const linkTaskToGoal = (taskId: string, goalId?: string) => {
@@ -4845,7 +5199,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     );
     const targetGoal = goals.find(g => g.id === goalId);
     if (targetGoal) {
-      pushNotification('Task Linked', `Task linked to goal "${targetGoal.title}".`, 'task');
+      pushNotification('Task Linked', `Task linked to goal "${targetGoal.title}".`, 'task', {
+        taskId,
+        entityId: taskId,
+        source: 'task',
+        payload: buildNotificationPayload({ type: 'task', id: taskId }),
+      });
     }
   };
 
@@ -4864,7 +5223,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       prev.map(t => (t.goalId === id ? { ...t, goalId: undefined, updatedAt: nowIso } : t))
     );
     soundEngine.playClick();
-    pushNotification('Goal Deleted', 'Life goal moved to Bin (kept 30 days).', 'system');
+    pushNotification('Goal Deleted', 'Life goal moved to Bin (kept 30 days).', 'goal', {
+      entityId: id,
+      source: 'goal',
+    });
   };
 
   // Projects derived from Goals for unified task architecture
@@ -5110,79 +5472,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     );
     soundEngine.playClick();
     pushNotification('Bill Marked Unpaid', `${targetBill.title} reverted to pending.`, 'bills');
-  };
-
-  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
-  const startPomodoro = (taskId?: string, minutes?: number) => {
-    if (!taskId) {
-      focusSession.start(undefined, minutes);
-      return;
-    }
-    const taskObj = tasksLookupRef.current.find(t => t.id === taskId);
-    focusSession.start(
-      { itemType: 'task', itemId: taskId, title: taskObj?.title },
-      minutes
-    );
-  };
-
-  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
-  const setPomodoroTask = (taskId: string | null) => {
-    if (!taskId) {
-      focusSession.setItem(null);
-      return;
-    }
-    const taskObj = tasksLookupRef.current.find(t => t.id === taskId);
-    focusSession.setItem({ itemType: 'task', itemId: taskId, title: taskObj?.title });
-  };
-
-  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext (idempotent pause)
-  const pausePomodoro = () => {
-    focusSession.pause();
-  };
-
-  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
-  const resetPomodoro = (options?: { restart?: boolean; clearTask?: boolean }) => {
-    focusSession.reset({ restart: options?.restart, clearItem: options?.clearTask });
-  };
-
-  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
-  const clearTaskTimer = useCallback(
-    (taskId: string) => {
-      focusSession.stopForItem('task', taskId);
-    },
-    [focusSession.stopForItem]
-  );
-
-  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
-  const stopPomodoro = useCallback(
-    (taskId?: string) => {
-      if (taskId) {
-        focusSession.stop({ itemType: 'task', itemId: taskId });
-      } else {
-        focusSession.stop();
-      }
-    },
-    [focusSession.stop]
-  );
-
-  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
-  const switchPomodoroMode = (mode: 'work' | 'break') => {
-    focusSession.switchMode(mode === 'break' ? 'break' : 'focus');
-  };
-
-  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
-  const setPomodoroDuration = (minutes: number) => {
-    focusSession.setDuration(minutes);
-  };
-
-  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
-  const completePomodoroSession = () => {
-    focusSession.finish();
-  };
-
-  // TODO(N+12): remove — compatibility wrapper over FocusSessionContext
-  const getTaskTimerRemaining = (taskId: string): number | null => {
-    return focusSession.getRemainingForItem('task', taskId);
   };
 
   const incrementTaskPomodoro = (taskId: string) => {
@@ -5857,6 +6146,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     ensureQuoteMetaMigrated();
     return buildQuotesFromStorage();
   });
+
+  useEffect(() => {
+    reminderStateRef.current.quotes = quotes;
+  }, [quotes]);
 
   const [deletedQuoteIds, setDeletedQuoteIds] = useState<string[]>(() =>
     readDeletedQuoteIdsFromStorage()
@@ -7999,18 +8292,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     deleteWorkflowStage,
     deletePomodoroLog,
     resetPomodoroLogs,
-    startPomodoro,
-    pausePomodoro,
-    resetPomodoro,
-    stopPomodoro,
-    clearTaskTimer,
-    switchPomodoroMode,
-    setPomodoroDuration,
-    completePomodoroSession,
-    setPomodoroTask,
     incrementTaskPomodoro,
     decrementTaskPomodoro,
-    getTaskTimerRemaining,
     setMasterPassphrase,
     updateAppLock,
     lockAppNow,
@@ -8026,6 +8309,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     resetWidgets,
     setPinnedSidebarItemId,
     pushNotification,
+    navigateFromNotification,
+    confirmPendingDeepLink,
+    cancelPendingDeepLink,
     markNotificationRead,
     dismissNotification,
     clearAllNotifications,
@@ -8197,18 +8483,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       deleteWorkflowStage: fwd('deleteWorkflowStage'),
       deletePomodoroLog: fwd('deletePomodoroLog'),
       resetPomodoroLogs: fwd('resetPomodoroLogs'),
-      startPomodoro: fwd('startPomodoro'),
-      pausePomodoro: fwd('pausePomodoro'),
-      resetPomodoro: fwd('resetPomodoro'),
-      stopPomodoro: fwd('stopPomodoro'),
-      clearTaskTimer: fwd('clearTaskTimer'),
-      switchPomodoroMode: fwd('switchPomodoroMode'),
-      setPomodoroDuration: fwd('setPomodoroDuration'),
-      completePomodoroSession: fwd('completePomodoroSession'),
-      setPomodoroTask: fwd('setPomodoroTask'),
       incrementTaskPomodoro: fwd('incrementTaskPomodoro'),
       decrementTaskPomodoro: fwd('decrementTaskPomodoro'),
-      getTaskTimerRemaining: fwd('getTaskTimerRemaining'),
       setMasterPassphrase: fwd('setMasterPassphrase'),
       updateAppLock: fwd('updateAppLock'),
       lockAppNow: fwd('lockAppNow'),
@@ -8224,6 +8500,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       resetWidgets: fwd('resetWidgets'),
       setPinnedSidebarItemId: fwd('setPinnedSidebarItemId'),
       pushNotification: fwd('pushNotification'),
+      navigateFromNotification: fwd('navigateFromNotification'),
+      confirmPendingDeepLink: fwd('confirmPendingDeepLink'),
+      cancelPendingDeepLink: fwd('cancelPendingDeepLink'),
       markNotificationRead: fwd('markNotificationRead'),
       dismissNotification: fwd('dismissNotification'),
       clearAllNotifications: fwd('clearAllNotifications'),
@@ -8310,8 +8589,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       bills,
       currency,
       currencySymbol,
-      pomodoro,
-      taskTimers,
       pomodoroLogs,
       habits,
       routines,
@@ -8332,6 +8609,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       notificationHistory,
       alarmHistory,
       unreadNotificationsCount,
+      pendingDeepLinkConfirm,
       isOnline,
       offlinePendingQueue,
       syncStatus,
@@ -8388,8 +8666,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       bills,
       currency,
       currencySymbol,
-      pomodoro,
-      taskTimers,
       pomodoroLogs,
       habits,
       routines,
@@ -8410,6 +8686,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       notificationHistory,
       alarmHistory,
       unreadNotificationsCount,
+      pendingDeepLinkConfirm,
       isOnline,
       offlinePendingQueue,
       syncStatus,

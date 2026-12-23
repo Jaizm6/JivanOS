@@ -505,6 +505,13 @@ describe('Part 7 — Design Foundation, Home Clock & Notification Cleanup', () =
         taskId: 'med_1',
         scheduledTime: '13:00',
         category: 'medication',
+        payload: {
+          v: 1,
+          type: 'medication',
+          id: 'med_1',
+          scheduledTime: '13:00',
+          action: 'taken',
+        },
       });
       expect(mockActions.markNotificationRead).toHaveBeenCalledWith('missed_med_1');
       expect(mockActions.dismissNotification).toHaveBeenCalledWith('missed_med_1');

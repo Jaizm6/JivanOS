@@ -25,7 +25,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
-import { DEFAULT_FOCUS_MINUTES } from '../../context/FocusSessionContext';
+import {
+  FOCUS_PRESETS_BREAK,
+  FOCUS_PRESETS_WORK,
+  useFocusSession,
+} from '../../context/FocusSessionContext';
 import { ActiveTab } from '../../types';
 import { soundEngine } from '../../utils/audio';
 import { formatTimer } from '../../utils/formatTimer';
@@ -56,7 +60,6 @@ export const Sidebar: React.FC = React.memo(() => {
     tasks,
     bills,
     notifications,
-    pomodoro,
     isSidebarCollapsed,
     unreadNotificationsCount,
     profile,
@@ -73,7 +76,6 @@ export const Sidebar: React.FC = React.memo(() => {
       tasks: s.tasks,
       bills: s.bills,
       notifications: s.notifications,
-      pomodoro: s.pomodoro,
       isSidebarCollapsed: s.isSidebarCollapsed,
       unreadNotificationsCount: s.unreadNotificationsCount,
       profile: s.profile,
@@ -83,17 +85,13 @@ export const Sidebar: React.FC = React.memo(() => {
     }),
     shallowEqual
   );
+  const focus = useFocusSession();
   const avatarSrc = googleUser?.photoURL || profile.avatarPhoto;
   const avatarImgProps = useCachedImage(avatarSrc);
   const {
     setActiveTab,
     setTheme,
     syncWithCloud,
-    startPomodoro,
-    pausePomodoro,
-    resetPomodoro,
-    switchPomodoroMode,
-    setPomodoroDuration,
     setIsSidebarCollapsed,
     setIsAuthModalOpen,
     setIsNotificationDrawerOpen,
@@ -383,84 +381,12 @@ export const Sidebar: React.FC = React.memo(() => {
     runSettle(stackDragOffsetRef.current, false);
   }, [runSettle]);
 
-  // Focus Clock Preset & Custom Duration Dropdown state
-  const [isDurationMenuOpen, setIsDurationMenuOpen] = useState(false);
-  const [customMinutesInput, setCustomMinutesInput] = useState('');
-
   const handleNavigate = (tab: ActiveTab) => {
     haptics.select();
     setIsAIChatOpen(false);
     setActiveTab(tab);
     setIsSidebarCollapsed(true);
   };
-
-  // Interactive Focus Clock Dial mechanics (supports click & pointer drag to set 5..60 minutes)
-  const dialRef = useRef<SVGSVGElement | null>(null);
-  const isDraggingDialRef = useRef(false);
-
-  const updateDurationFromPointer = useCallback(
-    (clientX: number, clientY: number) => {
-      const svg = dialRef.current;
-      if (!svg) return;
-      const rect = svg.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const dx = clientX - cx;
-      const dy = clientY - cy;
-      let angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
-      if (angleDeg < 0) angleDeg += 360;
-      const maxMins = pomodoro.mode === 'break' ? 30 : 60;
-      const rawMins = Math.round((angleDeg / 360) * maxMins);
-      const snapped =
-        pomodoro.mode === 'break'
-          ? Math.max(1, Math.min(30, rawMins || 5))
-          : Math.max(5, Math.min(60, Math.round(rawMins / 5) * 5 || 5));
-      setPomodoroDuration(snapped);
-    },
-    [pomodoro.mode, setPomodoroDuration]
-  );
-
-  const handleDialPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (pomodoro.isRunning) return;
-    e.stopPropagation();
-    isDraggingDialRef.current = true;
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {}
-    updateDurationFromPointer(e.clientX, e.clientY);
-  };
-
-  const handleDialPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (!isDraggingDialRef.current || pomodoro.isRunning) return;
-    e.stopPropagation();
-    updateDurationFromPointer(e.clientX, e.clientY);
-  };
-
-  const handleDialPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (!isDraggingDialRef.current) return;
-    isDraggingDialRef.current = false;
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {}
-  };
-
-  // Focus clock SVG geometry (sleek compact layout)
-  const dialSize = 104;
-  const dialCenter = dialSize / 2;
-  const dialRadius = 42;
-  const dialCircumference = 2 * Math.PI * dialRadius;
-  const totalSec = Math.max(60, pomodoro.initialDuration || DEFAULT_FOCUS_MINUTES * 60);
-  const maxDialScaleSec = (pomodoro.mode === 'break' ? 30 : 60) * 60;
-  const clockFraction = pomodoro.isRunning
-    ? Math.max(0, Math.min(1, pomodoro.timeRemaining / totalSec))
-    : Math.max(0.04, Math.min(1, pomodoro.timeRemaining / maxDialScaleSec));
-  const strokeOffset = dialCircumference * (1 - clockFraction);
-  const handAngleDeg = clockFraction * 360;
-  const handRad = ((handAngleDeg - 90) * Math.PI) / 180;
-  const handEndX = dialCenter + (dialRadius - 10) * Math.cos(handRad);
-  const handEndY = dialCenter + (dialRadius - 10) * Math.sin(handRad);
-  const thumbX = dialCenter + dialRadius * Math.cos(handRad);
-  const thumbY = dialCenter + dialRadius * Math.sin(handRad);
 
   const isOpen = !isSidebarCollapsed;
   const [isDrawerAnimating, setIsDrawerAnimating] = useState(false);
@@ -504,11 +430,25 @@ export const Sidebar: React.FC = React.memo(() => {
     setIsSidebarCollapsed(true);
   }, [setActiveTab, setIsAIChatOpen, setIsSidebarCollapsed]);
 
-  const quickPresets = pomodoro.mode === 'break' ? [5, 10, 15, 20] : [15, 25, 45, 60];
+  const focusSession = focus.session;
+  const isFocusActive = focusSession.status === 'running' || focusSession.status === 'paused';
+  const isFocusPaused = focusSession.status === 'paused';
+  const isFocusBreak = focusSession.mode === 'break';
+  const focusPresets = isFocusBreak ? FOCUS_PRESETS_BREAK : FOCUS_PRESETS_WORK;
   const currentSetMinutes = Math.max(
     1,
-    Math.round((pomodoro.timeRemaining || DEFAULT_FOCUS_MINUTES * 60) / 60)
+    Math.round(
+      (isFocusBreak ? focus.settings.breakMinutes : focus.settings.focusMinutes)
+    )
   );
+  const focusRingRadius = 12;
+  const focusRingCircumference = 2 * Math.PI * focusRingRadius;
+  const focusProgress =
+    focusSession.durationSec > 0
+      ? Math.max(0, Math.min(1, focusSession.remainingSec / focusSession.durationSec))
+      : 0;
+  const focusRingDashoffset = focusRingCircumference * (1 - focusProgress);
+  const focusDisplayTitle = focusSession.title || 'Free focus';
   const hasUnreadNotifications = unreadNotificationsCount > 0;
   const currentAlertCard = alertStack[stackIndex] || null;
 
@@ -991,291 +931,188 @@ export const Sidebar: React.FC = React.memo(() => {
               </button>
             </div>
 
-            {/* DE-BLOATED INTERACTIVE FOCUS CLOCK WIDGET */}
-            <div className="relative p-3 rounded-[22px] bg-white dark:bg-zinc-900/95 border border-slate-200/80 dark:border-zinc-800/80 shadow-2xs space-y-2">
-              {/* Clock Header: Full Title + Focus/Break Switcher */}
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-200 whitespace-nowrap">
-                  Focus Timer
-                </span>
-
-                <div className="flex items-center p-0.5 rounded-xl bg-[#eef2fb] dark:bg-zinc-800 border border-slate-200/70 dark:border-zinc-700/70 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => switchPomodoroMode('work')}
-                    className={`px-2.5 py-0.5 rounded-[9px] text-[10px] font-bold transition cursor-pointer ${
-                      pomodoro.mode === 'work'
-                        ? 'bg-indigo-600 text-white shadow-2xs'
-                        : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    Focus
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => switchPomodoroMode('break')}
-                    className={`px-2.5 py-0.5 rounded-[9px] text-[10px] font-bold transition cursor-pointer ${
-                      pomodoro.mode === 'break'
-                        ? 'bg-emerald-600 text-white shadow-2xs'
-                        : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    Break
-                  </button>
-                </div>
-              </div>
-
-              {/* Sleek Unbloated Dial + Action Controls */}
-              <div className="flex items-center justify-between gap-3">
-                <div className="relative shrink-0 flex items-center justify-center">
-                  <svg
-                    ref={dialRef}
-                    data-no-drawer-swipe={pomodoro.isRunning ? undefined : 'true'}
-                    width={dialSize}
-                    height={dialSize}
-                    viewBox={`0 0 ${dialSize} ${dialSize}`}
-                    onPointerDown={handleDialPointerDown}
-                    onPointerMove={handleDialPointerMove}
-                    onPointerUp={handleDialPointerUp}
-                    onPointerCancel={handleDialPointerUp}
-                    className={`touch-none select-none ${
-                      pomodoro.isRunning ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
-                    }`}
-                    aria-label="Interactive focus timer clock dial"
-                  >
-                    <circle
-                      cx={dialCenter}
-                      cy={dialCenter}
-                      r={dialRadius + 5}
-                      className="fill-[#f5f7fc] dark:fill-zinc-950/80 stroke-slate-200/70 dark:stroke-zinc-800"
-                      strokeWidth="1"
-                    />
-
-                    {Array.from({ length: 12 }).map((_, i) => {
-                      const a = ((i * 30 - 90) * Math.PI) / 180;
-                      const rOuter = dialRadius + 2;
-                      const rInner = dialRadius - (i % 3 === 0 ? 4 : 2);
-                      return (
-                        <line
-                          key={i}
-                          x1={dialCenter + rInner * Math.cos(a)}
-                          y1={dialCenter + rInner * Math.sin(a)}
-                          x2={dialCenter + rOuter * Math.cos(a)}
-                          y2={dialCenter + rOuter * Math.sin(a)}
-                          className="stroke-slate-300 dark:stroke-zinc-700"
-                          strokeWidth={i % 3 === 0 ? '1.6' : '1'}
-                          strokeLinecap="round"
-                        />
-                      );
-                    })}
-
-                    <circle
-                      cx={dialCenter}
-                      cy={dialCenter}
-                      r={dialRadius}
-                      fill="none"
-                      className="stroke-slate-200/80 dark:stroke-zinc-800"
-                      strokeWidth="5.5"
-                    />
-
-                    <circle
-                      cx={dialCenter}
-                      cy={dialCenter}
-                      r={dialRadius}
-                      fill="none"
-                      strokeWidth="5.5"
-                      strokeLinecap="round"
-                      strokeDasharray={dialCircumference}
-                      strokeDashoffset={strokeOffset}
-                      transform={`rotate(-90 ${dialCenter} ${dialCenter})`}
-                      className={
-                        pomodoro.mode === 'break'
-                          ? 'stroke-emerald-500 transition-[stroke-dashoffset] duration-300'
-                          : 'stroke-indigo-600 dark:stroke-indigo-500 transition-[stroke-dashoffset] duration-300'
-                      }
-                    />
-
-                    <line
-                      x1={dialCenter}
-                      y1={dialCenter}
-                      x2={handEndX}
-                      y2={handEndY}
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      className={
-                        pomodoro.mode === 'break' ? 'stroke-emerald-500/70' : 'stroke-indigo-500/70'
-                      }
-                    />
-                    <circle
-                      cx={dialCenter}
-                      cy={dialCenter}
-                      r="2.8"
-                      className={
-                        pomodoro.mode === 'break'
-                          ? 'fill-emerald-500'
-                          : 'fill-indigo-600 dark:fill-indigo-400'
-                      }
-                    />
-
-                    {!pomodoro.isRunning && (
-                      <circle
-                        cx={thumbX}
-                        cy={thumbY}
-                        r="5"
-                        className={`stroke-white dark:stroke-zinc-900 ${
-                          pomodoro.mode === 'break'
-                            ? 'fill-emerald-500'
-                            : 'fill-indigo-600 dark:fill-indigo-400'
-                        }`}
-                        strokeWidth="2"
-                      />
-                    )}
-                  </svg>
-
-                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-[17px] font-black tracking-tight text-slate-900 dark:text-white tabular-nums leading-none">
-                      {formatTimer(pomodoro.timeRemaining)}
-                    </span>
-                    <span className="text-[8px] font-extrabold uppercase tracking-widest text-slate-400 dark:text-zinc-500 mt-1">
-                      {pomodoro.isRunning ? 'ACTIVE' : 'DRAG DIAL'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Right Side: Duration Dropdown Picker + Primary Play/Pause & Reset */}
-                <div className="flex-1 min-w-0 flex flex-col justify-center gap-2">
-                  <div className="relative">
-                    <button
-                      type="button"
-                      disabled={pomodoro.isRunning}
-                      onClick={() => setIsDurationMenuOpen(prev => !prev)}
-                      className="w-full px-2.5 py-2 rounded-xl bg-[#f4f7fc] dark:bg-zinc-800/70 hover:bg-indigo-50/70 dark:hover:bg-zinc-800 border border-slate-200/70 dark:border-zinc-700/70 flex items-center justify-between gap-1.5 text-left transition cursor-pointer disabled:opacity-70 disabled:cursor-default"
-                      title="Select preset or custom timer duration"
+            {/* COMPACT FOCUS ROW (48px tall, radius 16px, shown ONLY while drawer is open) */}
+            {isOpen && (
+              <div
+                data-testid="sidebar-focus-row"
+                onClick={() => {
+                  haptics.select();
+                  focus.openFocus();
+                }}
+                role="region"
+                aria-label="Focus timer"
+                className="h-[48px] rounded-[16px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-[8px] flex items-center gap-[6px] cursor-pointer"
+              >
+                {isFocusActive ? (
+                  <>
+                    <div
+                      className="w-[28px] h-[28px] shrink-0 flex items-center justify-center"
+                      aria-hidden="true"
                     >
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <Clock className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                        <span className="text-xs font-extrabold text-slate-800 dark:text-zinc-100 tabular-nums truncate">
-                          {pomodoro.isRunning ? 'Running' : `${currentSetMinutes} min`}
-                        </span>
-                      </div>
-                      <ChevronDown
-                        className={`w-3.5 h-3.5 text-slate-500 dark:text-zinc-400 shrink-0 transition-transform ${
-                          isDurationMenuOpen ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-
-                    {isDurationMenuOpen && (
-                      <>
-                        <div
-                          className="fixed inset-0 z-30"
-                          onClick={() => setIsDurationMenuOpen(false)}
+                      <svg
+                        width={28}
+                        height={28}
+                        viewBox="0 0 28 28"
+                        className="-rotate-90"
+                      >
+                        <circle
+                          cx={14}
+                          cy={14}
+                          r={focusRingRadius}
+                          fill="none"
+                          strokeWidth={4}
+                          className="stroke-zinc-100 dark:stroke-zinc-800"
                         />
-                        <div className="absolute right-0 bottom-full mb-1.5 w-48 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-xl p-2.5 z-40 space-y-2 animate-view-enter">
-                          <div className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                            Quick Presets
-                          </div>
-                          <div className="grid grid-cols-4 gap-1">
-                            {quickPresets.map(mins => (
-                              <button
-                                key={mins}
-                                type="button"
-                                onClick={() => {
-                                  setPomodoroDuration(mins);
-                                  setIsDurationMenuOpen(false);
-                                }}
-                                className={`py-1 rounded-lg text-[10.5px] font-bold tabular-nums transition cursor-pointer ${
-                                  currentSetMinutes === mins
-                                    ? 'bg-indigo-600 text-white'
-                                    : 'bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700'
-                                }`}
-                              >
-                                {mins}m
-                              </button>
-                            ))}
-                          </div>
+                        <circle
+                          cx={14}
+                          cy={14}
+                          r={focusRingRadius}
+                          fill="none"
+                          strokeWidth={4}
+                          strokeLinecap="round"
+                          strokeDasharray={focusRingCircumference}
+                          strokeDashoffset={focusRingDashoffset}
+                          className={
+                            isFocusPaused
+                              ? 'stroke-amber-500'
+                              : isFocusBreak
+                              ? 'stroke-emerald-600'
+                              : 'stroke-indigo-600'
+                          }
+                        />
+                      </svg>
+                    </div>
 
-                          <form
-                            onSubmit={e => {
-                              e.preventDefault();
-                              const parsed = parseInt(customMinutesInput, 10);
-                              if (!isNaN(parsed) && parsed >= 1 && parsed <= 180) {
-                                setPomodoroDuration(parsed);
-                                setCustomMinutesInput('');
-                                setIsDurationMenuOpen(false);
-                              }
-                            }}
-                            className="pt-1.5 border-t border-slate-100 dark:border-zinc-800 flex items-center gap-1"
-                          >
-                            <input
-                              type="number"
-                              min={1}
-                              max={180}
-                              value={customMinutesInput}
-                              onChange={e => setCustomMinutesInput(e.target.value)}
-                              placeholder="Custom (1-180m)"
-                              className="w-full px-2 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800 text-[11px] font-semibold text-slate-900 dark:text-white outline-hidden"
-                            />
-                            <button
-                              type="submit"
-                              className="px-2 py-1 rounded-lg bg-indigo-600 text-white text-[10.5px] font-bold shrink-0 cursor-pointer"
-                            >
-                              Set
-                            </button>
-                          </form>
-                        </div>
-                      </>
-                    )}
-                  </div>
+                    <div className="flex-1 min-w-0 flex flex-col justify-center leading-tight">
+                      <span className="text-[15px] font-extrabold tabular-nums text-zinc-900 dark:text-zinc-100 leading-[17px]">
+                        {formatTimer(focusSession.remainingSec)}
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-zinc-500 dark:text-zinc-400 truncate leading-[13px]">
+                        {focusDisplayTitle}
+                      </span>
+                    </div>
 
-                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`h-[20px] px-[7px] rounded-full shrink-0 inline-flex items-center text-[10px] font-extrabold ${
+                        isFocusBreak
+                          ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                          : 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
+                      }`}
+                    >
+                      {isFocusBreak ? 'Break' : 'Focus'}
+                    </span>
+
                     <button
                       type="button"
                       id="btn-sidebar-focus-timer"
-                      onClick={() => {
+                      aria-label={isFocusPaused ? 'Resume focus timer' : 'Pause focus timer'}
+                      onClick={e => {
+                        e.stopPropagation();
                         haptics.select();
-                        if (pomodoro.isRunning) {
-                          pausePomodoro();
+                        if (isFocusPaused) {
+                          focus.resume();
                         } else {
-                          startPomodoro(undefined, currentSetMinutes);
+                          focus.pause();
                         }
                       }}
-                      className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer shadow-2xs ${
-                        pomodoro.isRunning
-                          ? 'bg-amber-500 hover:bg-amber-600 text-white'
-                          : pomodoro.mode === 'break'
-                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                          : 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                      }`}
+                      className="relative w-[32px] h-[32px] shrink-0 rounded-full flex items-center justify-center text-white cursor-pointer after:content-[''] after:absolute after:-inset-[4px]"
                     >
-                      {pomodoro.isRunning ? (
-                        <>
-                          <Pause className="w-3.5 h-3.5" />
-                          <span>Pause</span>
-                        </>
-                      ) : (
-                        <>
-                          <Play className="w-3.5 h-3.5" />
-                          <span>Start</span>
-                        </>
-                      )}
+                      <span
+                        className={`w-[32px] h-[32px] rounded-full flex items-center justify-center ${
+                          isFocusPaused
+                            ? 'bg-amber-500'
+                            : isFocusBreak
+                            ? 'bg-emerald-600'
+                            : 'bg-indigo-600'
+                        }`}
+                      >
+                        {isFocusPaused ? (
+                          <Play className="w-[14px] h-[14px] fill-current" />
+                        ) : (
+                          <Pause className="w-[14px] h-[14px] fill-current" />
+                        )}
+                      </span>
                     </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      id="btn-sidebar-focus-timer"
+                      aria-label="Start focus timer"
+                      onClick={e => {
+                        e.stopPropagation();
+                        haptics.select();
+                        focus.start(
+                          focusSession.itemType && focusSession.itemId
+                            ? {
+                                itemType: focusSession.itemType,
+                                itemId: focusSession.itemId,
+                                title: focusSession.title,
+                              }
+                            : undefined,
+                          currentSetMinutes
+                        );
+                      }}
+                      className="relative w-[32px] h-[32px] shrink-0 rounded-full flex items-center justify-center text-white cursor-pointer after:content-[''] after:absolute after:-inset-[4px]"
+                    >
+                      <span
+                        className={`w-[32px] h-[32px] rounded-full flex items-center justify-center ${
+                          isFocusBreak ? 'bg-emerald-600' : 'bg-indigo-600'
+                        }`}
+                      >
+                        <Play className="w-[14px] h-[14px] fill-current" />
+                      </span>
+                    </button>
+
+                    <div className="flex-1 min-w-0 flex items-center justify-center gap-[3px]">
+                      {focusPresets.map(mins => {
+                        const selected = currentSetMinutes === mins;
+                        return (
+                          <button
+                            key={mins}
+                            type="button"
+                            aria-label={`Set ${mins} minutes`}
+                            aria-pressed={selected}
+                            onClick={e => {
+                              e.stopPropagation();
+                              haptics.select();
+                              focus.setDuration(mins, focusSession.mode);
+                            }}
+                            className={`relative w-[42px] h-[28px] shrink-0 rounded-[8px] text-[11px] font-extrabold tabular-nums transition-colors cursor-pointer after:content-[''] after:absolute after:-inset-y-[6px] after:inset-x-0 ${
+                              selected
+                                ? isFocusBreak
+                                  ? 'bg-emerald-50 dark:bg-emerald-500/15 border-[1.5px] border-emerald-600 text-emerald-600 dark:text-emerald-400'
+                                  : 'bg-indigo-50 dark:bg-indigo-500/15 border-[1.5px] border-indigo-600 text-indigo-600 dark:text-indigo-400'
+                                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-transparent'
+                            }`}
+                          >
+                            {mins}
+                          </button>
+                        );
+                      })}
+                    </div>
 
                     <button
                       type="button"
-                      onClick={() => {
-                        haptics.tap();
-                        resetPomodoro({ restart: false, clearTask: true });
+                      aria-label={`Switch mode, current: ${isFocusBreak ? 'Break' : 'Focus'}`}
+                      onClick={e => {
+                        e.stopPropagation();
+                        haptics.select();
+                        focus.switchMode(isFocusBreak ? 'focus' : 'break');
                       }}
-                      title="Reset Focus Clock"
-                      className="p-2 rounded-xl bg-[#eef2fb] dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-600 dark:text-zinc-300 transition active:scale-95 cursor-pointer shrink-0"
+                      className={`relative h-[20px] px-[7px] rounded-full shrink-0 inline-flex items-center text-[10px] font-extrabold cursor-pointer after:content-[''] after:absolute after:-inset-y-[10px] after:inset-x-0 ${
+                        isFocusBreak
+                          ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                          : 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
+                      }`}
                     >
-                      <RotateCcw className="w-3.5 h-3.5" />
+                      {isFocusBreak ? 'Break' : 'Focus'}
                     </button>
-                  </div>
-                </div>
+                  </>
+                )}
               </div>
-            </div>
+            )}
           </div>
 
           {/* 3. PINNED BOTTOM CONTROLS: Theme Toggle | Settings | Tiny Bin */}

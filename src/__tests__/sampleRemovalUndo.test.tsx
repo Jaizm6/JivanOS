@@ -2,7 +2,6 @@ import React, { act, useState } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProvider, useApp } from '../context/AppContext';
-import { ActiveSessionProvider } from '../context/ActiveSessionContext';
 import { SettingsManager } from '../components/settings/SettingsManager';
 import {
   clearSampleRemovalUndoState,
@@ -135,9 +134,7 @@ describe('Sample-Data Removal Undo Hazards', () => {
       root = createRoot(container);
       root.render(
         <AppProvider>
-          <ActiveSessionProvider>
-            <TestHarness />
-          </ActiveSessionProvider>
+          <TestHarness />
         </AppProvider>
       );
     });
@@ -191,9 +188,7 @@ describe('Sample-Data Removal Undo Hazards', () => {
       root = createRoot(container);
       root.render(
         <AppProvider>
-          <ActiveSessionProvider>
-            <TestHarness />
-          </ActiveSessionProvider>
+          <TestHarness />
         </AppProvider>
       );
     });
@@ -252,9 +247,7 @@ describe('Sample-Data Removal Undo Hazards', () => {
         root = createRoot(container);
         root.render(
           <AppProvider>
-            <ActiveSessionProvider>
-              <TestHarness withCoordinator />
-            </ActiveSessionProvider>
+            <TestHarness withCoordinator />
           </AppProvider>
         );
       });

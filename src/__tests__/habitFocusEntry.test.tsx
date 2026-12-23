@@ -2,7 +2,6 @@ import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AppProvider, useAppActions, useAppSelector } from '../context/AppContext';
-import { ActiveSessionProvider } from '../context/ActiveSessionContext';
 import { useFocusSession } from '../context/FocusSessionContext';
 import { HabitCardItem, WeekDayStripItem } from '../components/habits/HabitCardItem';
 import { HabitTracker } from '../components/habits/HabitTracker';
@@ -136,7 +135,7 @@ describe('HOTFIX N+11.1 — Habit Focus Entry Points', () => {
       expect(onStartTimer).toHaveBeenLastCalledWith(habit);
     }
 
-    // Running state shows formatted time and pauses on click even for untimed habit
+    // Running state shows formatted time and calls onStartTimer (opens Focus page)
     act(() => {
       root.render(
         <HabitCardItem
@@ -154,9 +153,9 @@ describe('HOTFIX N+11.1 — Habit Focus Entry Points', () => {
     act(() => {
       runningBtn!.click();
     });
-    expect(onPauseSession).toHaveBeenCalledTimes(1);
+    expect(onStartTimer).toHaveBeenLastCalledWith(untimedHabit);
 
-    // Paused state shows remaining time and resumes on click even for durationMinutes-only habit
+    // Paused state shows remaining time and calls onStartTimer (opens Focus page)
     act(() => {
       root.render(
         <HabitCardItem
@@ -174,7 +173,7 @@ describe('HOTFIX N+11.1 — Habit Focus Entry Points', () => {
     act(() => {
       pausedBtn!.click();
     });
-    expect(onResumeSession).toHaveBeenCalledTimes(1);
+    expect(onStartTimer).toHaveBeenLastCalledWith(durationOnlyHabit);
   });
 
   it('HabitsRoutineSection renders visible Focus controls for timed & untimed steps and starts with right minutes', async () => {
@@ -215,20 +214,20 @@ describe('HOTFIX N+11.1 — Habit Focus Entry Points', () => {
     let focusApi!: ReturnType<typeof useFocusSession>;
     let actionsApi!: ReturnType<typeof useAppActions>;
     let routinesSnapshot: Routine[] = [];
+    let activeTab = 'habits';
     const Probe: React.FC = () => {
       focusApi = useFocusSession();
       actionsApi = useAppActions();
       routinesSnapshot = useAppSelector(s => s.routines);
+      activeTab = useAppSelector(s => s.activeTab);
       return null;
     };
 
     await act(async () => {
       root.render(
         <AppProvider>
-          <ActiveSessionProvider>
-            <Probe />
-            <HabitsRoutineSection selectedDateStr={TODAY_STR} weekDays={WEEK_DAYS} />
-          </ActiveSessionProvider>
+          <Probe />
+          <HabitsRoutineSection selectedDateStr={TODAY_STR} weekDays={WEEK_DAYS} />
         </AppProvider>
       );
     });
@@ -253,7 +252,7 @@ describe('HOTFIX N+11.1 — Habit Focus Entry Points', () => {
     ) as HTMLButtonElement | undefined;
     expect(nextBtn, 'Routine header Next focus button should render for untimed step').toBeDefined();
 
-    // Untimed routine step Focus control renders visibly without expanding
+    // Untimed routine step Focus control renders visibly and opens Focus page without auto-starting
     const untimedBtn = findHabitFocusButton(container, untimedHabit.id);
     expect(untimedBtn).toBeDefined();
     expect(untimedBtn!.disabled).toBe(false);
@@ -261,35 +260,26 @@ describe('HOTFIX N+11.1 — Habit Focus Entry Points', () => {
     await act(async () => {
       untimedBtn!.click();
     });
-    expect(focusApi.session.itemType).toBe('habit');
-    expect(focusApi.session.itemId).toBe(untimedHabit.id);
-    expect(focusApi.session.durationSec).toBe(35 * 60);
-    expect(focusApi.session.status).toBe('running');
-    expect(findHabitFocusButton(container, untimedHabit.id)?.textContent).toContain('35:00');
+    expect(activeTab).toBe('focus');
+    expect(focusApi.session.status).toBe('idle');
+    expect(focusApi.pendingTarget).toEqual({
+      itemType: 'habit',
+      itemId: untimedHabit.id,
+      title: untimedHabit.name,
+    });
 
-    // Timed routine step starts with its saved 12 minutes
+    // Timed routine step selects timed habit without auto-starting
     const timedBtn = findHabitFocusButton(container, timedHabit.id);
     expect(timedBtn).toBeDefined();
     await act(async () => {
       timedBtn!.click();
     });
-    expect(focusApi.session.itemId).toBe(timedHabit.id);
-    expect(focusApi.session.durationSec).toBe(12 * 60);
-    expect(focusApi.session.status).toBe('running');
-    expect(findHabitFocusButton(container, timedHabit.id)?.textContent).toContain('12:00');
-
-    // Clicking running button pauses it
-    await act(async () => {
-      findHabitFocusButton(container, timedHabit.id)!.click();
+    expect(focusApi.pendingTarget).toEqual({
+      itemType: 'habit',
+      itemId: timedHabit.id,
+      title: timedHabit.name,
     });
-    expect(focusApi.session.status).toBe('paused');
-    expect(findHabitFocusButton(container, timedHabit.id)?.textContent).toContain('12:00');
-
-    // Clicking paused button resumes it
-    await act(async () => {
-      findHabitFocusButton(container, timedHabit.id)!.click();
-    });
-    expect(focusApi.session.status).toBe('running');
+    expect(focusApi.session.status).toBe('idle');
   });
 
   it('HabitDetailModal renders visible Focus control for timed and untimed habits and pauses/resumes', async () => {
@@ -317,8 +307,11 @@ describe('HOTFIX N+11.1 — Habit Focus Entry Points', () => {
     );
 
     let focusApi!: ReturnType<typeof useFocusSession>;
+    let activeTab = 'habits';
+    const onClose = vi.fn();
     const Probe: React.FC = () => {
       focusApi = useFocusSession();
+      activeTab = useAppSelector(s => s.activeTab);
       return null;
     };
 
@@ -326,10 +319,8 @@ describe('HOTFIX N+11.1 — Habit Focus Entry Points', () => {
     await act(async () => {
       root.render(
         <AppProvider>
-          <ActiveSessionProvider>
-            <Probe />
-            <HabitDetailModal habit={timedHabit} onClose={vi.fn()} onEdit={vi.fn()} />
-          </ActiveSessionProvider>
+          <Probe />
+          <HabitDetailModal habit={timedHabit} onClose={onClose} onEdit={vi.fn()} />
         </AppProvider>
       );
     });
@@ -340,19 +331,21 @@ describe('HOTFIX N+11.1 — Habit Focus Entry Points', () => {
     await act(async () => {
       timedBtn!.click();
     });
-    expect(focusApi.session.itemType).toBe('habit');
-    expect(focusApi.session.itemId).toBe(timedHabit.id);
-    expect(focusApi.session.durationSec).toBe(14 * 60);
-    expect(findHabitFocusButton(document.body, timedHabit.id)?.textContent).toContain('14:00');
+    expect(activeTab).toBe('focus');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(focusApi.session.status).toBe('idle');
+    expect(focusApi.pendingTarget).toEqual({
+      itemType: 'habit',
+      itemId: timedHabit.id,
+      title: timedHabit.name,
+    });
 
-    // Untimed habit in detail modal uses configured default (40m)
+    // Untimed habit in detail modal also opens Focus page without auto-starting
     await act(async () => {
       root.render(
         <AppProvider>
-          <ActiveSessionProvider>
-            <Probe />
-            <HabitDetailModal habit={untimedHabit} onClose={vi.fn()} onEdit={vi.fn()} />
-          </ActiveSessionProvider>
+          <Probe />
+          <HabitDetailModal habit={untimedHabit} onClose={onClose} onEdit={vi.fn()} />
         </AppProvider>
       );
     });
@@ -362,19 +355,12 @@ describe('HOTFIX N+11.1 — Habit Focus Entry Points', () => {
     await act(async () => {
       untimedBtn!.click();
     });
-    expect(focusApi.session.itemId).toBe(untimedHabit.id);
-    expect(focusApi.session.durationSec).toBe(40 * 60);
-    expect(findHabitFocusButton(document.body, untimedHabit.id)?.textContent).toContain('40:00');
-
-    // Pause and resume
-    await act(async () => {
-      findHabitFocusButton(document.body, untimedHabit.id)!.click();
+    expect(focusApi.pendingTarget).toEqual({
+      itemType: 'habit',
+      itemId: untimedHabit.id,
+      title: untimedHabit.name,
     });
-    expect(focusApi.session.status).toBe('paused');
-    await act(async () => {
-      findHabitFocusButton(document.body, untimedHabit.id)!.click();
-    });
-    expect(focusApi.session.status).toBe('running');
+    expect(focusApi.session.status).toBe('idle');
   });
 
   it('HabitTracker starts untimed & timed habits with right minutes, reflects in Sidebar & PiP, and logs once at 00:00', async () => {
@@ -432,39 +418,30 @@ describe('HOTFIX N+11.1 — Habit Focus Entry Points', () => {
     await act(async () => {
       root.render(
         <AppProvider>
-          <ActiveSessionProvider>
-            <Probe />
-            <Sidebar />
-            <HabitTracker />
-            <DraggablePiPWidget />
-          </ActiveSessionProvider>
+          <Probe />
+          <Sidebar />
+          <HabitTracker />
+          <DraggablePiPWidget />
         </AppProvider>
       );
     });
 
-    // 1. Timed habit starts at 10m
+    // 1. HabitTracker Focus buttons open Focus page without auto-starting
     const timedBtn = findHabitFocusButton(container, timedHabit.id);
     expect(timedBtn).toBeDefined();
     await act(async () => {
       timedBtn!.click();
     });
-    expect(focusApi.session.durationSec).toBe(10 * 60);
+    expect(focusApi.pendingTarget?.itemId).toBe(timedHabit.id);
+    expect(focusApi.session.status).toBe('idle');
 
-    // 2. Untimed habit starts at configured default 32m (never hardcoded 15 or 25)
-    const untimedBtn = findHabitFocusButton(container, untimedHabit.id);
-    expect(untimedBtn).toBeDefined();
+    // 2. Starting untimed habit via FocusSessionContext with default 32m logs once at 00:00
     await act(async () => {
-      untimedBtn!.click();
+      focusApi.start({ itemType: 'habit', itemId: untimedHabit.id, title: untimedHabit.name }, 32);
     });
     expect(focusApi.session.itemType).toBe('habit');
     expect(focusApi.session.itemId).toBe(untimedHabit.id);
     expect(focusApi.session.durationSec).toBe(32 * 60);
-
-    // Running time appears on habit button, Sidebar Focus Timer, and floating PiP pill
-    const expectedTime = formatTimer(32 * 60);
-    expect(findHabitFocusButton(container, untimedHabit.id)?.textContent).toContain(expectedTime);
-    expect(container.textContent).toContain(expectedTime);
-    expect(document.body.textContent).toContain('Posture Check');
 
     // Advance 65s and verify ticking displays on habit button
     await act(async () => {

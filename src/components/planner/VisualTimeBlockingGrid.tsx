@@ -42,6 +42,7 @@ import {
 } from 'lucide-react';
 import { ScheduleItem } from '../../types';
 import { useApp } from '../../context/AppContext';
+import { useFocusSession } from '../../context/FocusSessionContext';
 import { formatLocalDate } from '../../utils/date';
 import { getProgressScaleStyle } from '../../utils/motion';
 import {
@@ -645,11 +646,10 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
     addWater,
     pushNotification,
     soundEngine,
-    startPomodoro,
-    setPomodoroTask,
     setSelectedDate,
     autoScheduleTasksForDate,
   } = useApp();
+  const focus = useFocusSession();
 
   const [useAMPM, setUseAMPM] = useState<boolean>(() => {
     try {
@@ -1648,11 +1648,10 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setPomodoroTask(linkedTaskId);
-                  startPomodoro();
+                  focus.openFocus('task', linkedTaskId);
                 }}
                 className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800 text-xs font-semibold text-slate-700 dark:text-zinc-200 flex items-center gap-1.5 transition cursor-pointer"
-                title="Start Focus Timer"
+                title="Open Focus Timer"
               >
                 <Play className="w-3.5 h-3.5 text-rose-500 fill-current" />
                 <span>Focus</span>

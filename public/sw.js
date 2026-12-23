@@ -112,6 +112,70 @@ self.addEventListener('fetch', event => {
   }
 });
 
+// Inline helpers kept in sync with src/utils/notificationDeepLink.ts (SW runs standalone)
+function normalizeSwType(rawType) {
+  if (typeof rawType !== 'string') return 'system';
+  const lower = rawType.trim().toLowerCase();
+  if (lower === 'bills' || lower === 'finance' || lower === 'bill') return 'bill';
+  if (lower === 'calendar' || lower === 'event' || lower === 'timeline' || lower === 'schedule') return 'schedule';
+  if (lower === 'med' || lower === 'meds' || lower === 'medication') return 'medication';
+  if (lower === 'tasks' || lower === 'task' || lower === 'subtask') return 'task';
+  if (lower === 'habits' || lower === 'habit' || lower === 'routine') return 'habit';
+  if (lower === 'goals' || lower === 'goal') return 'goal';
+  if (lower === 'focus' || lower === 'pomodoro' || lower === 'timer') return 'focus';
+  if (lower === 'water' || lower === 'hydration') return 'water';
+  if (lower === 'quotes' || lower === 'quote') return 'quote';
+  return 'system';
+}
+
+function resolveSwPayload(notifData, action) {
+  const data = notifData && typeof notifData === 'object' ? notifData : {};
+  const nested = data.payload && typeof data.payload === 'object' ? data.payload : null;
+  const type = normalizeSwType(
+    (nested && nested.type) || data.type || data.source || data.category || (data.taskId ? 'task' : 'system')
+  );
+  const rawId =
+    (nested && nested.id !== undefined ? nested.id : undefined) ??
+    data.entityId ??
+    data.taskId ??
+    '';
+  const id = String(rawId || '').trim();
+  const occurrenceDate =
+    (nested && nested.occurrenceDate) || data.occurrenceDate || data.date || undefined;
+  const subtaskId =
+    (nested && nested.subtaskId) || data.subtaskId || data.subtask || undefined;
+  const scheduledTime =
+    (nested && nested.scheduledTime) || data.scheduledTime || data.time || undefined;
+
+  const payload = { v: 1, type, id };
+  if (typeof occurrenceDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(occurrenceDate.trim())) {
+    payload.occurrenceDate = occurrenceDate.trim().slice(0, 10);
+  }
+  if (typeof subtaskId === 'string' && subtaskId.trim()) {
+    payload.subtaskId = subtaskId.trim();
+  }
+  if (typeof scheduledTime === 'string' && /^\d{1,2}:\d{2}$/.test(scheduledTime.trim())) {
+    const parts = scheduledTime.trim().split(':');
+    payload.scheduledTime = parts[0].padStart(2, '0') + ':' + parts[1];
+  }
+  if (action && action !== 'open' && action !== 'tap') {
+    payload.action = action;
+  }
+  return payload;
+}
+
+function buildSwDeepLinkUrl(payload, includeAction) {
+  const params = new URLSearchParams();
+  params.set('open', `${payload.type}:${payload.id || ''}`);
+  if (payload.occurrenceDate) params.set('date', payload.occurrenceDate);
+  if (payload.subtaskId) params.set('subtask', payload.subtaskId);
+  if (payload.scheduledTime) params.set('time', payload.scheduledTime);
+  if (includeAction && payload.action && payload.action !== 'open' && payload.action !== 'tap') {
+    params.set('notifAction', payload.action);
+  }
+  return `/?${params.toString()}`;
+}
+
 // Handle incoming Web Push / FCM notifications
 self.addEventListener('push', event => {
   let data = {
@@ -129,6 +193,7 @@ self.addEventListener('push', event => {
         data.title = payload.notification.title || data.title;
         data.body = payload.notification.body || data.body;
         data.icon = payload.notification.icon || data.icon;
+        if (payload.data) data.data = payload.data;
       } else if (payload.title) {
         data = { ...data, ...payload };
       }
@@ -137,9 +202,12 @@ self.addEventListener('push', event => {
     }
   }
 
-  const payloadData = data.data || {};
+  const payloadData = { ...(data.data || {}) };
   const isAlarm = Boolean(data.isAlarm || payloadData.isAlarm);
   const category = String(payloadData.category || data.category || 'task').toLowerCase();
+  if (!payloadData.payload) {
+    payloadData.payload = resolveSwPayload({ ...payloadData, category });
+  }
 
   const defaultActions =
     category === 'medication'
@@ -197,46 +265,43 @@ self.addEventListener('message', event => {
   }
 });
 
-// Handle Notification Clicks (Focus app or open with category-aware action params)
+// Handle Notification Clicks (Focus app + post structured payload, or open deep-link URL on cold start)
 self.addEventListener('notificationclick', event => {
   event.notification.close();
 
-  const action = event.action || 'open';
+  const rawAction = typeof event.action === 'string' ? event.action.trim() : '';
+  const isActionButton = Boolean(rawAction && rawAction !== 'open' && rawAction !== 'tap');
   const notifData = event.notification.data || {};
-  const entityId = notifData.entityId || notifData.taskId || '';
-  const taskId = notifData.taskId || entityId;
-  const category = notifData.category || 'task';
-  const scheduledTime = notifData.scheduledTime || '';
+  const payload = resolveSwPayload(notifData, isActionButton ? rawAction : undefined);
+  const entityId = payload.id || notifData.entityId || notifData.taskId || '';
+  const taskId = notifData.taskId || (payload.type === 'task' ? entityId : entityId);
+  const category = notifData.category || payload.type;
+  const scheduledTime = payload.scheduledTime || notifData.scheduledTime || '';
+  const tag = event.notification.tag || '';
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
       for (const client of clientList) {
         if ('focus' in client) {
           client.focus();
-          if (action && action !== 'open') {
-            client.postMessage({
-              type: 'NOTIFICATION_ACTION',
-              action,
-              entityId,
-              taskId,
-              category,
-              scheduledTime,
-            });
-          }
+          client.postMessage({
+            type: isActionButton ? 'NOTIFICATION_ACTION' : 'NOTIFICATION_OPEN',
+            action: isActionButton ? rawAction : 'open',
+            payload,
+            entityId,
+            taskId,
+            category,
+            scheduledTime,
+            occurrenceDate: payload.occurrenceDate,
+            subtaskId: payload.subtaskId,
+            tag,
+          });
           return;
         }
       }
       if (self.clients.openWindow) {
-        if (action && action !== 'open') {
-          const params = new URLSearchParams();
-          params.set('notifAction', action);
-          if (entityId) params.set('entityId', entityId);
-          if (taskId) params.set('taskId', taskId);
-          if (category) params.set('category', category);
-          if (scheduledTime) params.set('scheduledTime', scheduledTime);
-          return self.clients.openWindow(`/?${params.toString()}`);
-        }
-        return self.clients.openWindow('/');
+        const url = buildSwDeepLinkUrl(payload, isActionButton);
+        return self.clients.openWindow(url);
       }
     })
   );

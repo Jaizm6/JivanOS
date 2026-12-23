@@ -1,4 +1,10 @@
-import React, { useState, useMemo, useCallback, useRef, useLayoutEffect } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useLayoutEffect, useEffect } from 'react';
+import {
+  consumePendingDeepLink,
+  DEEP_LINK_EVENT,
+  DeepLinkEventDetail,
+  scrollAndHighlightElement,
+} from '../../utils/notificationDeepLink';
 import {
   Target,
   Plus,
@@ -97,6 +103,40 @@ export const GoalsManager: React.FC = React.memo(() => {
   }, [filterMode]);
   const [pendingArchiveGoal, setPendingArchiveGoal] = useState<Goal | null>(null);
   const isDesktopMd = useIsDesktopMd();
+
+  const applyGoalDeepLink = useCallback(
+    (detail: DeepLinkEventDetail | null) => {
+      if (!detail || detail.type !== 'goal' || !detail.id) return;
+      const target = goals.find(g => g.id === detail.id);
+      if (!target) return;
+      if (detail.openView === 'archived' || target.archived) {
+        setFilterMode('archived');
+      } else if (detail.openView === 'completed') {
+        setFilterMode('completed');
+      } else {
+        setFilterMode('all');
+      }
+      setExpandedGoalIds(prev => ({ ...prev, [target.id]: true }));
+      window.setTimeout(() => {
+        scrollAndHighlightElement(document.querySelector<HTMLElement>(`[data-deeplink-id="${target.id}"]`));
+      }, 80);
+    },
+    [goals, setFilterMode]
+  );
+
+  useEffect(() => {
+    const pending = consumePendingDeepLink('goal');
+    if (pending) applyGoalDeepLink(pending);
+    const onDeepLink = (e: Event) => {
+      const detail = (e as CustomEvent<DeepLinkEventDetail>)?.detail;
+      if (detail?.type === 'goal') {
+        const consumed = consumePendingDeepLink('goal');
+        applyGoalDeepLink(consumed || detail);
+      }
+    };
+    window.addEventListener(DEEP_LINK_EVENT, onDeepLink);
+    return () => window.removeEventListener(DEEP_LINK_EVENT, onDeepLink);
+  }, [applyGoalDeepLink]);
 
   const todayStr = useMemo(() => {
     const d = new Date();
@@ -437,6 +477,7 @@ export const GoalsManager: React.FC = React.memo(() => {
             return (
               <div
                 key={goal.id}
+                data-deeplink-id={goal.id}
                 className={stagger ? 'animate-first-stagger' : undefined}
                 style={stagger ? getGoalStaggerStyle(goalIdx) : undefined}
               >

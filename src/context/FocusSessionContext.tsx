@@ -10,6 +10,7 @@ import React, {
 } from 'react';
 import { AppNotification, PomodoroSession } from '../types';
 import { soundEngine } from '../utils/audio';
+import { buildNotificationPayload, NotificationPayloadV1 } from '../utils/notificationDeepLink';
 
 export const FOCUS_SESSION_STORAGE_KEY = 'jivanos_focus_session';
 export const DEFAULT_FOCUS_MINUTES = 25;
@@ -18,6 +19,8 @@ export const FOCUS_MIN_MINUTES = 1;
 export const FOCUS_MAX_MINUTES = 180;
 export const FOCUS_PERSIST_DEBOUNCE_MS = 1500;
 export const FOCUS_MIN_LOG_ELAPSED_SEC = 30;
+export const FOCUS_PRESETS_WORK = [15, 25, 45, 60] as const;
+export const FOCUS_PRESETS_BREAK = [5, 10, 15, 20] as const;
 
 export type FocusItemType = 'task' | 'habit' | 'goal' | null;
 export type FocusMode = 'focus' | 'break';
@@ -26,6 +29,12 @@ export type FocusStatus = 'idle' | 'running' | 'paused';
 export interface FocusItemRef {
   itemType: Exclude<FocusItemType, null>;
   itemId: string;
+  title?: string;
+}
+
+export interface FocusTargetRef {
+  itemType: FocusItemType;
+  itemId: string | null;
   title?: string;
 }
 
@@ -66,18 +75,28 @@ export interface FocusSessionCallbacks {
   onNotify?: (
     title: string,
     body: string,
-    category: AppNotification['category']
+    category: AppNotification['category'],
+    options?: {
+      entityId?: string;
+      source?: AppNotification['source'];
+      payload?: NotificationPayloadV1;
+    }
   ) => void;
   resolveItemTitle?: (
     itemType: Exclude<FocusItemType, null>,
     itemId: string
   ) => string | undefined;
+  onOpenFocus?: () => void;
 }
 
 export interface FocusSessionContextType {
   session: FocusSession;
   pausedByItem: Record<string, PausedItemProgress>;
   settings: FocusSessionSettings;
+  pendingTarget: FocusTargetRef | null;
+  openFocus: (itemType?: FocusItemType, itemId?: string | null, title?: string) => void;
+  selectFocusTarget: (target: FocusTargetRef | null) => void;
+  clearPendingFocusTarget: () => void;
   start: (item?: FocusItemRef | null, minutes?: number) => void;
   pause: () => void;
   resume: () => void;
@@ -326,6 +345,7 @@ export function useFocusSessionStore(
   stateRef.current = state;
 
   const [tick, setTick] = useState(0);
+  const [pendingTarget, setPendingTarget] = useState<FocusTargetRef | null>(null);
   const completedEndAtRef = useRef<number | null>(null);
   const hydratedExpiredHandledRef = useRef(false);
   const persistTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -421,12 +441,18 @@ export function useFocusSessionStore(
 
       if (options.notify) {
         const isFocus = targetSession.mode === 'focus';
+        const focusId = targetSession.itemId || 'active';
         callbacksRef.current.onNotify?.(
           isFocus ? 'Focus complete' : 'Break over',
           isFocus
             ? `${durationMinutes}m focus session logged.`
             : `${durationMinutes}m break logged.`,
-          'task'
+          'focus',
+          {
+            entityId: focusId,
+            source: 'focus',
+            payload: buildNotificationPayload({ type: 'focus', id: focusId }),
+          }
         );
       }
 
@@ -544,6 +570,7 @@ export function useFocusSessionStore(
           if (prev.itemType && prev.itemId) {
             delete nextPaused[makeFocusItemKey(prev.itemType, prev.itemId)];
           }
+          setPendingTarget(null);
           commitState({
             ...current,
             pausedByItem: nextPaused,
@@ -568,6 +595,7 @@ export function useFocusSessionStore(
             : getConfiguredDurationSec(prev.mode, current.settings);
         const endAt = now + durationSec * 1000;
         completedEndAtRef.current = null;
+        setPendingTarget(null);
         commitState({
           ...current,
           pausedByItem: nextPaused,
@@ -648,10 +676,16 @@ export function useFocusSessionStore(
         try {
           soundEngine?.playClick?.();
         } catch {}
+        const focusId = item.itemId || 'active';
         callbacksRef.current.onNotify?.(
           'Focus started',
           resolvedTitle || 'Focus session started.',
-          'task'
+          'focus',
+          {
+            entityId: focusId,
+            source: 'focus',
+            payload: buildNotificationPayload({ type: 'focus', id: focusId }),
+          }
         );
         return;
       }
@@ -691,6 +725,7 @@ export function useFocusSessionStore(
       const endAt = now + nextRemainingSec * 1000;
       completedEndAtRef.current = null;
 
+      setPendingTarget(null);
       commitState({
         ...current,
         pausedByItem: nextPaused,
@@ -710,10 +745,16 @@ export function useFocusSessionStore(
       try {
         soundEngine?.playClick?.();
       } catch {}
+      const focusId = item.itemId || 'active';
       callbacksRef.current.onNotify?.(
         'Focus started',
         resolvedTitle || 'Focus session started.',
-        'task'
+        'focus',
+        {
+          entityId: focusId,
+          source: 'focus',
+          payload: buildNotificationPayload({ type: 'focus', id: focusId }),
+        }
       );
     },
     [commitState]
@@ -943,10 +984,75 @@ export function useFocusSessionStore(
 
   const stopForItem = useCallback(
     (itemType: Exclude<FocusItemType, null>, itemId: string) => {
+      setPendingTarget(prev =>
+        prev && prev.itemType === itemType && prev.itemId === itemId ? null : prev
+      );
       stopInternal({ itemType, itemId }, true);
     },
     [stopInternal]
   );
+
+  const openFocus = useCallback(
+    (itemType?: FocusItemType, itemId?: string | null, title?: string) => {
+      const current = stateRef.current.session;
+      if (itemType && itemId) {
+        const isSameActive = current.itemType === itemType && current.itemId === itemId;
+        if (isSameActive) {
+          setPendingTarget(null);
+        } else {
+          const resolvedTitle =
+            title ||
+            callbacksRef.current.resolveItemTitle?.(itemType, itemId) ||
+            '';
+          setPendingTarget({ itemType, itemId, title: resolvedTitle });
+        }
+      } else {
+        setPendingTarget(null);
+      }
+      callbacksRef.current.onOpenFocus?.();
+    },
+    []
+  );
+
+  const selectFocusTarget = useCallback((target: FocusTargetRef | null) => {
+    const current = stateRef.current.session;
+    if (!target || !target.itemType || !target.itemId) {
+      if (current.status === 'running' && (current.itemType || current.itemId)) {
+        setPendingTarget({ itemType: null, itemId: null, title: 'Free focus' });
+      } else {
+        setPendingTarget(null);
+        if (current.itemType !== null || current.itemId !== null) {
+          commitState({
+            ...stateRef.current,
+            session: {
+              ...current,
+              itemType: null,
+              itemId: null,
+              title: '',
+            },
+          });
+        }
+      }
+      return;
+    }
+    if (current.itemType === target.itemType && current.itemId === target.itemId) {
+      setPendingTarget(null);
+      return;
+    }
+    const resolvedTitle =
+      target.title ||
+      callbacksRef.current.resolveItemTitle?.(target.itemType, target.itemId) ||
+      '';
+    setPendingTarget({
+      itemType: target.itemType,
+      itemId: target.itemId,
+      title: resolvedTitle,
+    });
+  }, [commitState]);
+
+  const clearPendingFocusTarget = useCallback(() => {
+    setPendingTarget(null);
+  }, []);
 
   const setItem = useCallback(
     (item: FocusItemRef | null) => {
@@ -1000,6 +1106,10 @@ export function useFocusSessionStore(
       session: liveSession,
       pausedByItem: state.pausedByItem,
       settings: state.settings,
+      pendingTarget,
+      openFocus,
+      selectFocusTarget,
+      clearPendingFocusTarget,
       start,
       pause,
       resume,
@@ -1016,6 +1126,10 @@ export function useFocusSessionStore(
       liveSession,
       state.pausedByItem,
       state.settings,
+      pendingTarget,
+      openFocus,
+      selectFocusTarget,
+      clearPendingFocusTarget,
       start,
       pause,
       resume,

@@ -23,7 +23,6 @@ import {
   Unlink,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { useActiveSession } from '../../context/ActiveSessionContext';
 import {
   FocusSessionContext,
   DEFAULT_FOCUS_MINUTES,
@@ -121,7 +120,6 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
   } = useApp();
 
   const isDarkMode = theme === 'dark';
-  const { session, startSession, pauseSession, resumeSession, sessions } = useActiveSession();
   const focusCtx = useContext(FocusSessionContext);
   const defaultFocusMinutes = focusCtx?.settings.focusMinutes ?? DEFAULT_FOCUS_MINUTES;
 
@@ -367,8 +365,7 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
   );
 
   const handleStartTimer = (habit: Habit) => {
-    const mins = resolveHabitFocusMinutes(habit, defaultFocusMinutes);
-    startSession(habit.id, 'habit', habit.name, 'focus', mins * 60);
+    focusCtx?.openFocus('habit', habit.id, habit.name);
   };
 
   const triggerToggleCelebration = (habitId: string, willComplete: boolean) => {
@@ -767,9 +764,12 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                         },
                         isDarkMode
                       );
-                      const isRunningInPiP =
-                        session.activeId === habit.id ||
-                        (sessions && sessions.some(s => s.activeId === habit.id));
+                      const isRunningInPiP = Boolean(
+                        focusCtx &&
+                          focusCtx.session.itemType === 'habit' &&
+                          focusCtx.session.itemId === habit.id &&
+                          focusCtx.session.status !== 'idle'
+                      );
                       const isNextUp = nextUpId === habit.id && !isCheckedOnDate;
                       const isScheduled = entry.rawItem
                         ? isRoutineItemDueOnDate(
@@ -978,49 +978,50 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                               ) : (
                                 <>
                                   {(() => {
-                                    const isActiveOnThis = session.activeId === habit.id;
+                                    const isActiveOnThis = Boolean(
+                                      focusCtx &&
+                                        focusCtx.session.itemType === 'habit' &&
+                                        focusCtx.session.itemId === habit.id &&
+                                        focusCtx.session.status !== 'idle'
+                                    );
+                                    const isRunningOnThis =
+                                      isActiveOnThis && focusCtx?.session.status === 'running';
                                     const targetMins = resolveHabitFocusMinutes(habit, defaultFocusMinutes);
-                                    const formattedFocusTimer = isActiveOnThis
-                                      ? formatTimer(session.timeRemaining)
-                                      : null;
+                                    const formattedFocusTimer =
+                                      isActiveOnThis && focusCtx
+                                        ? formatTimer(focusCtx.session.remainingSec)
+                                        : null;
                                     return (
                                       <button
                                         type="button"
                                         data-habit-focus-btn={habit.id}
                                         onClick={e => {
                                           e.stopPropagation();
-                                          if (isActiveOnThis) {
-                                            if (session.isRunning) pauseSession();
-                                            else resumeSession();
-                                          } else {
-                                            handleStartTimer(habit);
-                                          }
+                                          handleStartTimer(habit);
                                         }}
                                         className={`h-5.5 inline-flex items-center justify-center rounded-md transition cursor-pointer shrink-0 shadow-2xs ${
-                                          isActiveOnThis && session.isRunning
+                                          isRunningOnThis
                                             ? 'px-1.5 gap-1 bg-rose-500 hover:bg-rose-600 text-white border border-rose-400 font-mono text-[10px] font-bold'
                                             : isActiveOnThis
                                             ? 'px-1.5 gap-1 bg-amber-500 hover:bg-amber-600 text-white border border-amber-400 font-mono text-[10px] font-bold'
-                                            : 'px-1.5 gap-1 bg-white dark:bg-zinc-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-600 hover:text-rose-600 dark:text-zinc-300 dark:hover:text-rose-400 border border-slate-200 dark:border-zinc-700 text-[10px] font-semibold'
+                                            : 'px-1.5 gap-1 bg-white dark:bg-zinc-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-slate-600 hover:text-indigo-600 dark:text-zinc-300 dark:hover:text-indigo-400 border border-slate-200 dark:border-zinc-700 text-[10px] font-semibold'
                                         }`}
                                         aria-label={
                                           isActiveOnThis
-                                            ? session.isRunning
-                                              ? `Pause focus timer for ${habit.name}`
-                                              : `Resume focus timer for ${habit.name}`
-                                            : `Start ${targetMins}m focus timer for ${habit.name}`
+                                            ? `Open focus timer for ${habit.name}`
+                                            : `Focus on ${habit.name} (${targetMins}m)`
                                         }
                                         title={
-                                          isActiveOnThis && session.isRunning
-                                            ? `Focus Clock Active: ${formattedFocusTimer} (click to pause)`
+                                          isRunningOnThis
+                                            ? `Focus active: ${formattedFocusTimer} (tap to open)`
                                             : isActiveOnThis
-                                            ? `Focus Clock Paused: ${formattedFocusTimer} (click to resume)`
-                                            : `Start ${targetMins}m Focus Clock`
+                                            ? `Focus paused: ${formattedFocusTimer} (tap to open)`
+                                            : `Open ${targetMins}m Focus timer`
                                         }
                                       >
                                         <Timer
                                           className={`w-3 h-3 shrink-0 ${
-                                            isActiveOnThis && session.isRunning ? 'animate-pulse text-white' : ''
+                                            isRunningOnThis ? 'animate-pulse text-white' : ''
                                           }`}
                                         />
                                         <span className="tabular-nums">

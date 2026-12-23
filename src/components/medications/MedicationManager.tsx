@@ -1,4 +1,10 @@
-import React, { useState, useMemo, useCallback, useRef, useLayoutEffect } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useLayoutEffect, useEffect } from 'react';
+import {
+  consumePendingDeepLink,
+  DEEP_LINK_EVENT,
+  DeepLinkEventDetail,
+  scrollAndHighlightElement,
+} from '../../utils/notificationDeepLink';
 import { createPortal } from 'react-dom';
 import {
   Pill,
@@ -389,6 +395,50 @@ export const MedicationManager: React.FC = React.memo(() => {
   const todayStr = useMemo(() => formatLocalDate(new Date()), []);
   const doseLogsRef = useRef(doseLogs);
   doseLogsRef.current = doseLogs;
+
+  const applyMedicationDeepLink = useCallback(
+    (detail: DeepLinkEventDetail | null) => {
+      if (!detail || (detail.type !== 'medication' && detail.type !== 'water')) return;
+      if (detail.type === 'water') {
+        setActiveSubTab('schedule');
+        return;
+      }
+      if (!detail.id) return;
+      const target = medications.find(m => m.id === detail.id);
+      if (!target) return;
+      if (detail.openView === 'archived' || target.archived) {
+        setActiveSubTab('archived');
+      } else {
+        setActiveSubTab('schedule');
+      }
+      setSelectedMedDetail(target);
+      window.setTimeout(() => {
+        if (detail.scheduledTime) {
+          const doseEl = document.querySelector<HTMLElement>(`[data-deeplink-dose="${target.id}::${detail.scheduledTime}"]`);
+          if (doseEl) {
+            scrollAndHighlightElement(doseEl);
+            return;
+          }
+        }
+        scrollAndHighlightElement(document.querySelector<HTMLElement>(`[data-deeplink-id="${target.id}"]`));
+      }, 80);
+    },
+    [medications, setActiveSubTab]
+  );
+
+  useEffect(() => {
+    const pending = consumePendingDeepLink('medication');
+    if (pending) applyMedicationDeepLink(pending);
+    const onDeepLink = (e: Event) => {
+      const detail = (e as CustomEvent<DeepLinkEventDetail>)?.detail;
+      if (detail?.type === 'medication' || detail?.type === 'water') {
+        const consumed = consumePendingDeepLink(detail.type);
+        applyMedicationDeepLink(consumed || detail);
+      }
+    };
+    window.addEventListener(DEEP_LINK_EVENT, onDeepLink);
+    return () => window.removeEventListener(DEEP_LINK_EVENT, onDeepLink);
+  }, [applyMedicationDeepLink]);
 
   const triggerPop = useCallback((key: string) => {
     if (isMinimal) return;
@@ -939,7 +989,10 @@ export const MedicationManager: React.FC = React.memo(() => {
                           return (
                             <React.Fragment key={entry.key}>
                               {entryIdx > 0 && <DashedDivider />}
-                              <div className="flex flex-col gap-2 py-1.5">
+                              <div
+                                data-deeplink-dose={`${entry.med.id}::${entry.scheduledTime}`}
+                                className="flex flex-col gap-2 py-1.5"
+                              >
                                 <div className="flex items-center justify-between gap-2.5">
                                   <button
                                     type="button"

@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { HabitCardItem } from './HabitCardItem';
 import { useAppSelector, useAppActions, shallowEqual } from '../../context/AppContext';
-import { useActiveSession } from '../../context/ActiveSessionContext';
 import {
   FocusSessionContext,
   DEFAULT_FOCUS_MINUTES,
@@ -19,6 +18,12 @@ import {
 } from '../../context/FocusSessionContext';
 import { Habit, HabitCategory, HabitFrequency, HabitType, ReminderType } from '../../types';
 import { soundEngine } from '../../utils/audio';
+import {
+  consumePendingDeepLink,
+  DEEP_LINK_EVENT,
+  DeepLinkEventDetail,
+  scrollAndHighlightElement,
+} from '../../utils/notificationDeepLink';
 import {
   getCardThemeStyles,
   getFontInlineStyle,
@@ -111,7 +116,6 @@ export const HabitTracker: React.FC = React.memo(() => {
     pushNotification,
   } = useAppActions();
   const isDarkMode = theme === 'dark';
-  const { session, sessions, startSession, pauseSession, resumeSession, stopSession } = useActiveSession();
   const focusCtx = useContext(FocusSessionContext);
   const defaultFocusMinutes = focusCtx?.settings.focusMinutes ?? DEFAULT_FOCUS_MINUTES;
 
@@ -185,6 +189,43 @@ export const HabitTracker: React.FC = React.memo(() => {
     window.addEventListener('jivanos-palette-change', handlePalette);
     return () => window.removeEventListener('jivanos-palette-change', handlePalette);
   }, []);
+
+  const applyHabitDeepLink = useCallback(
+    (detail: DeepLinkEventDetail | null) => {
+      if (!detail || detail.type !== 'habit' || !detail.id) return;
+      const target = habits.find(h => h.id === detail.id);
+      if (!target) return;
+      setActiveTab('habits');
+      setSelectedCategory('all');
+      if (detail.occurrenceDate) {
+        setSelectedDateStr(detail.occurrenceDate);
+      }
+      if (detail.openView === 'archived' || target.archived) {
+        setShowArchivedHabits(true);
+      } else {
+        setShowArchivedHabits(false);
+      }
+      setSelectedDetailHabit(target);
+      window.setTimeout(() => {
+        scrollAndHighlightElement(document.querySelector<HTMLElement>(`[data-habit-id="${target.id}"]`));
+      }, 80);
+    },
+    [habits, setActiveTab, setSelectedDateStr]
+  );
+
+  useEffect(() => {
+    const pending = consumePendingDeepLink('habit');
+    if (pending) applyHabitDeepLink(pending);
+    const onDeepLink = (e: Event) => {
+      const detail = (e as CustomEvent<DeepLinkEventDetail>)?.detail;
+      if (detail?.type === 'habit') {
+        const consumed = consumePendingDeepLink('habit');
+        applyHabitDeepLink(consumed || detail);
+      }
+    };
+    window.addEventListener(DEEP_LINK_EVENT, onDeepLink);
+    return () => window.removeEventListener(DEEP_LINK_EVENT, onDeepLink);
+  }, [applyHabitDeepLink]);
 
   // Quick Daily Counters State
   const [waterGlasses, setWaterGlasses] = useState(() => {
@@ -562,34 +603,27 @@ export const HabitTracker: React.FC = React.memo(() => {
     [activeHabits, selectedDateStr]
   );
 
-  // Auto log habit when active habit session hits 0
-  useEffect(() => {
-    if (session.type === 'habit' && session.activeId && !session.isRunning && session.timeRemaining === 0 && session.initialDuration > 0) {
-      const activeHabitId = session.activeId;
-      toggleHabitDay(activeHabitId, selectedDateStr);
-      soundEngine.playWaterDropNotification();
-      stopSession();
-    }
-  }, [session.type, session.activeId, session.isRunning, session.timeRemaining, session.initialDuration, toggleHabitDay, selectedDateStr, soundEngine, stopSession]);
-
-  // Ensure habit is visible if jumped to from PiP widget
+  // Ensure habit is visible if jumped to from Focus pill or page
   useEffect(() => {
     const handleJumpToHabit = (e: Event) => {
-      const customEv = e as CustomEvent<{ habitId: string }>;
-      const habitId = customEv.detail?.habitId;
+      const customEv = e as CustomEvent<{ habitId?: string; id?: string }>;
+      const habitId = customEv.detail?.id || customEv.detail?.habitId;
       if (!habitId) return;
       if (selectedCategory !== 'all') {
         setSelectedCategory('all');
       }
     };
     window.addEventListener('jivanos-jump-to-habit', handleJumpToHabit);
-    return () => window.removeEventListener('jivanos-jump-to-habit', handleJumpToHabit);
+    window.addEventListener('jivanos-jump-habit', handleJumpToHabit);
+    return () => {
+      window.removeEventListener('jivanos-jump-to-habit', handleJumpToHabit);
+      window.removeEventListener('jivanos-jump-habit', handleJumpToHabit);
+    };
   }, [selectedCategory]);
 
   const handleStartTimer = useCallback((habit: Habit) => {
-    const mins = resolveHabitFocusMinutes(habit, defaultFocusMinutes);
-    startSession(habit.id, 'habit', habit.name, 'focus', mins * 60);
-  }, [startSession, defaultFocusMinutes]);
+    focusCtx?.openFocus('habit', habit.id, habit.name);
+  }, [focusCtx?.openFocus]);
 
   const openAddModal = (presetTag?: string, presetColor?: string) => {
     setEditingHabit(null);
@@ -1058,8 +1092,13 @@ export const HabitTracker: React.FC = React.memo(() => {
                   const isSyncedWaterHabit =
                     Boolean(habit.syncHydration) &&
                     (habit.habitType === 'counter' || habit.habitType === 'measurement');
-                  const isSessionActiveOnThis = session.activeId === habit.id;
-                  const isRunningInPiP = isSessionActiveOnThis || Boolean(sessions && sessions.some(s => s.activeId === habit.id));
+                  const isSessionActiveOnThis = Boolean(
+                    focusCtx &&
+                      focusCtx.session.itemType === 'habit' &&
+                      focusCtx.session.itemId === habit.id &&
+                      focusCtx.session.status !== 'idle'
+                  );
+                  const isRunningInPiP = isSessionActiveOnThis;
                   return (
                     <HabitCardItem
                       key={habit.id}
@@ -1079,8 +1118,16 @@ export const HabitTracker: React.FC = React.memo(() => {
                       celebrationKey={celebratingHabitId === habit.id ? celebrationKey : 0}
                       isRunningInPiP={isRunningInPiP}
                       isSessionActiveOnThis={isSessionActiveOnThis}
-                      sessionIsRunning={isSessionActiveOnThis ? session.isRunning : false}
-                      sessionTimeRemaining={isSessionActiveOnThis ? session.timeRemaining : 0}
+                      sessionIsRunning={
+                        isSessionActiveOnThis && focusCtx
+                          ? focusCtx.session.status === 'running'
+                          : false
+                      }
+                      sessionTimeRemaining={
+                        isSessionActiveOnThis && focusCtx
+                          ? focusCtx.session.remainingSec
+                          : 0
+                      }
                       hydrationTotalMl={isSyncedWaterHabit ? currentTotalMl : 0}
                       hydrationTargetMl={isSyncedWaterHabit ? targetMl : 0}
                       hydrationPreferredUnit={isSyncedWaterHabit ? (hydration?.preferredUnit || 'ml') : 'ml'}
@@ -1093,8 +1140,8 @@ export const HabitTracker: React.FC = React.memo(() => {
                       onReorderHabits={handleReorderHabits}
                       onToggleArchiveHabit={handleToggleArchiveHabit}
                       onDeleteHabit={deleteHabit}
-                      onPauseSession={pauseSession}
-                      onResumeSession={resumeSession}
+                      onPauseSession={() => focusCtx?.pause()}
+                      onResumeSession={() => focusCtx?.resume()}
                       onStartTimer={handleStartTimer}
                       onAddWater={addWater}
                       onUpdateHabitCounter={updateHabitCounter}

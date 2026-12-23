@@ -8,7 +8,6 @@ import {
   __resetStorageWriteCacheForTest,
   flushPendingStorageWrites,
 } from '../../context/AppContext';
-import { ActiveSessionProvider } from '../../context/ActiveSessionContext';
 import { TaskManager } from '../../components/tasks/TaskManager';
 import { installMockIndexedDb, MockIndexedDbControls } from '../mockIndexedDb';
 import { DRAG_LONG_PRESS_MS } from '../../hooks/useTaskDragAndDrop';
@@ -171,9 +170,7 @@ describe('HOTFIX N+1 — Reorder & Drag Regression Tests', () => {
     act(() => {
       root.render(
         <AppProvider>
-          <ActiveSessionProvider>
-            <TaskManager initialViewMode="list" />
-          </ActiveSessionProvider>
+          <TaskManager initialViewMode="list" />
         </AppProvider>
       );
       vi.advanceTimersByTime(50);
@@ -285,7 +282,7 @@ describe('HOTFIX N+1 — Reorder & Drag Regression Tests', () => {
     const targets = [
       card.querySelector('button[title="Edit Task"]'),
       card.querySelector('button[title="Archive Task"]'),
-      card.querySelector('button[title="Start 25m Focus Clock"]'),
+      card.querySelector('button[title="Open Focus timer"]'),
       card.querySelector('select[title="Link task to a Goal"]'),
       card.querySelector('input[placeholder="Add step or subtask..."]'),
     ];

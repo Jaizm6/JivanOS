@@ -790,11 +790,21 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
             </button>
           )}
 
-          {isThisTaskFocused && isPomRunning && (
-            <span className="h-[18px] px-1.5 inline-flex items-center gap-1 rounded-full bg-rose-500 text-white text-[9.5px] font-sans font-bold animate-pulse shadow-2xs shrink-0">
+          {isThisTaskFocused && (isPomRunning || focusTimeRemaining > 0) && (
+            <button
+              type="button"
+              onClick={e => {
+                e.stopPropagation();
+                onFocusAction(task);
+              }}
+              aria-label={`Open focus timer for ${task.title}`}
+              className={`h-[18px] px-1.5 inline-flex items-center gap-1 rounded-full text-white text-[9.5px] font-sans font-bold shadow-2xs shrink-0 cursor-pointer ${
+                isPomRunning ? 'bg-rose-500 animate-pulse' : 'bg-amber-500'
+              }`}
+            >
               <Timer className="w-2.5 h-2.5 text-white" />
               <span>{formattedFocusTimer}</span>
-            </span>
+            </button>
           )}
 
           <button
@@ -842,6 +852,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                 <button
                   type="button"
                   key={sub.id}
+                  data-subtask-id={sub.id}
                   onClick={(e) => {
                     e.stopPropagation();
                     onToggleSubtask(task.id, sub.id);
@@ -1064,10 +1075,10 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                   }`}
                   title={
                     isPomRunning
-                      ? `Focus Clock Active: ${formattedFocusTimer} (click to pause)`
+                      ? `Focus active: ${formattedFocusTimer} (tap to open)`
                       : isThisTaskFocused
-                      ? `Focus Clock Paused: ${formattedFocusTimer} (click to resume)`
-                      : 'Start 25m Focus Clock'
+                      ? `Focus paused: ${formattedFocusTimer} (tap to open)`
+                      : 'Open Focus timer'
                   }
                 >
                   <Timer className={`w-3 h-3 shrink-0 ${isPomRunning ? 'animate-pulse text-white' : ''}`} />

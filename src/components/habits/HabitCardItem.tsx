@@ -387,33 +387,26 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
                     data-habit-focus-btn={habit.id}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (isSessionActiveOnThis) {
-                        if (sessionIsRunning) onPauseSession();
-                        else onResumeSession();
-                      } else {
-                        onStartTimer(habit);
-                      }
+                      onStartTimer(habit);
                     }}
                     className={`h-5.5 inline-flex items-center justify-center rounded-md transition cursor-pointer shrink-0 shadow-2xs ${
                       isSessionActiveOnThis && sessionIsRunning
                         ? 'px-1.5 gap-1 bg-rose-500 hover:bg-rose-600 text-white border border-rose-400 font-mono text-[10px] font-bold'
                         : isSessionActiveOnThis
                         ? 'px-1.5 gap-1 bg-amber-500 hover:bg-amber-600 text-white border border-amber-400 font-mono text-[10px] font-bold'
-                        : 'px-1.5 gap-1 bg-white dark:bg-zinc-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-600 hover:text-rose-600 dark:text-zinc-300 dark:hover:text-rose-400 border border-slate-200 dark:border-zinc-700 text-[10px] font-semibold'
+                        : 'px-1.5 gap-1 bg-white dark:bg-zinc-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-slate-600 hover:text-indigo-600 dark:text-zinc-300 dark:hover:text-indigo-400 border border-slate-200 dark:border-zinc-700 text-[10px] font-semibold'
                     }`}
                     aria-label={
                       isSessionActiveOnThis
-                        ? sessionIsRunning
-                          ? `Pause focus timer for ${habit.name}`
-                          : `Resume focus timer for ${habit.name}`
-                        : `Start ${targetMins}m focus timer for ${habit.name}`
+                        ? `Open focus timer for ${habit.name}`
+                        : `Focus on ${habit.name} (${targetMins}m)`
                     }
                     title={
                       isSessionActiveOnThis && sessionIsRunning
-                        ? `Focus Clock Active: ${formattedFocusTimer} (click to pause)`
+                        ? `Focus active: ${formattedFocusTimer} (tap to open)`
                         : isSessionActiveOnThis
-                        ? `Focus Clock Paused: ${formattedFocusTimer} (click to resume)`
-                        : `Start ${targetMins}m Focus Clock`
+                        ? `Focus paused: ${formattedFocusTimer} (tap to open)`
+                        : `Open ${targetMins}m Focus timer`
                     }
                   >
                     <Timer

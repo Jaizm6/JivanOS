@@ -11,8 +11,10 @@ import {
   ChevronUp,
   Archive,
   ArchiveRestore,
+  Play,
 } from 'lucide-react';
 import { AppTag, Goal, Habit, TaskItem } from '../../types';
+import { useFocusSession } from '../../context/FocusSessionContext';
 import {
   PetalShapeBadge,
   getPetalGroupRadiusClass,
@@ -104,6 +106,7 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
   onToggleHabitDay,
   onOpenLinkEntities,
 }) => {
+  const focus = useFocusSession();
   const isMinimal = uiMode === 'minimal';
   const [popMilestoneKey, setPopMilestoneKey] = React.useState<string | null>(null);
   const popTimerRef = React.useRef<number | null>(null);
@@ -220,10 +223,20 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
 
           {/* Right Actions */}
           <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => focus.openFocus('goal', goal.id, goal.title)}
+              aria-label={`Focus on ${goal.title}`}
+              className="w-7 h-7 rounded-full flex items-center justify-center text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 transition-colors cursor-pointer"
+              title="Open Focus timer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+            </button>
             {!goal.archived && (
               <button
                 type="button"
                 onClick={() => onToggleArchive(goal)}
+                aria-label={`Archive ${goal.title}`}
                 className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                 title="Archive Goal"
               >
@@ -233,6 +246,7 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
             <button
               type="button"
               onClick={() => onEditGoal(goal)}
+              aria-label={`Edit ${goal.title}`}
               className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
               title="Edit Goal"
             >

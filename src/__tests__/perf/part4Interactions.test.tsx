@@ -4,7 +4,6 @@ import { MotionConfig } from 'framer-motion';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../../App';
 import { AppProvider, flushPendingStorageWrites } from '../../context/AppContext';
-import { ActiveSessionProvider } from '../../context/ActiveSessionContext';
 import { UndoSnackbar } from '../../components/common/UndoSnackbar';
 import { TaskManager } from '../../components/tasks/TaskManager';
 import { EisenhowerGoogleBoard } from '../../components/tasks/EisenhowerGoogleBoard';
@@ -222,10 +221,8 @@ describe('Part 4 — Taps, Scroll, Full-Height Panels, Navigation', () => {
       activeRoot!.render(
         <MotionConfig reducedMotion="user">
           <AppProvider>
-            <ActiveSessionProvider>
-              <TaskManager />
-              <UndoSnackbar />
-            </ActiveSessionProvider>
+            <TaskManager />
+            <UndoSnackbar />
           </AppProvider>
         </MotionConfig>
       );

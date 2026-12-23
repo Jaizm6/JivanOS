@@ -39,6 +39,10 @@ export const tabImporters = {
     import('../components/settings/SettingsManager').then(m => ({
       default: m.SettingsManager,
     })),
+  focus: () =>
+    import('../components/focus/FocusPage').then(m => ({
+      default: m.FocusPage,
+    })),
 } as const;
 
 export type PrefetchableKey = keyof typeof tabImporters;

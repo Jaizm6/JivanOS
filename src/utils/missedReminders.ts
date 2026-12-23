@@ -14,6 +14,7 @@ import {
   getReminderTimingOffsetMs,
   parseLocalDateTimeToTimestamp,
 } from './reminderScheduler';
+import { buildNotificationPayload } from './notificationDeepLink';
 
 export const SHOWN_MISSED_REMINDERS_KEY = 'jivanos_shown_missed_reminders_v1';
 export const MISSED_WINDOW_MS = 12 * 60 * 60 * 1000;
@@ -97,6 +98,7 @@ export function collectMissedRemindersLast12Hours(
     reminderId: string;
     entityId?: string;
     scheduledTime?: string;
+    occurrenceDate?: string;
     title: string;
     body: string;
     category: AppNotification['category'];
@@ -152,6 +154,7 @@ export function collectMissedRemindersLast12Hours(
         reminderId: r.id,
         entityId: r.entityId,
         scheduledTime: r.scheduledTime,
+        occurrenceDate: dateStr,
         title: `Missed: ${cleanTitle}`,
         body: r.body,
         category: r.category === 'schedule' ? 'calendar' : r.category,
@@ -188,6 +191,7 @@ export function collectMissedRemindersLast12Hours(
         reminderId: `task_due_${task.id}_${task.dueDate}_${task.dueTime}`,
         entityId: task.id,
         scheduledTime: task.dueTime,
+        occurrenceDate: task.dueDate,
         title: `Missed: ${task.title}`,
         body: `Was due at ${task.dueTime} • ${task.category || task.project || 'Task'}`,
         category: 'task',
@@ -219,6 +223,7 @@ export function collectMissedRemindersLast12Hours(
             reminderId: `task_alert_${task.id}_${alert.id || alert.type}_${targetDate}_${timeLabel}`,
             entityId: task.id,
             scheduledTime: timeLabel,
+            occurrenceDate: targetDate,
             title: `Missed: ${task.title}`,
             body: `${alert.label || 'Task alert'} • ${timeLabel}`,
             category: 'task',
@@ -245,6 +250,7 @@ export function collectMissedRemindersLast12Hours(
         reminderId: `bill_${bill.id}_${reminderDateStr}`,
         entityId: bill.id,
         scheduledTime: '09:00',
+        occurrenceDate: bill.dueDate.slice(0, 10),
         title: `Missed: ${bill.title}`,
         body: `Bill due ${bill.dueDate} • ₹${bill.amount}`,
         category: 'bills',
@@ -280,11 +286,18 @@ export function collectMissedRemindersLast12Hours(
       category: c.category,
       timestamp: new Date(c.targetTs).toISOString(),
       scheduledTime: c.scheduledTime,
+      occurrenceDate: c.occurrenceDate,
       read: false,
       entityId: c.entityId,
       taskId: c.source === 'task' ? c.entityId : undefined,
       source: c.source,
       isMissed: true,
+      payload: buildNotificationPayload({
+        type: c.source || c.category,
+        id: c.entityId,
+        occurrenceDate: c.occurrenceDate,
+        scheduledTime: c.scheduledTime,
+      }),
     });
   }
 

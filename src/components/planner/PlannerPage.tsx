@@ -1,4 +1,10 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import {
+  consumePendingDeepLink,
+  DEEP_LINK_EVENT,
+  DeepLinkEventDetail,
+  scrollAndHighlightElement,
+} from '../../utils/notificationDeepLink';
 import { createPortal } from 'react-dom';
 import {
   Calendar as CalendarIcon,
@@ -40,6 +46,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useFocusSession } from '../../context/FocusSessionContext';
 import { TaskItem, Habit, Goal, Bill, ScheduleItem, Priority, ReminderType } from '../../types';
 import { QuoteBanner } from '../common/QuoteBanner';
 import { soundEngine } from '../../utils/audio';
@@ -120,14 +127,11 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
     addScheduleItem,
     updateScheduleItem,
     autoScheduleTasksForDate,
-    startPomodoro,
-    stopPomodoro,
-    pomodoro,
-    setPomodoroTask,
     pushNotification,
     selectedDate,
     setSelectedDate,
   } = useApp();
+  const focus = useFocusSession();
 
   const todayStr = formatLocalDate(new Date());
   const [currentMonthDate, setCurrentMonthDate] = useState<Date>(new Date());
@@ -176,6 +180,46 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
   const [agendaFilter, setAgendaFilter] = useState<'all' | 'scheduled' | 'habits' | 'tasks'>('all');
   const [timeblockDropdownTaskId, setTimeblockDropdownTaskId] = useState<string | null>(null);
   const [showShutdownModal, setShowShutdownModal] = useState<boolean>(false);
+
+  const applyPlannerDeepLink = useCallback(
+    (detail: DeepLinkEventDetail | null) => {
+      if (!detail || detail.type !== 'schedule' || !detail.id) return;
+      const target = scheduleItems.find(s => s.id === detail.id);
+      if (!target) return;
+      setSearchQuery('');
+      setFilterSchedule(true);
+      setStatusFilter('all');
+      setAgendaFilter('all');
+      setActiveView('day');
+      if (detail.occurrenceDate) {
+        setSelectedDate(detail.occurrenceDate);
+      } else if (target.date) {
+        setSelectedDate(target.date);
+      }
+      setEditingScheduleItem(target);
+      setIsEventModalOpen(true);
+      window.setTimeout(() => {
+        scrollAndHighlightElement(
+          document.querySelector<HTMLElement>(`[data-task-id="${target.id}"], [data-schedule-id="${target.id}"]`)
+        );
+      }, 90);
+    },
+    [scheduleItems, setSelectedDate]
+  );
+
+  useEffect(() => {
+    const pending = consumePendingDeepLink('schedule');
+    if (pending) applyPlannerDeepLink(pending);
+    const onDeepLink = (e: Event) => {
+      const detail = (e as CustomEvent<DeepLinkEventDetail>)?.detail;
+      if (detail?.type === 'schedule') {
+        const consumed = consumePendingDeepLink('schedule');
+        applyPlannerDeepLink(consumed || detail);
+      }
+    };
+    window.addEventListener(DEEP_LINK_EVENT, onDeepLink);
+    return () => window.removeEventListener(DEEP_LINK_EVENT, onDeepLink);
+  }, [applyPlannerDeepLink]);
 
   const handleRolloverTasks = () => {
     const tomorrow = new Date();
@@ -1008,9 +1052,10 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
 
   const handleStartScheduleFocus = (item: ScheduleItem) => {
     if (item.taskId) {
-      setPomodoroTask(item.taskId);
+      focus.openFocus('task', item.taskId, item.title);
+    } else {
+      focus.openFocus();
     }
-    startPomodoro();
   };
 
   // Quick task submit from timeline input
@@ -2121,7 +2166,6 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
           isOpen={!!editingTask}
           task={editingTask}
           onClose={() => {
-            stopPomodoro();
             setEditingTask(null);
           }}
           onEdit={() => {}}

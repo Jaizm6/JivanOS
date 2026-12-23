@@ -15,7 +15,7 @@ import {
   Repeat,
 } from 'lucide-react';
 import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
-import { DEFAULT_FOCUS_MINUTES } from '../../context/FocusSessionContext';
+import { useFocusSession } from '../../context/FocusSessionContext';
 import { TaskItem, DEFAULT_TASK_CATEGORIES } from '../../types';
 import { getQuadrantLabel, getSingleTaskDateReminder } from '../../utils/taskSorter';
 import { formatOSDate, formatLocalDate } from '../../utils/date';
@@ -82,18 +82,13 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
   className = '',
   isCompact = false,
 }) => {
-  const activeTaskPomodoro = useAppSelector(
-    s => (s.pomodoro.taskId === task.id ? s.pomodoro : null),
-    shallowEqual
-  );
-  const pomodoro = activeTaskPomodoro ?? {
-    taskId: null,
-    timeRemaining: 0,
-    isRunning: false,
-    mode: 'work' as const,
-    initialDuration: DEFAULT_FOCUS_MINUTES * 60,
-  };
-  const { startPomodoro, pausePomodoro, stopPomodoro } = useAppActions();
+  const focus = useFocusSession();
+  const isThisTaskFocused =
+    focus.session.itemType === 'task' &&
+    focus.session.itemId === task.id &&
+    focus.session.status !== 'idle';
+  const isPomRunning = isThisTaskFocused && focus.session.status === 'running';
+  const taskRemainingSec = isThisTaskFocused ? focus.session.remainingSec : 0;
   const [isAnimating, setIsAnimating] = useState(false);
   const [isFading, setIsFading] = useState(false);
   const [isSuccessScale, setIsSuccessScale] = useState(false);
@@ -473,18 +468,20 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
 
         {/* Right side quick items: Active Timer & Expand Chevron */}
         <div className="flex items-center gap-1 shrink-0 text-slate-400 h-[19px]">
-          {(() => {
-            const isThisTaskFocused = pomodoro.taskId === task.id;
-            const isPomRunning = isThisTaskFocused && pomodoro.isRunning;
-            if (!isPomRunning) return null;
-            const formattedFocusTimer = formatTimer(pomodoro.timeRemaining);
-            return (
-              <span className="h-[18px] px-1.5 inline-flex items-center gap-1 rounded-full bg-rose-500 text-white text-[9.5px] font-sans font-bold animate-pulse shadow-2xs shrink-0">
-                <Timer className="w-2.5 h-2.5 text-white" />
-                <span>{formattedFocusTimer}</span>
-              </span>
-            );
-          })()}
+          {isPomRunning && (
+            <button
+              type="button"
+              onClick={e => {
+                e.stopPropagation();
+                focus.openFocus('task', task.id, task.title);
+              }}
+              aria-label={`Open focus timer for ${task.title}`}
+              className="h-[18px] px-1.5 inline-flex items-center gap-1 rounded-full bg-rose-500 text-white text-[9.5px] font-sans font-bold animate-pulse shadow-2xs shrink-0 cursor-pointer"
+            >
+              <Timer className="w-2.5 h-2.5 text-white" />
+              <span>{formatTimer(taskRemainingSec)}</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -616,40 +613,35 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
                       }}
                     />
                     {(() => {
-                      const isThisTaskFocused = pomodoro.taskId === task.id;
-                      const isPomRunning = isThisTaskFocused && pomodoro.isRunning;
                       const formattedFocusTimer = isThisTaskFocused
-                        ? formatTimer(pomodoro.timeRemaining)
+                        ? formatTimer(taskRemainingSec)
                         : null;
 
                       return (
                         <button
                           type="button"
+                          aria-label={
+                            isThisTaskFocused
+                              ? `Open focus timer for ${task.title}`
+                              : `Focus on ${task.title}`
+                          }
                           onClick={(e) => {
                             e.stopPropagation();
-                            if (isThisTaskFocused) {
-                              if (pomodoro.isRunning) {
-                                pausePomodoro();
-                              } else {
-                                startPomodoro(task.id);
-                              }
-                            } else {
-                              startPomodoro(task.id);
-                            }
+                            focus.openFocus('task', task.id, task.title);
                           }}
                           className={`h-5.5 inline-flex items-center justify-center rounded-md transition cursor-pointer shrink-0 shadow-2xs ${
                             isPomRunning
                               ? 'px-1.5 gap-1 bg-rose-500 hover:bg-rose-600 text-white border border-rose-400 font-mono text-[10px] font-bold'
-                              : isThisTaskFocused && pomodoro.timeRemaining > 0
+                              : isThisTaskFocused && taskRemainingSec > 0
                               ? 'px-1.5 gap-1 bg-amber-500 hover:bg-amber-600 text-white border border-amber-400 font-mono text-[10px] font-bold'
-                              : 'px-1.5 gap-1 bg-white dark:bg-zinc-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-600 hover:text-rose-600 dark:text-zinc-300 dark:hover:text-rose-400 border border-slate-200 dark:border-zinc-700'
+                              : 'px-1.5 gap-1 bg-white dark:bg-zinc-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-slate-600 hover:text-indigo-600 dark:text-zinc-300 dark:hover:text-indigo-400 border border-slate-200 dark:border-zinc-700'
                           }`}
                           title={
                             isPomRunning
-                              ? `Focus Clock Active: ${formattedFocusTimer} (click to pause)`
+                              ? `Focus active: ${formattedFocusTimer} (tap to open)`
                               : isThisTaskFocused
-                              ? `Focus Clock Paused: ${formattedFocusTimer} (click to resume)`
-                              : 'Start 25m Focus Clock'
+                              ? `Focus paused: ${formattedFocusTimer} (tap to open)`
+                              : 'Open Focus timer'
                           }
                         >
                           <Timer className={`w-3 h-3 shrink-0 ${isPomRunning ? 'animate-pulse text-white' : ''}`} />

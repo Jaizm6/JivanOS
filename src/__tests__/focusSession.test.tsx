@@ -17,7 +17,6 @@ import {
   useAppSelector,
   shallowEqual,
 } from '../context/AppContext';
-import { ActiveSessionProvider, useActiveSession } from '../context/ActiveSessionContext';
 import { UniformTaskCard } from '../components/tasks/UniformTaskCard';
 import { formatTimer } from '../utils/formatTimer';
 import { soundEngine } from '../utils/audio';
@@ -610,7 +609,7 @@ describe('FocusSessionContext unified store', () => {
   });
 });
 
-describe('AppContext + ActiveSessionContext + UniformTaskCard integration', () => {
+describe('AppContext + FocusSessionContext + UniformTaskCard integration', () => {
   let container: HTMLDivElement;
   let root: Root;
   let mockIdb: MockIndexedDbControls;
@@ -662,9 +661,7 @@ describe('AppContext + ActiveSessionContext + UniformTaskCard integration', () =
     await act(async () => {
       root.render(
         <AppProvider>
-          <ActiveSessionProvider>
-            <Probe />
-          </ActiveSessionProvider>
+          <Probe />
         </AppProvider>
       );
     });
@@ -675,48 +672,37 @@ describe('AppContext + ActiveSessionContext + UniformTaskCard integration', () =
 
   it('stops active session and clears stored progress when task/habit/goal is deleted or task completed', async () => {
     let appState!: {
-      pomodoro: ReturnType<typeof useAppSelector<any>>;
       actions: ReturnType<typeof useAppActions>;
       focus: FocusSessionContextType;
-      activeSession: ReturnType<typeof useActiveSession>;
     };
 
     const Probe: React.FC = () => {
-      const pomodoro = useAppSelector(s => s.pomodoro, shallowEqual);
       const actions = useAppActions();
       const focus = useFocusSession();
-      const activeSession = useActiveSession();
-      appState = { pomodoro, actions, focus, activeSession };
+      appState = { actions, focus };
       return null;
     };
 
     await act(async () => {
       root.render(
         <AppProvider>
-          <ActiveSessionProvider>
-            <Probe />
-          </ActiveSessionProvider>
+          <Probe />
         </AppProvider>
       );
     });
 
     // Start task A, pause via switching to task B, verify both active & stored clear properly
     await act(async () => {
-      appState.actions.startPomodoro(SAMPLE_TASK_A.id);
+      appState.focus.start({ itemType: 'task', itemId: SAMPLE_TASK_A.id, title: SAMPLE_TASK_A.title });
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
     await act(async () => {
-      appState.actions.startPomodoro(SAMPLE_TASK_B.id);
+      appState.focus.start({ itemType: 'task', itemId: SAMPLE_TASK_B.id, title: SAMPLE_TASK_B.title });
     });
-    expect(appState.pomodoro.taskId).toBe(SAMPLE_TASK_B.id);
+    expect(appState.focus.session.itemId).toBe(SAMPLE_TASK_B.id);
     expect(appState.focus.pausedByItem[`task:${SAMPLE_TASK_A.id}`]).toBeDefined();
-
-    // ActiveSessionContext reflects the SAME single timer
-    expect(appState.activeSession.sessions).toHaveLength(1);
-    expect(appState.activeSession.session.activeId).toBe(SAMPLE_TASK_B.id);
-    expect(appState.activeSession.isPiPVisible).toBe(true);
 
     // Complete active task B -> stops session
     await act(async () => {
@@ -733,7 +719,7 @@ describe('AppContext + ActiveSessionContext + UniformTaskCard integration', () =
 
     // Start habit session, delete habit -> stops session
     await act(async () => {
-      appState.activeSession.startSession(SAMPLE_HABIT.id, 'habit', SAMPLE_HABIT.name, 'focus', 600);
+      appState.focus.start({ itemType: 'habit', itemId: SAMPLE_HABIT.id, title: SAMPLE_HABIT.name }, 10);
     });
     expect(appState.focus.session.itemType).toBe('habit');
     await act(async () => {
@@ -754,17 +740,20 @@ describe('AppContext + ActiveSessionContext + UniformTaskCard integration', () =
     expect(appState.focus.session.itemId).toBeNull();
   });
 
-  it('task-card Focus click produces no duplicate sound or notification', async () => {
-    const playClickSpy = vi.spyOn(soundEngine, 'playClick').mockImplementation(() => {});
+  it('task-card Focus click opens Focus page without auto-starting or duplicating notifications', async () => {
     const playSuccessChimeSpy = vi
       .spyOn(soundEngine, 'playSuccessChime')
       .mockImplementation(() => {});
 
     let notifications: Array<{ title: string }> = [];
+    let activeTab = 'tasks';
+    let focusApi!: FocusSessionContextType;
     const task = makeTask(SAMPLE_TASK_A.id, SAMPLE_TASK_A.title);
 
     const Harness: React.FC = () => {
       notifications = useAppSelector(s => s.notifications);
+      activeTab = useAppSelector(s => s.activeTab);
+      focusApi = useFocusSession();
       return (
         <UniformTaskCard
           task={task}
@@ -778,9 +767,7 @@ describe('AppContext + ActiveSessionContext + UniformTaskCard integration', () =
     await act(async () => {
       root.render(
         <AppProvider>
-          <ActiveSessionProvider>
-            <Harness />
-          </ActiveSessionProvider>
+          <Harness />
         </AppProvider>
       );
     });
@@ -798,31 +785,17 @@ describe('AppContext + ActiveSessionContext + UniformTaskCard integration', () =
 
     const initialNotifCount = notifications.length;
 
-    // Start
     await act(async () => {
       focusBtn!.click();
     });
-    expect(playClickSpy).toHaveBeenCalledTimes(1);
+    expect(activeTab).toBe('focus');
+    expect(focusApi.session.status).toBe('idle');
+    expect(focusApi.pendingTarget).toEqual({
+      itemType: 'task',
+      itemId: SAMPLE_TASK_A.id,
+      title: SAMPLE_TASK_A.title,
+    });
     expect(playSuccessChimeSpy).not.toHaveBeenCalled();
-    expect(notifications.filter(n => n.title === 'Focus started')).toHaveLength(1);
-    expect(notifications).toHaveLength(initialNotifCount + 1);
-
-    // Pause
-    playClickSpy.mockClear();
-    await act(async () => {
-      focusBtn!.click();
-    });
-    expect(playClickSpy).not.toHaveBeenCalled();
-    expect(notifications.filter(n => n.title === 'Focus started')).toHaveLength(1);
-    expect(notifications).toHaveLength(initialNotifCount + 1);
-
-    // Resume -> 1 click sound, NO new notification
-    await act(async () => {
-      focusBtn!.click();
-    });
-    expect(playClickSpy).toHaveBeenCalledTimes(1);
-    expect(playSuccessChimeSpy).not.toHaveBeenCalled();
-    expect(notifications.filter(n => n.title === 'Focus started')).toHaveLength(1);
-    expect(notifications).toHaveLength(initialNotifCount + 1);
+    expect(notifications).toHaveLength(initialNotifCount);
   });
 });

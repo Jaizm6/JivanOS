@@ -3,7 +3,6 @@ import { createRoot, Root } from 'react-dom/client';
 import { MotionConfig } from 'framer-motion';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProvider } from '../context/AppContext';
-import { ActiveSessionProvider } from '../context/ActiveSessionContext';
 import { TaskManager } from '../components/tasks/TaskManager';
 import { SettingsManager } from '../components/settings/SettingsManager';
 import {
@@ -105,11 +104,9 @@ async function renderScreen(
     root.render(
       <MotionConfig reducedMotion="user">
         <AppProvider>
-          <ActiveSessionProvider>
-            <Suspense fallback={<div data-testid="suspense-loading">Loading</div>}>
-              {node}
-            </Suspense>
-          </ActiveSessionProvider>
+          <Suspense fallback={<div data-testid="suspense-loading">Loading</div>}>
+            {node}
+          </Suspense>
         </AppProvider>
       </MotionConfig>
     );

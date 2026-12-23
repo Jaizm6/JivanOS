@@ -4,7 +4,6 @@ import { createRoot, Root } from 'react-dom/client';
 import { MotionConfig } from 'framer-motion';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProvider, flushPendingStorageWrites } from '../../context/AppContext';
-import { ActiveSessionProvider } from '../../context/ActiveSessionContext';
 import { TaskManager } from '../../components/tasks/TaskManager';
 import { HabitTracker } from '../../components/habits/HabitTracker';
 import { MedicationManager } from '../../components/medications/MedicationManager';
@@ -186,11 +185,9 @@ describe('HOTFIX N+4 — Performance Harness & Golden-Master Regression Suite', 
     const wrap = (id: string, node: React.ReactNode) => (
       <MotionConfig reducedMotion="never">
         <AppProvider>
-          <ActiveSessionProvider>
-            <Profiler id={id} onRender={onRender}>
-              {node}
-            </Profiler>
-          </ActiveSessionProvider>
+          <Profiler id={id} onRender={onRender}>
+            {node}
+          </Profiler>
         </AppProvider>
       </MotionConfig>
     );

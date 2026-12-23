@@ -1,5 +1,11 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useDeferredValue, Suspense, lazy } from 'react';
 import {
+  consumePendingDeepLink,
+  DEEP_LINK_EVENT,
+  DeepLinkEventDetail,
+  scrollAndHighlightElement,
+} from '../../utils/notificationDeepLink';
+import {
   CheckSquare,
   Plus,
   Play,
@@ -59,7 +65,7 @@ import {
   CalendarClock,
 } from 'lucide-react';
 import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
-import { useActiveSession } from '../../context/ActiveSessionContext';
+import { makeFocusItemKey, useFocusSession } from '../../context/FocusSessionContext';
 import { Priority, TaskItem, TaskStatus, EisenhowerQuadrant, DEFAULT_TASK_CATEGORIES, TaskCategory, ScheduleItem } from '../../types';
 import { compareTasksByDoPlanPassSkip, compareTasksWithRank, sortTasksByDoPlanPassSkip, getQuadrantLabel } from '../../utils/taskSorter';
 import { matchesTaskSearch } from '../../utils/taskSearch';
@@ -200,11 +206,9 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     selectedListId,
     scheduleItems,
     selectedDate,
-    pomodoro,
     projects,
     goals,
     tags,
-    taskTimers,
     workflowStages,
     isOnline,
     offlinePendingQueue,
@@ -218,11 +222,9 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       selectedListId: s.selectedListId,
       scheduleItems: s.scheduleItems,
       selectedDate: s.selectedDate,
-      pomodoro: s.pomodoro,
       projects: s.projects,
       goals: s.goals,
       tags: s.tags,
-      taskTimers: s.taskTimers,
       workflowStages: s.workflowStages,
       isOnline: s.isOnline,
       offlinePendingQueue: s.offlinePendingQueue,
@@ -247,13 +249,8 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     toggleScheduleItem,
     updateScheduleItem,
     deleteScheduleItem,
-    startPomodoro,
-    pausePomodoro,
-    resetPomodoro,
-    completePomodoroSession,
     incrementTaskPomodoro,
     decrementTaskPomodoro,
-    stopPomodoro,
     addProject,
     setActiveTab,
     soundEngine,
@@ -263,7 +260,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   } = useAppActions();
   const isDarkMode = theme === 'dark';
   const { effectiveMode } = useUiMode();
-  const { session, sessions } = useActiveSession();
+  const focus = useFocusSession();
 
   const [viewMode, setViewModeState] = useState<'list' | 'events' | 'kanban' | 'matrix' | 'reports'>(initialViewMode);
   const scrollByViewModeRef = useRef<Record<string, number>>({});
@@ -310,8 +307,6 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   completingScheduleIdsRef.current = completingScheduleIds;
   const goalsRef = useRef(goals);
   goalsRef.current = goals;
-  const pomodoroRef = useRef(pomodoro);
-  pomodoroRef.current = pomodoro;
 
   // Cleanup timeouts on unmount
   useEffect(() => {
@@ -789,6 +784,86 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     setWindowLimits({});
   }, [filter, deferredSearchQuery, selectedListId, selectedCategory, selectedPriority, selectedGoal, selectedProject, selectedTag, selectedTaskDate, selectedStageFilter, taskTypeFilter]);
 
+  const applyTaskDeepLink = useCallback(
+    (detail: DeepLinkEventDetail | null) => {
+      if (!detail || detail.type !== 'task') return;
+      if (!detail.id) return;
+      const target = tasks.find(t => t.id === detail.id);
+      if (!target) {
+        if (detail.openView === 'archived') setFilter('archived');
+        else if (detail.openView === 'completed') setFilter('completed');
+        return;
+      }
+      setViewMode('list');
+      setSearchQuery('');
+      setSelectedListId('all');
+      setSelectedCategory('all');
+      setSelectedPriority('all');
+      setSelectedGoal('all');
+      setSelectedProject('all');
+      setSelectedTag('all');
+      setSelectedStageFilter('all');
+      setTaskTypeFilter('all');
+      setIsOverdueSectionOpen(true);
+      setWindowLimits({
+        overdue: Math.max(200, tasks.length),
+        today: Math.max(200, tasks.length),
+        upcoming: Math.max(200, tasks.length),
+        all: Math.max(200, tasks.length),
+        completed: Math.max(200, tasks.length),
+        archived: Math.max(200, tasks.length),
+        date: Math.max(200, tasks.length),
+      });
+
+      const isArchived = target.archived || target.status === 'archived';
+      const isCompleted = target.completed || target.status === 'done';
+      if (detail.openView === 'archived' || isArchived) {
+        setFilter('archived');
+      } else if (detail.openView === 'completed' || isCompleted) {
+        setFilter('completed');
+      } else if (detail.occurrenceDate) {
+        setSelectedTaskDate(detail.occurrenceDate);
+        setFilter('date');
+      } else {
+        setFilter('all');
+      }
+
+      if (detail.subtaskId) {
+        setExpandedSubtasks(prev => ({ ...prev, [target.id]: true }));
+      }
+      setDetailTask(target);
+      setIsDetailModalOpen(true);
+
+      window.setTimeout(() => {
+        if (detail.subtaskId) {
+          const subEl = document.querySelector<HTMLElement>(`[data-subtask-id="${detail.subtaskId}"]`);
+          if (subEl) {
+            scrollAndHighlightElement(subEl);
+            return;
+          }
+        }
+        scrollAndHighlightElement(document.querySelector<HTMLElement>(`[data-task-id="${target.id}"]`));
+      }, 90);
+    },
+    [tasks, setFilter, setSelectedListId, setViewMode]
+  );
+
+  useEffect(() => {
+    const pending = consumePendingDeepLink('task');
+    if (pending) applyTaskDeepLink(pending);
+    const onDeepLink = (e: Event) => {
+      const detail = (e as CustomEvent<DeepLinkEventDetail>)?.detail;
+      if (detail?.type === 'task') {
+        const consumed = consumePendingDeepLink('task');
+        applyTaskDeepLink(consumed || detail);
+      } else if (detail?.type === 'schedule') {
+        setViewMode('events');
+      }
+    };
+    window.addEventListener(DEEP_LINK_EVENT, onDeepLink);
+    return () => window.removeEventListener(DEEP_LINK_EVENT, onDeepLink);
+  }, [applyTaskDeepLink, setViewMode]);
+
   // Scroll position preservation strategy using refs and session storage per viewMode
   const scrollPositionsRef = useRef<Record<string, number>>({
     list: 0,
@@ -1045,8 +1120,8 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   // Ensure running task is visible when jumped to from PiP widget
   useEffect(() => {
     const handleJumpToTask = (e: Event) => {
-      const customEv = e as CustomEvent<{ taskId: string }>;
-      const targetId = customEv.detail?.taskId;
+      const customEv = e as CustomEvent<{ taskId?: string; id?: string }>;
+      const targetId = customEv.detail?.taskId || customEv.detail?.id;
       if (!targetId) return;
 
       const targetTask = tasks.find(t => t.id === targetId);
@@ -1066,7 +1141,11 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     };
 
     window.addEventListener('jivanos-jump-to-task', handleJumpToTask);
-    return () => window.removeEventListener('jivanos-jump-to-task', handleJumpToTask);
+    window.addEventListener('jivanos-jump-task', handleJumpToTask);
+    return () => {
+      window.removeEventListener('jivanos-jump-to-task', handleJumpToTask);
+      window.removeEventListener('jivanos-jump-task', handleJumpToTask);
+    };
   }, [tasks, filter, searchQuery, taskTypeFilter, selectedPriority, selectedCategory, selectedProject, selectedGoal]);
 
   const isBulkSelectModeRef = useRef(isBulkSelectMode);
@@ -1121,17 +1200,8 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   }, [updateTask, soundEngine]);
 
   const handleFocusAction = useCallback((task: TaskItem) => {
-    const curPom = pomodoroRef.current;
-    if (curPom.taskId === task.id) {
-      if (curPom.isRunning) {
-        pausePomodoro();
-      } else {
-        startPomodoro(task.id);
-      }
-    } else {
-      startPomodoro(task.id);
-    }
-  }, [pausePomodoro, startPomodoro]);
+    focus.openFocus('task', task.id, task.title);
+  }, [focus.openFocus]);
 
   const priorityOrder: Record<Priority, number> = {
     high: 1,
@@ -2570,11 +2640,13 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
               }
 
               const task = entry.task;
-              const isTaskRunningInPiP =
-                pomodoro.taskId === task.id ||
-                (session.activeId === task.id && session.type === 'task') ||
-                Boolean(sessions && sessions.some(s => s.activeId === task.id && s.type === 'task'));
-              const isThisTaskFocused = pomodoro.taskId === task.id;
+              const isActiveFocusTask =
+                focus.session.itemType === 'task' &&
+                focus.session.itemId === task.id &&
+                focus.session.status !== 'idle';
+              const savedTaskFocus = focus.pausedByItem[makeFocusItemKey('task', task.id)];
+              const isThisTaskFocused = isActiveFocusTask || Boolean(savedTaskFocus && savedTaskFocus.remainingSec > 0);
+              const isTaskRunningInPiP = isActiveFocusTask;
               const isCelebratingTask = celebratingTaskId === task.id;
 
               return wrapFirstStagger(
@@ -2599,8 +2671,12 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                   isRecentlyCreated={recentlyCreatedTaskId === task.id}
                   isTaskRunningInPiP={isTaskRunningInPiP}
                   isThisTaskFocused={isThisTaskFocused}
-                  isPomRunning={isThisTaskFocused && pomodoro.isRunning}
-                  focusTimeRemaining={isThisTaskFocused ? pomodoro.timeRemaining : 0}
+                  isPomRunning={isActiveFocusTask && focus.session.status === 'running'}
+                  focusTimeRemaining={
+                    isActiveFocusTask
+                      ? focus.session.remainingSec
+                      : savedTaskFocus?.remainingSec || 0
+                  }
                   isArchived={isTaskArchived(task)}
                   activeTagFilterLower={isExpanded ? activeTagFilterLower : ''}
                   goals={goals}
@@ -3001,7 +3077,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       {/* Reports & Velocity Analytics View */}
       {viewMode === 'reports' && (
         <Suspense fallback={<div className="h-48 rounded-2xl bg-slate-200/50 dark:bg-slate-800/40 animate-pulse" />}>
-          <TaskReportSection tasks={tasks} taskTimers={taskTimers} />
+          <TaskReportSection tasks={tasks} />
         </Suspense>
       )}
 
@@ -3058,7 +3134,6 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
           task={detailTask ? tasks.find(t => t.id === detailTask.id) || detailTask : null}
           isOpen={isDetailModalOpen}
           onClose={() => {
-            stopPomodoro(detailTask?.id);
             setIsDetailModalOpen(false);
             setDetailTask(null);
           }}
@@ -3074,9 +3149,13 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
           onToggleComplete={taskId => toggleTask(taskId)}
           onToggleStar={taskId => toggleStarTask(taskId)}
           onUpdateTask={updated => updateTask(updated)}
-          onStartPomodoro={taskId => startPomodoro(taskId)}
-          onPausePomodoro={() => pausePomodoro()}
-          isPomodoroRunning={pomodoro.isRunning}
+          onStartPomodoro={taskId => {
+            setIsDetailModalOpen(false);
+            setDetailTask(null);
+            focus.openFocus('task', taskId);
+          }}
+          onPausePomodoro={() => focus.pause()}
+          isPomodoroRunning={focus.session.status === 'running'}
           soundEngine={soundEngine}
         />
 

@@ -3,7 +3,6 @@ import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../../App';
 import { AppProvider, useAppActions } from '../../context/AppContext';
-import { ActiveSessionProvider } from '../../context/ActiveSessionContext';
 import { AmbientShaderCanvas } from '../../components/common/AmbientShaderCanvas';
 import { GlobalMojsBurstOverlay } from '../../components/common/GlobalMojsBurstOverlay';
 import { AppearanceSettingsSection } from '../../components/settings/AppearanceSettingsSection';
@@ -293,9 +292,7 @@ describe('Part 6 — Motion Tokens, Minimal/Funky UI Mode & Semantic Haptics', (
     await act(async () => {
       root.render(
         <AppProvider>
-          <ActiveSessionProvider>
-            <App />
-          </ActiveSessionProvider>
+          <App />
         </AppProvider>
       );
       await new Promise(r => setTimeout(r, 80));

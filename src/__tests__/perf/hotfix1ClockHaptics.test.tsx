@@ -13,11 +13,6 @@ const mockActions = {
   setActiveTab: vi.fn(),
   setTheme: vi.fn(),
   syncWithCloud: vi.fn(),
-  startPomodoro: vi.fn(),
-  pausePomodoro: vi.fn(),
-  resetPomodoro: vi.fn(),
-  switchPomodoroMode: vi.fn(),
-  setPomodoroDuration: vi.fn(),
   setIsSidebarCollapsed: vi.fn(),
   setIsAuthModalOpen: vi.fn(),
   setIsNotificationDrawerOpen: vi.fn(),
@@ -31,6 +26,46 @@ vi.mock('../../context/AppContext', () => ({
   useAppSelector: (selector: (s: any) => any) => selector(mockState),
   useAppActions: () => mockActions,
 }));
+
+vi.mock('../../context/FocusSessionContext', async () => {
+  const actual = await vi.importActual<typeof import('../../context/FocusSessionContext')>(
+    '../../context/FocusSessionContext'
+  );
+  return {
+    ...actual,
+    useFocusSession: () => ({
+      session: {
+        itemType: null,
+        itemId: null,
+        title: '',
+        mode: 'focus',
+        status: 'idle',
+        durationSec: 1500,
+        remainingSec: 1500,
+        endAt: null,
+        startedAt: null,
+        elapsedSec: 0,
+      },
+      pausedByItem: {},
+      settings: { focusMinutes: 25, breakMinutes: 5 },
+      pendingTarget: null,
+      openFocus: vi.fn(),
+      selectFocusTarget: vi.fn(),
+      clearPendingFocusTarget: vi.fn(),
+      start: vi.fn(),
+      pause: vi.fn(),
+      resume: vi.fn(),
+      reset: vi.fn(),
+      switchMode: vi.fn(),
+      setDuration: vi.fn(),
+      finish: vi.fn(),
+      stop: vi.fn(),
+      stopForItem: vi.fn(),
+      setItem: vi.fn(),
+      getRemainingForItem: vi.fn(() => null),
+    }),
+  };
+});
 
 vi.mock('../../components/common/TrashBinModal', () => ({
   TrashBinModal: () => null,
@@ -57,12 +92,6 @@ function buildMockState(overrides: Partial<any> = {}) {
     notifications: [
       { id: 'n1', title: 'Unread alert', body: 'Check now', category: 'task', read: false, createdAt: new Date().toISOString() },
     ],
-    pomodoro: {
-      mode: 'work',
-      isRunning: false,
-      timeRemaining: 1500,
-      initialDuration: 1500,
-    },
     isSidebarCollapsed: false,
     unreadNotificationsCount: 1,
     profile: { name: 'Tester' },
@@ -326,7 +355,7 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
     await clickWithGap('#btn-close-sidebar');
     await clickWithGap('#btn-sidebar-bin');
     await clickWithGap('#btn-sidebar-focus-timer');
-    await clickWithGap('button[title="Reset Focus Clock"]');
+    await clickWithGap('button[aria-label="Set 15 minutes"]');
 
     expect(vibrateSpy).toHaveBeenCalledTimes(4);
     haptics.alarm();

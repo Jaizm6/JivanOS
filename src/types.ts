@@ -27,6 +27,7 @@ export type ActiveTab =
   | 'analytics'
   | 'tools'
   | 'settings'
+  | 'focus'
   | 'dashboard';
 
 export type ReminderType = 'none' | 'notification' | 'alarm';
@@ -764,16 +765,18 @@ export interface AppNotification {
   id: string;
   title: string;
   body: string;
-  category: 'medication' | 'water' | 'task' | 'bill' | 'bills' | 'habit' | 'system' | 'calendar' | 'quote';
+  category: 'medication' | 'water' | 'task' | 'bill' | 'bills' | 'habit' | 'system' | 'calendar' | 'quote' | 'goal' | 'focus';
   timestamp: string;
   scheduledTime?: string;
+  occurrenceDate?: string;
   read: boolean;
   actionUrl?: string;
   taskId?: string;
   entityId?: string;
-  source?: 'task' | 'medication' | 'bill' | 'habit' | 'schedule' | 'water' | 'quote';
+  source?: 'task' | 'medication' | 'bill' | 'habit' | 'schedule' | 'water' | 'quote' | 'goal' | 'focus';
   priority?: 'low' | 'medium' | 'high';
   isMissed?: boolean;
+  payload?: import('./utils/notificationDeepLink').NotificationPayloadV1;
 }
 
 export interface AlarmHistoryItem {
@@ -781,10 +784,11 @@ export interface AlarmHistoryItem {
   alarmId: string;
   title: string;
   subtitle?: string;
-  category: 'task' | 'medication' | 'bill' | 'habit' | 'schedule' | 'water' | 'quote';
+  category: 'task' | 'medication' | 'bill' | 'habit' | 'schedule' | 'water' | 'quote' | 'goal' | 'focus';
   triggeredAt: string;
   status: 'dismissed' | 'completed' | 'snoozed' | 'skipped';
   snoozeCount?: number;
+  payload?: import('./utils/notificationDeepLink').NotificationPayloadV1;
 }
 
 export type CloudBackupProvider =

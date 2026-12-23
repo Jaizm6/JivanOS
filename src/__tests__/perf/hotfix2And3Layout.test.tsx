@@ -63,16 +63,45 @@ vi.mock('../../context/AppContext', () => ({
   useApp: () => ({ ...mockState, ...mockActions }),
 }));
 
-vi.mock('../../context/ActiveSessionContext', () => ({
-  useActiveSession: () => ({
-    session: { activeId: null, type: null, isRunning: false, timeRemaining: 0 },
-    sessions: [],
-    startSession: vi.fn(),
-    pauseSession: vi.fn(),
-    resumeSession: vi.fn(),
-    stopSession: vi.fn(),
-  }),
-}));
+vi.mock('../../context/FocusSessionContext', async () => {
+  const actual = await vi.importActual<typeof import('../../context/FocusSessionContext')>(
+    '../../context/FocusSessionContext'
+  );
+  return {
+    ...actual,
+    useFocusSession: () => ({
+      session: {
+        itemType: null,
+        itemId: null,
+        title: '',
+        mode: 'focus',
+        status: 'idle',
+        durationSec: 1500,
+        remainingSec: 1500,
+        endAt: null,
+        startedAt: null,
+        elapsedSec: 0,
+      },
+      pausedByItem: {},
+      settings: { focusMinutes: 25, breakMinutes: 5 },
+      pendingTarget: null,
+      openFocus: vi.fn(),
+      selectFocusTarget: vi.fn(),
+      clearPendingFocusTarget: vi.fn(),
+      start: vi.fn(),
+      pause: vi.fn(),
+      resume: vi.fn(),
+      reset: vi.fn(),
+      switchMode: vi.fn(),
+      setDuration: vi.fn(),
+      finish: vi.fn(),
+      stop: vi.fn(),
+      stopForItem: vi.fn(),
+      setItem: vi.fn(),
+      getRemainingForItem: vi.fn(() => null),
+    }),
+  };
+});
 
 vi.mock('../../utils/audio', () => ({
   soundEngine: { playTaskComplete: vi.fn(), playSuccess: vi.fn(), playClick: vi.fn(), playPop: vi.fn() },
@@ -111,7 +140,6 @@ function makeBaseState(overrides: Partial<any> = {}) {
     todoLists: [],
     theme: 'light',
     currencySymbol: '₹',
-    pomodoro: { taskId: null, isRunning: false, timeRemaining: 0 },
     joplinSyncSettings: { primaryTarget: 'none', drives: {} },
     isOnline: true,
     offlinePendingQueue: [],
