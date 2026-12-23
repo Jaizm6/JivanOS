@@ -6,6 +6,16 @@ import {
   buildNotificationPayload,
   parseNotificationPayload,
 } from './notificationDeepLink';
+import {
+  type ChecklistNotificationContent,
+  type ChecklistRoutingData,
+  buildChecklistNotificationContent,
+  buildChecklistSnapshotKey,
+  buildInPlaceUpdateOptions,
+  getPlatformMaxActions,
+  resolveItemChecklist,
+} from './notificationChecklist';
+import { saveChecklistSnapshot } from './notificationChecklistOutbox';
 
 export type NotificationPermissionStatus = 'default' | 'granted' | 'denied' | 'unsupported';
 
@@ -269,6 +279,11 @@ export class NotificationService {
   private lastNativeScheduledCount: number | null = null;
   private lastSyncedItems: ScheduledSystemReminder[] = [];
   private activeTestReminder: ScheduledSystemReminder | null = null;
+  private checklistDataProvider: (() => ChecklistRoutingData) | null = null;
+
+  registerChecklistDataProvider(provider: (() => ChecklistRoutingData) | null): void {
+    this.checklistDataProvider = provider;
+  }
 
   getLastNativeScheduledCount(): number | null {
     return this.lastNativeScheduledCount;
@@ -298,11 +313,11 @@ export class NotificationService {
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.addEventListener('message', event => {
           const msg = event.data || {};
-          const { type, action, entityId, taskId, category, scheduledTime, occurrenceDate, subtaskId, tag } = msg;
+          const { type, action, entityId, taskId, category, scheduledTime, occurrenceDate, subtaskId, subItemId, opId, tag } = msg;
           const payload =
             parseNotificationPayload(msg.payload) ||
             parseNotificationPayload({ category: category || 'task', entityId: entityId || taskId, taskId, scheduledTime, occurrenceDate, subtaskId, action });
-          if (tag) {
+          if (tag && action !== 'tick_next' && action !== 'tick_item') {
             void this.clearNotificationByTag(tag);
           }
           if (type === 'NOTIFICATION_OPEN') {
@@ -330,6 +345,8 @@ export class NotificationService {
                   category: category || payload?.type,
                   scheduledTime: payload?.scheduledTime || scheduledTime,
                   occurrenceDate: payload?.occurrenceDate || occurrenceDate,
+                  subItemId,
+                  opId,
                   tag,
                 },
               })
@@ -1195,8 +1212,43 @@ export class NotificationService {
       }
     }
 
-    const bodyText = options?.body || 'JivanOS Reminder';
+    const baseBodyText = options?.body || 'JivanOS Reminder';
     const tagStr = options?.tag || `alert_${Date.now()}`;
+
+    // Read fresh checklist rows from app data (payload stays IDs only; non-checklist items stay untouched)
+    const checklist = this.checklistDataProvider
+      ? resolveItemChecklist(resolvedPayload, this.checklistDataProvider())
+      : null;
+    const defaultWebActions = getCategoryWebActions(category, Boolean(resolvedEntityId));
+    const checklistContent: ChecklistNotificationContent = buildChecklistNotificationContent({
+      title,
+      baseBody: baseBodyText,
+      checklist,
+      maxActions: getPlatformMaxActions(),
+      category,
+      defaultActions: defaultWebActions,
+    });
+    const bodyText = checklistContent.hasChecklist ? checklistContent.body : baseBodyText;
+    const webActions = checklistContent.hasChecklist ? checklistContent.actions : defaultWebActions;
+
+    if (checklist && checklistContent.hasChecklist) {
+      void saveChecklistSnapshot({
+        key: buildChecklistSnapshotKey(resolvedPayload.type, resolvedPayload.id, resolvedPayload.occurrenceDate),
+        title,
+        baseBody: baseBodyText,
+        tag: tagStr,
+        category: resolvedPayload.type,
+        itemId: resolvedPayload.id,
+        occurrenceDate: resolvedPayload.occurrenceDate,
+        scheduledTime: resolvedPayload.scheduledTime,
+        autoCompleteRule: checklist.autoCompleteRule,
+        parentUpdatedAt: checklist.parentUpdatedAt,
+        isRoutineItem: checklist.isRoutineItem,
+        routineId: checklist.routineId,
+        rows: checklist.rows,
+        updatedAt: Date.now(),
+      });
+    }
 
     // 2A. Native Android Phone-Wide Notification & System Overlay Bridge (JivanSystemNotificationsPlugin)
     const sysPlugin = this.getSystemOverlayPlugin();
@@ -1299,7 +1351,7 @@ export class NotificationService {
 
       const swOptions = {
         ...notifOptions,
-        actions: getCategoryWebActions(category, Boolean(resolvedEntityId)),
+        actions: webActions,
       };
 
       try {
@@ -1317,6 +1369,44 @@ export class NotificationService {
       } catch {
         // Chrome Android forbids `new Notification()` without SW; SW branch handles Chrome Android
       }
+    }
+  }
+
+  /**
+   * Silently updates an existing checklist notification in place (same tag, renotify=false, no sound/vibration).
+   */
+  async updateNotificationInPlace(params: {
+    tag: string;
+    title: string;
+    content: ChecklistNotificationContent;
+    payload: NotificationPayloadV1;
+    category?: string;
+    occurrenceDate?: string;
+    scheduledTime?: string;
+  }): Promise<void> {
+    if (!params.tag || typeof window === 'undefined') return;
+    const swOptions = buildInPlaceUpdateOptions(
+      {
+        tag: params.tag,
+        data: {
+          payload: params.payload,
+          taskId: params.payload.type === 'task' ? params.payload.id : undefined,
+          entityId: params.payload.id,
+          scheduledTime: params.scheduledTime || params.payload.scheduledTime,
+          occurrenceDate: params.occurrenceDate || params.payload.occurrenceDate,
+          category: params.category || params.payload.type,
+          timestamp: Date.now(),
+        },
+      },
+      params.content
+    );
+    try {
+      const reg = await this.getActiveSwRegistration();
+      if (reg && 'showNotification' in reg) {
+        await reg.showNotification(params.title, swOptions as unknown as NotificationOptions);
+      }
+    } catch {
+      // Non-fatal in environments without SW registration
     }
   }
 

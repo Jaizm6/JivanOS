@@ -155,6 +155,23 @@ import {
   shouldHandleNotificationTap,
 } from '../utils/notificationDeepLink';
 import {
+  applyChecklistTick,
+  buildChecklistNotificationContent,
+  buildChecklistSnapshotKey,
+  checkStaleChecklistAction,
+  getPlatformMaxActions,
+  isChecklistActionName,
+  resolveItemChecklist,
+} from '../utils/notificationChecklist';
+import {
+  deleteChecklistSnapshot,
+  flushChecklistOutbox,
+  getChecklistSnapshot,
+  hasAppliedChecklistOp,
+  markChecklistOpApplied,
+  saveChecklistSnapshot,
+} from '../utils/notificationChecklistOutbox';
+import {
   applyAppLogoFavicon,
   getSavedAppLogo,
   isValidAppLogoId,
@@ -2379,6 +2396,31 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     };
   }, [medications, doseLogs, tasks, scheduleItems, habits, routines, bills, goals]);
 
+  const checklistHandlersRef = useRef<{
+    toggleSubtask: (taskId: string, subtaskId: string) => void;
+    updateHabitSubSteps: (habitId: string, subSteps: HabitStep[], dateStr: string) => void;
+    updateRoutineItemSubSteps: (routineId: string, itemId: string, subSteps: HabitStep[], dateStr: string) => void;
+    toggleGoalMilestone: (goalId: string, milestoneId: string) => void;
+    logDose: (medicationId: string, scheduledTime: string, status: 'taken' | 'skipped' | 'snoozed', options?: { occurrenceDate?: string; silent?: boolean }) => void;
+  } | null>(null);
+
+  useEffect(() => {
+    notificationService.registerChecklistDataProvider(() => ({
+      tasks: reminderStateRef.current.tasks,
+      scheduleItems: reminderStateRef.current.scheduleItems,
+      habits: reminderStateRef.current.habits,
+      routines: reminderStateRef.current.routines,
+      medications: reminderStateRef.current.medications,
+      doseLogs: reminderStateRef.current.doseLogs,
+      bills: reminderStateRef.current.bills,
+      goals: reminderStateRef.current.goals,
+      quotes: reminderStateRef.current.quotes,
+    }));
+    return () => {
+      notificationService.registerChecklistDataProvider(null);
+    };
+  }, []);
+
   const [pendingDeepLinkConfirm, setPendingDeepLinkConfirm] = useState<{
     title: string;
     target: NotificationRouteTarget;
@@ -3508,6 +3550,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         category?: string;
         scheduledTime?: string;
         occurrenceDate?: string;
+        subItemId?: string;
+        opId?: string;
         tag?: string;
       }>;
       const detail = ce.detail;
@@ -3526,8 +3570,117 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const scheduledTime = parsed?.scheduledTime || detail.scheduledTime;
       const occurrenceDate = parsed?.occurrenceDate || detail.occurrenceDate;
 
+      if (isChecklistActionName(action) && parsed && entityId) {
+        void (async () => {
+          if (detail.opId && (await hasAppliedChecklistOp(detail.opId))) return;
+          const liveData = reminderStateRef.current;
+          const checklist = resolveItemChecklist(parsed, liveData);
+          const stale = checkStaleChecklistAction(
+            { action: action === 'tick_item' ? 'tick_item' : 'tick_next', subItemId: detail.subItemId },
+            checklist
+          );
+          if (stale.skip || !checklist) {
+            if (detail.opId) await markChecklistOpApplied(detail.opId);
+            return;
+          }
+          const tickResult = applyChecklistTick(
+            checklist.rows,
+            checklist.autoCompleteRule,
+            action === 'tick_item' ? detail.subItemId : undefined
+          );
+          if (!tickResult.changed || !tickResult.tickedRowId) {
+            if (detail.opId) await markChecklistOpApplied(detail.opId);
+            return;
+          }
+
+          const handlers = checklistHandlersRef.current;
+          const targetDate = occurrenceDate || checklist.occurrenceDate || formatLocalDate();
+          if (handlers) {
+            if (checklist.itemType === 'task') {
+              handlers.toggleSubtask(checklist.itemId, tickResult.tickedRowId);
+            } else if (checklist.itemType === 'habit') {
+              const nextSteps: HabitStep[] = tickResult.nextRows.map(r => ({
+                id: r.id,
+                text: r.text,
+                completed: r.completed,
+              }));
+              if (checklist.isRoutineItem && checklist.routineId) {
+                handlers.updateRoutineItemSubSteps(checklist.routineId, checklist.itemId, nextSteps, targetDate);
+              } else {
+                handlers.updateHabitSubSteps(checklist.itemId, nextSteps, targetDate);
+              }
+            } else if (checklist.itemType === 'goal') {
+              handlers.toggleGoalMilestone(checklist.itemId, tickResult.tickedRowId);
+            } else if (checklist.itemType === 'medication') {
+              handlers.logDose(checklist.itemId, tickResult.tickedRowId, 'taken', {
+                occurrenceDate: targetDate,
+                silent: true,
+              });
+            }
+          }
+
+          if (detail.opId) await markChecklistOpApplied(detail.opId);
+
+          const snapKey = buildChecklistSnapshotKey(parsed.type, parsed.id, parsed.occurrenceDate);
+          const snap = await getChecklistSnapshot(snapKey);
+          const notifTag = detail.tag || snap?.tag || `${parsed.type}_${parsed.id}`;
+
+          if (tickResult.shouldDismissNotification) {
+            await notificationService.clearNotificationByTag(notifTag);
+            await deleteChecklistSnapshot(snapKey);
+          } else {
+            const title = snap?.title || 'Reminder';
+            const baseBody = snap?.baseBody || '';
+            const updatedChecklist = { ...checklist, rows: tickResult.nextRows };
+            const content = buildChecklistNotificationContent({
+              title,
+              baseBody,
+              checklist: updatedChecklist,
+              maxActions: getPlatformMaxActions(),
+              category: parsed.type,
+            });
+            await saveChecklistSnapshot({
+              key: snapKey,
+              title,
+              baseBody,
+              tag: notifTag,
+              category: parsed.type,
+              itemId: parsed.id,
+              occurrenceDate: parsed.occurrenceDate,
+              scheduledTime: parsed.scheduledTime,
+              autoCompleteRule: checklist.autoCompleteRule,
+              parentUpdatedAt: new Date().toISOString(),
+              isRoutineItem: checklist.isRoutineItem,
+              routineId: checklist.routineId,
+              rows: tickResult.nextRows,
+              updatedAt: Date.now(),
+            });
+            await notificationService.updateNotificationInPlace({
+              tag: notifTag,
+              title,
+              content,
+              payload: buildNotificationPayload({
+                type: parsed.type,
+                id: parsed.id,
+                occurrenceDate: parsed.occurrenceDate,
+                scheduledTime: parsed.scheduledTime,
+              }),
+              category: parsed.type,
+              occurrenceDate: parsed.occurrenceDate,
+              scheduledTime: parsed.scheduledTime,
+            });
+          }
+        })();
+        return;
+      }
+
       if (detail.tag) {
         void notificationService.clearNotificationByTag(detail.tag);
+      }
+      if ((action === 'done' || action === 'taken' || action === 'complete') && parsed?.id) {
+        void deleteChecklistSnapshot(
+          buildChecklistSnapshotKey(parsed.type, parsed.id, parsed.occurrenceDate)
+        );
       }
 
       const now = new Date();
@@ -3799,11 +3952,116 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
     } catch {}
 
+    const flushPendingChecklistOutbox = () => {
+      const handlers = checklistHandlersRef.current;
+      if (!handlers) return;
+      const baselineSnapshot = {
+        tasks: reminderStateRef.current.tasks,
+        scheduleItems: reminderStateRef.current.scheduleItems,
+        habits: reminderStateRef.current.habits,
+        routines: reminderStateRef.current.routines,
+        medications: reminderStateRef.current.medications,
+        doseLogs: reminderStateRef.current.doseLogs,
+        bills: reminderStateRef.current.bills,
+        goals: reminderStateRef.current.goals,
+        quotes: reminderStateRef.current.quotes,
+      };
+      // Track in-batch mutations so consecutive queued ticks against the same item don't self-conflict
+      const workingRowsByKey = new Map<string, { rows: { id: string; text: string; completed: boolean }[]; expectedUpdatedAt?: string }>();
+
+      void flushChecklistOutbox(entry => {
+        if (entry.action === 'done' || entry.action === 'taken') {
+          handleUnifiedNotificationAction(
+            new CustomEvent(NOTIFICATION_ACTION_EVENT, {
+              detail: {
+                action: entry.action,
+                payload: entry.payload,
+                entityId: entry.payload.id,
+                taskId: entry.payload.type === 'task' ? entry.payload.id : undefined,
+                category: entry.payload.type,
+                scheduledTime: entry.payload.scheduledTime,
+                occurrenceDate: entry.payload.occurrenceDate,
+                tag: entry.tag,
+              },
+            })
+          );
+          return;
+        }
+
+        const baseChecklist = resolveItemChecklist(entry.payload, baselineSnapshot);
+        if (!baseChecklist) return;
+
+        const batchKey = buildChecklistSnapshotKey(
+          entry.payload.type,
+          entry.payload.id,
+          entry.payload.occurrenceDate
+        );
+        const working = workingRowsByKey.get(batchKey);
+        const currentChecklist = working
+          ? { ...baseChecklist, rows: working.rows, parentUpdatedAt: working.expectedUpdatedAt }
+          : baseChecklist;
+
+        const stale = checkStaleChecklistAction(entry, currentChecklist);
+        if (stale.skip) return;
+
+        const tickResult = applyChecklistTick(
+          currentChecklist.rows,
+          currentChecklist.autoCompleteRule,
+          entry.action === 'tick_item' ? entry.subItemId : undefined
+        );
+        if (!tickResult.changed || !tickResult.tickedRowId) return;
+
+        workingRowsByKey.set(batchKey, {
+          rows: tickResult.nextRows,
+          expectedUpdatedAt: entry.expectedUpdatedAt ?? baseChecklist.parentUpdatedAt,
+        });
+
+        const targetDate = entry.payload.occurrenceDate || baseChecklist.occurrenceDate || formatLocalDate();
+        if (baseChecklist.itemType === 'task') {
+          handlers.toggleSubtask(baseChecklist.itemId, tickResult.tickedRowId);
+        } else if (baseChecklist.itemType === 'habit') {
+          const nextSteps: HabitStep[] = tickResult.nextRows.map(r => ({
+            id: r.id,
+            text: r.text,
+            completed: r.completed,
+          }));
+          if (baseChecklist.isRoutineItem && baseChecklist.routineId) {
+            handlers.updateRoutineItemSubSteps(baseChecklist.routineId, baseChecklist.itemId, nextSteps, targetDate);
+          } else {
+            handlers.updateHabitSubSteps(baseChecklist.itemId, nextSteps, targetDate);
+          }
+        } else if (baseChecklist.itemType === 'goal') {
+          handlers.toggleGoalMilestone(baseChecklist.itemId, tickResult.tickedRowId);
+        } else if (baseChecklist.itemType === 'medication') {
+          handlers.logDose(baseChecklist.itemId, tickResult.tickedRowId, 'taken', {
+            occurrenceDate: targetDate,
+            silent: true,
+          });
+        }
+
+        if (tickResult.shouldDismissNotification) {
+          if (entry.tag) void notificationService.clearNotificationByTag(entry.tag);
+          void deleteChecklistSnapshot(batchKey);
+        }
+      });
+    };
+
+    const handleChecklistResume = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        flushPendingChecklistOutbox();
+      }
+    };
+    flushPendingChecklistOutbox();
+    window.addEventListener('focus', handleChecklistResume);
+    document.addEventListener('visibilitychange', handleChecklistResume);
+
     return () => {
       window.removeEventListener('jivanos_snooze_task', handleSnooze);
       window.removeEventListener('jivanos_complete_task', handleComplete);
       window.removeEventListener(NOTIFICATION_OPEN_EVENT, handleUnifiedNotificationOpen);
       window.removeEventListener(NOTIFICATION_ACTION_EVENT, handleUnifiedNotificationAction);
+      window.removeEventListener('focus', handleChecklistResume);
+      document.removeEventListener('visibilitychange', handleChecklistResume);
     };
   }, [navigateFromNotification, pushNotification]);
 
@@ -3999,24 +4257,32 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setMedications(prev => prev.filter(m => m.id !== id));
   };
 
-  const logDose = (medicationId: string, scheduledTime: string, status: 'taken' | 'skipped' | 'snoozed') => {
+  const logDose = (
+    medicationId: string,
+    scheduledTime: string,
+    status: 'taken' | 'skipped' | 'snoozed',
+    options?: { occurrenceDate?: string; silent?: boolean }
+  ) => {
     const targetMed = medications.find(m => m.id === medicationId);
     if (!targetMed) return;
 
     const nowIso = new Date().toISOString();
+    const loggedIso = options?.occurrenceDate
+      ? `${options.occurrenceDate}T${nowIso.slice(11)}`
+      : nowIso;
     const newLog: DoseLog = {
-      id: `log_${Date.now()}`,
+      id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       medicationId,
       medicationName: targetMed.name,
       scheduledTime,
-      loggedAt: nowIso,
+      loggedAt: loggedIso,
       status,
       updatedAt: nowIso,
     };
     setDoseLogs(prev => [newLog, ...prev]);
 
     if (status === 'taken') {
-      haptics.success();
+      if (!options?.silent) haptics.success();
       // Reduce pill count
       setMedications(prev =>
         prev.map(m =>
@@ -4025,17 +4291,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             : m
         )
       );
-      soundEngine.playSuccessChime();
-      triggerMojsBurst({ variant: 'med' });
-      pushNotification(
-        'Dose Logged',
-        `Logged ${targetMed.name} as taken. (${Math.max(0, targetMed.remainingPills - 1)} pills remaining)`,
-        'medication'
-      );
+      if (!options?.silent) {
+        soundEngine.playSuccessChime();
+        triggerMojsBurst({ variant: 'med' });
+        pushNotification(
+          'Dose Logged',
+          `Logged ${targetMed.name} as taken. (${Math.max(0, targetMed.remainingPills - 1)} pills remaining)`,
+          'medication'
+        );
+      }
     } else if (status === 'skipped') {
-      haptics.select();
+      if (!options?.silent) haptics.select();
     } else if (status === 'snoozed') {
-      haptics.tap();
+      if (!options?.silent) haptics.tap();
     }
   };
 
@@ -6134,6 +6402,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (linkedHabit) {
       updateHabitSubSteps(linkedHabit.id, subSteps, dateStr);
     }
+  };
+
+  checklistHandlersRef.current = {
+    toggleSubtask,
+    updateHabitSubSteps,
+    updateRoutineItemSubSteps,
+    toggleGoalMilestone,
+    logDose,
   };
 
   // Run one-time quote metadata timestamp migration on first mount
