@@ -103,4 +103,16 @@ npm run build
 npm start
 ```
 
+## Android Build (`native/android-overlay/`)
+
+`android/` stays gitignored and is generated deterministically from the Capacitor 6 template plus the committed native overlay in **`native/android-overlay/`** (Java/Kotlin plugins, broadcast receivers, notification checklist layouts/resources, `lint.xml`, and JVM unit tests).
+
+```bash
+# Generate android/ locally (builds web bundle, adds/syncs Capacitor 6, applies overlay & patches)
+node scripts/android/assemble.mjs && cd android && ./gradlew assembleDebug
+```
+
+- **Download CI debug APK**: Open GitHub **Actions** → select an **Android CI** run → **Artifacts** → download `app-debug.apk` (plus `android-unit-test-reports` and `android-lint-report`).
+- **Sideload**: Copy `app-debug.apk` to your Android device, enable **Install from unknown sources** for your file manager/browser, open the APK, and tap **Install**.
+
 See [CHANGELOG.md](CHANGELOG.md), [docs/PERF.md](docs/PERF.md), and [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) for release notes, benchmarks, and device verification steps.

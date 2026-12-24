@@ -38,7 +38,7 @@ export interface SyncRestoreResult {
 
 /**
  * Core cross-platform SyncProvider interface.
- * Mirrors /android-native/SyncProvider.kt method-for-method.
+ * Mirrors /native/android-overlay/app/src/main/java/com/jaiz/jivanos/SyncProvider.kt method-for-method.
  */
 export interface SyncProvider {
   readonly id: SyncProviderId;

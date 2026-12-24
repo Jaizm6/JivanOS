@@ -4,7 +4,8 @@ on:
   push:
     paths:
       - 'android/**'
-      - 'android-native/**'
+      - 'native/**'
+      - 'scripts/android/**'
       - 'src/**'
       - 'package.json'
       - 'capacitor.config.*'
@@ -12,7 +13,8 @@ on:
   pull_request:
     paths:
       - 'android/**'
-      - 'android-native/**'
+      - 'native/**'
+      - 'scripts/android/**'
       - 'src/**'
       - 'package.json'
       - 'capacitor.config.*'
@@ -48,6 +50,25 @@ jobs:
       - name: Build web app
         run: npm run build
 
+      - name: Assemble Capacitor 6 Android project & apply native overlay
+        run: node scripts/android/assemble.mjs --skip-build
+
+      - name: Fail if the overlay is not applied
+        run: |
+          test -f android/app/src/main/java/com/jaiz/jivanos/JivanSystemNotificationsPlugin.java
+          test -f android/app/src/main/java/com/jaiz/jivanos/JivanNotificationReceiver.java
+          test -f android/app/src/main/java/com/jaiz/jivanos/JivanReminderBootReceiver.java
+          test -f android/app/src/main/java/com/jaiz/jivanos/ChecklistNotificationHelper.kt
+          test -f android/app/src/main/java/com/jaiz/jivanos/ChecklistOutboxLogic.kt
+          test -f android/app/lint.xml
+          grep -q "registerPlugin(JivanSystemNotificationsPlugin.class);" android/app/src/main/java/com/jaiz/jivanos/MainActivity.java
+          grep -q "com.jaiz.jivanos.JivanNotificationReceiver" android/app/src/main/AndroidManifest.xml
+          grep -q "com.jaiz.jivanos.JivanReminderBootReceiver" android/app/src/main/AndroidManifest.xml
+          grep -q "com.dropbox.core.android.AuthActivity" android/app/src/main/AndroidManifest.xml
+          grep -q 'android:allowBackup="false"' android/app/src/main/AndroidManifest.xml
+          grep -q "ACTION_CHECKLIST_ACTION" android/app/src/main/AndroidManifest.xml
+          echo "Native overlay verified in android/"
+
       - name: Run web test suite
         run: npm test
 
@@ -66,7 +87,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('android-native/**', 'capacitor.config.*', 'package.json') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('native/android-overlay/**', 'scripts/android/**', 'capacitor.config.*', 'package.json') }}
           restore-keys: |
             gradle-${{ runner.os }}-
 
@@ -76,190 +97,9 @@ jobs:
           yes | sdkmanager --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
           sdkmanager --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Prepare Capacitor 6 Android project & sync web bundle
-        run: |
-          CAP_DIR="/tmp/cap-project"
-          rm -rf "$CAP_DIR"
-          mkdir -p "$CAP_DIR"
-          cp -r "$GITHUB_WORKSPACE/dist" "$CAP_DIR/dist"
-          cp "$GITHUB_WORKSPACE/capacitor.config.json" "$CAP_DIR/capacitor.config.json"
-          cd "$CAP_DIR"
-          npm init -y > /dev/null
-          npm install --no-audit --no-fund \
-            @capacitor/core@6 \
-            @capacitor/cli@6 \
-            @capacitor/android@6 \
-            @capacitor/local-notifications@6 \
-            @capacitor/haptics@6
-          npx cap add android
-          npx cap sync android
-
-          # Copy native Java, Kotlin, XML resources, lint config, and pure JVM unit tests
-          JAVA_PKG_DIR="$CAP_DIR/android/app/src/main/java/com/jaiz/jivanos"
-          TEST_PKG_DIR="$CAP_DIR/android/app/src/test/java/com/jaiz/jivanos"
-          mkdir -p "$JAVA_PKG_DIR" "$TEST_PKG_DIR"
-          cp "$GITHUB_WORKSPACE/android-native/"*.java "$JAVA_PKG_DIR/"
-          cp "$GITHUB_WORKSPACE/android-native/"*.kt "$JAVA_PKG_DIR/"
-          cp "$GITHUB_WORKSPACE/android-native/test/"*.kt "$TEST_PKG_DIR/"
-
-          mkdir -p "$CAP_DIR/android/app/src/main/res/xml"
-          mkdir -p "$CAP_DIR/android/app/src/main/res/layout"
-          mkdir -p "$CAP_DIR/android/app/src/main/res/drawable"
-          mkdir -p "$CAP_DIR/android/app/src/main/res/values"
-          mkdir -p "$CAP_DIR/android/app/src/main/res/values-night"
-          cp "$GITHUB_WORKSPACE/android-native/file_paths.xml" "$CAP_DIR/android/app/src/main/res/xml/file_paths.xml"
-          cp "$GITHUB_WORKSPACE/android-native/res/layout/"*.xml "$CAP_DIR/android/app/src/main/res/layout/"
-          cp "$GITHUB_WORKSPACE/android-native/res/drawable/"*.xml "$CAP_DIR/android/app/src/main/res/drawable/"
-          cp "$GITHUB_WORKSPACE/android-native/res/values/"*.xml "$CAP_DIR/android/app/src/main/res/values/"
-          cp "$GITHUB_WORKSPACE/android-native/res/values-night/"*.xml "$CAP_DIR/android/app/src/main/res/values-night/"
-          cp "$GITHUB_WORKSPACE/android-native/lint.xml" "$CAP_DIR/android/app/lint.xml"
-
-          # Patch Gradle (Kotlin 1.9.24, JVM 17, minSdk 26, dependencies, lint abortOnError=true)
-          node -e '
-            const fs = require("fs");
-
-            const rootGradlePath = "/tmp/cap-project/android/build.gradle";
-            let rootGradle = fs.readFileSync(rootGradlePath, "utf8");
-            if (!rootGradle.includes("kotlin-gradle-plugin")) {
-              rootGradle = rootGradle.replace(
-                /(dependencies\s*\{)/,
-                "$1\n        classpath \"org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.24\""
-              );
-              fs.writeFileSync(rootGradlePath, rootGradle, "utf8");
-            }
-
-            const appGradlePath = "/tmp/cap-project/android/app/build.gradle";
-            let appGradle = fs.readFileSync(appGradlePath, "utf8");
-            appGradle = appGradle.replace(/namespace\s+"[^"]+"/, "namespace \"com.jaiz.jivanos\"");
-            appGradle = appGradle.replace(/applicationId\s+"[^"]+"/, "applicationId \"com.jaiz.jivanos\"");
-            if (!appGradle.includes("kotlin-android")) {
-              appGradle = appGradle.replace(
-                /(apply plugin:\s*[\x27"]com\.android\.application[\x27"])/,
-                "$1\napply plugin: \"kotlin-android\""
-              );
-            }
-            if (!appGradle.includes("compileOptions")) {
-              appGradle = appGradle.replace(
-                /(android\s*\{)/,
-                "$1\n    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_17\n        targetCompatibility JavaVersion.VERSION_17\n    }"
-              );
-            }
-            if (!appGradle.includes("kotlinOptions")) {
-              appGradle = appGradle.replace(
-                /(android\s*\{)/,
-                "$1\n    kotlinOptions {\n        jvmTarget = \"17\"\n    }"
-              );
-            }
-            if (!appGradle.includes("lintConfig")) {
-              appGradle = appGradle.replace(
-                /(android\s*\{)/,
-                "$1\n    lint {\n        abortOnError true\n        warningsAsErrors false\n        lintConfig file(\"lint.xml\")\n    }"
-              );
-            }
-            const depsToAdd = [
-              "    implementation \"org.jetbrains.kotlin:kotlin-stdlib:1.9.24\"",
-              "    implementation \"com.google.android.gms:play-services-auth:21.2.0\"",
-              "    implementation \"androidx.work:work-runtime:2.9.1\"",
-              "    implementation \"com.dropbox.core:dropbox-core-sdk:7.0.0\"",
-              "    implementation \"com.dropbox.core:dropbox-android-sdk:7.0.0\"",
-              "    implementation \"androidx.security:security-crypto:1.1.0-alpha06\""
-            ].join("\n");
-            if (!appGradle.includes("dropbox-core-sdk")) {
-              appGradle = appGradle.replace(/(dependencies\s*\{)/, "$1\n" + depsToAdd);
-            }
-            fs.writeFileSync(appGradlePath, appGradle, "utf8");
-
-            const varsPath = "/tmp/cap-project/android/variables.gradle";
-            if (fs.existsSync(varsPath)) {
-              let vars = fs.readFileSync(varsPath, "utf8");
-              vars = vars.replace(/minSdkVersion\s*=\s*\d+/, "minSdkVersion = 26");
-              fs.writeFileSync(varsPath, vars, "utf8");
-            }
-
-            const propsPath = "/tmp/cap-project/android/gradle.properties";
-            if (fs.existsSync(propsPath)) {
-              let props = fs.readFileSync(propsPath, "utf8");
-              if (!props.includes("android.jetifier.ignorelist")) {
-                props += "\nandroid.jetifier.ignorelist=jackson-core,fastdoubleparser\n";
-                fs.writeFileSync(propsPath, props, "utf8");
-              }
-            }
-          '
-
-          # Patch AndroidManifest.xml with required permissions, allowBackup=false, and explicit android:exported flags
-          MANIFEST="$CAP_DIR/android/app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ]; then
-            sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n    <application|g' "$MANIFEST"
-
-            node -e '
-              const fs = require("fs");
-              const manifestPath = "/tmp/cap-project/android/app/src/main/AndroidManifest.xml";
-              let xml = fs.readFileSync(manifestPath, "utf8");
-              if (xml.includes("android:allowBackup=")) {
-                xml = xml.replace(/android:allowBackup="(true|false)"/g, "android:allowBackup=\"false\"");
-              } else {
-                xml = xml.replace("<application", "<application\n        android:allowBackup=\"false\"");
-              }
-              if (xml.includes("android:fullBackupContent=")) {
-                xml = xml.replace(/android:fullBackupContent="[^"]*"/g, "android:fullBackupContent=\"false\"");
-              } else {
-                xml = xml.replace("<application", "<application\n        android:fullBackupContent=\"false\"");
-              }
-              if (!xml.includes("com.dropbox.core.android.AuthActivity")) {
-                const dropboxActivity = [
-                  "        <activity",
-                  "            android:name=\"com.dropbox.core.android.AuthActivity\"",
-                  "            android:configChanges=\"orientation|keyboard\"",
-                  "            android:exported=\"true\"",
-                  "            android:launchMode=\"singleTask\">",
-                  "            <intent-filter>",
-                  "                <data android:scheme=\"db-7vi2yjqec4ezw1q\" />",
-                  "                <action android:name=\"android.intent.action.VIEW\" />",
-                  "                <category android:name=\"android.intent.category.BROWSABLE\" />",
-                  "                <category android:name=\"android.intent.category.DEFAULT\" />",
-                  "            </intent-filter>",
-                  "        </activity>"
-                ].join("\n");
-                xml = xml.replace("</application>", dropboxActivity + "\n    </application>");
-              }
-              if (!xml.includes("com.jaiz.jivanos.JivanNotificationReceiver")) {
-                const notifReceiver = [
-                  "        <receiver",
-                  "            android:name=\"com.jaiz.jivanos.JivanNotificationReceiver\"",
-                  "            android:enabled=\"true\"",
-                  "            android:exported=\"false\">",
-                  "            <intent-filter>",
-                  "                <action android:name=\"com.jaiz.jivanos.ACTION_TRIGGER_REMINDER\" />",
-                  "                <action android:name=\"com.jaiz.jivanos.ACTION_PERFORM_REMINDER_CTA\" />",
-                  "                <action android:name=\"com.jaiz.jivanos.ACTION_CHECKLIST_ACTION\" />",
-                  "            </intent-filter>",
-                  "        </receiver>"
-                ].join("\n");
-                xml = xml.replace("</application>", notifReceiver + "\n    </application>");
-              }
-              if (!xml.includes("com.jaiz.jivanos.JivanReminderBootReceiver")) {
-                const bootReceiver = [
-                  "        <receiver",
-                  "            android:name=\"com.jaiz.jivanos.JivanReminderBootReceiver\"",
-                  "            android:enabled=\"true\"",
-                  "            android:exported=\"true\">",
-                  "            <intent-filter>",
-                  "                <action android:name=\"android.intent.action.BOOT_COMPLETED\" />",
-                  "                <action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\" />",
-                  "                <action android:name=\"android.intent.action.TIME_SET\" />",
-                  "                <action android:name=\"android.intent.action.TIMEZONE_CHANGED\" />",
-                  "            </intent-filter>",
-                  "        </receiver>"
-                ].join("\n");
-                xml = xml.replace("</application>", bootReceiver + "\n    </application>");
-              }
-              fs.writeFileSync(manifestPath, xml, "utf8");
-            '
-          fi
-
       - name: Run Android unit tests, lint & debug APK build
         run: |
-          cd /tmp/cap-project/android
+          cd android
           chmod +x gradlew
           ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
 
@@ -268,7 +108,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: app-debug.apk
-          path: /tmp/cap-project/android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: warn
 
       - name: Upload Android unit test reports
@@ -277,8 +117,8 @@ jobs:
         with:
           name: android-unit-test-reports
           path: |
-            /tmp/cap-project/android/app/build/test-results/testDebugUnitTest/**
-            /tmp/cap-project/android/app/build/reports/tests/testDebugUnitTest/**
+            android/app/build/test-results/testDebugUnitTest/**
+            android/app/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: warn
 
       - name: Upload Android lint report
@@ -286,5 +126,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: android-lint-report
-          path: /tmp/cap-project/android/app/build/reports/lint-results-debug.*
+          path: android/app/build/reports/lint-results-debug.*
           if-no-files-found: warn

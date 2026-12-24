@@ -94,23 +94,15 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          rm -rf /tmp/cap-project
-          mkdir -p /tmp/cap-project
-          cp -r "$GITHUB_WORKSPACE/dist" /tmp/cap-project/dist
-          cp "$GITHUB_WORKSPACE/capacitor.config.json" /tmp/cap-project/capacitor.config.json
-          cd /tmp/cap-project
-          npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6 @capacitor/haptics@6
-          npx cap add android
-          npx cap sync android
+          node scripts/android/assemble.mjs --skip-build
 
           # Apply JivanOS launcher icon across all Android mipmap densities
           node -e '
-            const sharp = require("'"$GITHUB_WORKSPACE"'/node_modules/sharp");
+            const sharp = require("sharp");
             const fs = require("fs");
             const path = require("path");
-            const svg = fs.readFileSync("'"$GITHUB_WORKSPACE"'/public/icon.svg");
-            const resDir = "/tmp/cap-project/android/app/src/main/res";
+            const svg = fs.readFileSync("public/icon.svg");
+            const resDir = "android/app/src/main/res";
             const mipmaps = [
               { dir: "mipmap-mdpi", size: 48, fg: 108 },
               { dir: "mipmap-hdpi", size: 72, fg: 162 },
@@ -146,8 +138,8 @@ jobs:
             exit 1
           fi
 
-          echo "Decoding secrets.KEYSTORE_FILE -> /tmp/cap-project/android/app/release.jks"
-          printf '%s' "$KEYSTORE_FILE" | tr -d '\r\n ' | base64 -d > /tmp/cap-project/android/app/release.jks
+          echo "Decoding secrets.KEYSTORE_FILE -> android/app/release.jks"
+          printf '%s' "$KEYSTORE_FILE" | tr -d '\r\n ' | base64 -d > android/app/release.jks
           echo "KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD}" >> $GITHUB_ENV
           echo "KEY_ALIAS=${KEY_ALIAS}" >> $GITHUB_ENV
           echo "KEY_PASSWORD=${KEY_PASSWORD}" >> $GITHUB_ENV
@@ -163,7 +155,7 @@ jobs:
 
           node -e '
             const fs = require("fs");
-            const gradlePath = "/tmp/cap-project/android/app/build.gradle";
+            const gradlePath = "android/app/build.gradle";
             let gradle = fs.readFileSync(gradlePath, "utf8");
             const verCode = Number(process.env.JIVANOS_VER_CODE || 30001);
             const verName = process.env.JIVANOS_VER_NAME || "3.0.1";
@@ -202,110 +194,9 @@ jobs:
             console.log("Updated build.gradle -> namespace/applicationId=com.jaiz.jivanos, versionCode=" + verCode + ", versionName=" + verName + ", signingConfigs.release attached");
           '
 
-          # Copy pure-Android offline Local Backup + Phase 2 Google Drive + Phase 4 Dropbox Sync native sources
-          JAVA_PKG_DIR="/tmp/cap-project/android/app/src/main/java/com/jaiz/jivanos"
-          mkdir -p "$JAVA_PKG_DIR"
-          cp "$GITHUB_WORKSPACE/android-native/JivanLocalBackupBridge.java" "$JAVA_PKG_DIR/JivanLocalBackupBridge.java"
-          cp "$GITHUB_WORKSPACE/android-native/JivanHapticsBridge.java" "$JAVA_PKG_DIR/JivanHapticsBridge.java"
-          cp "$GITHUB_WORKSPACE/android-native/JivanDriveAppDataClient.java" "$JAVA_PKG_DIR/JivanDriveAppDataClient.java"
-          cp "$GITHUB_WORKSPACE/android-native/JivanDriveSyncWorker.java" "$JAVA_PKG_DIR/JivanDriveSyncWorker.java"
-          cp "$GITHUB_WORKSPACE/android-native/JivanGoogleDrivePlugin.java" "$JAVA_PKG_DIR/JivanGoogleDrivePlugin.java"
-          cp "$GITHUB_WORKSPACE/android-native/DropboxAuth.kt" "$JAVA_PKG_DIR/DropboxAuth.kt"
-          cp "$GITHUB_WORKSPACE/android-native/DropboxSyncProvider.kt" "$JAVA_PKG_DIR/DropboxSyncProvider.kt"
-          cp "$GITHUB_WORKSPACE/android-native/SyncProvider.kt" "$JAVA_PKG_DIR/SyncProvider.kt"
-          cp "$GITHUB_WORKSPACE/android-native/JivanNotificationReceiver.java" "$JAVA_PKG_DIR/JivanNotificationReceiver.java"
-          cp "$GITHUB_WORKSPACE/android-native/JivanReminderBootReceiver.java" "$JAVA_PKG_DIR/JivanReminderBootReceiver.java"
-          cp "$GITHUB_WORKSPACE/android-native/JivanSystemNotificationsPlugin.java" "$JAVA_PKG_DIR/JivanSystemNotificationsPlugin.java"
-          cp "$GITHUB_WORKSPACE/android-native/ChecklistOutboxLogic.kt" "$JAVA_PKG_DIR/ChecklistOutboxLogic.kt"
-          cp "$GITHUB_WORKSPACE/android-native/ChecklistOutboxStore.kt" "$JAVA_PKG_DIR/ChecklistOutboxStore.kt"
-          cp "$GITHUB_WORKSPACE/android-native/ChecklistNotificationHelper.kt" "$JAVA_PKG_DIR/ChecklistNotificationHelper.kt"
-          cp "$GITHUB_WORKSPACE/android-native/MainActivity.java" "$JAVA_PKG_DIR/MainActivity.java"
-          mkdir -p "/tmp/cap-project/android/app/src/main/res/xml"
-          mkdir -p "/tmp/cap-project/android/app/src/main/res/layout"
-          mkdir -p "/tmp/cap-project/android/app/src/main/res/drawable"
-          mkdir -p "/tmp/cap-project/android/app/src/main/res/values"
-          mkdir -p "/tmp/cap-project/android/app/src/main/res/values-night"
-          cp "$GITHUB_WORKSPACE/android-native/file_paths.xml" "/tmp/cap-project/android/app/src/main/res/xml/file_paths.xml"
-          cp "$GITHUB_WORKSPACE/android-native/res/layout/"*.xml "/tmp/cap-project/android/app/src/main/res/layout/"
-          cp "$GITHUB_WORKSPACE/android-native/res/drawable/"*.xml "/tmp/cap-project/android/app/src/main/res/drawable/"
-          cp "$GITHUB_WORKSPACE/android-native/res/values/"*.xml "/tmp/cap-project/android/app/src/main/res/values/"
-          cp "$GITHUB_WORKSPACE/android-native/res/values-night/"*.xml "/tmp/cap-project/android/app/src/main/res/values-night/"
-          cp "$GITHUB_WORKSPACE/android-native/lint.xml" "/tmp/cap-project/android/app/lint.xml"
-
-          # Enable Kotlin Android plugin + add Google Sign-In, WorkManager, Dropbox SDK, and EncryptedSharedPreferences
-          node -e '
-            const fs = require("fs");
-
-            // 1. Add Kotlin Gradle plugin classpath to root android/build.gradle
-            const rootGradlePath = "/tmp/cap-project/android/build.gradle";
-            let rootGradle = fs.readFileSync(rootGradlePath, "utf8");
-            if (!rootGradle.includes("kotlin-gradle-plugin")) {
-              rootGradle = rootGradle.replace(
-                /(dependencies\s*\{)/,
-                "$1\n        classpath \"org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.24\""
-              );
-              fs.writeFileSync(rootGradlePath, rootGradle, "utf8");
-              console.log("Added kotlin-gradle-plugin to android/build.gradle");
-            }
-
-            // 2. Apply kotlin-android plugin, compileOptions + kotlinOptions (both JVM 17), and Phase 2 + Phase 4 dependencies to android/app/build.gradle
-            const gradlePath = "/tmp/cap-project/android/app/build.gradle";
-            let gradle = fs.readFileSync(gradlePath, "utf8");
-            if (!gradle.includes("kotlin-android")) {
-              gradle = gradle.replace(
-                /(apply plugin:\s*[\x27"]com\.android\.application[\x27"])/,
-                "$1\napply plugin: \"kotlin-android\""
-              );
-            }
-            if (!gradle.includes("compileOptions")) {
-              gradle = gradle.replace(
-                /(android\s*\{)/,
-                "$1\n    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_17\n        targetCompatibility JavaVersion.VERSION_17\n    }"
-              );
-            }
-            if (!gradle.includes("kotlinOptions")) {
-              gradle = gradle.replace(
-                /(android\s*\{)/,
-                "$1\n    kotlinOptions {\n        jvmTarget = \"17\"\n    }"
-              );
-            }
-            const depsToAdd = [
-              "    implementation \"org.jetbrains.kotlin:kotlin-stdlib:1.9.24\"",
-              "    implementation \"com.google.android.gms:play-services-auth:21.2.0\"",
-              "    implementation \"androidx.work:work-runtime:2.9.1\"",
-              "    implementation \"com.dropbox.core:dropbox-core-sdk:7.0.0\"",
-              "    implementation \"com.dropbox.core:dropbox-android-sdk:7.0.0\"",
-              "    implementation \"androidx.security:security-crypto:1.1.0-alpha06\""
-            ].join("\n");
-            if (!gradle.includes("dropbox-core-sdk")) {
-              gradle = gradle.replace(/(dependencies\s*\{)/, "$1\n" + depsToAdd);
-            }
-            fs.writeFileSync(gradlePath, gradle, "utf8");
-
-            // 3. Ensure minSdkVersion >= 26 (required by dropbox-android-sdk:7.0.0)
-            const varsPath = "/tmp/cap-project/android/variables.gradle";
-            if (fs.existsSync(varsPath)) {
-              let vars = fs.readFileSync(varsPath, "utf8");
-              vars = vars.replace(/minSdkVersion\s*=\s*\d+/, "minSdkVersion = 26");
-              fs.writeFileSync(varsPath, vars, "utf8");
-            }
-
-            // 4. Prevent Jetifier issues with jackson-core bundled in Dropbox SDK
-            const propsPath = "/tmp/cap-project/android/gradle.properties";
-            if (fs.existsSync(propsPath)) {
-              let props = fs.readFileSync(propsPath, "utf8");
-              if (!props.includes("android.jetifier.ignorelist")) {
-                props += "\nandroid.jetifier.ignorelist=jackson-core,fastdoubleparser\n";
-                fs.writeFileSync(propsPath, props, "utf8");
-              }
-            }
-
-            console.log("Updated android/app/build.gradle with Kotlin + Google Drive + Dropbox SDK + WorkManager + EncryptedSharedPreferences (minSdk 26)");
-          '
-
           # Inject google-services.json at build time from GitHub Secret GOOGLE_SERVICES_JSON (never hardcoded)
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            echo "Injecting secrets.GOOGLE_SERVICES_JSON -> /tmp/cap-project/android/app/google-services.json"
+            echo "Injecting secrets.GOOGLE_SERVICES_JSON -> android/app/google-services.json"
             node -e '
               const fs = require("fs");
               const raw = (process.env.GOOGLE_SERVICES_JSON || "").trim();
@@ -314,83 +205,11 @@ jobs:
                 jsonText = Buffer.from(raw.replace(/\s+/g, ""), "base64").toString("utf8");
               }
               JSON.parse(jsonText);
-              fs.writeFileSync("/tmp/cap-project/android/app/google-services.json", jsonText, "utf8");
+              fs.writeFileSync("android/app/google-services.json", jsonText, "utf8");
               console.log("Validated and wrote android/app/google-services.json");
             '
           else
             echo "WARNING: secrets.GOOGLE_SERVICES_JSON is not set; Google Sign-In SDK will require it for production Android Drive sync."
-          fi
-
-          MANIFEST="/tmp/cap-project/android/app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ]; then
-            sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n    <application|g' "$MANIFEST"
-
-            # Enforce allowBackup="false", register Dropbox OAuth2 PKCE Redirect Activity, and register JivanNotificationReceiver for phone-wide reminders
-            node -e '
-              const fs = require("fs");
-              const manifestPath = "/tmp/cap-project/android/app/src/main/AndroidManifest.xml";
-              let xml = fs.readFileSync(manifestPath, "utf8");
-              if (xml.includes("android:allowBackup=")) {
-                xml = xml.replace(/android:allowBackup="(true|false)"/g, "android:allowBackup=\"false\"");
-              } else {
-                xml = xml.replace("<application", "<application\n        android:allowBackup=\"false\"");
-              }
-              if (xml.includes("android:fullBackupContent=")) {
-                xml = xml.replace(/android:fullBackupContent="[^"]*"/g, "android:fullBackupContent=\"false\"");
-              } else {
-                xml = xml.replace("<application", "<application\n        android:fullBackupContent=\"false\"");
-              }
-              if (!xml.includes("com.dropbox.core.android.AuthActivity")) {
-                const dropboxActivity = [
-                  "        <activity",
-                  "            android:name=\"com.dropbox.core.android.AuthActivity\"",
-                  "            android:configChanges=\"orientation|keyboard\"",
-                  "            android:exported=\"true\"",
-                  "            android:launchMode=\"singleTask\">",
-                  "            <intent-filter>",
-                  "                <data android:scheme=\"db-7vi2yjqec4ezw1q\" />",
-                  "                <action android:name=\"android.intent.action.VIEW\" />",
-                  "                <category android:name=\"android.intent.category.BROWSABLE\" />",
-                  "                <category android:name=\"android.intent.category.DEFAULT\" />",
-                  "            </intent-filter>",
-                  "        </activity>"
-                ].join("\n");
-                xml = xml.replace("</application>", dropboxActivity + "\n    </application>");
-              }
-              if (!xml.includes("com.jaiz.jivanos.JivanNotificationReceiver")) {
-                const notifReceiver = [
-                  "        <receiver",
-                  "            android:name=\"com.jaiz.jivanos.JivanNotificationReceiver\"",
-                  "            android:enabled=\"true\"",
-                  "            android:exported=\"true\">",
-                  "            <intent-filter>",
-                  "                <action android:name=\"com.jaiz.jivanos.ACTION_TRIGGER_REMINDER\" />",
-                  "                <action android:name=\"com.jaiz.jivanos.ACTION_PERFORM_REMINDER_CTA\" />",
-                  "                <action android:name=\"com.jaiz.jivanos.ACTION_CHECKLIST_ACTION\" />",
-                  "            </intent-filter>",
-                  "        </receiver>"
-                ].join("\n");
-                xml = xml.replace("</application>", notifReceiver + "\n    </application>");
-              }
-              if (!xml.includes("com.jaiz.jivanos.JivanReminderBootReceiver")) {
-                const bootReceiver = [
-                  "        <receiver",
-                  "            android:name=\"com.jaiz.jivanos.JivanReminderBootReceiver\"",
-                  "            android:enabled=\"true\"",
-                  "            android:exported=\"true\">",
-                  "            <intent-filter>",
-                  "                <action android:name=\"android.intent.action.BOOT_COMPLETED\" />",
-                  "                <action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\" />",
-                  "                <action android:name=\"android.intent.action.TIME_SET\" />",
-                  "                <action android:name=\"android.intent.action.TIMEZONE_CHANGED\" />",
-                  "            </intent-filter>",
-                  "        </receiver>"
-                ].join("\n");
-                xml = xml.replace("</application>", bootReceiver + "\n    </application>");
-              }
-              fs.writeFileSync(manifestPath, xml, "utf8");
-              console.log("Enforced allowBackup=false, registered Dropbox AuthActivity, JivanNotificationReceiver, and JivanReminderBootReceiver in AndroidManifest.xml");
-            '
           fi
 
       - name: Compile & Verify Signed Release Android APK and AAB
@@ -402,7 +221,7 @@ jobs:
           export KEYSTORE_PASSWORD
           export KEY_ALIAS
           export KEY_PASSWORD
-          cd /tmp/cap-project/android
+          cd android
           chmod +x gradlew
           ./gradlew assembleRelease bundleRelease --no-daemon
 

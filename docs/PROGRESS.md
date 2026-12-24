@@ -293,3 +293,25 @@
 - **BLOCKED**: Android SDK, Gradle, and JDK/kotlinc are not available in this sandbox — CI run result, Kotlin compilation, JUnit execution, and Android `lintDebug` are not yet observed.
 - **Device-Only Unverified** (from N+15): expand/collapse on Android 12/13/14 (5 `48dp` rows + `"+N more"`); tick from lock screen; silent in-place update without sound/vibration; tick with app force-stopped then reopen; `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` survival; OEM battery-saver (Xiaomi, Oppo, Vivo, Samsung); exact-alarm prompt & fallback diagnostics; light/dark theme (`values/` vs `values-night/`); signed release build & `POST_NOTIFICATIONS` prompt on Android 13+.
 
+## HOTFIX N+17 — ANDROID PROJECT ASSEMBLY — COMPLETE
+- **Dependencies & Lockfile**: Verified pinned Capacitor 6 dependencies in `package.json` and synced `package-lock.json` (`npm install --package-lock-only --legacy-peer-deps`): `@capacitor/core@6.2.4`, `@capacitor/cli@6.2.4`, `@capacitor/android@6.2.4`, `@capacitor/haptics@6.0.3`, `@capacitor/local-notifications@6.1.3`.
+- **Committed Native Overlay (`native/android-overlay/`)**: Moved all 25 native files (Java plugins/receivers/bridges, Kotlin checklist/sync/outbox sources, XML layouts/drawables/values/values-night/file_paths, `app/lint.xml`, JVM unit tests) into exact generated Android project paths mirroring `android/` (verified SHA-256 identical) and deleted legacy `android-native/`. `MainActivity.java` is patched verbatim by `scripts/android/assemble.mjs` with `registerPlugin(...)` calls strictly before `super.onCreate(savedInstanceState)`.
+- **Deterministic Assembler (`scripts/android/assemble.mjs`)**: Pure ESM Node script (zero extra dependencies, idempotent, fails loudly on missing anchors) that removes any existing `android/`, runs `npm run build` (optional `--skip-build`), runs `npx cap add android` + `npx cap sync android`, copies `native/android-overlay/`, patches `AndroidManifest.xml`, `build.gradle`, `app/build.gradle`, `variables.gradle`, `gradle.properties`, and `MainActivity.java`, and prints a full summary.
+- **Exact Capacitor 6.2.4 Template Versions** (read from `node_modules/@capacitor/cli/assets/android-template.tar.gz`):
+  - `compileSdkVersion`: `34`
+  - `targetSdkVersion`: `34`
+  - `minSdkVersion`: `22` (template) → patched to **`26`** (required by `dropbox-android-sdk:7.0.0`)
+  - AGP (`com.android.tools.build:gradle`): **`8.2.1`**
+  - Gradle wrapper (`distributionUrl`): **`8.2.1`** (`gradle-8.2.1-all.zip`)
+  - Kotlin (`kotlin-gradle-plugin` / `kotlin-stdlib`): **`1.9.24`** (JVM target `17`)
+  - Test/Lint config: `unitTests.returnDefaultValues = true`, `abortOnError true`, `warningsAsErrors false`, `lintConfig file("lint.xml")`
+- **Patcher Tests (`src/__tests__/androidAssemblePatchers.test.ts`)**: 8 Vitest tests exercising every exported patcher against real Capacitor 6.2.4 template fixtures extracted from `android-template.tar.gz` — single apply, double-apply byte-for-byte idempotency, missing-anchor throw, explicit `android:exported` on every component with `<intent-filter>`, zero duplicate `<uses-permission>`, `registerPlugin(...)` before `super.onCreate`, and overlay completeness.
+- **CI Workflows**: Updated `.github/workflows/android.yml` to run `node scripts/android/assemble.mjs --skip-build` + explicit **"Fail if the overlay is not applied"** verification step + `npm test` + `./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon` inside `android/` (removed all `/tmp/cap-project` logic, added `native/**` and `scripts/android/**` path filters, kept `concurrency`, `timeout-minutes: 30`, Gradle cache, and `if: always()` artifact uploads). Updated `.github/workflows/build-android-apk.yml` to use `node scripts/android/assemble.mjs --skip-build` while preserving all release signing secrets, fail-fast checks, `versionCode`/`versionName`, mipmap icons, `apksigner` verify, and GitHub Releases publishing.
+- **Android Build**
+  - **Generated project**: `android/` remains gitignored; native code lives exclusively in `native/android-overlay/`.
+  - **Local build**: `node scripts/android/assemble.mjs && cd android && ./gradlew assembleDebug`.
+  - **CI download & sideload**: Actions → Android CI → Artifacts → `app-debug.apk` → enable Install from unknown sources → install APK.
+  - **CI status**: **CI run result not yet observed** (cannot run GitHub Actions, Gradle, JDK, or Android SDK from this sandbox).
+- **Device-Only Unverified** (from N+15/N+16): expand/collapse on Android 12/13/14 (5 `48dp` rows + `"+N more"`); tick from lock screen; silent in-place update without sound/vibration; tick with app force-stopped then reopen; `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` survival; OEM battery-saver (Xiaomi, Oppo, Vivo, Samsung); exact-alarm prompt & fallback diagnostics; light/dark theme (`values/` vs `values-night/`); signed release build & `POST_NOTIFICATIONS` prompt on Android 13+.
+
+
