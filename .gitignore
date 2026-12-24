@@ -9,6 +9,11 @@ coverage/
 public/assets/aistudio/
 .aistudio/
 android/
+android/.gradle/
+android/app/build/
+android/local.properties
+*.apk
+*.aab
 
 # Keystore files - NEVER commit these
 *.jks

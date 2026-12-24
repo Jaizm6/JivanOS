@@ -216,9 +216,21 @@ jobs:
           cp "$GITHUB_WORKSPACE/android-native/JivanNotificationReceiver.java" "$JAVA_PKG_DIR/JivanNotificationReceiver.java"
           cp "$GITHUB_WORKSPACE/android-native/JivanReminderBootReceiver.java" "$JAVA_PKG_DIR/JivanReminderBootReceiver.java"
           cp "$GITHUB_WORKSPACE/android-native/JivanSystemNotificationsPlugin.java" "$JAVA_PKG_DIR/JivanSystemNotificationsPlugin.java"
+          cp "$GITHUB_WORKSPACE/android-native/ChecklistOutboxLogic.kt" "$JAVA_PKG_DIR/ChecklistOutboxLogic.kt"
+          cp "$GITHUB_WORKSPACE/android-native/ChecklistOutboxStore.kt" "$JAVA_PKG_DIR/ChecklistOutboxStore.kt"
+          cp "$GITHUB_WORKSPACE/android-native/ChecklistNotificationHelper.kt" "$JAVA_PKG_DIR/ChecklistNotificationHelper.kt"
           cp "$GITHUB_WORKSPACE/android-native/MainActivity.java" "$JAVA_PKG_DIR/MainActivity.java"
           mkdir -p "/tmp/cap-project/android/app/src/main/res/xml"
+          mkdir -p "/tmp/cap-project/android/app/src/main/res/layout"
+          mkdir -p "/tmp/cap-project/android/app/src/main/res/drawable"
+          mkdir -p "/tmp/cap-project/android/app/src/main/res/values"
+          mkdir -p "/tmp/cap-project/android/app/src/main/res/values-night"
           cp "$GITHUB_WORKSPACE/android-native/file_paths.xml" "/tmp/cap-project/android/app/src/main/res/xml/file_paths.xml"
+          cp "$GITHUB_WORKSPACE/android-native/res/layout/"*.xml "/tmp/cap-project/android/app/src/main/res/layout/"
+          cp "$GITHUB_WORKSPACE/android-native/res/drawable/"*.xml "/tmp/cap-project/android/app/src/main/res/drawable/"
+          cp "$GITHUB_WORKSPACE/android-native/res/values/"*.xml "/tmp/cap-project/android/app/src/main/res/values/"
+          cp "$GITHUB_WORKSPACE/android-native/res/values-night/"*.xml "/tmp/cap-project/android/app/src/main/res/values-night/"
+          cp "$GITHUB_WORKSPACE/android-native/lint.xml" "/tmp/cap-project/android/app/lint.xml"
 
           # Enable Kotlin Android plugin + add Google Sign-In, WorkManager, Dropbox SDK, and EncryptedSharedPreferences
           node -e '
@@ -354,6 +366,7 @@ jobs:
                   "            <intent-filter>",
                   "                <action android:name=\"com.jaiz.jivanos.ACTION_TRIGGER_REMINDER\" />",
                   "                <action android:name=\"com.jaiz.jivanos.ACTION_PERFORM_REMINDER_CTA\" />",
+                  "                <action android:name=\"com.jaiz.jivanos.ACTION_CHECKLIST_ACTION\" />",
                   "            </intent-filter>",
                   "        </receiver>"
                 ].join("\n");

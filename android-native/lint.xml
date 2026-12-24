@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- Intentional ignores for JivanOS Android debug/CI lint -->
+    <!-- Generated Capacitor launcher icons & legacy resources are patched at CI packaging time -->
+    <issue id="MissingApplicationIcon" severity="ignore" />
+    <!-- Dynamic notification channels and custom RemoteViews titles/labels are populated at runtime in Kotlin -->
+    <issue id="IconLocation" severity="ignore" />
+    <!-- Divider LinearLayout intentionally has no child views because RemoteViews does not support bare View -->
+    <issue id="UselessLeaf" severity="ignore" />
+    <!-- Capacitor 6 manages dependency update cadence centrally in CI; avoid failing PR lint on newer patch versions -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <!-- Android 15/16 edge-to-edge and OEM cutout flags in overlay WindowManager require dynamic SDK checks -->
+    <issue id="ObsoleteSdkInt" severity="ignore" />
+    <!-- Backup is explicitly disabled via allowBackup=false for privacy-first local storage -->
+    <issue id="AllowBackup" severity="ignore" />
+    <!-- ColorOS / Android 15 live alert flags and alarm screen behavior rely on full-screen intent permission -->
+    <issue id="FullScreenIntentPolicy" severity="ignore" />
+    <!-- Launcher icons are generated from public/icon.svg without adaptive XML fallback changes here -->
+    <issue id="IconLauncherShape" severity="ignore" />
+</lint>

@@ -64,6 +64,7 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
 
     public static final String ACTION_TRIGGER_REMINDER = "com.jaiz.jivanos.ACTION_TRIGGER_REMINDER";
     public static final String ACTION_PERFORM_REMINDER_CTA = "com.jaiz.jivanos.ACTION_PERFORM_REMINDER_CTA";
+    public static final String ACTION_CHECKLIST_ACTION = ChecklistOutboxLogic.ACTION_CHECKLIST_ACTION;
 
     public static final String PREFS_NAME = "jivanos_native_notif_prefs";
     public static final String KEY_PENDING_ACTIONS = "pending_reminder_actions_json";
@@ -94,6 +95,10 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (context == null || intent == null) return;
         String action = intent.getAction();
+        if (ACTION_CHECKLIST_ACTION.equals(action)) {
+            ChecklistNotificationHelper.handleChecklistBroadcastAsync(context, intent, goAsync());
+            return;
+        }
         if (ACTION_PERFORM_REMINDER_CTA.equals(action)) {
             handleUserAction(context, intent);
             return;
@@ -193,8 +198,64 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
         if (TextUtils.isEmpty(scheduleMethod)) scheduleMethod = "direct";
         long firedAtMs = System.currentTimeMillis();
 
-        // 1. Always post the system notification (includes ColorOS 15 Live Alerts / Fluid Cloud & Android 15/16 Promoted Ongoing flags when style is dynamic_island)
-        postSystemNotification(context, notifId, title, body, category, entityId, scheduledTime, style, isAlarm);
+        // 1. Always post the system notification (use RemoteViews checklist layout when rows are present; otherwise keep standard notification unchanged)
+        boolean postedChecklist = false;
+        try {
+            String occDate = intent.getStringExtra("occurrenceDate");
+            String checklistRowsJson = intent.getStringExtra("checklistRowsJson");
+            String safeOccDate = occDate != null ? occDate : "";
+            ChecklistOutboxLogic.ChecklistNotificationState checklistState = null;
+
+            if (!TextUtils.isEmpty(checklistRowsJson)) {
+                List<ChecklistOutboxLogic.ChecklistRowState> parsedRows =
+                        ChecklistNotificationHelper.parseRowsJson(checklistRowsJson);
+                if (!parsedRows.isEmpty()) {
+                    String tag = intent.getStringExtra("tag");
+                    String autoCompleteRule = intent.getStringExtra("autoCompleteRule");
+                    long parentUpdatedAt = intent.getLongExtra("parentUpdatedAt", 0L);
+                    boolean hasAddAmount = intent.getBooleanExtra("hasAddAmount", false);
+                    int snoozeMinutes = intent.getIntExtra("snoozeMinutes", getDefaultSnoozeMinutes(category));
+                    checklistState = new ChecklistOutboxLogic.ChecklistNotificationState(
+                            notifId,
+                            !TextUtils.isEmpty(tag) ? tag : "jivanos_checklist_" + notifId,
+                            ChecklistOutboxLogic.normalizeType(category),
+                            entityId != null ? entityId : "",
+                            safeOccDate,
+                            title,
+                            body,
+                            resolveChannelForStyle(style, isAlarm),
+                            style,
+                            isAlarm,
+                            scheduledTime != null ? scheduledTime : "",
+                            ChecklistOutboxLogic.normalizeAutoCompleteRule(autoCompleteRule),
+                            parentUpdatedAt,
+                            hasAddAmount,
+                            snoozeMinutes,
+                            parsedRows
+                    );
+                }
+            } else if (!TextUtils.isEmpty(entityId)) {
+                ChecklistOutboxLogic.ChecklistNotificationState storedState =
+                        ChecklistOutboxStore.getNotificationState(context, category, entityId, safeOccDate);
+                if (storedState != null && !storedState.getRows().isEmpty()) {
+                    checklistState = storedState;
+                }
+            }
+
+            if (checklistState != null && !"dynamic_island".equals(style)) {
+                postedChecklist = ChecklistNotificationHelper.showOrUpdateChecklistNotification(
+                        context,
+                        checklistState,
+                        false
+                );
+            }
+        } catch (Throwable ignored) {
+            postedChecklist = false;
+        }
+
+        if (!postedChecklist) {
+            postSystemNotification(context, notifId, title, body, category, entityId, scheduledTime, style, isAlarm);
+        }
 
         // 2. If user selected Camera i-Land (dynamic_island), Pop-Up Card, or Notification Alert
         // and granted "Display over other apps", render the cutout-aware phone-wide overlay directly over the screen
@@ -231,6 +292,14 @@ public class JivanNotificationReceiver extends BroadcastReceiver {
             return Settings.canDrawOverlays(context);
         }
         return true;
+    }
+
+    public static String resolveChannelForStyle(String style, boolean isAlarm) {
+        if (isAlarm) return CHANNEL_ALARM_AUDIO;
+        if ("dynamic_island".equals(style)) return CHANNEL_LIVE_ALERTS_ISLAND;
+        if ("popup_card".equals(style)) return CHANNEL_POPUP_OVERLAY;
+        if ("notification_alert".equals(style)) return CHANNEL_HEADS_UP_ALERT;
+        return CHANNEL_NORMAL_PANEL;
     }
 
     private void postSystemNotification(

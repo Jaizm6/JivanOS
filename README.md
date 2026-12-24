@@ -1,5 +1,7 @@
 # JivanOS v4.5.0 — Mobile-First Personal Life OS
 
+[![Android CI](../../actions/workflows/android.yml/badge.svg)](../../actions/workflows/android.yml)
+
 **JivanOS** is a privacy-first, local-first personal life operating system engineered for **Android (Native Capacitor APK `com.jaiz.jivanos`)**, **iOS & Web (Installable Offline PWA)**, **Windows**, and **Linux (Tauri v2 Native Desktop)**. Powered by **Material 3 Expressive & stitched calm design tokens**, **Auto / Funky / Minimal UI modes**, an offline **Rust + WebAssembly quote engine**, **46-tone Web Audio synthesizer**, **Structured 24h vertical pill timeline**, **4 phone-wide notification delivery types**, and **client-side AES-256-GCM end-to-end encrypted multi-cloud sync**, JivanOS keeps every task, timeline block, habit, medication, hydration log, bill, and goal on your device first.
 
 ---

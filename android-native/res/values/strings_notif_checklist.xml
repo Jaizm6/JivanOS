@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jivan_notif_done">Done</string>
+    <string name="jivan_notif_add_amount">Add amount</string>
+    <string name="jivan_notif_snooze_default">Snooze 10m</string>
+</resources>

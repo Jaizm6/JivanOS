@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="jivan_notif_title">#F4F4F5</color>
+    <color name="jivan_notif_body">#D4D4D8</color>
+    <color name="jivan_notif_muted">#A1A1AA</color>
+    <color name="jivan_notif_accent">#818CF8</color>
+    <color name="jivan_notif_checkbox_border">#A1A1AA</color>
+    <color name="jivan_notif_divider">#3F3F46</color>
+    <color name="jivan_notif_action_primary">#818CF8</color>
+    <color name="jivan_notif_action_secondary">#E4E4E7</color>
+    <color name="jivan_notif_check_glyph">#09090B</color>
+</resources>

@@ -16,6 +16,12 @@ import {
   resolveItemChecklist,
 } from './notificationChecklist';
 import { saveChecklistSnapshot } from './notificationChecklistOutbox';
+import {
+  NATIVE_CHECKLIST_ACTION_EVENT,
+  dispatchNativeChecklistOpenAction,
+  type NativeChecklistNotificationPayload,
+  type NativeChecklistRow,
+} from './notificationChecklistBridge';
 
 export type NotificationPermissionStatus = 'default' | 'granted' | 'denied' | 'unsupported';
 
@@ -89,11 +95,24 @@ interface JivanSystemNotificationsBridge {
   checkOverlayPermission?: () => Promise<{ granted: boolean }>;
   requestOverlayPermission?: () => Promise<{ granted: boolean }>;
   checkNotificationPermission?: () => Promise<{ enabled: boolean }>;
+  requestNotificationPermission?: () => Promise<{ granted: boolean; state?: string }>;
   checkExactAlarmPermission?: () => Promise<{ granted: boolean; sdkInt?: number }>;
   requestExactAlarmPermission?: () => Promise<{ granted: boolean }>;
   checkBatteryOptimization?: () => Promise<{ exempt: boolean }>;
   requestIgnoreBatteryOptimizations?: () => Promise<{ exempt: boolean }>;
   getReminderDiagnostics?: () => Promise<NativeReminderDiagnostics>;
+  drainOutbox?: () => Promise<{ entries: unknown[] }>;
+  markOutboxApplied?: (options: { ids: string[] }) => Promise<{ markedCount: number }>;
+  updateChecklistNotification?: (
+    options: NativeChecklistNotificationPayload
+  ) => Promise<{ updated: boolean }>;
+  dismissChecklistNotification?: (options: {
+    id: number;
+    tag?: string;
+    category?: string;
+    entityId?: string;
+    occurrenceDate?: string;
+  }) => Promise<{ dismissed: boolean }>;
   syncReminders?: (options: {
     notifications: Array<{
       id: number;
@@ -107,6 +126,12 @@ interface JivanSystemNotificationsBridge {
       notificationStyle: NotificationDisplayStyle;
       isAlarm: boolean;
       targetTs: number;
+      tag?: string;
+      checklistRows?: NativeChecklistRow[];
+      autoCompleteRule?: 'none' | 'any' | 'all';
+      parentUpdatedAt?: number;
+      hasAddAmount?: boolean;
+      snoozeMinutes?: number;
     }>;
   }) => Promise<{ scheduledCount: number; storedCount?: number }>;
   showNow?: (options: {
@@ -120,6 +145,12 @@ interface JivanSystemNotificationsBridge {
     payload?: NotificationPayloadV1;
     notificationStyle: NotificationDisplayStyle;
     isAlarm: boolean;
+    tag?: string;
+    checklistRows?: NativeChecklistRow[];
+    autoCompleteRule?: 'none' | 'any' | 'all';
+    parentUpdatedAt?: number;
+    hasAddAmount?: boolean;
+    snoozeMinutes?: number;
   }) => Promise<{ delivered: boolean }>;
   consumePendingActions?: () => Promise<{
     actions: Array<{
@@ -556,7 +587,11 @@ export class NotificationService {
                 occurrenceDate: event.occurrenceDate,
                 action: event.action,
               });
-            const isTap = event.action === 'tap' || event.action === 'open';
+            const isTap =
+              event.action === 'tap' ||
+              event.action === 'open' ||
+              event.action === 'open_more' ||
+              event.action === 'add_amount';
             window.dispatchEvent(
               new CustomEvent(isTap ? NOTIFICATION_OPEN_EVENT : NOTIFICATION_ACTION_EVENT, {
                 detail: {
@@ -569,6 +604,26 @@ export class NotificationService {
                   occurrenceDate: payload?.occurrenceDate || event.occurrenceDate,
                 },
               })
+            );
+          });
+          await sysPlugin.addListener('checklistActionPerformed', (event: any) => {
+            if (!event?.action) return;
+            if (event.action === 'open_more' || event.action === 'add_amount') {
+              const type = event.type || event.category || 'task';
+              const itemId = event.itemId || event.entityId || '';
+              if (itemId && (type === 'task' || type === 'habit' || type === 'medication' || type === 'goal')) {
+                dispatchNativeChecklistOpenAction({
+                  action: event.action,
+                  type,
+                  itemId,
+                  occurrenceDate: event.occurrenceDate,
+                  scheduledTime: event.scheduledTime,
+                });
+              }
+              return;
+            }
+            window.dispatchEvent(
+              new CustomEvent(NATIVE_CHECKLIST_ACTION_EVENT, { detail: event })
             );
           });
         }
@@ -1254,6 +1309,10 @@ export class NotificationService {
     const sysPlugin = this.getSystemOverlayPlugin();
     if (sysPlugin && sysPlugin.showNow) {
       try {
+        const nativeRows: NativeChecklistRow[] | undefined =
+          checklist && checklistContent.hasChecklist
+            ? checklist.rows.map(r => ({ id: r.id, label: r.text, checked: Boolean(r.completed) }))
+            : undefined;
         await sysPlugin.showNow({
           id: hashToInt32(tagStr),
           title,
@@ -1265,6 +1324,22 @@ export class NotificationService {
           payload: resolvedPayload,
           notificationStyle: resolvedStyle,
           isAlarm: Boolean(options?.isAlarm),
+          ...(nativeRows && checklist
+            ? {
+                tag: tagStr,
+                checklistRows: nativeRows,
+                autoCompleteRule:
+                  checklist.autoCompleteRule === 'all'
+                    ? 'all'
+                    : checklist.autoCompleteRule === 'any'
+                      ? 'any'
+                      : 'none',
+                parentUpdatedAt: checklist.parentUpdatedAt ? Date.parse(checklist.parentUpdatedAt) || 0 : 0,
+                hasAddAmount: resolvedPayload.type === 'medication',
+                snoozeMinutes:
+                  resolvedPayload.type === 'medication' || resolvedPayload.type === 'habit' ? 10 : 5,
+              }
+            : {}),
         });
         return;
       } catch {

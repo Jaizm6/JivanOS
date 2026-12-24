@@ -9,10 +9,13 @@ import android.provider.Settings;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -33,7 +36,15 @@ import java.util.Set;
  * - Notification Alert (Phone-Wide Heads-Up Top Alert)
  * - Camera i-Land (Dynamic Pill) Notification (Top Cutout Capsule)
  */
-@CapacitorPlugin(name = "JivanSystemNotifications")
+@CapacitorPlugin(
+        name = "JivanSystemNotifications",
+        permissions = {
+                @Permission(
+                        alias = "notifications",
+                        strings = { "android.permission.POST_NOTIFICATIONS" }
+                )
+        }
+)
 public class JivanSystemNotificationsPlugin extends Plugin {
 
     private static JivanSystemNotificationsPlugin activeInstance = null;
@@ -60,6 +71,37 @@ public class JivanSystemNotificationsPlugin extends Plugin {
             payload.put("category", category != null ? category : "task");
             payload.put("scheduledTime", scheduledTime != null ? scheduledTime : "");
             activeInstance.notifyListeners("reminderActionPerformed", payload, true);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void notifyLiveBridgeChecklistIfActive(
+            String opId,
+            String action,
+            String type,
+            String itemId,
+            String occurrenceDate,
+            String rowId,
+            Boolean targetChecked,
+            int snoozeMinutes
+    ) {
+        if (activeInstance == null) return;
+        try {
+            JSObject payload = new JSObject();
+            payload.put("id", opId != null ? opId : "");
+            payload.put("action", action != null ? action : "");
+            payload.put("type", type != null ? type : "task");
+            payload.put("itemId", itemId != null ? itemId : "");
+            payload.put("occurrenceDate", occurrenceDate != null ? occurrenceDate : "");
+            payload.put("rowId", rowId != null ? rowId : "");
+            if (targetChecked != null) {
+                payload.put("targetChecked", targetChecked);
+            } else {
+                payload.put("targetChecked", JSONObject.NULL);
+            }
+            payload.put("snoozeMinutes", snoozeMinutes);
+            payload.put("createdAt", System.currentTimeMillis());
+            activeInstance.notifyListeners("checklistActionPerformed", payload, true);
         } catch (Throwable ignored) {
         }
     }
@@ -98,6 +140,46 @@ public class JivanSystemNotificationsPlugin extends Plugin {
         } catch (Throwable ignored) {
             ret.put("enabled", false);
         }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestNotificationPermission(PluginCall call) {
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                JSObject ret = new JSObject();
+                ret.put("granted", JivanNotificationReceiver.areSystemNotificationsEnabled(getContext()));
+                ret.put("state", JivanNotificationReceiver.areSystemNotificationsEnabled(getContext()) ? "granted" : "denied");
+                call.resolve(ret);
+                return;
+            }
+            if (getPermissionState("notifications") == PermissionState.GRANTED) {
+                JSObject ret = new JSObject();
+                ret.put("granted", true);
+                ret.put("state", "granted");
+                call.resolve(ret);
+                return;
+            }
+            requestPermissionForAlias("notifications", call, "notificationsPermissionCallback");
+        } catch (Throwable ignored) {
+            JSObject ret = new JSObject();
+            ret.put("granted", JivanNotificationReceiver.areSystemNotificationsEnabled(getContext()));
+            ret.put("state", "denied");
+            call.resolve(ret);
+        }
+    }
+
+    @PermissionCallback
+    private void notificationsPermissionCallback(PluginCall call) {
+        boolean granted = false;
+        try {
+            granted = getPermissionState("notifications") == PermissionState.GRANTED
+                    || JivanNotificationReceiver.areSystemNotificationsEnabled(getContext());
+        } catch (Throwable ignored) {
+        }
+        JSObject ret = new JSObject();
+        ret.put("granted", granted);
+        ret.put("state", granted ? "granted" : "denied");
         call.resolve(ret);
     }
 
@@ -237,6 +319,36 @@ public class JivanSystemNotificationsPlugin extends Plugin {
                     record.put("isAlarm", item.optBoolean("isAlarm", false));
                     record.put("targetTs", targetTs);
                     byId.put(id, record);
+
+                    // Persist optional checklist state separately so PendingIntent stays tiny and survives reboot
+                    JSONArray checklistRows = item.optJSONArray("checklistRows");
+                    if (checklistRows != null && checklistRows.length() > 0) {
+                        JSONObject stateJson = new JSONObject();
+                        stateJson.put("notifId", id);
+                        stateJson.put("tag", item.optString("tag", "jivanos_checklist_" + id));
+                        stateJson.put("type", item.optString("category", "task"));
+                        stateJson.put("itemId", item.optString("entityId", ""));
+                        stateJson.put("occurrenceDate", item.optString("occurrenceDate", ""));
+                        stateJson.put("title", item.optString("title", "JivanOS Reminder"));
+                        stateJson.put("body", item.optString("body", ""));
+                        stateJson.put("style", item.optString("notificationStyle", "normal_panel"));
+                        stateJson.put("channelId", JivanNotificationReceiver.resolveChannelForStyle(
+                                item.optString("notificationStyle", "normal_panel"),
+                                item.optBoolean("isAlarm", false)
+                        ));
+                        stateJson.put("isAlarm", item.optBoolean("isAlarm", false));
+                        stateJson.put("scheduledTime", item.optString("scheduledTime", ""));
+                        stateJson.put("autoCompleteRule", item.optString("autoCompleteRule", "none"));
+                        stateJson.put("parentUpdatedAt", item.optLong("parentUpdatedAt", 0L));
+                        stateJson.put("hasAddAmount", item.optBoolean("hasAddAmount", false));
+                        stateJson.put("snoozeMinutes", item.optInt("snoozeMinutes", 10));
+                        stateJson.put("rows", checklistRows);
+                        ChecklistOutboxLogic.ChecklistNotificationState parsedState =
+                                ChecklistOutboxStore.jsonToState(stateJson);
+                        if (parsedState != null) {
+                            ChecklistOutboxStore.saveNotificationState(ctx, parsedState);
+                        }
+                    }
                 }
             }
 
@@ -332,6 +444,19 @@ public class JivanSystemNotificationsPlugin extends Plugin {
         trigger.putExtra("scheduledTime", scheduledTime);
         trigger.putExtra("notificationStyle", style);
         trigger.putExtra("isAlarm", isAlarm);
+
+        // Optional additive checklist extras for RemoteViews expandable checkbox notification
+        JSArray checklistRows = call.getArray("checklistRows");
+        if (checklistRows != null && checklistRows.length() > 0) {
+            trigger.putExtra("checklistRowsJson", checklistRows.toString());
+            trigger.putExtra("occurrenceDate", call.getString("occurrenceDate", ""));
+            trigger.putExtra("autoCompleteRule", call.getString("autoCompleteRule", "none"));
+            trigger.putExtra("parentUpdatedAt", call.getData().optLong("parentUpdatedAt", 0L));
+            trigger.putExtra("hasAddAmount", Boolean.TRUE.equals(call.getBoolean("hasAddAmount", false)));
+            trigger.putExtra("tag", call.getString("tag", "jivanos_checklist_" + id));
+            trigger.putExtra("snoozeMinutes", call.getInt("snoozeMinutes", 10));
+        }
+
         ctx.sendBroadcast(trigger);
 
         JSObject ret = new JSObject();
@@ -354,6 +479,105 @@ public class JivanSystemNotificationsPlugin extends Plugin {
             ret.put("actions", new JSArray(raw));
         } catch (Throwable t) {
             ret.put("actions", new JSArray());
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void drainOutbox(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            Context ctx = getContext();
+            JSONArray drained = ctx != null ? ChecklistOutboxStore.drainOutbox(ctx) : new JSONArray();
+            ret.put("entries", new JSArray(drained.toString()));
+        } catch (Throwable ignored) {
+            ret.put("entries", new JSArray());
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void markOutboxApplied(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            Context ctx = getContext();
+            JSArray idsArr = call.getArray("ids");
+            List<String> ids = new ArrayList<>();
+            if (idsArr != null) {
+                for (int i = 0; i < idsArr.length(); i++) {
+                    String id = idsArr.optString(i, "").trim();
+                    if (!id.isEmpty()) ids.add(id);
+                }
+            }
+            if (ctx != null && !ids.isEmpty()) {
+                ChecklistOutboxStore.markApplied(ctx, ids);
+            }
+            ret.put("markedCount", ids.size());
+        } catch (Throwable ignored) {
+            ret.put("markedCount", 0);
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void updateChecklistNotification(PluginCall call) {
+        JSObject ret = new JSObject();
+        boolean updated = false;
+        try {
+            Context ctx = getContext();
+            if (ctx != null) {
+                int id = call.getInt("id", 0);
+                String style = call.getString("notificationStyle", "normal_panel");
+                boolean isAlarm = Boolean.TRUE.equals(call.getBoolean("isAlarm", false));
+                JSONObject stateJson = new JSONObject();
+                stateJson.put("notifId", id);
+                stateJson.put("tag", call.getString("tag", "jivanos_checklist_" + id));
+                stateJson.put("type", call.getString("category", call.getString("type", "task")));
+                stateJson.put("itemId", call.getString("entityId", call.getString("itemId", "")));
+                stateJson.put("occurrenceDate", call.getString("occurrenceDate", ""));
+                stateJson.put("title", call.getString("title", "JivanOS Reminder"));
+                stateJson.put("body", call.getString("body", ""));
+                stateJson.put("style", style);
+                stateJson.put("channelId", JivanNotificationReceiver.resolveChannelForStyle(style, isAlarm));
+                stateJson.put("isAlarm", isAlarm);
+                stateJson.put("scheduledTime", call.getString("scheduledTime", ""));
+                stateJson.put("autoCompleteRule", call.getString("autoCompleteRule", "none"));
+                stateJson.put("parentUpdatedAt", call.getData().optLong("parentUpdatedAt", 0L));
+                stateJson.put("hasAddAmount", Boolean.TRUE.equals(call.getBoolean("hasAddAmount", false)));
+                stateJson.put("snoozeMinutes", call.getInt("snoozeMinutes", 10));
+                JSArray rows = call.getArray("checklistRows");
+                stateJson.put("rows", rows != null ? rows : new JSONArray());
+
+                ChecklistOutboxLogic.ChecklistNotificationState state =
+                        ChecklistOutboxStore.jsonToState(stateJson);
+                if (state != null && !state.getRows().isEmpty()) {
+                    updated = ChecklistNotificationHelper.showOrUpdateChecklistNotification(ctx, state, true);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        ret.put("updated", updated);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void dismissChecklistNotification(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            Context ctx = getContext();
+            if (ctx != null) {
+                ChecklistNotificationHelper.dismissChecklistNotification(
+                        ctx,
+                        call.getInt("id", 0),
+                        call.getString("tag", ""),
+                        call.getString("category", call.getString("type", "")),
+                        call.getString("entityId", call.getString("itemId", "")),
+                        call.getString("occurrenceDate", "")
+                );
+            }
+            ret.put("dismissed", true);
+        } catch (Throwable ignored) {
+            ret.put("dismissed", false);
         }
         call.resolve(ret);
     }
