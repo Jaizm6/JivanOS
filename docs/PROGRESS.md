@@ -339,6 +339,23 @@
 - **BLOCKED (Item 1)**: `scripts/android/assemble.mjs` is missing and no `.git` history exists in this sandbox (`fatal: not a git repository`), so accidental vs intentional deletion cannot be verified and the N+17 file cannot be restored verbatim; `@capacitor/*` packages are also absent from `package.json`/`node_modules/@capacitor` (referenced by `src/__tests__/androidAssemblePatchers.test.ts`).
 - **Device-Only Unverified**: Opening a source link from the other app on a real phone (installed PWA vs browser vs Android shell); Android App Links verification (`assetlinks.json` + `autoVerify` intent-filter); cross-app back navigation.
 
+## HOTFIX N+20 — STEP 0 AUDIT & BASELINE (BEFORE EDITS)
+- Baseline `npm run selfcheck`: `tsc --noEmit` fails (`src/__tests__/androidAssemblePatchers.test.ts(15,8): TS2307 Cannot find module '../../scripts/android/assemble.mjs'`); `vitest run`: `52/53` passed (`270/270` tests), `1` failed suite (`src/__tests__/androidAssemblePatchers.test.ts`).
+- Audit checklist:
+  1. `scripts/android/assemble.mjs`: **MISSING**
+  2. `native/android-overlay/` (25 files: Kotlin sources, RemoteViews layouts, plugin classes, receivers, `lint.xml`, JUnit tests): **EXISTS**
+  3. `.github/workflows/android.yml` (runs `node scripts/android/assemble.mjs --skip-build`): **EXISTS**
+  4. `capacitor.config.ts` / `capacitor.config.json` (`appId: "com.jaiz.jivanos"`, `webDir: "dist"`): **EXISTS**
+  5. `@capacitor/core`, `@capacitor/cli`, `@capacitor/android` in `package.json` / `package-lock.json`: **MISSING** in `package.json` & `node_modules/@capacitor`; **PRESENT** in `package-lock.json` pinned at `6.2.4`
+  6. `src/__tests__/androidAssemblePatchers.test.ts` (reads fixtures from `node_modules/@capacitor/cli/assets/android-template.tar.gz`): **EXISTS**
+  7. JS side of native bridge (`notificationChecklistBridge.ts`, `Capacitor.isNativePlatform()` switch): **EXISTS**
+  8. `android/` in `.gitignore`: **EXISTS**
+- **Restored**:
+  - Installed pinned exact Capacitor 6 packages via `npm install --legacy-peer-deps` (`@capacitor/core@6.2.4`, `@capacitor/android@6.2.4` in `dependencies`; `@capacitor/cli@6.2.4` in `devDependencies`), syncing `package.json` and `package-lock.json`.
+  - Restored `scripts/android/assemble.mjs` (pure Node ESM, zero extra dependencies, idempotent, loud anchor failures verified directly against `node_modules/@capacitor/cli/assets/android-template.tar.gz`) exporting `APP_ID`, `KOTLIN_VERSION`, `REQUIRED_MIN_SDK`, and all 6 patchers; left `src/__tests__/androidAssemblePatchers.test.ts`, `.github/workflows/android.yml`, `native/android-overlay/`, and all N+19 items 2–6 untouched.
+- **CI Status**: **CI run result not yet observed** (GitHub Actions, Gradle, JDK, and Android SDK are unavailable in this sandbox).
+- **Device-Only Unverified**: Expand/collapse checklist notifications on Android 12/13/14; ticking from lock screen / force-stopped state; silent in-place update; `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` survival; OEM battery-saver quirks; exact-alarm prompt & fallback diagnostics; light/dark theme; `POST_NOTIFICATIONS` prompt on Android 13+; signed release build; verified Android App Links for `https://` source links.
+
 
 
 
