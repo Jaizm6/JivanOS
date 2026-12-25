@@ -183,6 +183,30 @@ const handoffUrl = `https://<jivanos-origin>/?create=${create}&returnUrl=${retur
 
 ---
 
+## Opening a linked item from the source app
+
+Because Transport (C) is one-way, the source app already knows the `idempotencyKey` it sent and can deep-link back into JivanOS without needing JivanOS's internal task/event `id`.
+
+```text
+https://<jivanos-origin>/?open=source:<percent-encoded idempotencyKey>
+```
+
+Example:
+
+```text
+/?open=source:jivanlekh%3Anote_abc123%3Alk_x1
+```
+
+Behaviour:
+- **Validation**: `idempotencyKey` must match the intake rule (`1..320` chars, `[a-zA-Z0-9._:@/-]+`). Invalid or oversize keys are safely ignored.
+- **Resolution order**: Searches `TaskItem.idempotencyKey` first, then `ScheduleItem.idempotencyKey`.
+- **When found**: Behaves identically to `open=task:<id>` or `open=schedule:<id>` (switches tab, clears hiding filters, expands/opens item, scrolls into view with a brief highlight respecting `prefers-reduced-motion`, handles archived/completed items and recurring `date` occurrences).
+- **When not found** (deleted or never confirmed): Opens the **Tasks** list and shows the toast `"That linked item isn't in JivanOS (it may have been deleted or never added)"`.
+- **Lifecycle & ordering**: Handled on cold start, foreground, and background resume (`pageshow`, `popstate`, `visibilitychange`, optional Capacitor `appUrlOpen`), deduplicated so a single tap navigates once only. When `?create=` and `?open=` appear in the same URL, `?create=` is always handled first and `?open=` runs after the confirm sheet settles.
+- **Android shell note (device-only)**: Receiving `https://<jivanos-origin>/?open=...` links directly inside the Capacitor Android app requires verified Android App Links (`assetlinks.json` hosted on the JivanOS origin + matching `autoVerify` intent-filter); this cannot be verified in a headless sandbox and is listed as device-only unverified in `docs/PROGRESS.md`.
+
+---
+
 ## Versioning Rules
 
 - Always set `"v": 1` on both the intake payload and `source`.

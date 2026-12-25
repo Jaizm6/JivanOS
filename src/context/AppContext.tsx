@@ -155,6 +155,10 @@ import {
   shouldHandleNotificationTap,
 } from '../utils/notificationDeepLink';
 import {
+  EXTERNAL_CREATE_SETTLED_EVENT,
+  isExternalCreateActive,
+} from '../utils/externalCreateUrl';
+import {
   applyChecklistTick,
   buildChecklistNotificationContent,
   buildChecklistSnapshotKey,
@@ -3931,32 +3935,118 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     window.addEventListener(NOTIFICATION_OPEN_EVENT, handleUnifiedNotificationOpen);
     window.addEventListener(NOTIFICATION_ACTION_EVENT, handleUnifiedNotificationAction);
 
-    // Handle cold-start deep links & notification actions launched from OS tray / URL
-    // (?open=task:ID&date=YYYY-MM-DD or legacy ?notifAction=...&taskId=...&entityId=...&category=...)
-    try {
-      const coldPayload = parseDeepLinkUrl(window.location.search);
-      if (coldPayload) {
-        if (coldPayload.action && coldPayload.action !== 'open' && coldPayload.action !== 'tap') {
-          handleUnifiedNotificationAction(
-            new CustomEvent(NOTIFICATION_ACTION_EVENT, {
-              detail: {
-                action: coldPayload.action,
-                payload: coldPayload,
-                entityId: coldPayload.id,
-                taskId: coldPayload.type === 'task' ? coldPayload.id : undefined,
-                category: coldPayload.type,
-                scheduledTime: coldPayload.scheduledTime,
-                occurrenceDate: coldPayload.occurrenceDate,
-              },
-            })
-          );
-        } else {
-          navigateFromNotification(coldPayload, { bypassDirtyGuard: true });
-        }
+    // Handle cold-start & runtime deep links / notification actions launched from OS tray / URL
+    // (?open=task:ID&date=YYYY-MM-DD, ?open=source:<encodedKey>, or legacy ?notifAction=...)
+    let deferredDeepLinkPayload: ReturnType<typeof parseDeepLinkUrl> = null;
+    const stripDeepLinkQueryParams = () => {
+      try {
         const params = new URLSearchParams(window.location.search);
         ['open', 'date', 'occurrenceDate', 'subtask', 'subtaskId', 'time', 'notifAction', 'action', 'taskId', 'entityId', 'category', 'source', 'scheduledTime'].forEach(k => params.delete(k));
         const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
         window.history.replaceState({}, '', nextUrl);
+      } catch {}
+    };
+
+    const dispatchParsedDeepLink = (payload: NonNullable<ReturnType<typeof parseDeepLinkUrl>>) => {
+      if (payload.action && payload.action !== 'open' && payload.action !== 'tap') {
+        handleUnifiedNotificationAction(
+          new CustomEvent(NOTIFICATION_ACTION_EVENT, {
+            detail: {
+              action: payload.action,
+              payload,
+              entityId: payload.id,
+              taskId: payload.type === 'task' ? payload.id : undefined,
+              category: payload.type,
+              scheduledTime: payload.scheduledTime,
+              occurrenceDate: payload.occurrenceDate,
+            },
+          })
+        );
+      } else {
+        navigateFromNotification(payload, { bypassDirtyGuard: true });
+      }
+    };
+
+    const processDeepLinkFromUrl = (urlOrSearch: string, stripFromLocation: boolean) => {
+      try {
+        const parsed = parseDeepLinkUrl(urlOrSearch);
+        if (!parsed) return;
+        const hasCreate =
+          isExternalCreateActive() ||
+          (() => {
+            try {
+              const rawSearch = urlOrSearch.includes('://') || urlOrSearch.startsWith('/')
+                ? new URL(urlOrSearch, 'https://jivanos.local').search
+                : urlOrSearch;
+              return new URLSearchParams(rawSearch.startsWith('?') ? rawSearch : `?${rawSearch}`).has('create');
+            } catch {
+              return urlOrSearch.includes('create=');
+            }
+          })();
+        if (hasCreate) {
+          deferredDeepLinkPayload = parsed;
+          if (stripFromLocation) stripDeepLinkQueryParams();
+          return;
+        }
+        dispatchParsedDeepLink(parsed);
+        if (stripFromLocation) stripDeepLinkQueryParams();
+      } catch {}
+    };
+
+    processDeepLinkFromUrl(window.location.search, true);
+
+    const handleExternalCreateSettled = () => {
+      if (!deferredDeepLinkPayload) return;
+      const pending = deferredDeepLinkPayload;
+      deferredDeepLinkPayload = null;
+      dispatchParsedDeepLink(pending);
+    };
+    const handleDeepLinkLocationCheck = () => {
+      if (window.location.search) {
+        processDeepLinkFromUrl(window.location.search, true);
+      }
+    };
+    const handleDeepLinkVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && window.location.search) {
+        processDeepLinkFromUrl(window.location.search, true);
+      }
+    };
+
+    window.addEventListener(EXTERNAL_CREATE_SETTLED_EVENT, handleExternalCreateSettled);
+    window.addEventListener('pageshow', handleDeepLinkLocationCheck);
+    window.addEventListener('popstate', handleDeepLinkLocationCheck);
+    document.addEventListener('visibilitychange', handleDeepLinkVisibilityChange);
+
+    // Optional runtime Capacitor App plugin hook for appUrlOpen (no new dependency added)
+    let capDeepLinkDisposed = false;
+    let removeCapDeepLinkListener: (() => void) | undefined;
+    try {
+      const capApp = (
+        window as {
+          Capacitor?: {
+            Plugins?: {
+              App?: {
+                addListener?: (
+                  ev: 'appUrlOpen',
+                  cb: (data: { url?: string }) => void
+                ) => Promise<{ remove?: () => void }> | { remove?: () => void };
+              };
+            };
+          };
+        }
+      ).Capacitor?.Plugins?.App;
+      if (capApp && typeof capApp.addListener === 'function') {
+        const res = capApp.addListener('appUrlOpen', data => {
+          if (data?.url) processDeepLinkFromUrl(data.url, false);
+        });
+        if (res && typeof (res as Promise<{ remove?: () => void }>).then === 'function') {
+          void (res as Promise<{ remove?: () => void }>).then(handle => {
+            if (capDeepLinkDisposed) handle?.remove?.();
+            else removeCapDeepLinkListener = handle?.remove;
+          });
+        } else if (res && typeof (res as { remove?: () => void }).remove === 'function') {
+          removeCapDeepLinkListener = (res as { remove?: () => void }).remove;
+        }
       }
     } catch {}
 
@@ -4341,6 +4431,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       window.removeEventListener('focus', handleChecklistResume);
       window.removeEventListener(NATIVE_CHECKLIST_ACTION_EVENT, handleLiveNativeChecklistAction);
       document.removeEventListener('visibilitychange', handleChecklistResume);
+      window.removeEventListener(EXTERNAL_CREATE_SETTLED_EVENT, handleExternalCreateSettled);
+      window.removeEventListener('pageshow', handleDeepLinkLocationCheck);
+      window.removeEventListener('popstate', handleDeepLinkLocationCheck);
+      document.removeEventListener('visibilitychange', handleDeepLinkVisibilityChange);
+      capDeepLinkDisposed = true;
+      try {
+        removeCapDeepLinkListener?.();
+      } catch {}
     };
   }, [navigateFromNotification, pushNotification]);
 

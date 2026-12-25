@@ -19,6 +19,7 @@ export type NotificationEntityType =
   | 'focus'
   | 'water'
   | 'quote'
+  | 'source'
   | 'system';
 
 export interface NotificationPayloadV1 {
@@ -103,8 +104,24 @@ const VALID_ENTITY_TYPES = new Set<NotificationEntityType>([
   'focus',
   'water',
   'quote',
+  'source',
   'system',
 ]);
+
+export const SOURCE_KEY_NOT_FOUND_TOAST =
+  "That linked item isn't in JivanOS (it may have been deleted or never added)";
+export const MAX_SOURCE_KEY_LENGTH = 320;
+const SOURCE_KEY_RE = /^[a-zA-Z0-9._:@/-]+$/;
+
+export function isValidSourceIdempotencyKey(raw: unknown): raw is string {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  return (
+    trimmed.length >= 1 &&
+    trimmed.length <= MAX_SOURCE_KEY_LENGTH &&
+    SOURCE_KEY_RE.test(trimmed)
+  );
+}
 
 const DATE_YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_HM_RE = /^\d{1,2}:\d{2}$/;
@@ -223,6 +240,10 @@ export function parseNotificationPayload(raw: unknown): NotificationPayloadV1 | 
         devLog('Unknown compact notification type', rawType);
         return null;
       }
+      if (type === 'source' && !isValidSourceIdempotencyKey(rawId)) {
+        devLog('Invalid source idempotencyKey in compact payload', rawId);
+        return null;
+      }
       return buildNotificationPayload({ type, id: rawId });
     } else {
       devLog('Malformed string notification payload', trimmed);
@@ -269,6 +290,10 @@ export function parseNotificationPayload(raw: unknown): NotificationPayloadV1 | 
     }
     if (record.id !== undefined && record.id !== null && typeof record.id !== 'string' && typeof record.id !== 'number') {
       devLog('Malformed v1 notification id', record.id);
+      return null;
+    }
+    if (type === 'source' && !isValidSourceIdempotencyKey(sanitizeId(record.id as string | number | undefined))) {
+      devLog('Invalid source idempotencyKey in v1 payload', record.id);
       return null;
     }
     return buildNotificationPayload({
@@ -335,8 +360,19 @@ export function buildDeepLinkUrl(
   payload: NotificationPayloadV1,
   options?: { includeAction?: boolean }
 ): string {
-  const params = new URLSearchParams();
   const safeId = payload.id || '';
+  if (payload.type === 'source') {
+    const extras = new URLSearchParams();
+    if (payload.occurrenceDate) extras.set('date', payload.occurrenceDate);
+    if (payload.subtaskId) extras.set('subtask', payload.subtaskId);
+    if (payload.scheduledTime) extras.set('time', payload.scheduledTime);
+    if (options?.includeAction && payload.action && payload.action !== 'open' && payload.action !== 'tap') {
+      extras.set('notifAction', payload.action);
+    }
+    const extraStr = extras.toString();
+    return `/?open=source:${encodeURIComponent(safeId)}${extraStr ? `&${extraStr}` : ''}`;
+  }
+  const params = new URLSearchParams();
   params.set('open', `${payload.type}:${safeId}`);
   if (payload.occurrenceDate) params.set('date', payload.occurrenceDate);
   if (payload.subtaskId) params.set('subtask', payload.subtaskId);
@@ -379,6 +415,10 @@ export function parseDeepLinkUrl(searchOrHref: string): NotificationPayloadV1 | 
     const type = normalizeNotificationType(rawType);
     if (!type) {
       devLog('Invalid open deep-link type', openParam);
+      return null;
+    }
+    if (type === 'source' && !isValidSourceIdempotencyKey(rawId)) {
+      devLog('Invalid source idempotencyKey in open deep-link URL', rawId);
       return null;
     }
     return buildNotificationPayload({
@@ -425,6 +465,7 @@ const DEFAULT_TAB_FOR_TYPE: Record<NotificationEntityType, NotificationTargetTab
   focus: 'focus',
   water: 'habits',
   quote: 'quotes',
+  source: 'tasks',
   system: 'tasks',
 };
 
@@ -475,6 +516,45 @@ export function resolveNotificationTarget(
       action,
       status: 'list',
       highlight: false,
+    };
+  }
+
+  if (type === 'source') {
+    if (!isValidSourceIdempotencyKey(id)) {
+      devLog('Invalid source idempotencyKey in resolveNotificationTarget', id);
+      return null;
+    }
+    const matchedTask = data.tasks.find(t => t.idempotencyKey === id);
+    if (matchedTask) {
+      return resolveNotificationTarget(
+        {
+          ...payload,
+          type: 'task',
+          id: matchedTask.id,
+        },
+        data
+      );
+    }
+    const matchedSchedule = data.scheduleItems.find(s => s.idempotencyKey === id);
+    if (matchedSchedule) {
+      return resolveNotificationTarget(
+        {
+          ...payload,
+          type: 'schedule',
+          id: matchedSchedule.id,
+        },
+        data
+      );
+    }
+    return {
+      tab: 'tasks',
+      itemType: 'source',
+      itemId: id,
+      occurrenceDate,
+      action,
+      status: 'missing',
+      highlight: false,
+      toastMessage: SOURCE_KEY_NOT_FOUND_TOAST,
     };
   }
 

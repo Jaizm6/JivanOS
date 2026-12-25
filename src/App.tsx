@@ -58,6 +58,7 @@ import { dropboxSyncProvider } from './sync/providers/DropboxProvider';
 import { UnifiedSyncBackupCoordinator } from './sync/UnifiedSyncBackupCoordinator';
 import { BACK_PRIORITY, useBackHandler } from './utils/backNavigation';
 import { useDrawerSwipe } from './hooks/useDrawerSwipe';
+import { useExternalCreateListener } from './hooks/useExternalCreateListener';
 import { AppLockScreen } from './components/security/AppLockScreen';
 
 // Lazy-loaded secondary tabs and modals with automatic network retry + shared prefetch importers
@@ -239,24 +240,7 @@ const AppContent: React.FC = () => {
     cancelPendingDeepLink,
   } = useAppActions();
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
-  const [externalCreateSearch, setExternalCreateSearch] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const rawSearch = window.location.search;
-    if (!rawSearch || !rawSearch.includes('create=')) return;
-    setExternalCreateSearch(rawSearch);
-    try {
-      const params = new URLSearchParams(rawSearch);
-      params.delete('create');
-      params.delete('returnUrl');
-      const remaining = params.toString();
-      const cleanUrl = `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash || ''}`;
-      window.history.replaceState({}, '', cleanUrl);
-    } catch {
-      // ignore history errors in restricted environments
-    }
-  }, []);
+  const { externalCreateSearch, clearExternalCreate } = useExternalCreateListener();
 
   useBackHandler(isQuickAddOpen, () => setIsQuickAddOpen(false), {
     priority: BACK_PRIORITY.MODAL,
@@ -810,7 +794,7 @@ const AppContent: React.FC = () => {
         {externalCreateSearch && !isAppLocked && (
           <ExternalIntakeHost
             search={externalCreateSearch}
-            onDone={() => setExternalCreateSearch(null)}
+            onDone={clearExternalCreate}
           />
         )}
       </Suspense>

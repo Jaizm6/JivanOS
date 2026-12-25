@@ -9,6 +9,13 @@ import type {
   TaskItem,
 } from '../types';
 
+export {
+  EXTERNAL_CREATE_SETTLED_EVENT,
+  extractExternalCreateSearch,
+  getExternalCreateDedupeKey,
+  stripExternalCreateParams,
+} from './externalCreateUrl';
+
 export const EXTERNAL_INTAKE_VERSION = 1 as const;
 export const MAX_EXTERNAL_CREATE_URL_LENGTH = 4096;
 export const MAX_CHECKLIST_ITEMS = 50;

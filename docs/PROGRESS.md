@@ -329,5 +329,16 @@
 - **UI, Filter & Search (`SourceLinkChip.tsx`, `TaskListRows.tsx`, `TaskForm.tsx`, `TaskManager.tsx`, `taskSearch.ts`)**: Compact chip on collapsed & expanded task/event rows and inside `TaskForm`; search matches `source.title` on tasks and schedule items; minimal `Source` `<select>` inside `Filters & Sort` popover (auto-clears on newly created non-matching task).
 - **Device-Only Unverified**: Opening JivanLekh from `SourceLinkChip` on a real phone; installed PWA vs browser link-opening behavior; cross-app back navigation and `returnUrl` handoff between JivanOS and JivanLekh.
 
+## HOTFIX N+19 — BASELINE (BEFORE EDITS)
+- Baseline `npm run selfcheck`: `tsc --noEmit` fails with 1 error (`src/__tests__/androidAssemblePatchers.test.ts(15,8): TS2307 Cannot find module '../../scripts/android/assemble.mjs'`); `vitest run`: `49/50` passed (`253/253` tests), `1` failed suite (`src/__tests__/androidAssemblePatchers.test.ts` — missing `scripts/android/assemble.mjs`).
+- Root-cause check: no `.git` directory exists in this environment (`fatal: not a git repository`), `scripts/android/` does not exist on disk, and `@capacitor/*` packages are absent from `package.json`/`node_modules/@capacitor` (though still listed in `package-lock.json` and `native/android-overlay/` has all 25 files).
+- **Implemented (Items 2–5)**:
+  - Extended `src/utils/notificationDeepLink.ts` with `type: 'source'` (`/?open=source:<percent-encoded idempotencyKey>`), exact intake key validation (`1..320` chars, `[a-zA-Z0-9._:@/-]+`), `TaskItem`→`ScheduleItem` lookup mirroring `open=task`/`open=schedule`, and Tasks fallback + exact toast `"That linked item isn't in JivanOS (it may have been deleted or never added)"`.
+  - Added `src/utils/externalCreateUrl.ts` + `src/hooks/useExternalCreateListener.ts` wired into `src/App.tsx` and `src/context/AppContext.tsx`: reacts to `?create=` and `?open=` on cold start, `pageshow`, `popstate`, `visibilitychange`, and optional runtime Capacitor `appUrlOpen` (no new dependency), dedupes by payload, strips only matching params, and always handles `?create=` before sibling `?open=` (`isExternalCreateActive()` + `EXTERNAL_CREATE_SETTLED_EVENT`).
+  - Verified custom-scheme & allow-list behavior (`jivanlekh://open?note=note_1&block=lk_a` accepted for `source.url` and `returnUrl`; `https://localhost` rejected for `returnUrl`; `javascript:`, `data:`, and embedded credentials rejected) and added `"Opening a linked item from the source app"` to `docs/INTEGRATIONS.md`.
+- **BLOCKED (Item 1)**: `scripts/android/assemble.mjs` is missing and no `.git` history exists in this sandbox (`fatal: not a git repository`), so accidental vs intentional deletion cannot be verified and the N+17 file cannot be restored verbatim; `@capacitor/*` packages are also absent from `package.json`/`node_modules/@capacitor` (referenced by `src/__tests__/androidAssemblePatchers.test.ts`).
+- **Device-Only Unverified**: Opening a source link from the other app on a real phone (installed PWA vs browser vs Android shell); Android App Links verification (`assetlinks.json` + `autoVerify` intent-filter); cross-app back navigation.
+
+
 
 
