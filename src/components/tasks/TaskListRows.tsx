@@ -27,6 +27,7 @@ import { isMinimalUiMode } from '../../ui/uiMode';
 import { CompletionPop } from '../../ui/MotionPrimitives';
 import { getProgressScaleStyle } from '../../utils/motion';
 import { PriorityChip, mapTaskPriorityLevel } from '../../ui/PriorityChip';
+import { SourceLinkChip } from '../common/SourceLinkChip';
 export { mapTaskPriorityLevel };
 
 const EMPTY_GOALS: Goal[] = [];
@@ -296,6 +297,8 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
                 {hasEventRepeat && <Repeat className="w-[12px] h-[12px] stroke-[2.2]" />}
               </span>
             )}
+
+            {sched.source && <SourceLinkChip source={sched.source} compact />}
           </div>
         </div>
 
@@ -338,6 +341,7 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
                     {sched.category}
                   </span>
                 )}
+                {sched.source && <SourceLinkChip source={sched.source} showExternalIcon />}
               </div>
               <div className="flex items-center gap-1.5 ml-auto">
                 <button
@@ -529,7 +533,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
 
   const bottomDateTime = getBottomDateTimeDisplay();
   const hasBottomMetaLine = Boolean(
-    bottomDateTime || hasAlarmSet || hasRepeatSet || hasChecklist
+    bottomDateTime || hasAlarmSet || hasRepeatSet || hasChecklist || task.source
   );
 
   const formattedFocusTimer = isThisTaskFocused
@@ -761,6 +765,10 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                 </button>
               )}
 
+              {task.source && (
+                <SourceLinkChip source={task.source} compact />
+              )}
+
               {mappedPriority !== 'none' && (
                 <PriorityChip priority={mappedPriority} uiMode={effectiveMode} className="scale-[0.9] origin-left" />
               )}
@@ -961,6 +969,10 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                   <Repeat className="w-3 h-3 stroke-[2.2]" />
                   <span className="capitalize">{task.recurring}</span>
                 </span>
+              )}
+
+              {task.source && (
+                <SourceLinkChip source={task.source} showExternalIcon />
               )}
 
               {task.tags && task.tags.length > 0 && task.tags.map(t => {

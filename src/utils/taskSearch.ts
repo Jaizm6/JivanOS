@@ -11,6 +11,7 @@ function getCachedHaystack(task: TaskItem): { base: string; tags: string } {
 
   const parts: string[] = [task.title || ''];
   if (task.project) parts.push(task.project);
+  if (task.source?.title) parts.push(task.source.title);
   if (task.subtasks && task.subtasks.length > 0) {
     for (let i = 0; i < task.subtasks.length; i++) {
       const subTitle = task.subtasks[i]?.title;

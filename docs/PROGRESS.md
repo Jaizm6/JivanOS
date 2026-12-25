@@ -314,4 +314,20 @@
   - **CI status**: **CI run result not yet observed** (cannot run GitHub Actions, Gradle, JDK, or Android SDK from this sandbox).
 - **Device-Only Unverified** (from N+15/N+16): expand/collapse on Android 12/13/14 (5 `48dp` rows + `"+N more"`); tick from lock screen; silent in-place update without sound/vibration; tick with app force-stopped then reopen; `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` survival; OEM battery-saver (Xiaomi, Oppo, Vivo, Samsung); exact-alarm prompt & fallback diagnostics; light/dark theme (`values/` vs `values-night/`); signed release build & `POST_NOTIFICATIONS` prompt on Android 13+.
 
+## HOTFIX N+18 — STEP 0 DISCOVERY (EXTERNAL SOURCE LINKS)
+1. Storage: Local-first browser `localStorage` (`jivanos_state_v1`, `jivanos_state_v1_tasks`, `jivanos_state_v1_schedule`) with optional client-encrypted AES-256-GCM cloud backups (`server.ts` `/api/sync/vault/:vaultId`, Google Drive, Dropbox, MEGA, WebDAV) — no shared live database.
+2. Origins & deploy URLs: Web dev/shared (`https://ais-dev-vk7wdzvidkvduqh2j7cqj4-390774066988.asia-southeast1.run.app`, `https://ais-pre-vk7wdzvidkvduqh2j7cqj4-390774066988.asia-southeast1.run.app`), Android Capacitor (`com.jaiz.jivanos`), Tauri desktop, and installable PWA.
+3. Routing & N+13 deep links: State-driven tab shell (`App.tsx` + `ActiveViewCanvas`); `src/utils/notificationDeepLink.ts` dispatches `NOTIFICATION_OPEN_EVENT` → `resolveNotificationTarget` → `DEEP_LINK_EVENT` → `TaskManager.applyTaskDeepLink` (cold-start query params parsed via `parseDeepLinkUrl(window.location.search)`).
+4. Transport (A) same-origin/shared storage: Unavailable — JivanLekh runs as a separate app/origin and cannot read JivanOS `localStorage`.
+5. Transport (B) shared backend/sync: Unavailable — no shared live task API/DB exists between apps (backup vaults are private encrypted blobs owned by JivanOS).
+6. Chosen transport: **(C) URL handoff (`/?create=<base64url JSON>&returnUrl=<url>`)** — works identically across Web/PWA/Android/Desktop with zero new backend auth/secrets, explicit confirmation sheet, and allow-listed `returnUrl`; no live status-feedback channel (documented in `docs/INTEGRATIONS.md`, item 5 skipped per spec).
+
+## HOTFIX N+18 — EXTERNAL SOURCE LINKS (JIVANOS SIDE)
+- **Data Model (`src/types.ts`)**: Added `ExternalSourceV1` and optional `source` + `idempotencyKey` on `TaskItem` and `ScheduleItem`; preserved across edit, duplicate, recurring advance, archive/restore, task↔event conversion, backup/export, and JSON import (`TaskExportImportModal.tsx`).
+- **Intake Contract (`src/utils/externalIntake.ts`, `docs/INTEGRATIONS.md`)**: Single source of truth with strict validation (v1 schema, lengths, max 50 checklist items, HTML/script/control-char rejection, safe URL check, allow-listed `returnUrl`), idempotency by `idempotencyKey`, exact task vs event rule (`start && end` → event), `createTaskFromExternal`, `updateFromExternal`, `unlink`, `duplicateTaskKeepingSource`, `parseExternalCreateUrl` (`<= 4096` chars), and `openExternalSourceUrl` (anchor click, no `window.open`).
+- **Lazy URL Handoff (`src/App.tsx`, `src/components/tasks/ExternalIntakeHost.tsx`, `ExternalCreateConfirmSheet.tsx`)**: Lazy-loaded only when `?create=` is present (protects main bundle budget, strips `create`/`returnUrl` via `history.replaceState`, respects app lock), shows `"Add task/event from <app>?"` confirm sheet + optional `"Back to <app>"` banner when `returnUrl` matches `EXTERNAL_SOURCE_RETURN_URL_ALLOWLIST`.
+- **UI, Filter & Search (`SourceLinkChip.tsx`, `TaskListRows.tsx`, `TaskForm.tsx`, `TaskManager.tsx`, `taskSearch.ts`)**: Compact chip on collapsed & expanded task/event rows and inside `TaskForm`; search matches `source.title` on tasks and schedule items; minimal `Source` `<select>` inside `Filters & Sort` popover (auto-clears on newly created non-matching task).
+- **Device-Only Unverified**: Opening JivanLekh from `SourceLinkChip` on a real phone; installed PWA vs browser link-opening behavior; cross-app back navigation and `returnUrl` handoff between JivanOS and JivanLekh.
+
+
 

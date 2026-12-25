@@ -77,6 +77,7 @@ const NotificationDrawer = lazyWithRetry(() => import('./components/notification
 const TagsManager = lazyWithRetry(tabImporters.tags);
 const ActivityManager = lazyWithRetry(() => import('./components/common/ActivityManager').then(m => ({ default: m.ActivityManager })));
 const InstallAppModal = lazyWithRetry(() => import('./components/pwa/InstallAppModal').then(m => ({ default: m.InstallAppModal })));
+const ExternalIntakeHost = lazyWithRetry(() => import('./components/tasks/ExternalIntakeHost').then(m => ({ default: m.ExternalIntakeHost })));
 
 type KeepAliveTabKey =
   | 'tasks'
@@ -238,6 +239,24 @@ const AppContent: React.FC = () => {
     cancelPendingDeepLink,
   } = useAppActions();
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+  const [externalCreateSearch, setExternalCreateSearch] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const rawSearch = window.location.search;
+    if (!rawSearch || !rawSearch.includes('create=')) return;
+    setExternalCreateSearch(rawSearch);
+    try {
+      const params = new URLSearchParams(rawSearch);
+      params.delete('create');
+      params.delete('returnUrl');
+      const remaining = params.toString();
+      const cleanUrl = `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash || ''}`;
+      window.history.replaceState({}, '', cleanUrl);
+    } catch {
+      // ignore history errors in restricted environments
+    }
+  }, []);
 
   useBackHandler(isQuickAddOpen, () => setIsQuickAddOpen(false), {
     priority: BACK_PRIORITY.MODAL,
@@ -786,6 +805,12 @@ const AppContent: React.FC = () => {
                 ? 'habit'
                 : 'task'
             }
+          />
+        )}
+        {externalCreateSearch && !isAppLocked && (
+          <ExternalIntakeHost
+            search={externalCreateSearch}
+            onDone={() => setExternalCreateSearch(null)}
           />
         )}
       </Suspense>

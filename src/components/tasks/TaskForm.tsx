@@ -43,6 +43,7 @@ import {
 } from '../../types';
 import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
 import { getProgressScaleStyle } from '../../utils/motion';
+import { SourceLinkChip } from '../common/SourceLinkChip';
 import {
   UnifiedSubModal,
   FormHeroTitleCard,
@@ -1084,6 +1085,12 @@ export const TaskForm: React.FC<TaskFormProps> = ({
         repeatUntil: initialEvent?.repeatUntil || 'forever',
         icon: selectedIcon,
         color: selectedColor,
+        ...(initialEvent?.source || initialTask?.source
+          ? { source: initialEvent?.source || initialTask?.source }
+          : {}),
+        ...(initialEvent?.idempotencyKey || initialTask?.idempotencyKey
+          ? { idempotencyKey: initialEvent?.idempotencyKey || initialTask?.idempotencyKey }
+          : {}),
       };
 
       if (initialTask?.id && onDelete) {
@@ -1175,6 +1182,12 @@ export const TaskForm: React.FC<TaskFormProps> = ({
       isStarred,
       status: initialTask?.status || 'todo',
       completed: initialTask?.completed || false,
+      ...(initialTask?.source || initialEvent?.source
+        ? { source: initialTask?.source || initialEvent?.source }
+        : {}),
+      ...(initialTask?.idempotencyKey || initialEvent?.idempotencyKey
+        ? { idempotencyKey: initialTask?.idempotencyKey || initialEvent?.idempotencyKey }
+        : {}),
     };
 
     onSubmit(taskData);
@@ -1388,6 +1401,14 @@ export const TaskForm: React.FC<TaskFormProps> = ({
           }
           middleSlot={
             <div className="space-y-2.5">
+              {(initialTask?.source || initialEvent?.source) && (
+                <div className="flex items-center px-0.5">
+                  <SourceLinkChip
+                    source={(initialTask?.source || initialEvent?.source)!}
+                    showExternalIcon
+                  />
+                </div>
+              )}
               {showColorIconPicker && (
                 <StructuredIconColorPicker
                   selectedColor={selectedColor}

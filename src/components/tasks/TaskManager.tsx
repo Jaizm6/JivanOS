@@ -628,6 +628,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   const [selectedGoal, setSelectedGoal] = useState<string>('all');
   const [selectedTag, setSelectedTag] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedSourceFilter, setSelectedSourceFilter] = useState<string>('all');
   const [taskTypeFilter, setTaskTypeFilter] = useState<'all' | 'goal' | 'project'>('all');
 
   // Smart Sort state: Pin high-priority overdue, sort by priority and due date proximity
@@ -782,7 +783,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   }, []);
   useEffect(() => {
     setWindowLimits({});
-  }, [filter, deferredSearchQuery, selectedListId, selectedCategory, selectedPriority, selectedGoal, selectedProject, selectedTag, selectedTaskDate, selectedStageFilter, taskTypeFilter]);
+  }, [filter, deferredSearchQuery, selectedListId, selectedCategory, selectedSourceFilter, selectedPriority, selectedGoal, selectedProject, selectedTag, selectedTaskDate, selectedStageFilter, taskTypeFilter]);
 
   const applyTaskDeepLink = useCallback(
     (detail: DeepLinkEventDetail | null) => {
@@ -798,6 +799,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       setSearchQuery('');
       setSelectedListId('all');
       setSelectedCategory('all');
+      setSelectedSourceFilter('all');
       setSelectedPriority('all');
       setSelectedGoal('all');
       setSelectedProject('all');
@@ -1105,6 +1107,14 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
         if (selectedCategory !== 'all' && newest.category && newest.category.toLowerCase() !== selectedCategory.toLowerCase()) setSelectedCategory('all');
         if (selectedProject !== 'all' && newest.project && newest.project !== selectedProject) setSelectedProject('all');
         if (selectedGoal !== 'all' && newest.goalId && newest.goalId !== selectedGoal) setSelectedGoal('all');
+        if (
+          selectedSourceFilter === 'linked'
+            ? !newest.source
+            : selectedSourceFilter.startsWith('app:') &&
+              newest.source?.app !== selectedSourceFilter.slice(4)
+        ) {
+          setSelectedSourceFilter('all');
+        }
         if (newest.dueDate && newest.dueDate > todayStr && filter === 'today') {
           setFilter('all');
         }
@@ -1115,7 +1125,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       }
     }
     prevTasksCountRef.current = tasks.length;
-  }, [tasks, searchQuery, taskTypeFilter, filter, selectedPriority, selectedCategory, selectedProject, selectedGoal, todayStr]);
+  }, [tasks, searchQuery, taskTypeFilter, filter, selectedPriority, selectedCategory, selectedSourceFilter, selectedProject, selectedGoal, todayStr]);
 
   // Ensure running task is visible when jumped to from PiP widget
   useEffect(() => {
@@ -1135,6 +1145,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
         if (taskTypeFilter !== 'all') setTaskTypeFilter('all');
         if (selectedPriority !== 'all' && targetTask.priority !== selectedPriority) setSelectedPriority('all');
         if (selectedCategory !== 'all') setSelectedCategory('all');
+        if (selectedSourceFilter !== 'all') setSelectedSourceFilter('all');
         if (selectedProject !== 'all') setSelectedProject('all');
         if (selectedGoal !== 'all') setSelectedGoal('all');
       }
@@ -1408,6 +1419,14 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       if (taskTypeFilter === 'goal' && !isGoal) return false;
       if (taskTypeFilter === 'project' && !isProject) return false;
     }
+    if (selectedSourceFilter !== 'all') {
+      if (selectedSourceFilter === 'linked') {
+        if (!task.source) return false;
+      } else if (selectedSourceFilter.startsWith('app:')) {
+        const targetApp = selectedSourceFilter.slice(4);
+        if (!task.source || task.source.app.toLowerCase() !== targetApp) return false;
+      }
+    }
     if (!matchesListAndTags(task)) return false;
     return true;
   };
@@ -1519,8 +1538,17 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
         s.title.toLowerCase().includes(q) ||
         (s.notes || '').toLowerCase().includes(q) ||
         (s.category || '').toLowerCase().includes(q) ||
-        (s.location || '').toLowerCase().includes(q);
+        (s.location || '').toLowerCase().includes(q) ||
+        (s.source?.title || '').toLowerCase().includes(q);
       if (!hit) return false;
+    }
+    if (selectedSourceFilter !== 'all') {
+      if (selectedSourceFilter === 'linked') {
+        if (!s.source) return false;
+      } else if (selectedSourceFilter.startsWith('app:')) {
+        const targetApp = selectedSourceFilter.slice(4);
+        if (!s.source || s.source.app.toLowerCase() !== targetApp) return false;
+      }
     }
     if (selectedCategory !== 'all') {
       if ((s.category || '').toLowerCase() !== selectedCategory.toLowerCase()) return false;
@@ -1548,7 +1576,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       }
     }
     return true;
-  }, [deferredSearchQuery, selectedCategory, selectedPriority, selectedGoal, selectedProject, selectedTag, taskTypeFilter, selectedStageFilter, selectedListId]);
+  }, [deferredSearchQuery, selectedSourceFilter, selectedCategory, selectedPriority, selectedGoal, selectedProject, selectedTag, taskTypeFilter, selectedStageFilter, selectedListId]);
 
   const matchesScheduleTab = useCallback((s: ScheduleItem, tab: 'all' | 'today' | 'overdue' | 'upcoming' | 'completed' | 'date' | 'archived') => {
     if (tab === 'archived') return false;
@@ -2010,8 +2038,20 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     setSelectedProject(prev => (prev === proj ? 'all' : proj));
   }, []);
 
+  const availableSourceApps = useMemo(() => {
+    const apps = new Set<string>();
+    for (const t of tasks) {
+      if (t.source?.app) apps.add(t.source.app.toLowerCase());
+    }
+    for (const s of scheduleItems || []) {
+      if (s.source?.app) apps.add(s.source.app.toLowerCase());
+    }
+    return Array.from(apps).sort();
+  }, [tasks, scheduleItems]);
+
   const activeFilterCount =
     (selectedCategory !== 'all' ? 1 : 0) +
+    (selectedSourceFilter !== 'all' ? 1 : 0) +
     (selectedListId !== 'all' ? 1 : 0) +
     (selectedGoal !== 'all' || selectedProject !== 'all' ? 1 : 0);
 
@@ -2166,6 +2206,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                           type="button"
                           onClick={() => {
                             setSelectedCategory('all');
+                            setSelectedSourceFilter('all');
                             setSelectedListId('all');
                             setSelectedPriority('all');
                             setSelectedProject('all');
@@ -2201,6 +2242,32 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                         ))}
                       </select>
                     </div>
+
+                    {/* Filter by External Source */}
+                    {(availableSourceApps.length > 0 || selectedSourceFilter !== 'all') && (
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="select-task-source-filter"
+                          className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500"
+                        >
+                          Source
+                        </label>
+                        <select
+                          id="select-task-source-filter"
+                          value={selectedSourceFilter}
+                          onChange={e => setSelectedSourceFilter(e.target.value)}
+                          className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 font-medium cursor-pointer focus:outline-none"
+                        >
+                          <option value="all">All Sources</option>
+                          <option value="linked">Linked (Any App)</option>
+                          {availableSourceApps.map(app => (
+                            <option key={app} value={`app:${app}`}>
+                              {app.charAt(0).toUpperCase() + app.slice(1)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
 
                     {/* Filter by Goal / Project */}
                     {(goals || []).length > 0 && (

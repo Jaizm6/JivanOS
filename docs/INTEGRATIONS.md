@@ -1,0 +1,190 @@
+# External Source Links & Intake Contract (`v1`)
+
+JivanOS is the **single owner** of tasks, events, schedules, reminders, and notifications. External apps (starting with **JivanLekh**) never create notifications or maintain parallel reminders — they send a structured create/update request to JivanOS, which stores an additive `source` back-link on the task or event so users can jump back in one tap.
+
+---
+
+## Transport Decision (Step 0)
+
+| Priority | Transport | Status | Reason |
+| :--- | :--- | :--- | :--- |
+| **(A)** | Same origin / shared storage | Unavailable | JivanLekh runs on a separate origin/app and cannot read JivanOS `localStorage` (`jivanos_state_v1`). |
+| **(B)** | Shared backend / sync layer | Unavailable | JivanOS has no shared live task database or external API; cloud sync vaults are encrypted backup blobs owned by JivanOS. |
+| **(C)** | **URL handoff** (`/?create=<base64url JSON>&returnUrl=<url>`) | **Active** | Works identically on Web, installed PWA, Android APK, and Desktop with zero new backend auth/secrets. |
+
+> **Status Feedback Limitation (Transport C):** Because URL handoff is one-way, JivanOS does **not** currently emit a live status feed back to JivanLekh when a linked task is completed, edited, rescheduled, or deleted. When a shared backend/storage layer (A/B) is introduced later, the same `src/utils/externalIntake.ts` contract will carry status events (`{ v: 1, idempotencyKey, taskId, status, due, updatedAt }`).
+
+---
+
+## Data Model (`ExternalSourceV1`)
+
+Stored as optional, additive fields on both `TaskItem` and `ScheduleItem`:
+
+```json
+{
+  "source": {
+    "v": 1,
+    "app": "jivanlekh",
+    "kind": "note",
+    "refId": "note_abc123",
+    "subRefId": "blk_42",
+    "title": "Q2 Launch Checklist",
+    "url": "https://jivanlekh.app/notes/note_abc123#blk_42"
+  },
+  "idempotencyKey": "jivanlekh:note_abc123:blk_42"
+}
+```
+
+| Field | Type | Required | Constraints |
+| :--- | :--- | :--- | :--- |
+| `v` | `1` | Yes | Exact integer `1`. Other values fail with `UNSUPPORTED_VERSION`. |
+| `app` | `string` | Yes | `1..48` chars, lowercase `[a-z0-9._-]+`. |
+| `kind` | `string` | Yes | `1..32` chars, lowercase `[a-z0-9._-]+` (e.g. `"note"`, `"page"`). |
+| `refId` | `string` | Yes | `1..128` chars, `[a-zA-Z0-9._:@/-]+`. |
+| `subRefId` | `string` | No | `1..128` chars, `[a-zA-Z0-9._:@/-]+` (e.g. block/paragraph ID). |
+| `title` | `string` | Yes | `1..160` chars, plain text (no HTML, scripts, or control chars). |
+| `url` | `string` | Yes | `<= 1024` chars; `https:`, `http:`, or strict custom app scheme (`jivanlekh://...`). Blocks `javascript:`, `data:`, `vbscript:`, `file:`, `blob:`, `about:`, and embedded credentials. |
+
+Preservation rules:
+- Existing tasks/events without `source` behave identically.
+- `source` is preserved on **edit**, **duplicate** (`duplicateTaskKeepingSource` keeps `source` and clears `idempotencyKey` so the clone won't collide), **recurring advance**, **archive/restore**, **task ↔ event conversion**, and **JSON backup/import**.
+
+---
+
+## Intake Payload (`ExternalIntakePayloadV1`)
+
+Single source of truth: `src/utils/externalIntake.ts`
+
+```json
+{
+  "v": 1,
+  "idempotencyKey": "jivanlekh:note_abc123:blk_42",
+  "title": "Send Q2 launch deck",
+  "notes": "Include updated timeline and KPI slide.",
+  "due": {
+    "date": "2026-05-20",
+    "time": "14:30"
+  },
+  "priority": "high",
+  "reminders": {
+    "type": "notification",
+    "timing": "10m"
+  },
+  "checklist": ["Verify figures", "Export PDF"],
+  "source": {
+    "v": 1,
+    "app": "jivanlekh",
+    "kind": "note",
+    "refId": "note_abc123",
+    "subRefId": "blk_42",
+    "title": "Q2 Launch Checklist",
+    "url": "https://jivanlekh.app/notes/note_abc123#blk_42"
+  }
+}
+```
+
+### Field Table
+
+| Field | Type | Required | Constraints |
+| :--- | :--- | :--- | :--- |
+| `v` | `1` | Yes | Exact integer `1`. |
+| `idempotencyKey` | `string` | Yes | `1..320` chars, `[a-zA-Z0-9._:@/-]+`. Recommended format: `<app>:<refId>` or `<app>:<refId>:<subRefId>`. Same key updates the existing item instead of creating a duplicate. |
+| `title` | `string` | Yes | `1..200` chars, plain text (no HTML/scripts/control chars). |
+| `notes` | `string` | No | `<= 5000` chars, plain text (newlines/tabs allowed; no HTML/scripts). |
+| `due.date` | `string` | No | Strict calendar `YYYY-MM-DD`. Defaults to today (local date). |
+| `due.time` | `string` | No | `HH:mm` (24-hour). |
+| `due.start` / `due.end` | `string` | No | `HH:mm` (24-hour); `end` requires `start` and `end > start`. |
+| `due.isAllDay` | `boolean` | No | Explicit all-day flag. |
+| `priority` | `string` | No | `high` \| `medium` \| `low` \| `P1` \| `P2` \| `P3` \| `P4`. |
+| `quadrant` | `string` | No | `urgent_important` \| `not_urgent_important` \| `urgent_not_important` \| `not_urgent_not_important` \| `neither`. |
+| `reminders.type` | `string` | No | `none` \| `notification` \| `alarm`. |
+| `reminders.timing` | `string` | No | `on_time` \| `5m` \| `10m` \| `15m` \| `30m` \| `1h` \| `1d`. |
+| `checklist` | `string[]` | No | Max **50** items; each `<= 300` chars, plain text. Imported as subtasks on tasks (or appended as `☐` lines on event notes). |
+| `source` | `ExternalSourceV1` | Yes | See table above. |
+
+### Task vs. Event Rule
+Mirrors `src/components/tasks/TaskForm.tsx` (`isTimelineBlock = Boolean(startTime && endTime)`):
+- **`due` has both `start` and `end`** → creates/updates a **Schedule Event** (`addScheduleItem` / `updateScheduleItem`).
+- **Otherwise** (`date` only, `date + time`, or omitted) → creates/updates a **Task** (`addTask` / `updateTask`).
+
+---
+
+## URL Handoff Format (Transport C)
+
+```text
+https://<jivanos-origin>/?create=<base64url-utf8-json>&returnUrl=<percent-encoded-url>
+```
+
+- **Max query length**: `4096` chars (`MAX_EXTERNAL_CREATE_URL_LENGTH`). Oversize URLs are rejected with `URL_TOO_LONG`.
+- **Encoding**: UTF-8 JSON encoded as unpadded base64url (`+` → `-`, `/` → `_`, strip `=`).
+- **`returnUrl` allow-list** (single config constant `EXTERNAL_SOURCE_RETURN_URL_ALLOWLIST` in `src/utils/externalIntake.ts`):
+  - `https://jivanlekh.app`
+  - `https://www.jivanlekh.app`
+  - `https://jivanlekh.web.app`
+  - `https://jivanlekh.firebaseapp.com`
+  - `http://localhost:3001`
+  - `http://localhost:5173`
+  - `http://localhost:5174`
+  - `jivanlekh://`
+- **Confirmation UX**: JivanOS strips `?create=` / `?returnUrl=` from the address bar on load, displays a confirmation sheet (`"Add task from <app>?"` / `"Add event from <app>?"`) with a one-tap **Add** button, then shows a toast and (when `returnUrl` matched the allow-list) a **"Back to <app>"** link button.
+- Nothing in the payload is ever executed as code or injected as HTML.
+
+### JavaScript Example (JivanLekh Sender)
+
+```ts
+function encodeCreatePayload(payload: object): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+const create = encodeCreatePayload({
+  v: 1,
+  idempotencyKey: 'jivanlekh:note_abc123:blk_42',
+  title: 'Send Q2 launch deck',
+  due: { date: '2026-05-20', time: '14:30' },
+  priority: 'high',
+  checklist: ['Verify figures', 'Export PDF'],
+  source: {
+    v: 1,
+    app: 'jivanlekh',
+    kind: 'note',
+    refId: 'note_abc123',
+    subRefId: 'blk_42',
+    title: 'Q2 Launch Checklist',
+    url: 'https://jivanlekh.app/notes/note_abc123#blk_42',
+  },
+});
+
+const returnUrl = encodeURIComponent('https://jivanlekh.app/notes/note_abc123');
+const handoffUrl = `https://<jivanos-origin>/?create=${create}&returnUrl=${returnUrl}`;
+```
+
+---
+
+## Error Codes
+
+| Code | Meaning |
+| :--- | :--- |
+| `UNSUPPORTED_VERSION` | `v` or `source.v` is not `1`. |
+| `INVALID_PAYLOAD` | Payload is not an object or a scalar field (title/notes/priority/quadrant/reminders) has an invalid type or length. |
+| `MISSING_TITLE` | `title` is missing or whitespace-only. |
+| `INVALID_SOURCE` | `source` object or one of `app`, `kind`, `refId`, `subRefId`, `title` is invalid. |
+| `INVALID_URL` | `source.url` is malformed or uses a disallowed scheme. |
+| `INVALID_RETURN_URL` | `returnUrl` origin/scheme is not in `EXTERNAL_SOURCE_RETURN_URL_ALLOWLIST`. |
+| `INVALID_IDEMPOTENCY_KEY` | `idempotencyKey` is missing, too long, or has disallowed characters. |
+| `INVALID_DUE` | Invalid date (`YYYY-MM-DD`), invalid time (`HH:mm`), `end` without `start`, or `end <= start`. |
+| `INVALID_CHECKLIST` | Not a string array, > 50 items, or an item exceeds 300 chars. |
+| `UNSAFE_CONTENT` | HTML tags, `<script>`, inline event handlers, dangerous URI schemes, or control characters detected. |
+| `URL_TOO_LONG` | Query string exceeds `4096` chars. |
+| `MALFORMED_ENCODING` | `create` parameter is empty, invalid base64url/UTF-8, or invalid JSON. |
+| `NOT_FOUND` | `updateFromExternal` called for an `idempotencyKey` with no existing item. |
+
+---
+
+## Versioning Rules
+
+- Always set `"v": 1` on both the intake payload and `source`.
+- Backward-compatible additions (new optional fields) remain on `v: 1`.
+- Breaking changes (renamed/removed required fields or changed semantics) must bump to `v: 2` while retaining `v: 1` validation until all senders migrate.

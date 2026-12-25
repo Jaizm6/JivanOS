@@ -16,6 +16,7 @@ import {
 import { TaskItem, Priority, TaskStatus, EisenhowerQuadrant } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { soundEngine } from '../../utils/audio';
+import { validateExternalSource } from '../../utils/externalIntake';
 
 interface TaskExportImportModalProps {
   isOpen: boolean;
@@ -121,6 +122,16 @@ export const TaskExportImportModal: React.FC<TaskExportImportModalProps> = ({
         repeatType: item.repeatType || item.recurring || 'none',
         reminderType: item.reminderType || (item.alerts?.length ? 'notification' : undefined),
         createdAt: item.createdAt || new Date().toISOString(),
+        ...(() => {
+          const validSource = item.source ? validateExternalSource(item.source) : null;
+          if (!validSource || !validSource.ok) return {};
+          return {
+            source: validSource.value,
+            ...(typeof item.idempotencyKey === 'string' && item.idempotencyKey.trim()
+              ? { idempotencyKey: item.idempotencyKey.trim() }
+              : {}),
+          };
+        })(),
       };
     });
 

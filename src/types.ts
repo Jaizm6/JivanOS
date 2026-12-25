@@ -135,6 +135,16 @@ export type ScheduleCategory =
 
 export type ScheduleViewTemplate = 'hourly' | 'priority' | 'deadline' | 'printable';
 
+export interface ExternalSourceV1 {
+  v: 1;
+  app: string;
+  kind: string;
+  refId: string;
+  subRefId?: string;
+  title: string;
+  url: string;
+}
+
 export interface ScheduleItem {
   id: string;
   title: string;
@@ -157,6 +167,8 @@ export interface ScheduleItem {
   icon?: string;
   color?: string;
   order?: number;
+  source?: ExternalSourceV1;
+  idempotencyKey?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -425,6 +437,8 @@ export interface TaskItem {
   isBold?: boolean;
   archived?: boolean;
   archivedAt?: string;
+  source?: ExternalSourceV1;
+  idempotencyKey?: string;
 }
 
 export type HabitCategory = 'health' | 'fitness' | 'mind' | 'productivity' | 'learning' | 'routine';
