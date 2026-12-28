@@ -356,6 +356,9 @@
 - **CI Status**: **CI run result not yet observed** (GitHub Actions, Gradle, JDK, and Android SDK are unavailable in this sandbox).
 - **Device-Only Unverified**: Expand/collapse checklist notifications on Android 12/13/14; ticking from lock screen / force-stopped state; silent in-place update; `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` survival; OEM battery-saver quirks; exact-alarm prompt & fallback diagnostics; light/dark theme; `POST_NOTIFICATIONS` prompt on Android 13+; signed release build; verified Android App Links for `https://` source links.
 
-
-
-
+## CLOCK CARD FINAL — PARTIAL (pre-existing deleted scripts/android/assemble.mjs)
+- **Baseline (before edits)**: `npx vitest run src/__tests__/perf/clockCardFinal.test.tsx src/__tests__/perf/hotfix1ClockHaptics.test.tsx` passed (`2/2` files, `11/11` tests).
+- **Done**: Replaced `SidebarClockCard.tsx` (deleted) with generic theme-independent `ClockCard.tsx` (named export, props `now?: Date`, `className?: string`, React + `./clockCardConstants` only, zero context/theme/`localStorage`/network) and updated `clockCardConstants.ts` + `Sidebar.tsx`. Removed `.dark .clock-card-*` overrides from `src/index.css` while keeping bundled `'Roboto Condensed'` 700 `@font-face`. Applied exact 400×170 spec: padding `14` top/bottom, `DIVIDER` `#D3D8E4` (vertical `x=171 y=17..153 w=2`, horizontal `x=183.5..381.5 y=86 w=3` round caps), baseline `74`, colon `y=34/54`, AM/PM pill `(344,14)` text `(363.5,24)`, date row `y=111` `16px` `800` `lengthAdjust="spacing"` (`MON 28-12-2026`), Sunday-first week strip `y=129/146` with solid `RED` chip + white text when Sunday is today, and `aria-label` updated at most once per minute.
+- **Verified**: `clockCardFinal.test.tsx` (`8/8`), `hotfix1ClockHaptics.test.tsx` (`4/4`), `bundleBudget.test.ts` (`1/1`), `vite build` (`14.80s`, `1,539.53 kB` raw / `382.72 kB` gzip). `grep SidebarClockCard|clock-card-` returned 0 production matches. Full suite against prod build: `52/53` test files (`271/271` tests) green.
+- **BLOCKED**: `src/__tests__/androidAssemblePatchers.test.ts` — fails in `vitest run` and `tsc --noEmit` (`TS2307`) because `scripts/android/assemble.mjs` is missing (deleted outside this session; not recreated or modified here).
+- **Device-Only Unverified**: Real-phone inspection of final rendered card height, spacing balance, tick evenness, divider visibility, and `Roboto Condensed` font rendering at `360px` and `412px` widths.

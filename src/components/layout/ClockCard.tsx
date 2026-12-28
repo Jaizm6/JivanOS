@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ANALOG_CLOCK_GEOMETRY,
   ANALOG_NUMERALS,
@@ -8,59 +8,33 @@ import {
   CLOCK_CARD_WIDTH,
   CLOCK_COLORS,
   CLOCK_FONT_FAMILY,
-  CLOCK_FONT_LOAD_SPEC,
-  DAY_NAMES_SHORT,
   DIGITAL_CLOCK_GEOMETRY,
-  MONTH_NAMES_UPPER,
   SQUIRCLE_PATH_D,
   WEEK_START,
   WEEK_STRIP_GEOMETRY,
   buildClockWeekStrip,
   computeClockHandAngles,
+  formatClockAriaLabel,
+  formatDateRowParts,
   formatIsoDateLocal,
+  getClockMinuteKey,
   getMsUntilNextLocalMidnight,
 } from './clockCardConstants';
 
-function isClockFontInitiallyReady(): boolean {
-  if (typeof document === 'undefined') return true;
-  const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
-  if (!fonts || typeof fonts.load !== 'function') return true;
-  if (typeof fonts.check === 'function' && fonts.check(CLOCK_FONT_LOAD_SPEC)) {
-    return true;
-  }
-  return false;
+export interface ClockCardProps {
+  now?: Date;
+  className?: string;
 }
 
-export const SidebarClockCard: React.FC = React.memo(() => {
-  const [fontReady, setFontReady] = useState<boolean>(isClockFontInitiallyReady);
-  const [now, setNow] = useState<Date>(() => new Date());
+export const ClockCard: React.FC<ClockCardProps> = React.memo(({ now: injectedNow, className }) => {
+  const [internalNow, setInternalNow] = useState<Date>(() => new Date());
+  const isControlled = injectedNow !== undefined;
+  const activeNow = injectedNow ?? internalNow;
 
-  // Block first paint until locally bundled Roboto Condensed Bold 700 loads
+  // 1s aligned tick + local midnight timer + foreground resume sync (uncontrolled mode only)
   useEffect(() => {
-    if (fontReady) return;
-    const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
-    if (!fonts || typeof fonts.load !== 'function') {
-      setFontReady(true);
-      return;
-    }
+    if (isControlled) return;
 
-    let cancelled = false;
-    fonts
-      .load(CLOCK_FONT_LOAD_SPEC)
-      .then(() => {
-        if (!cancelled) setFontReady(true);
-      })
-      .catch(() => {
-        if (!cancelled) setFontReady(true);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [fontReady]);
-
-  // 1s aligned tick + local midnight timer + foreground resume sync (all cleaned up on unmount)
-  useEffect(() => {
     let tickTimeoutId: number | undefined;
     let tickIntervalId: number | undefined;
     let midnightTimeoutId: number | undefined;
@@ -72,14 +46,14 @@ export const SidebarClockCard: React.FC = React.memo(() => {
       const ms = getMsUntilNextLocalMidnight(refDate);
       midnightTimeoutId = window.setTimeout(() => {
         const next = new Date();
-        setNow(next);
+        setInternalNow(next);
         scheduleMidnight(next);
       }, ms);
     };
 
     const syncNow = () => {
       const current = new Date();
-      setNow(current);
+      setInternalNow(current);
       scheduleMidnight(current);
     };
 
@@ -91,16 +65,15 @@ export const SidebarClockCard: React.FC = React.memo(() => {
 
     const msUntilNextSecond = 1000 - (Date.now() % 1000);
     tickTimeoutId = window.setTimeout(() => {
-      setNow(new Date());
+      setInternalNow(new Date());
       tickIntervalId = window.setInterval(() => {
-        setNow(new Date());
+        setInternalNow(new Date());
       }, 1000);
     }, msUntilNextSecond);
 
     scheduleMidnight(new Date());
 
     window.addEventListener('focus', syncNow);
-    window.addEventListener('pageshow', syncNow);
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
@@ -108,12 +81,21 @@ export const SidebarClockCard: React.FC = React.memo(() => {
       if (tickIntervalId !== undefined) window.clearInterval(tickIntervalId);
       if (midnightTimeoutId !== undefined) window.clearTimeout(midnightTimeoutId);
       window.removeEventListener('focus', syncNow);
-      window.removeEventListener('pageshow', syncNow);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, []);
+  }, [isControlled]);
 
-  const todayIso = formatIsoDateLocal(now);
+  const todayIso = formatIsoDateLocal(activeNow);
+  const minuteKey = getClockMinuteKey(activeNow);
+
+  const ariaLabelRef = useRef<{ key: string; label: string } | null>(null);
+  if (!ariaLabelRef.current || ariaLabelRef.current.key !== minuteKey) {
+    ariaLabelRef.current = {
+      key: minuteKey,
+      label: formatClockAriaLabel(activeNow),
+    };
+  }
+  const ariaLabel = ariaLabelRef.current.label;
 
   const weekStrip = useMemo(() => {
     const [y, m, d] = todayIso.split('-').map(Number);
@@ -121,46 +103,41 @@ export const SidebarClockCard: React.FC = React.memo(() => {
   }, [todayIso]);
 
   const clock = useMemo(() => {
-    const hours24 = now.getHours();
-    const rawMinutes = now.getMinutes();
-    const rawSeconds = now.getSeconds();
+    const hours24 = activeNow.getHours();
+    const rawMinutes = activeNow.getMinutes();
+    const rawSeconds = activeNow.getSeconds();
     const displayHours = hours24 % 12 || 12;
     const angles = computeClockHandAngles(hours24, rawMinutes, rawSeconds);
+    const dateRow = formatDateRowParts(activeNow);
 
     return {
       hours: String(displayHours).padStart(2, '0'),
       minutes: String(rawMinutes).padStart(2, '0'),
       seconds: String(rawSeconds).padStart(2, '0'),
       ampm: hours24 >= 12 ? 'PM' : 'AM',
-      day: DAY_NAMES_SHORT[now.getDay()],
-      dateNum: String(now.getDate()),
-      monthName: MONTH_NAMES_UPPER[now.getMonth()],
-      year: String(now.getFullYear()),
+      dateRow,
       ...angles,
     };
-  }, [now]);
-
-  if (!fontReady) {
-    return null;
-  }
+  }, [activeNow]);
 
   const a = ANALOG_CLOCK_GEOMETRY;
   const d = DIGITAL_CLOCK_GEOMETRY;
+  const wrapperClassName = className ? `block w-full ${className}` : 'block w-full';
 
   return (
-    <section
-      aria-label="Live analog and digital clock"
+    <div
       data-clock-card="final"
-      className="w-full select-none overflow-hidden rounded-[22px]"
+      className={wrapperClassName}
+      style={{ lineHeight: 0, userSelect: 'none' }}
     >
       <svg
         viewBox={`0 0 ${CLOCK_CARD_WIDTH} ${CLOCK_CARD_HEIGHT}`}
         width="100%"
         className="block w-full h-auto aspect-[400/170]"
         role="img"
-        aria-label={`${clock.hours}:${clock.minutes}:${clock.seconds} ${clock.ampm}, ${clock.day} ${clock.dateNum} ${clock.monthName} ${clock.year}`}
+        aria-label={ariaLabel}
       >
-        {/* Card Surface: 400x170, radius 22, white fill, 1px border #C9CFDD */}
+        {/* Card Surface: 400x170, radius 22, always white fill, 1px border #C9CFDD */}
         <rect
           data-clock-part="card-bg"
           x="0.5"
@@ -171,7 +148,6 @@ export const SidebarClockCard: React.FC = React.memo(() => {
           fill={CLOCK_COLORS.CARD_BG}
           stroke={CLOCK_COLORS.CARD_BORDER}
           strokeWidth="1"
-          className="clock-card-surface"
         />
 
         {/* LEFT: 145x145 Squircle Analog Clock centered at (85, 85) */}
@@ -183,7 +159,6 @@ export const SidebarClockCard: React.FC = React.memo(() => {
             stroke={CLOCK_COLORS.NAVY}
             strokeWidth={a.rimWidth}
             strokeLinejoin="round"
-            className="clock-card-squircle"
           />
 
           {/* 60 Equal-Arc-Length Ticks pointing inward along curve normal */}
@@ -198,7 +173,6 @@ export const SidebarClockCard: React.FC = React.memo(() => {
               stroke={tick.color}
               strokeWidth={tick.width}
               strokeLinecap="round"
-              className={tick.isHour && !tick.isTwelve ? 'clock-card-navy-stroke' : undefined}
             />
           ))}
 
@@ -215,7 +189,6 @@ export const SidebarClockCard: React.FC = React.memo(() => {
               fontWeight={a.numeralFontWeight}
               textAnchor="middle"
               dominantBaseline="central"
-              className={item.num === 12 ? undefined : 'clock-card-navy-text'}
             >
               {item.num}
             </text>
@@ -231,7 +204,6 @@ export const SidebarClockCard: React.FC = React.memo(() => {
               strokeWidth={a.handStrokeWidth}
               strokeLinejoin="round"
               transform={`rotate(${clock.hourAngle})`}
-              className="clock-card-hand-stroke"
             />
             <polygon
               data-clock-hand="minute"
@@ -241,7 +213,6 @@ export const SidebarClockCard: React.FC = React.memo(() => {
               strokeWidth={a.handStrokeWidth}
               strokeLinejoin="round"
               transform={`rotate(${clock.minuteAngle})`}
-              className="clock-card-minute-hand"
             />
           </g>
 
@@ -264,7 +235,6 @@ export const SidebarClockCard: React.FC = React.memo(() => {
             cy={a.cy}
             r={a.capOuterRadius}
             fill={CLOCK_COLORS.NAVY}
-            className="clock-card-navy-fill"
           />
           <circle
             data-clock-part="center-dot"
@@ -272,11 +242,10 @@ export const SidebarClockCard: React.FC = React.memo(() => {
             cy={a.cy}
             r={a.capInnerRadius}
             fill={CLOCK_COLORS.WHITE}
-            className="clock-card-cap-dot"
           />
         </g>
 
-        {/* Vertical 1px DIVIDER at x=171, y=23..147 */}
+        {/* Vertical 2px solid DIVIDER at x=171, y=17..153 */}
         <line
           data-clock-part="vertical-divider"
           x1={a.dividerX}
@@ -284,8 +253,7 @@ export const SidebarClockCard: React.FC = React.memo(() => {
           x2={a.dividerX}
           y2={a.dividerY2}
           stroke={CLOCK_COLORS.DIVIDER}
-          strokeWidth="1"
-          className="clock-card-divider"
+          strokeWidth={a.dividerWidth}
           aria-hidden="true"
         />
 
@@ -305,14 +273,13 @@ export const SidebarClockCard: React.FC = React.memo(() => {
             {clock.hours}
           </text>
 
-          {/* Colon: two NAVY circles r=3.8 at x=260, y=40 and y=60 */}
+          {/* Colon: two NAVY circles r=3.8 at x=260, y=34 and y=54 */}
           <circle
             data-clock-part="colon-dot"
             cx={d.colonX}
             cy={d.colonY1}
             r={d.colonRadius}
             fill={CLOCK_COLORS.NAVY}
-            className="clock-card-navy-fill"
             aria-hidden="true"
           />
           <circle
@@ -321,7 +288,6 @@ export const SidebarClockCard: React.FC = React.memo(() => {
             cy={d.colonY2}
             r={d.colonRadius}
             fill={CLOCK_COLORS.NAVY}
-            className="clock-card-navy-fill"
             aria-hidden="true"
           />
 
@@ -330,7 +296,6 @@ export const SidebarClockCard: React.FC = React.memo(() => {
             x={d.minutesX}
             y={d.mainBaselineY}
             fill={CLOCK_COLORS.NAVY}
-            className="clock-card-navy-text"
             fontFamily={CLOCK_FONT_FAMILY}
             fontSize={d.mainFontSize}
             fontWeight={700}
@@ -340,7 +305,7 @@ export const SidebarClockCard: React.FC = React.memo(() => {
             {clock.minutes}
           </text>
 
-          {/* AM/PM Pill ABOVE seconds at x=344, y=20, 39x19 */}
+          {/* AM/PM Pill ABOVE seconds at x=344, y=14, 39x19 */}
           <g data-clock-part="ampm-pill">
             <rect
               data-clock-part="ampm-pill-rect"
@@ -352,12 +317,11 @@ export const SidebarClockCard: React.FC = React.memo(() => {
               fill={CLOCK_COLORS.GREEN_TINT}
               stroke={CLOCK_COLORS.GREEN_BORDER}
               strokeWidth={d.ampmPillBorderWidth}
-              className="clock-card-pill"
             />
             <text
               data-clock-part="ampm"
-              x={d.ampmPillX + d.ampmPillWidth / 2}
-              y={d.ampmPillY + d.ampmPillHeight / 2}
+              x={d.ampmTextCenterX}
+              y={d.ampmTextCenterY}
               fill={CLOCK_COLORS.GREEN}
               fontFamily={CLOCK_FONT_FAMILY}
               fontSize={d.ampmFontSize}
@@ -369,7 +333,7 @@ export const SidebarClockCard: React.FC = React.memo(() => {
             </text>
           </g>
 
-          {/* Seconds bottom-aligned at y=80 */}
+          {/* Seconds bottom-aligned at y=74 */}
           <text
             data-clock-part="seconds"
             x={d.secondsX}
@@ -385,43 +349,44 @@ export const SidebarClockCard: React.FC = React.memo(() => {
           </text>
         </g>
 
-        {/* Horizontal DIVIDER line at y=92 from x=182 to x=383 */}
+        {/* Horizontal 3px solid round-cap DIVIDER at y=86 from x=183.5 to x=381.5 */}
         <line
           data-clock-part="date-divider"
-          x1={d.contentStartX}
+          x1={d.dateDividerX1}
           y1={d.dateDividerY}
-          x2={d.contentEndX}
+          x2={d.dateDividerX2}
           y2={d.dateDividerY}
           stroke={CLOCK_COLORS.DIVIDER}
-          strokeWidth="1"
-          className="clock-card-divider"
+          strokeWidth={d.dateDividerWidth}
+          strokeLinecap="round"
           aria-hidden="true"
         />
 
-        {/* Date Row: baseline y=110, bold 14px, textLength=201 */}
+        {/* Date Row: baseline y=111, weight 800, 16px, textLength=201, lengthAdjust="spacing" */}
         <text
           data-clock-part="date-row"
           aria-label="Current date"
           x={d.contentStartX}
           y={d.dateBaselineY}
           fill={CLOCK_COLORS.NAVY}
-          className="clock-card-navy-text"
           fontFamily={CLOCK_FONT_FAMILY}
           fontSize={d.dateFontSize}
-          fontWeight={700}
+          fontWeight={d.dateFontWeight}
           textLength={d.dateTextLength}
-          lengthAdjust="spacingAndGlyphs"
+          lengthAdjust="spacing"
         >
           <tspan data-clock-part="date-day" fill={CLOCK_COLORS.RED}>
-            {clock.day}
+            {clock.dateRow.weekday}
           </tspan>
-          <tspan>{` ${clock.dateNum} ${clock.monthName} `}</tspan>
+          <tspan data-clock-part="date-middle" fill={CLOCK_COLORS.NAVY}>
+            {clock.dateRow.middle}
+          </tspan>
           <tspan data-clock-part="date-year" fill={CLOCK_COLORS.GREEN}>
-            {clock.year}
+            {clock.dateRow.year}
           </tspan>
         </text>
 
-        {/* Week Strip: Sunday-first, ONLY Sunday uses RED, Sunday-today gets 1.5px RED ring */}
+        {/* Week Strip: Sunday-first; today=solid GREEN (or solid RED on Sunday) */}
         <g data-clock-part="week-strip" aria-label="Current week">
           {weekStrip.map((day, idx) => {
             const colX = WEEK_STRIP_GEOMETRY.colCenters[idx];
@@ -445,8 +410,6 @@ export const SidebarClockCard: React.FC = React.memo(() => {
                   cy={WEEK_STRIP_GEOMETRY.chipCenterY}
                   r={WEEK_STRIP_GEOMETRY.chipRadius}
                   fill={day.chipFill}
-                  stroke={day.chipStroke}
-                  strokeWidth={day.chipStrokeWidth}
                 />
                 <text
                   data-week-chip-text={idx}
@@ -466,8 +429,8 @@ export const SidebarClockCard: React.FC = React.memo(() => {
           })}
         </g>
       </svg>
-    </section>
+    </div>
   );
 });
 
-SidebarClockCard.displayName = 'SidebarClockCard';
+ClockCard.displayName = 'ClockCard';

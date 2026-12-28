@@ -1,7 +1,7 @@
 import React, { act, Profiler } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SidebarClockCard } from '../../components/layout/SidebarClockCard';
+import { ClockCard } from '../../components/layout/ClockCard';
 import { Sidebar } from '../../components/layout/Sidebar';
 import { haptics, HapticFeedbackService } from '../../utils/haptics';
 import { setUiModePreference } from '../../ui/uiMode';
@@ -153,7 +153,7 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
     vi.clearAllMocks();
   });
 
-  it('isolates clock ticks so only SidebarClockCard re-renders (parent stays at 1 render)', async () => {
+  it('isolates clock ticks so only ClockCard re-renders (parent stays at 1 render)', async () => {
     let parentRenderCount = 0;
     let clockCommitCount = 0;
 
@@ -167,7 +167,7 @@ describe('HOTFIX 1 — Digital Clock Fill & Stacked Card Haptics', () => {
               clockCommitCount++;
             }}
           >
-            <SidebarClockCard />
+            <ClockCard />
           </Profiler>
         </div>
       );

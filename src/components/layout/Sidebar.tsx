@@ -44,7 +44,7 @@ import { DROPBOX_SYNC_STATE_EVENT } from '../../utils/dropboxSync';
 import { MEGA_SYNC_STATE_EVENT } from '../../sync/providers/MEGASyncProvider';
 
 import { JivanLogoMark, useAppLogo } from '../common/JivanLogo';
-import { SidebarClockCard } from './SidebarClockCard';
+import { ClockCard } from './ClockCard';
 import { TrashBinModal } from '../common/TrashBinModal';
 import { useCachedImage } from '../../utils/motion';
 export { JivanLogoMark, useAppLogo };
@@ -557,7 +557,7 @@ export const Sidebar: React.FC = React.memo(() => {
           {/* 2. SCROLLABLE MATERIAL 3 EXPRESSIVE BODY (overscroll-contain locks scroll inside drawer) */}
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar space-y-2 pr-0.5 overflow-anchor-none">
             {/* REVAMPED DIGITAL & ANALOG CLOCK WIDGET */}
-            <SidebarClockCard />
+            <ClockCard />
 
             {/* SECONDARY STACKABLE SWIPE-UP / SWIPE-DOWN NOTIFICATION & ALERT STACK CARD */}
             {currentAlertCard && (

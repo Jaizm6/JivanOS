@@ -16,7 +16,7 @@ export const CLOCK_COLORS = {
   NAVY: '#0F172A',
   GREEN: '#0F7A3A',
   SLATE: '#64748B',
-  DIVIDER: '#DCDFE8',
+  DIVIDER: '#D3D8E4',
   FACE: '#F7F8FC',
   GREEN_TINT: '#E6F6EA',
   GREEN_BORDER: '#9FD3AE',
@@ -26,10 +26,10 @@ export const CLOCK_COLORS = {
 } as const;
 
 export const VERTICAL_BALANCE = {
-  digitalTopY: 20,
-  weekStripBottomY: 150,
-  topGap: 20,
-  bottomGap: 20,
+  digitalTopY: 14,
+  weekStripBottomY: 156,
+  topGap: 14,
+  bottomGap: 14,
   analogCenterY: 85,
 } as const;
 
@@ -66,8 +66,9 @@ export const ANALOG_CLOCK_GEOMETRY = {
   capOuterRadius: 6,
   capInnerRadius: 2.4,
   dividerX: 171,
-  dividerY1: 23,
-  dividerY2: 147,
+  dividerY1: 17,
+  dividerY2: 153,
+  dividerWidth: 2,
 } as const;
 
 export const DIGITAL_CLOCK_GEOMETRY = {
@@ -79,41 +80,55 @@ export const DIGITAL_CLOCK_GEOMETRY = {
   minutesX: 270,
   minutesWidth: 68,
   mainFontSize: 84,
-  mainBaselineY: 80,
+  mainBaselineY: 74,
   mainDigitHeight: 60,
   colonX: 260,
-  colonY1: 40,
-  colonY2: 60,
+  colonY1: 34,
+  colonY2: 54,
   colonRadius: 3.8,
   secondsX: 344,
   secondsWidth: 39,
   secondsFontSize: 47,
-  secondsBaselineY: 80,
+  secondsBaselineY: 74,
   secondsDigitHeight: 34,
   ampmPillX: 344,
-  ampmPillY: 20,
+  ampmPillY: 14,
   ampmPillWidth: 39,
   ampmPillHeight: 19,
   ampmPillRadius: 9.5,
   ampmPillBorderWidth: 1.2,
+  ampmTextCenterX: 363.5,
+  ampmTextCenterY: 24,
   ampmFontSize: 11,
-  dateDividerY: 92,
-  dateBaselineY: 110,
-  dateFontSize: 14,
+  dateDividerX1: 183.5,
+  dateDividerX2: 381.5,
+  dateDividerY: 86,
+  dateDividerWidth: 3,
+  dateBaselineY: 111,
+  dateFontSize: 16,
+  dateFontWeight: 800,
   dateTextLength: 201,
 } as const;
 
 export const WEEK_STRIP_GEOMETRY = {
   colCenters: [191, 221.5, 252, 282.5, 313, 343.5, 374] as const,
-  letterY: 123,
+  letterY: 129,
   letterFontSize: 9,
-  chipCenterY: 140,
+  chipCenterY: 146,
   chipRadius: 10,
   chipFontSize: 10.5,
-  todaySundayRingWidth: 1.5,
 } as const;
 
 export const DAY_NAMES_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
+export const DAY_NAMES_FULL = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+] as const;
 export const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
 export const MONTH_NAMES_UPPER = [
   'JANUARY',
@@ -128,6 +143,20 @@ export const MONTH_NAMES_UPPER = [
   'OCTOBER',
   'NOVEMBER',
   'DECEMBER',
+] as const;
+export const MONTH_NAMES_TITLE = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ] as const;
 
 export interface CurvePoint {
@@ -352,11 +381,11 @@ export function buildClockWeekStrip(today: Date, weekStart: number = WEEK_START)
     const isToday = isoDate === todayIso;
     const isSunday = dow === 0;
 
-    // N+10 item 8a:
-    // - ONLY SUNDAY uses RED: Sunday letter is always RED, Sunday chip is always RED_TINT w/ RED number.
-    // - If today IS Sunday: keep RED_TINT w/ RED number and add 1.5px RED ring (NO solid GREEN fill on Sunday).
-    // - If today is Mon-Sat: solid GREEN chip w/ WHITE number, letter GREEN.
-    // - All other days (incl. Saturday when not today): CHIP fill, NAVY number, SLATE letter.
+    // Final Clock Card week-strip rules (always Sunday-first):
+    // - Sunday (not today): RED letter, RED_TINT chip, RED number, no ring.
+    // - Today (not Sunday): GREEN letter, solid GREEN chip, white number.
+    // - Today when Sunday: RED letter, solid RED chip, white number, no ring.
+    // - Every other day (incl. Saturday): SLATE letter, CHIP fill, NAVY number.
     const letterColor = isSunday
       ? CLOCK_COLORS.RED
       : isToday
@@ -364,19 +393,18 @@ export function buildClockWeekStrip(today: Date, weekStart: number = WEEK_START)
         : CLOCK_COLORS.SLATE;
 
     const chipFill = isSunday
-      ? CLOCK_COLORS.RED_TINT
+      ? isToday
+        ? CLOCK_COLORS.RED
+        : CLOCK_COLORS.RED_TINT
       : isToday
         ? CLOCK_COLORS.GREEN
         : CLOCK_COLORS.CHIP;
 
-    const chipTextColor = isSunday
-      ? CLOCK_COLORS.RED
-      : isToday
-        ? CLOCK_COLORS.WHITE
+    const chipTextColor = isToday
+      ? CLOCK_COLORS.WHITE
+      : isSunday
+        ? CLOCK_COLORS.RED
         : CLOCK_COLORS.NAVY;
-
-    const chipStroke = isSunday && isToday ? CLOCK_COLORS.RED : 'none';
-    const chipStrokeWidth = isSunday && isToday ? WEEK_STRIP_GEOMETRY.todaySundayRingWidth : 0;
 
     days.push({
       isoDate,
@@ -388,12 +416,47 @@ export function buildClockWeekStrip(today: Date, weekStart: number = WEEK_START)
       letterColor,
       chipFill,
       chipTextColor,
-      chipStroke,
-      chipStrokeWidth,
+      chipStroke: 'none',
+      chipStrokeWidth: 0,
       isSolidGreen: !isSunday && isToday,
     });
   }
   return days;
+}
+
+export interface ClockDateRowParts {
+  weekday: string;
+  middle: string;
+  year: string;
+}
+
+export function formatDateRowParts(date: Date): ClockDateRowParts {
+  const weekday = DAY_NAMES_SHORT[date.getDay()];
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const year = String(date.getFullYear());
+  return {
+    weekday,
+    middle: ` ${dd}-${mm}-`,
+    year,
+  };
+}
+
+export function formatClockAriaLabel(date: Date): string {
+  const hours24 = date.getHours();
+  const displayHours = String(hours24 % 12 || 12).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const seconds = String(date.getSeconds()).padStart(2, '0');
+  const ampm = hours24 >= 12 ? 'PM' : 'AM';
+  const weekdayFull = DAY_NAMES_FULL[date.getDay()];
+  const dayNum = String(date.getDate()).padStart(2, '0');
+  const monthTitle = MONTH_NAMES_TITLE[date.getMonth()];
+  const year = String(date.getFullYear());
+  return `Clock ${displayHours}:${minutes}:${seconds} ${ampm}, ${weekdayFull} ${dayNum} ${monthTitle} ${year}`;
+}
+
+export function getClockMinuteKey(date: Date): string {
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}-${date.getHours()}-${date.getMinutes()}`;
 }
 
 export function getMsUntilNextLocalMidnight(now: Date): number {

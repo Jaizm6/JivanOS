@@ -2420,47 +2420,6 @@ html:not([data-ui-mode="minimal"]) .ui-analytics-bar--animate {
   src: url('@fontsource/roboto-condensed/files/roboto-condensed-latin-700-normal.woff2') format('woff2');
 }
 
-.dark .clock-card-surface {
-  fill: #18181b;
-  stroke: #27272a;
-}
-
-.dark .clock-card-squircle {
-  fill: #111318;
-  stroke: #3f3f46;
-}
-
-.dark .clock-card-divider {
-  stroke: #27272a;
-}
-
-.dark .clock-card-navy-text,
-.dark .clock-card-navy-fill {
-  fill: #f4f4f5;
-}
-
-.dark .clock-card-navy-stroke {
-  stroke: #d4d4d8;
-}
-
-.dark .clock-card-hand-stroke {
-  stroke: #111318;
-}
-
-.dark .clock-card-minute-hand {
-  fill: #f4f4f5;
-  stroke: #111318;
-}
-
-.dark .clock-card-pill {
-  fill: #052e16;
-  stroke: #166534;
-}
-
-.dark .clock-card-cap-dot {
-  fill: #18181b;
-}
-
 /* Eisenhower Matrix drop settle animation (compositor-only, respects reduced motion) */
 @keyframes eisenhowerCardSettle {
   0% {
