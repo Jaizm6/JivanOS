@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { centralScheduler } from '../../utils/centralScheduler';
 import {
   Clock,
   Plus,
@@ -696,8 +697,12 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
   const [customizingItemId, setCustomizingItemId] = useState<string | null>(null);
 
   useEffect(() => {
-    const interval = setInterval(() => setNowTick(new Date()), 30000);
-    return () => clearInterval(interval);
+    return centralScheduler.scheduleInterval(
+      'visual_time_blocking_now_tick',
+      () => setNowTick(new Date()),
+      30000,
+      { runOnResume: true }
+    );
   }, []);
 
   // Reset inspector if switching dates so we don't keep stale selection

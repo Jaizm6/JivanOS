@@ -22,6 +22,7 @@ import {
 import { useAppSelector, useAppActions, shallowEqual } from '../../../context/AppContext';
 import { TaskSyncDiagnosticPanel } from '../../tasks/TaskSyncDiagnosticPanel';
 import { useCachedImage } from '../../../utils/motion';
+import { centralScheduler } from '../../../utils/centralScheduler';
 
 export const SyncStatusWidget: React.FC = React.memo(() => {
   const {
@@ -68,8 +69,12 @@ export const SyncStatusWidget: React.FC = React.memo(() => {
 
   // Update relative time every 15 seconds
   useEffect(() => {
-    const interval = setInterval(() => setCurrentTime(Date.now()), 15000);
-    return () => clearInterval(interval);
+    return centralScheduler.scheduleInterval(
+      'sync_status_widget_tick',
+      () => setCurrentTime(Date.now()),
+      15000,
+      { runOnResume: true }
+    );
   }, []);
 
   const formatRelativeTime = (isoString?: string | null) => {

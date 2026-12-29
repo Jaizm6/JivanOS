@@ -421,3 +421,66 @@
 - **Device-Only Unverified**: Installing the PWA from `https://jaizm6.github.io` on Android Chrome; Firebase sign-in & sync on installed PWA, Android Capacitor shell, and Windows/Linux Tauri shell; opening a JivanLekh link inside the installed PWA; offline start; notification taps; update flow when a new version is deployed; native Android checklist notifications, Gradle build, lint, and JUnit execution in CI/device.
 
 
+
+
+## HOTFIX N+25 — STABILITY & DATA SAFETY (JivanOS) — COMPLETE
+
+- **Baseline (before edits)**: `npm run selfcheck` passed (`tsc --noEmit` 0 errors; `vitest run` **55/55** files, **294/294** tests; `vite build` `14.06s`, `dist/assets/index-CUCI7mLh.js` `1,540.37 kB` raw / `383.01 kB` gzip). Golden-master lock added in `src/__tests__/persistenceGoldenMaster.test.tsx`.
+- **Changes**:
+  - Added `src/utils/appSafety.ts` (sanitized local crash log `jivanos_safety_log_v1` max 50 entries, 3-crash startup counter & safe mode, startup integrity check copying corrupt raw entries to `<key>_recovery_<timestamp>` with write-blocking, storage health/quota tracking + 80% warning + one-time `navigator.storage.persist()`, safe SW update bus).
+  - Updated `src/utils/localBackupEngine.ts` (7-snapshot retention for pre-update and daily auto-snapshots via `saveDailySafetySnapshotIfNeeded`, `listAutoSafetySnapshots`, `getNewestValidAutoSafetySnapshot`; excluded `*_recovery_*` from snapshot collection).
+  - Updated `src/utils/dataMigrations.ts` (skips migrations/writes when startup integrity reports corruption; takes daily safety snapshot when no upgrade snapshot is taken; logs errors via `appendSafetyLog`).
+  - Updated `src/context/AppContext.tsx` (write-blocks corrupt keys in `commitStorageWrite`, keeps failed writes in memory, reports quota/write failures visibly and clears on retry).
+  - Updated `src/components/common/ErrorBoundary.tsx` and added `src/components/common/SafetyBanners.tsx` (exact recovery buttons: `Restore latest backup`, `Export what's recoverable`, `Start fresh`; safe-mode exit banner; storage health retry/export banner; SW `Update available` banner).
+  - Wired `src/App.tsx` (`SafetyBanners`, per-tab `key={activeTab}` ErrorBoundary, `markStartupHealthy()`, pauses `QuoteReminderService` and `UnifiedSyncBackupCoordinator` in safe mode), `src/main.tsx` (crash logging, persist request, startup counter, integrity check before migrations, quota check, non-disruptive SW update watcher), `public/sw.js` (`CACHE_NAME = 'jivanos-v5'`, removed unconditional `skipWaiting()` in install, added `SKIP_WAITING` message handler), `vite.config.ts` (`__JIVANOS_BUILD_DATE__`), `src/utils/externalIntake.ts` (offline/empty URL safety), `src/components/settings/SettingsManager.tsx` (build date + `Check for update`), and `src/components/settings/BackupSyncScreen.tsx` (`Restore from automatic backup` + auto-safety snapshots list).
+  - Added `src/__tests__/hotfixN25Safety.test.tsx` covering items 1–7, frozen-clock smoke flows, external intake, source not-found toast, and 3 legacy schema version upgrade fixtures.
+  - Updated `README.md` (`Back up before updating`, `If something looks wrong`, `Known limits`) and `CHANGELOG.md` (`4.5.0` entry).
+- **Final Verification**:
+  - `npm run selfcheck`: **PASSED** (`tsc --noEmit` 0 errors; `vitest run` **57/57** files, **305/305** tests, `39.49s`; `vite build` `12.73s`, `dist/assets/index-XKtaZffi.js` `1,561.02 kB` raw / `388.26 kB` gzip — within `<= 1600 kB` raw / `<= 400 kB` gzip budget).
+  - `node scripts/scanDist.mjs`: exit `0` — scanned `50` file(s) in `/app/applet/dist`, zero non-allowlisted secret patterns found.
+- **Device-Only Unverified**:
+  - Corrupt data recovery on a real phone.
+  - Storage-full behavior under real OS/browser quota pressure.
+  - Update prompt (`Update available`) on an installed PWA.
+  - Safe mode after 3 consecutive real startup crashes.
+  - Restore from automatic snapshot on a real device after app restart.
+  - Cross-app handoff when the other app (JivanLekh) is missing or offline.
+
+## HOTFIX N+22 — SPEED: PRECOMPUTED INDEXES, STAGED STARTUP, WRITE-BEHIND SAVES, IDLE = ZERO WORK — COMPLETE
+
+- **Seeded Harness**: Deterministic `mulberry32(220022)` generator in `src/__tests__/perf/hotfixN22Dataset.ts` (`5,000` tasks with subtasks, notes, tags, recurrence, source, diacritics; `500` schedule items; `200` habits with 90d history; `100` bills; `50` medications). Median of 5 runs via `node:perf_hooks`.
+- **Golden Master**: Locked in `src/__tests__/perf/hotfixN22GoldenMaster.test.tsx` (frozen clock `2026-12-29T09:00:00`).
+- **BEFORE vs AFTER (Median of 5, solo runs)**:
+
+| Metric | BASELINE | AFTER | Notes |
+| --- | ---: | ---: | --- |
+| Parse (`tasks` + `schedule`) | `15.75 ms` | `15.94 ms` | Unchanged full JSON.parse; startup now defers non-critical work via `scheduleIdleTask` and provides `parseCollectionsInChunks` (`< 50 ms` block budget). |
+| Search per keystroke (5,000 tasks) | `3.79 ms` | `3.37 ms` | Now includes NFD accent-stripping, `notes`, and `source.title` with query folded once per search (`MAX_RENDERED_SEARCH_ROWS = 200` cap while preserving true total count). |
+| Filter / sort / group | `1.00 ms` | `0.97 ms` | Faster/equal; `DerivedTaskIndex` maintains O(1) badge counts and map lookups incrementally. |
+| Single task edit (in-memory) | `0.04 ms` | `0.01 ms` | 4x faster. |
+| Write `jivanos_state_v1_tasks` | `12.39 ms` (`2,205,473` B) | `10.92 ms` (`2,205,473` B) | Coalesced off the edit path via 350 ms debounce / 2,000 ms max-wait write-behind scheduler. |
+| Write `jivanos_state_v1_schedule` | `0.50 ms` (`113,388` B) | `0.46 ms` (`113,388` B) | Dirty-only per-collection writes. |
+| Write combined `jivanos_state_v1` | `37.84 ms` (`2,629,966` B) | `33.74 ms` (`2,629,966` B) | Legacy root key remains unused in normal saves. |
+| Active timers while hidden | untracked | `0` | All non-notification recurring intervals routed through `centralScheduler`; `ClockCard` pauses its own 1s tick & midnight timer when hidden. |
+| Prod main entry bundle | `1,561.02 kB` / `388.26 kB` gz | `1,380.39 kB` / `375.94 kB` gz | `NODE_ENV=production vite build`; `DevPerfOverlay` excluded completely (0 bytes, 0 chunks). |
+| Heap used (test worker) | `47.2 MB` | `58.0 MB` | Includes in-memory precomputed indexes + V8 test runner overhead. |
+
+- **Changes**:
+  - Added `src/data/derivedIndex.ts` (`foldSearchText`, `MAX_RENDERED_SEARCH_ROWS = 200`, `DerivedTaskIndex`, `DerivedScheduleIndex`, `sharedTaskIndex`, `sharedScheduleIndex`).
+  - Updated `src/utils/taskSearch.ts` (NFD accent-stripped folding incl. `notes` and `source.title`, memoized folded query).
+  - Added `src/utils/centralScheduler.ts` and routed non-notification recurring intervals through it (`AppContext.tsx` hourly trash purge, `App.tsx` tray tooltip, `UnifiedSyncBackupCoordinator.tsx` pull & scheduled backup poll, `MEGASyncSection.tsx`, `DropboxSyncSection.tsx`, `GoogleDriveSyncSection.tsx`, `SyncStatusWidget.tsx`, `VisualTimeBlockingGrid.tsx`). Notification/alarm/reminder scheduling untouched.
+  - Updated `src/components/layout/ClockCard.tsx` to pause/resume its own 1s tick and midnight timers on `visibilitychange` (kept React-only, zero project imports).
+  - Added `src/utils/writeBehindPersistence.ts` and upgraded `src/context/AppContext.tsx` `scheduleStorageWrite` / `commitStorageWrite` to `350 ms` debounce + `2,000 ms` max-wait, additive `jivanos_rev_v1_<key>` revision stamps, `storage` event listener, and non-destructive `mergeCollectionById` on cross-tab revision conflict. Preserved `visibilitychange`, `pagehide`, Capacitor `pause` flush, and visible quota/write failure tracking with in-memory retry.
+  - Added `src/utils/sessionRestore.ts` (`jivanos_session_v1` for instant `lastTab` & scroll restore + `scheduleIdleTask` + `parseCollectionsInChunks`). Wired into `src/context/AppContext.tsx`, `src/App.tsx`, and `src/main.tsx`.
+  - Added `src/utils/devPerfMetrics.ts` and `src/components/dev/DevPerfOverlay.tsx` (strictly behind `import.meta.env.DEV`; zero `backdrop-blur` classes; zero bytes in production builds).
+  - Updated `src/components/tasks/TaskManager.tsx` to sync `sharedTaskIndex` incrementally, cap rendered search rows at `200` while preserving true counts, and record dev search metrics.
+  - Updated `src/__tests__/perf/persistencePerf.test.ts` and added `src/__tests__/perf/hotfixN22Budgets.test.tsx`.
+- **jsdom / Node Limitations**: Cannot measure real browser layout/paint/rasterization, true frame drops/INP, OS background suspension, real WebView/disk fsync latency, or mobile battery draw.
+- **Storage Split Recommendation (NOT Applied)**: `jivanos_state_v1_tasks` reaches ~2.2 MB at 5,000 tasks (parsed synchronously when loading). A future migration through `dataMigrations.ts` could shard archived/completed tasks into `jivanos_state_v1_tasks_archive` or move bulk collections to IndexedDB via a worker to shrink cold-start JSON parsing further.
+- **Device-Only Unverified**:
+  - Real-phone cold start to interactive.
+  - Scroll and typing smoothness at 5,000 tasks on mid-range Android.
+  - Memory footprint after a full day of continuous use.
+  - Two browser windows/tabs editing the same collection simultaneously.
+  - Background/resume behavior and battery usage on Android/desktop.
+

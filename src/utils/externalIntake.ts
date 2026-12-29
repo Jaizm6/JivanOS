@@ -1011,20 +1011,30 @@ export function openExternalSourceUrl(
     opener?: (url: string) => void;
   }
 ): { ok: true } | { ok: false; message: string } {
-  const appLabel = formatExternalAppName(source.app);
-  if (!isSafeExternalUrl(source.url)) {
+  const appLabel = formatExternalAppName(source?.app || 'external app');
+  const rawUrl = typeof source?.url === 'string' ? source.url.trim() : '';
+  if (!rawUrl || !isSafeExternalUrl(rawUrl)) {
     return { ok: false, message: `Can't open ${appLabel}` };
+  }
+  const isHttp = /^https?:\/\//i.test(rawUrl);
+  if (
+    isHttp &&
+    !options?.opener &&
+    typeof navigator !== 'undefined' &&
+    navigator.onLine === false
+  ) {
+    return { ok: false, message: `Offline — can't open ${appLabel}` };
   }
   try {
     if (options?.opener) {
-      options.opener(source.url);
+      options.opener(rawUrl);
       return { ok: true };
     }
     if (typeof document === 'undefined') {
       return { ok: false, message: `Can't open ${appLabel}` };
     }
     const anchor = document.createElement('a');
-    anchor.href = source.url;
+    anchor.href = rawUrl;
     anchor.target = '_blank';
     anchor.rel = 'noopener noreferrer';
     anchor.style.display = 'none';

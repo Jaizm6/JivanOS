@@ -473,13 +473,22 @@ export interface PreUpdateSnapshotRecord {
 }
 
 const PRE_UPDATE_PREFIX = 'pre-update-';
-const MAX_PRE_UPDATE_SNAPSHOTS = 3;
+const AUTO_DAILY_PREFIX = 'auto-daily-';
+const MAX_PRE_UPDATE_SNAPSHOTS = 7;
+export const MAX_AUTO_DAILY_SNAPSHOTS = 7;
+const DAILY_SNAPSHOT_DATE_KEY = 'jivanos_last_daily_snapshot_date_v1';
+
+function getLocalDayKey(date: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
 
 const SENSITIVE_SNAPSHOT_KEY_RE =
   /(?:^|_)(?:api_?key|token|passphrase|password|passcode|secret|app_?lock|vault|pin|pin_?hash|pin_?salt|lock_?throttle|failed_?attempts|lockout|pbkdf2|auth|session|joplin_sync_settings|opensource_cloud)(?:$|_)/i;
 
 export function isPreUpdateSnapshotKey(key: string): boolean {
   if (!key || key === LS_FALLBACK_KEY) return false;
+  if (key.includes('_recovery_')) return false;
   if (SENSITIVE_SNAPSHOT_KEY_RE.test(key)) return false;
   if (key === 'jivanos_state_v1' || key.startsWith('jivanos_state_v1_')) return true;
   if (key.startsWith('jivanos_theme') || key === 'jivanos_accent_tone') return true;
@@ -504,10 +513,17 @@ export function collectPreUpdateStorageKeys(): Record<string, string> {
   return keys;
 }
 
-export async function savePreUpdateSnapshot(label: string): Promise<PreUpdateSnapshotRecord> {
+export async function savePreUpdateSnapshot(
+  label: string,
+  options?: { kind?: 'pre-update' | 'auto-daily'; prefix?: string; maxKeep?: number; now?: Date }
+): Promise<PreUpdateSnapshotRecord> {
   const keys = collectPreUpdateStorageKeys();
   const keyCount = Object.keys(keys).length;
-  const timestamp = new Date().toISOString();
+  const now = options?.now ?? new Date();
+  const timestamp = now.toISOString();
+  const kind = options?.kind ?? 'pre-update';
+  const prefix = options?.prefix ?? (kind === 'auto-daily' ? AUTO_DAILY_PREFIX : PRE_UPDATE_PREFIX);
+  const maxKeep = options?.maxKeep ?? (kind === 'auto-daily' ? MAX_AUTO_DAILY_SNAPSHOTS : MAX_PRE_UPDATE_SNAPSHOTS);
   const payload = JSON.stringify({
     label,
     timestamp,
@@ -515,8 +531,8 @@ export async function savePreUpdateSnapshot(label: string): Promise<PreUpdateSna
     keys,
   });
   const record: PreUpdateSnapshotRecord = {
-    filename: `${PRE_UPDATE_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2, 6)}.json`,
-    kind: 'pre-update',
+    filename: `${prefix}${now.getTime()}-${Math.random().toString(36).slice(2, 6)}.json`,
+    kind: kind as 'pre-update',
     label,
     timestamp,
     keyCount,
@@ -532,10 +548,10 @@ export async function savePreUpdateSnapshot(label: string): Promise<PreUpdateSna
     const getAllReq = store.getAll();
     getAllReq.onsuccess = () => {
       const allRows = (getAllReq.result || []) as Array<{ filename?: string; kind?: string; timestamp?: string }>;
-      const preUpdates = allRows
-        .filter(r => r && (r.kind === 'pre-update' || String(r.filename || '').startsWith(PRE_UPDATE_PREFIX)))
+      const sameBucket = allRows
+        .filter(r => r && String(r.filename || '').startsWith(prefix))
         .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
-      for (const stale of preUpdates.slice(MAX_PRE_UPDATE_SNAPSHOTS)) {
+      for (const stale of sameBucket.slice(maxKeep)) {
         if (stale.filename) {
           store.delete(stale.filename);
         }
@@ -557,6 +573,73 @@ export async function savePreUpdateSnapshot(label: string): Promise<PreUpdateSna
 
   notifySnapshotsUpdated();
   return record;
+}
+
+export async function saveDailySafetySnapshotIfNeeded(
+  now: Date = new Date()
+): Promise<PreUpdateSnapshotRecord | null> {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null;
+  const keys = collectPreUpdateStorageKeys();
+  if (Object.keys(keys).length === 0) return null;
+  const dayKey = getLocalDayKey(now);
+  try {
+    if (localStorage.getItem(DAILY_SNAPSHOT_DATE_KEY) === dayKey) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  const record = await savePreUpdateSnapshot(`daily ${dayKey}`, {
+    kind: 'auto-daily',
+    prefix: AUTO_DAILY_PREFIX,
+    maxKeep: MAX_AUTO_DAILY_SNAPSHOTS,
+    now,
+  });
+  try {
+    localStorage.setItem(DAILY_SNAPSHOT_DATE_KEY, dayKey);
+  } catch {
+    // Non-fatal: snapshot itself is already stored
+  }
+  return record;
+}
+
+export async function listAutoSafetySnapshots(): Promise<PreUpdateSnapshotRecord[]> {
+  try {
+    const db = await openSnapshotsDb(IDB_OPEN_TIMEOUT_MS);
+    const rows = await new Promise<PreUpdateSnapshotRecord[]>((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).getAll();
+      req.onsuccess = () => resolve((req.result || []) as PreUpdateSnapshotRecord[]);
+      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => db.close();
+    });
+    return rows
+      .filter(
+        r =>
+          r &&
+          (String(r.filename || '').startsWith(PRE_UPDATE_PREFIX) ||
+            String(r.filename || '').startsWith(AUTO_DAILY_PREFIX))
+      )
+      .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')))
+      .slice(0, MAX_AUTO_DAILY_SNAPSHOTS);
+  } catch {
+    return [];
+  }
+}
+
+export async function getNewestValidAutoSafetySnapshot(): Promise<PreUpdateSnapshotRecord | null> {
+  const list = await listAutoSafetySnapshots();
+  for (const snap of list) {
+    try {
+      const parsed = JSON.parse(snap.content) as { keys?: Record<string, string> };
+      if (parsed && parsed.keys && typeof parsed.keys === 'object' && Object.keys(parsed.keys).length > 0) {
+        return snap;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return null;
 }
 
 export function restorePreUpdateSnapshot(record: PreUpdateSnapshotRecord): void {
@@ -586,7 +669,11 @@ export async function getAllSnapshotsSummary(): Promise<{
       tx.oncomplete = () => db.close();
     });
     const preUpdateCount = rows.filter(
-      r => r && (r.kind === 'pre-update' || String(r.filename || '').startsWith(PRE_UPDATE_PREFIX))
+      r =>
+        r &&
+        (r.kind === 'pre-update' ||
+          String(r.filename || '').startsWith(PRE_UPDATE_PREFIX) ||
+          String(r.filename || '').startsWith(AUTO_DAILY_PREFIX))
     ).length;
     const timestamps = rows
       .map(r => r?.timestamp)

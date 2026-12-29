@@ -38,21 +38,28 @@ describe('Step 2c — scheduleStorageWrite & flushPendingStorageWrites', () => {
     vi.advanceTimersByTime(1000);
     expect(setItemSpy).not.toHaveBeenCalled();
 
-    // Updated payload -> writes once after 250ms debounce + idle tick
+    // Updated payload -> writes once after 350ms quiet debounce + idle tick
     const updated = [{ id: 't1', title: 'Beta' }];
     scheduleStorageWrite(TEST_KEY, updated);
-    vi.advanceTimersByTime(249);
-    expect(setItemSpy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(349);
+    expect(
+      setItemSpy.mock.calls.filter(([k]) => k === TEST_KEY).length
+    ).toBe(0);
 
     vi.advanceTimersByTime(5);
-    expect(setItemSpy).toHaveBeenCalledTimes(1);
+    expect(
+      setItemSpy.mock.calls.filter(([k]) => k === TEST_KEY).length
+    ).toBe(1);
     expect(localStorage.getItem(TEST_KEY)).toBe(JSON.stringify(updated));
+    expect(localStorage.getItem(`jivanos_rev_v1_${TEST_KEY}`)).toBe('1');
 
     // New array reference with identical serialized content -> skipped!
     const cloneWithSameJson = [{ id: 't1', title: 'Beta' }];
     scheduleStorageWrite(TEST_KEY, cloneWithSameJson);
     vi.advanceTimersByTime(1000);
-    expect(setItemSpy).toHaveBeenCalledTimes(1);
+    expect(
+      setItemSpy.mock.calls.filter(([k]) => k === TEST_KEY).length
+    ).toBe(1);
   });
 
   it('uses requestIdleCallback after debounce and flushes synchronously on pagehide during idle queue', () => {
@@ -74,15 +81,15 @@ describe('Step 2c — scheduleStorageWrite & flushPendingStorageWrites', () => {
     // Initialize key
     scheduleStorageWrite(TEST_KEY, []);
 
-    // Queue write #1, advance past 250ms so it enters requestIdleCallback queue (NOT yet written)
+    // Queue write #1, advance past 350ms so it enters requestIdleCallback queue (NOT yet written)
     const v1 = [{ id: '1', title: 'Pending Idle Write' }];
     scheduleStorageWrite(TEST_KEY, v1);
-    vi.advanceTimersByTime(260);
+    vi.advanceTimersByTime(360);
     expect(ricSpy).toHaveBeenCalledTimes(1);
     expect(ricSpy).toHaveBeenCalledWith(expect.any(Function), { timeout: 1000 });
     expect(setItemSpy).not.toHaveBeenCalled();
 
-    // Queue a second key still in 250ms debounce timer
+    // Queue a second key still in 350ms debounce timer
     const KEY_2 = 'jivanos_perf_test_slice_2';
     scheduleStorageWrite(KEY_2, []);
     const v2 = { count: 42 };
@@ -98,6 +105,8 @@ describe('Step 2c — scheduleStorageWrite & flushPendingStorageWrites', () => {
 
     // Running any leftover idle callback should be a no-op
     flushPendingStorageWrites();
-    expect(setItemSpy).toHaveBeenCalledTimes(2);
+    expect(
+      setItemSpy.mock.calls.filter(([k]) => k === TEST_KEY || k === KEY_2).length
+    ).toBe(2);
   });
 });

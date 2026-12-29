@@ -60,6 +60,14 @@ import { BACK_PRIORITY, useBackHandler } from './utils/backNavigation';
 import { useDrawerSwipe } from './hooks/useDrawerSwipe';
 import { useExternalCreateListener } from './hooks/useExternalCreateListener';
 import { AppLockScreen } from './components/security/AppLockScreen';
+import { SafetyBanners } from './components/common/SafetyBanners';
+import { isSafeModeActive, markStartupHealthy } from './utils/appSafety';
+import { centralScheduler } from './utils/centralScheduler';
+import { loadSessionSnapshot, saveSessionSnapshot } from './utils/sessionRestore';
+
+const DevPerfOverlay = import.meta.env.DEV
+  ? React.lazy(() => import('./components/dev/DevPerfOverlay').then(m => ({ default: m.DevPerfOverlay })))
+  : null;
 
 // Lazy-loaded secondary tabs and modals with automatic network retry + shared prefetch importers
 const MedicationManager = lazyWithRetry(tabImporters.medications);
@@ -238,7 +246,16 @@ const AppContent: React.FC = () => {
     syncDriveNow,
     confirmPendingDeepLink,
     cancelPendingDeepLink,
+    flushStorageWritesNow,
+    reloadStateFromLocalStorage,
   } = useAppActions();
+  const safeModeActive = isSafeModeActive();
+
+  useEffect(() => {
+    if (!safeModeActive) {
+      markStartupHealthy();
+    }
+  }, [safeModeActive]);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const { externalCreateSearch, clearExternalCreate } = useExternalCreateListener();
 
@@ -641,11 +658,15 @@ const AppContent: React.FC = () => {
       MEGA_SYNC_STATE_EVENT,
     ];
     syncEvents.forEach((ev) => window.addEventListener(ev, refreshTrayTooltip));
-    const tooltipTimer = window.setInterval(refreshTrayTooltip, 60000);
+    const cancelTooltipTimer = centralScheduler.scheduleInterval(
+      'desktop_tray_tooltip_refresh',
+      refreshTrayTooltip,
+      60000
+    );
 
     return () => {
       cleanupTray();
-      window.clearInterval(tooltipTimer);
+      cancelTooltipTimer();
       syncEvents.forEach((ev) => window.removeEventListener(ev, refreshTrayTooltip));
     };
   }, []);
@@ -657,7 +678,7 @@ const AppContent: React.FC = () => {
     activeTab === 'schedule'
       ? 'tasks'
       : activeTab;
-  const scrollTopByTabRef = useRef<Record<string, number>>({});
+  const scrollTopByTabRef = useRef<Record<string, number>>(loadSessionSnapshot().scrollByTab || {});
   const currentViewKeyRef = useRef<string>(activeViewKey);
 
   useEffect(() => {
@@ -678,17 +699,25 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let rafId: number | null = null;
+    let saveTimer: ReturnType<typeof setTimeout> | null = null;
     const handleWindowScroll = () => {
       if (rafId !== null) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
-        scrollTopByTabRef.current[currentViewKeyRef.current] =
-          window.scrollY || document.documentElement.scrollTop || 0;
+        const y = window.scrollY || document.documentElement.scrollTop || 0;
+        scrollTopByTabRef.current[currentViewKeyRef.current] = y;
+        if (saveTimer !== null) clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+          saveSessionSnapshot({
+            scrollByTab: { [currentViewKeyRef.current]: y },
+          });
+        }, 400);
       });
     };
     window.addEventListener('scroll', handleWindowScroll, { passive: true });
     return () => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (saveTimer !== null) clearTimeout(saveTimer);
       window.removeEventListener('scroll', handleWindowScroll);
     };
   }, []);
@@ -746,10 +775,15 @@ const AppContent: React.FC = () => {
         {/* Top Navigation */}
         {activeTab !== 'focus' && <Navbar />}
 
+        <SafetyBanners
+          onFlushUnsaved={flushStorageWritesNow}
+          onReloadState={reloadStateFromLocalStorage}
+        />
+
         <div className="flex-1 flex max-w-7xl w-full mx-auto min-w-0 items-stretch">
           {/* Main Application Canvas */}
           <main className={`flex-1 flex-grow min-h-full min-w-0 w-full max-w-full overflow-x-clip ${activeTab === 'focus' ? 'px-0 pt-0 pb-20' : `pt-0.5 sm:pt-1 pb-16 sm:pb-18 pb-nav-clearance ${activeTab === 'tasks' || activeTab === 'planner' || activeTab === 'calendar' || activeTab === 'timeline' || activeTab === 'schedule' ? 'px-1 sm:px-2.5 flex flex-col' : 'p-1.5 sm:p-3 lg:p-3.5'}`}`}>
-            <ErrorBoundary fallbackTitle="View Loading Error">
+            <ErrorBoundary key={activeTab} fallbackTitle="Something went wrong on this screen">
               <ActiveViewCanvas activeTab={activeTab} navigationDirection={navigationDirection} />
             </ErrorBoundary>
           </main>
@@ -814,11 +848,11 @@ const AppContent: React.FC = () => {
       {/* Minimal Android-style Bottom Micro-Toast (Theme switch, lightweight confirmations) */}
       <AndroidToastContainer />
 
-      {/* Always-mounted Daily Quote Reminder Service (runs across all tabs) */}
-      <QuoteReminderService />
+      {/* Always-mounted Daily Quote Reminder Service (paused in safe mode) */}
+      {!safeModeActive && <QuoteReminderService />}
 
-      {/* Always-mounted Unified Sync & Multi-Destination Scheduled Backup Coordinator */}
-      <UnifiedSyncBackupCoordinator />
+      {/* Always-mounted Unified Sync & Multi-Destination Scheduled Backup Coordinator (paused in safe mode) */}
+      {!safeModeActive && <UnifiedSyncBackupCoordinator />}
 
       {/* Draggable Floating PiP Stopwatch / Timer Widget */}
       <DraggablePiPWidget />
@@ -869,6 +903,12 @@ const AppContent: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+      {/* Dev-only perf readout (excluded from production bundle) */}
+      {DevPerfOverlay && (
+        <Suspense fallback={null}>
+          <DevPerfOverlay />
+        </Suspense>
       )}
     </div>
   );

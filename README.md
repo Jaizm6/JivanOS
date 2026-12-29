@@ -125,4 +125,21 @@ JivanOS is built as a static, secret-free PWA served at **`https://jaizm6.github
 3. Open **Settings → Pages → Source** and choose **GitHub Actions**.
 4. Run the **Deploy JivanOS to GitHub Pages** workflow once (or push to `main`).
 
+## Back up before updating
+
+Before installing a new app update or switching devices, open **Settings → Backup & Sync → Export File** to save a local JSON backup outside browser storage. JivanOS also takes automatic daily and pre-update snapshots (keeping the newest 7) in device IndexedDB.
+
+## If something looks wrong
+
+- **Screen error**: Tap **Reload** or **Export my data** on the recovery screen; other tabs stay usable.
+- **Damaged stored data**: JivanOS never overwrites corrupt entries. It copies the raw entry to a `<key>_recovery_<timestamp>` key and offers **Restore latest backup**, **Export what's recoverable**, or **Start fresh** (keeping the recovery copy).
+- **Safe mode**: After 3 consecutive startup crashes, JivanOS starts with sync and background tasks paused until you confirm **Exit safe mode**.
+- **Automatic backup restore**: Open **Settings → Backup & Sync** and tap **Restore from automatic backup** to roll back to any of the newest 7 saved snapshots.
+
+## Known limits
+
+- **One-way JivanLekh tasks**: Links from JivanLekh create or update tasks in JivanOS via URL handoff; JivanOS does not push task edits back to JivanLekh automatically.
+- **Cloud sync needs your own account**: Optional Google Drive, Dropbox, MEGA, and WebDAV sync require connecting your own account or server; local-only mode needs no account.
+- **Browser storage limits**: On web/PWA installs, clearing browser site data removes local storage unless you exported a JSON backup or connected sync.
+
 See [CHANGELOG.md](CHANGELOG.md), [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md), [docs/PERF.md](docs/PERF.md), and [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) for release notes, link contracts, benchmarks, and device verification steps.

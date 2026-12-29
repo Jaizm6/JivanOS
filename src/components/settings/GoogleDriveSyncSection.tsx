@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { showAndroidToast } from '../common/AndroidToast';
+import { centralScheduler } from '../../utils/centralScheduler';
 import {
   AutoSyncIntervalMinutes,
   DRIVE_SYNC_STATE_EVENT,
@@ -121,8 +122,12 @@ export const GoogleDriveSyncSection: React.FC<GoogleDriveSyncSectionProps> = ({
 
   // Keep relative "Last synced X min ago" text fresh every 30 seconds
   useEffect(() => {
-    const interval = window.setInterval(() => setRelativeTick(t => t + 1), 30000);
-    return () => window.clearInterval(interval);
+    return centralScheduler.scheduleInterval(
+      'gdrive_sync_relative_tick',
+      () => setRelativeTick(t => t + 1),
+      30000,
+      { runOnResume: true }
+    );
   }, []);
 
   // Listen to metadata updates from background sync or AppContext

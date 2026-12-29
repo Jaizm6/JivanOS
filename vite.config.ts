@@ -24,10 +24,12 @@ function githubPagesFilesPlugin(): Plugin {
 
 export default defineConfig(() => {
   const appBuildId = process.env.GITHUB_RUN_NUMBER?.trim() || 'dev';
+  const appBuildDate = new Date().toISOString().slice(0, 10);
   return {
     base: '/',
     define: {
       __JIVANOS_BUILD_ID__: JSON.stringify(appBuildId),
+      __JIVANOS_BUILD_DATE__: JSON.stringify(appBuildDate),
     },
     plugins: [react(), tailwindcss(), githubPagesFilesPlugin()],
     resolve: {

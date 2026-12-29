@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { showAndroidToast } from '../common/AndroidToast';
+import { centralScheduler } from '../../utils/centralScheduler';
 import type { AutoSyncIntervalMinutes, DriveBackupEnvelope } from '../../utils/googleDriveSync';
 import {
   DROPBOX_SYNC_STATE_EVENT,
@@ -122,8 +123,12 @@ export const DropboxSyncSection: React.FC<DropboxSyncSectionProps> = ({
 
   // Refresh "Last synced X min ago" every 30s
   useEffect(() => {
-    const interval = window.setInterval(() => setRelativeTick(t => t + 1), 30000);
-    return () => window.clearInterval(interval);
+    return centralScheduler.scheduleInterval(
+      'dropbox_sync_relative_tick',
+      () => setRelativeTick(t => t + 1),
+      30000,
+      { runOnResume: true }
+    );
   }, []);
 
   // Listen to Dropbox sync metadata updates from background workers or AppContext

@@ -19,7 +19,10 @@ import { useApp } from '../../context/AppContext';
 import { JivanLogoMark, useAppLogo } from '../layout/Sidebar';
 import { APP_GITHUB_REPO, APP_VERSION } from '../../utils/appVersion';
 import { APP_BUILD_ID } from '../../utils/dataMigrations';
+import { checkForAppUpdate } from '../../utils/appSafety';
 import { soundEngine } from '../../utils/audio';
+
+declare const __JIVANOS_BUILD_DATE__: string | undefined;
 import { NotificationSettingsModal } from '../notifications/NotificationSettingsModal';
 import { BackupSyncScreen } from './BackupSyncScreen';
 import { PersonalProfileScreen } from './PersonalProfileScreen';
@@ -143,8 +146,32 @@ export const SettingsManager: React.FC = () => {
   const [isNotifSettingsOpen, setIsNotifSettingsOpen] = useState(false);
   const [coreCheckText, setCoreCheckText] = useState<string | null>(null);
   const [coreCheckCopied, setCoreCheckCopied] = useState(false);
+  const [updateCheckStatus, setUpdateCheckStatus] = useState<string | null>(null);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const versionLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressNextAboutClickRef = useRef(false);
+
+  const buildDateLabel =
+    typeof __JIVANOS_BUILD_DATE__ !== 'undefined' && __JIVANOS_BUILD_DATE__
+      ? __JIVANOS_BUILD_DATE__.slice(0, 10)
+      : 'dev';
+
+  const handleCheckForUpdate = async () => {
+    if (isCheckingUpdate) return;
+    setIsCheckingUpdate(true);
+    setUpdateCheckStatus(null);
+    const result = await checkForAppUpdate();
+    if (result === 'update-available') {
+      setUpdateCheckStatus('Update available — see banner');
+    } else if (result === 'up-to-date') {
+      setUpdateCheckStatus('Up to date');
+    } else if (result === 'unsupported') {
+      setUpdateCheckStatus('Not supported here');
+    } else {
+      setUpdateCheckStatus('Check failed');
+    }
+    setIsCheckingUpdate(false);
+  };
 
   const clearVersionLongPress = () => {
     if (versionLongPressTimerRef.current) {
@@ -655,44 +682,62 @@ export const SettingsManager: React.FC = () => {
               )}
 
               {/* Compact About Card */}
-              <a
-                href={APP_GITHUB_REPO}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={e => {
-                  if (suppressNextAboutClickRef.current) {
-                    suppressNextAboutClickRef.current = false;
-                    e.preventDefault();
-                  }
-                }}
-                data-m3-tonal-card="true"
-                className="w-full min-h-[54px] rounded-[22px] px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-zinc-800/60 transition flex items-center justify-between gap-3 group"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <JivanLogoMark withFrame className="w-9 h-9 shrink-0" />
-                  <span className="text-[15px] font-medium text-slate-900 dark:text-zinc-100 truncate">
-                    About Jivan
-                    <span
-                      className="font-bold transition-colors duration-200"
-                      style={{ color: activeLogo.accent }}
-                    >
-                      OS
+              <div data-m3-tonal-card="true" className="rounded-[22px] overflow-hidden">
+                <a
+                  href={APP_GITHUB_REPO}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={e => {
+                    if (suppressNextAboutClickRef.current) {
+                      suppressNextAboutClickRef.current = false;
+                      e.preventDefault();
+                    }
+                  }}
+                  className="w-full min-h-[54px] px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-zinc-800/60 transition flex items-center justify-between gap-3 group"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <JivanLogoMark withFrame className="w-9 h-9 shrink-0" />
+                    <span className="text-[15px] font-medium text-slate-900 dark:text-zinc-100 truncate">
+                      About Jivan
+                      <span
+                        className="font-bold transition-colors duration-200"
+                        style={{ color: activeLogo.accent }}
+                      >
+                        OS
+                      </span>
                     </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0 text-[13px] text-slate-400 dark:text-zinc-500 tabular-nums">
+                    <span
+                      onPointerDown={handleVersionPointerDown}
+                      onPointerUp={clearVersionLongPress}
+                      onPointerLeave={clearVersionLongPress}
+                      onPointerCancel={clearVersionLongPress}
+                      onContextMenu={e => e.preventDefault()}
+                      className="text-right leading-tight"
+                    >
+                      v{APP_VERSION} <span className="text-[11px] opacity-75">({APP_BUILD_ID})</span>
+                      <span className="block text-[10.5px] opacity-70">{buildDateLabel}</span>
+                    </span>
+                    <ExternalLink className="w-3.5 h-3.5 text-slate-300 dark:text-zinc-600 group-hover:text-slate-500 transition" />
+                  </div>
+                </a>
+                <div className="px-4 py-2 border-t border-slate-100 dark:border-zinc-800/80 flex items-center justify-between gap-3">
+                  <span className="text-xs text-slate-500 dark:text-zinc-400 truncate">
+                    {updateCheckStatus || `Built ${buildDateLabel}`}
                   </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0 text-[13px] text-slate-400 dark:text-zinc-500 tabular-nums">
-                  <span
-                    onPointerDown={handleVersionPointerDown}
-                    onPointerUp={clearVersionLongPress}
-                    onPointerLeave={clearVersionLongPress}
-                    onPointerCancel={clearVersionLongPress}
-                    onContextMenu={e => e.preventDefault()}
+                  <button
+                    type="button"
+                    disabled={isCheckingUpdate}
+                    onClick={() => {
+                      void handleCheckForUpdate();
+                    }}
+                    className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-800 disabled:opacity-60 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition cursor-pointer shrink-0 whitespace-nowrap"
                   >
-                    v{APP_VERSION} <span className="text-[11px] opacity-75">({APP_BUILD_ID})</span>
-                  </span>
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-300 dark:text-zinc-600 group-hover:text-slate-500 transition" />
+                    {isCheckingUpdate ? 'Checking…' : 'Check for update'}
+                  </button>
                 </div>
-              </a>
+              </div>
             </div>
           )}
         </div>

@@ -17,6 +17,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { showAndroidToast } from '../../components/common/AndroidToast';
 import { M3Switch } from '../../components/common/PetalExpressive';
+import { centralScheduler } from '../../utils/centralScheduler';
 import {
   AutoSyncIntervalMinutes,
   DriveBackupEnvelope,
@@ -113,8 +114,12 @@ export const MEGASyncSection: React.FC<MEGASyncSectionProps> = ({
   }, [exportEncryptedJSON]);
 
   useEffect(() => {
-    const interval = window.setInterval(() => setRelativeTick((t) => t + 1), 30000);
-    return () => window.clearInterval(interval);
+    return centralScheduler.scheduleInterval(
+      'mega_sync_relative_tick',
+      () => setRelativeTick((t) => t + 1),
+      30000,
+      { runOnResume: true }
+    );
   }, []);
 
   useEffect(() => {

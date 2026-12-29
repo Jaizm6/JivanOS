@@ -2,8 +2,10 @@ import {
   collectPreUpdateStorageKeys,
   PreUpdateSnapshotRecord,
   restorePreUpdateSnapshot,
+  saveDailySafetySnapshotIfNeeded,
   savePreUpdateSnapshot,
 } from './localBackupEngine';
+import { appendSafetyLog, getStartupIntegrityReport } from './appSafety';
 
 import { APP_VERSION } from './appVersion';
 
@@ -130,6 +132,17 @@ export async function runStartupDataSafety(
     (appVersionDiffers && (storedAppVersion !== null || hasData)) ||
     pendingMigrations.length > 0;
 
+  const hasCorruption = getStartupIntegrityReport().hasCorruption;
+  if (hasCorruption) {
+    appendSafetyLog('warn', 'startup_migration_skipped_corrupt', 'Waiting for user recovery choice');
+    return {
+      ok: true,
+      didUpgradeVersion: false,
+      snapshotTaken: false,
+      schemaVersion: currentSchema,
+    };
+  }
+
   let snapshot: PreUpdateSnapshotRecord | null = null;
 
   if (needsSnapshot) {
@@ -138,6 +151,7 @@ export async function runStartupDataSafety(
     try {
       snapshot = await savePreUpdateSnapshot(label);
     } catch (err) {
+      appendSafetyLog('error', 'pre_update_snapshot_failed', err);
       return {
         ok: false,
         didUpgradeVersion: false,
@@ -145,6 +159,12 @@ export async function runStartupDataSafety(
         schemaVersion: currentSchema,
         error: err instanceof Error ? err.message : String(err),
       };
+    }
+  } else if (hasData) {
+    try {
+      snapshot = await saveDailySafetySnapshotIfNeeded();
+    } catch (err) {
+      appendSafetyLog('warn', 'daily_snapshot_failed', err);
     }
   }
 

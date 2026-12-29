@@ -1,5 +1,23 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef, useSyncExternalStore, ReactNode } from 'react';
 import {
+  clearStorageWriteFailure,
+  isKeyWriteBlocked,
+  reportStorageWriteFailure,
+} from '../utils/appSafety';
+import { centralScheduler } from '../utils/centralScheduler';
+import { recordDevSaveMetric } from '../utils/devPerfMetrics';
+import { loadSessionSnapshot, saveSessionSnapshot } from '../utils/sessionRestore';
+import {
+  WRITE_BEHIND_DEBOUNCE_MS,
+  WRITE_BEHIND_MAX_WAIT_MS,
+  checkRemoteRevisionConflict,
+  extractDataKeyFromRevisionKey,
+  isRevisionKey,
+  mergeCollectionById,
+  readStoredRevision,
+  writeStoredRevision,
+} from '../utils/writeBehindPersistence';
+import {
   AccentTone,
   ActionableItem,
   ActiveTab,
@@ -690,31 +708,75 @@ export const buildReminderSyncHash = (upcoming: ScheduledSystemReminder[], dateK
 
 const initializedStorageKeys = new Set<string>();
 const pendingStorageTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+const pendingStorageMaxWaitTimers: Record<string, ReturnType<typeof setTimeout>> = {};
 const pendingStorageIdleHandles: Record<string, IdleWorkHandle> = {};
 const pendingStorageValues: Record<string, unknown> = {};
 const lastSerializedByKey: Record<string, string> = {};
 const lastPersistedRefByKey: Record<string, unknown> = {};
+const knownLocalRevisionByKey: Record<string, number> = {};
 
 const commitStorageWrite = (key: string, value: unknown) => {
+  if (isKeyWriteBlocked(key)) {
+    return;
+  }
   if (lastPersistedRefByKey[key] === value && key in lastSerializedByKey) {
     return;
   }
+  const t0 =
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
   try {
-    const serialized = JSON.stringify(value);
-    if (lastSerializedByKey[key] === serialized) {
+    const knownRev = knownLocalRevisionByKey[key] ?? 0;
+    const revCheck = checkRemoteRevisionConflict(key, knownRev);
+    let valueToWrite = value;
+    let nextRev = knownRev + 1;
+
+    if (revCheck.conflict) {
+      nextRev = revCheck.remoteRevision + 1;
+      try {
+        const remoteRaw = localStorage.getItem(key);
+        if (remoteRaw) {
+          const remoteParsed = JSON.parse(remoteRaw);
+          if (Array.isArray(value) && Array.isArray(remoteParsed)) {
+            valueToWrite = mergeCollectionById(value, remoteParsed).merged;
+          }
+        }
+      } catch {
+        // If remote cannot be parsed, keep local value rather than losing in-memory edits
+      }
+    }
+
+    const serialized = JSON.stringify(valueToWrite);
+    if (!revCheck.conflict && lastSerializedByKey[key] === serialized) {
       lastPersistedRefByKey[key] = value;
       return;
     }
     localStorage.setItem(key, serialized);
+    writeStoredRevision(key, nextRev);
+    knownLocalRevisionByKey[key] = nextRev;
     lastSerializedByKey[key] = serialized;
     lastPersistedRefByKey[key] = value;
-  } catch {}
+    clearStorageWriteFailure(key);
+    const elapsed =
+      (typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now()) - t0;
+    recordDevSaveMetric(elapsed, serialized.length);
+  } catch (err) {
+    pendingStorageValues[key] = value;
+    reportStorageWriteFailure(key, err);
+  }
 };
 
 export const __resetStorageWriteCacheForTest = () => {
   for (const k of Object.keys(pendingStorageTimers)) {
     clearTimeout(pendingStorageTimers[k]);
     delete pendingStorageTimers[k];
+  }
+  for (const k of Object.keys(pendingStorageMaxWaitTimers)) {
+    clearTimeout(pendingStorageMaxWaitTimers[k]);
+    delete pendingStorageMaxWaitTimers[k];
   }
   for (const k of Object.keys(pendingStorageIdleHandles)) {
     cancelIdleWork(pendingStorageIdleHandles[k]);
@@ -723,29 +785,43 @@ export const __resetStorageWriteCacheForTest = () => {
   for (const k of Object.keys(pendingStorageValues)) delete pendingStorageValues[k];
   for (const k of Object.keys(lastSerializedByKey)) delete lastSerializedByKey[k];
   for (const k of Object.keys(lastPersistedRefByKey)) delete lastPersistedRefByKey[k];
+  for (const k of Object.keys(knownLocalRevisionByKey)) delete knownLocalRevisionByKey[k];
   initializedStorageKeys.clear();
+};
+
+const clearKeyTimers = (key: string) => {
+  if (pendingStorageTimers[key]) {
+    clearTimeout(pendingStorageTimers[key]);
+    delete pendingStorageTimers[key];
+  }
+  if (pendingStorageMaxWaitTimers[key]) {
+    clearTimeout(pendingStorageMaxWaitTimers[key]);
+    delete pendingStorageMaxWaitTimers[key];
+  }
+  if (pendingStorageIdleHandles[key]) {
+    cancelIdleWork(pendingStorageIdleHandles[key]);
+    delete pendingStorageIdleHandles[key];
+  }
+};
+
+const flushSingleKey = (key: string) => {
+  clearKeyTimers(key);
+  if (key in pendingStorageValues) {
+    const value = pendingStorageValues[key];
+    delete pendingStorageValues[key];
+    commitStorageWrite(key, value);
+  }
 };
 
 export const flushPendingStorageWrites = () => {
   const keys = new Set<string>([
     ...Object.keys(pendingStorageTimers),
+    ...Object.keys(pendingStorageMaxWaitTimers),
     ...Object.keys(pendingStorageIdleHandles),
     ...Object.keys(pendingStorageValues),
   ]);
   for (const key of keys) {
-    if (pendingStorageTimers[key]) {
-      clearTimeout(pendingStorageTimers[key]);
-      delete pendingStorageTimers[key];
-    }
-    if (pendingStorageIdleHandles[key]) {
-      cancelIdleWork(pendingStorageIdleHandles[key]);
-      delete pendingStorageIdleHandles[key];
-    }
-    if (key in pendingStorageValues) {
-      const value = pendingStorageValues[key];
-      delete pendingStorageValues[key];
-      commitStorageWrite(key, value);
-    }
+    flushSingleKey(key);
   }
 };
 
@@ -761,6 +837,21 @@ const bindStorageFlushListeners = () => {
     });
   }
   window.addEventListener('pagehide', flushPendingStorageWrites);
+  window.addEventListener('storage', (event: StorageEvent) => {
+    if (!event.key) return;
+    if (isRevisionKey(event.key)) {
+      const dataKey = extractDataKeyFromRevisionKey(event.key);
+      if (dataKey) {
+        delete lastSerializedByKey[dataKey];
+        delete lastPersistedRefByKey[dataKey];
+      }
+      return;
+    }
+    if (event.key in lastSerializedByKey) {
+      delete lastSerializedByKey[event.key];
+      delete lastPersistedRefByKey[event.key];
+    }
+  });
   const capApp = (window as any)?.Capacitor?.Plugins?.App;
   if (capApp && typeof capApp.addListener === 'function') {
     try {
@@ -779,6 +870,7 @@ export const scheduleStorageWrite = (key: string, value: unknown) => {
   if (!initializedStorageKeys.has(key)) {
     initializedStorageKeys.add(key);
     lastPersistedRefByKey[key] = value;
+    knownLocalRevisionByKey[key] = readStoredRevision(key);
     return;
   }
   // Skip queuing/serialization when reference is unchanged and no write is pending
@@ -795,17 +887,27 @@ export const scheduleStorageWrite = (key: string, value: unknown) => {
     cancelIdleWork(pendingStorageIdleHandles[key]);
     delete pendingStorageIdleHandles[key];
   }
+  // Max-wait ceiling ensures continuous typing/editing still commits within ~2s
+  if (!pendingStorageMaxWaitTimers[key]) {
+    pendingStorageMaxWaitTimers[key] = setTimeout(() => {
+      flushSingleKey(key);
+    }, WRITE_BEHIND_MAX_WAIT_MS);
+  }
   pendingStorageTimers[key] = setTimeout(() => {
     delete pendingStorageTimers[key];
     if (!(key in pendingStorageValues)) return;
     pendingStorageIdleHandles[key] = scheduleIdleWork(() => {
       delete pendingStorageIdleHandles[key];
+      if (pendingStorageMaxWaitTimers[key]) {
+        clearTimeout(pendingStorageMaxWaitTimers[key]);
+        delete pendingStorageMaxWaitTimers[key];
+      }
       if (!(key in pendingStorageValues)) return;
       const latest = pendingStorageValues[key];
       delete pendingStorageValues[key];
       commitStorageWrite(key, latest);
     }, 1000);
-  }, 250);
+  }, WRITE_BEHIND_DEBOUNCE_MS);
 };
 
 export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
@@ -929,7 +1031,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     applyAppLogoFavicon(appLogo);
   }, [appLogo]);
 
-  const [activeTab, setActiveTabState] = useState<ActiveTab>('tasks');
+  const [activeTab, setActiveTabState] = useState<ActiveTab>(() => {
+    const saved = loadSessionSnapshot().lastTab;
+    const validTabs: ActiveTab[] = [
+      'tasks', 'planner', 'calendar', 'timeline', 'schedule',
+      'medications', 'habits', 'goals', 'bills', 'quotes',
+      'tags', 'analytics', 'settings', 'focus',
+    ];
+    return saved && validTabs.includes(saved as ActiveTab) ? (saved as ActiveTab) : 'tasks';
+  });
   const [navigationDirection, setNavigationDirection] = useState<'forward' | 'back'>('forward');
   const [tabHistory, setTabHistory] = useState<ActiveTab[]>([]);
   const activeTabRef = useRef<ActiveTab>(activeTab);
@@ -954,6 +1064,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
     activeTabRef.current = nextTab;
     setActiveTabState(nextTab);
+    saveSessionSnapshot({ lastTab: nextTab });
   }, []);
 
   const [selectedDate, setSelectedDate] = useState<string>(() => formatLocalDate(new Date()));
@@ -1739,8 +1850,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         return next.length === prev.length ? prev : next;
       });
     };
-    const timer = window.setInterval(purge, 60 * 60 * 1000);
-    return () => window.clearInterval(timer);
+    return centralScheduler.scheduleInterval('trash_bin_hourly_purge', purge, 60 * 60 * 1000);
   }, [pruneExpiredTrashItems]);
 
   const moveToTrashBin = useCallback(

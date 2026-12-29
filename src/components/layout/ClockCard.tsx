@@ -39,6 +39,21 @@ export const ClockCard: React.FC<ClockCardProps> = React.memo(({ now: injectedNo
     let tickIntervalId: number | undefined;
     let midnightTimeoutId: number | undefined;
 
+    const clearTimers = () => {
+      if (tickTimeoutId !== undefined) {
+        window.clearTimeout(tickTimeoutId);
+        tickTimeoutId = undefined;
+      }
+      if (tickIntervalId !== undefined) {
+        window.clearInterval(tickIntervalId);
+        tickIntervalId = undefined;
+      }
+      if (midnightTimeoutId !== undefined) {
+        window.clearTimeout(midnightTimeoutId);
+        midnightTimeoutId = undefined;
+      }
+    };
+
     const scheduleMidnight = (refDate: Date) => {
       if (midnightTimeoutId !== undefined) {
         window.clearTimeout(midnightTimeoutId);
@@ -51,35 +66,45 @@ export const ClockCard: React.FC<ClockCardProps> = React.memo(({ now: injectedNo
       }, ms);
     };
 
+    const startTimers = () => {
+      clearTimers();
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      const msUntilNextSecond = 1000 - (Date.now() % 1000);
+      tickTimeoutId = window.setTimeout(() => {
+        tickTimeoutId = undefined;
+        setInternalNow(new Date());
+        tickIntervalId = window.setInterval(() => {
+          setInternalNow(new Date());
+        }, 1000);
+      }, msUntilNextSecond);
+      scheduleMidnight(new Date());
+    };
+
     const syncNow = () => {
       const current = new Date();
       setInternalNow(current);
-      scheduleMidnight(current);
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        startTimers();
+      }
     };
 
     const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'hidden') {
+        clearTimers();
+      } else {
         syncNow();
       }
     };
 
-    const msUntilNextSecond = 1000 - (Date.now() % 1000);
-    tickTimeoutId = window.setTimeout(() => {
-      setInternalNow(new Date());
-      tickIntervalId = window.setInterval(() => {
-        setInternalNow(new Date());
-      }, 1000);
-    }, msUntilNextSecond);
-
-    scheduleMidnight(new Date());
+    startTimers();
 
     window.addEventListener('focus', syncNow);
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
-      if (tickTimeoutId !== undefined) window.clearTimeout(tickTimeoutId);
-      if (tickIntervalId !== undefined) window.clearInterval(tickIntervalId);
-      if (midnightTimeoutId !== undefined) window.clearTimeout(midnightTimeoutId);
+      clearTimers();
       window.removeEventListener('focus', syncNow);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };

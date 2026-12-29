@@ -38,12 +38,17 @@ import { DROPBOX_SYNC_STATE_EVENT } from '../../utils/dropboxSync';
 import { MEGA_SYNC_STATE_EVENT } from '../../sync/providers/MEGASyncProvider';
 import {
   LocalSnapshotMeta,
+  PreUpdateSnapshotRecord,
   exportLocalBackup,
+  getNewestValidAutoSafetySnapshot,
+  listAutoSafetySnapshots,
   listLocalSnapshots,
   readLocalSnapshot,
+  restorePreUpdateSnapshot,
   saveRotatingAutoSnapshot,
   validateBackupPayload,
 } from '../../utils/localBackupEngine';
+import { clearIntegrityBannerAfterRestore } from '../../utils/appSafety';
 import { getRealSyncOverview } from '../../sync/syncConnectionState';
 import {
   ActiveSyncProviderId,
@@ -89,6 +94,7 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
     syncDriveNow,
     exportEncryptedJSON,
     replaceAllAppDataFromBackup,
+    reloadStateFromLocalStorage,
   } = useApp();
 
   // Live state ticks
@@ -117,12 +123,14 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
 
   // Local Backup & Auto-Snapshots state
   const [snapshots, setSnapshots] = useState<LocalSnapshotMeta[]>([]);
+  const [autoSafetySnapshots, setAutoSafetySnapshots] = useState<PreUpdateSnapshotRecord[]>([]);
   const [showSnapshots, setShowSnapshots] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<{
     sourceLabel: string;
-    normalizedJsonString: string;
+    normalizedJsonString?: string;
+    autoSafetyRecord?: PreUpdateSnapshotRecord;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -174,10 +182,15 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
 
   const refreshSnapshots = useCallback(async () => {
     try {
-      const list = await listLocalSnapshots();
+      const [list, safetyList] = await Promise.all([
+        listLocalSnapshots(),
+        listAutoSafetySnapshots(),
+      ]);
       setSnapshots(list);
+      setAutoSafetySnapshots(safetyList);
     } catch {
       setSnapshots([]);
+      setAutoSafetySnapshots([]);
     }
   }, []);
 
@@ -493,11 +506,39 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
     });
   };
 
+  const handleStageLatestAutoSafetyRestore = async () => {
+    const newest = autoSafetySnapshots[0] || (await getNewestValidAutoSafetySnapshot());
+    if (!newest) {
+      showAndroidToast('No automatic backup available yet', 2800, 'default');
+      return;
+    }
+    setPendingRestore({
+      sourceLabel: `Automatic backup (${newest.label || newest.filename})`,
+      autoSafetyRecord: newest,
+    });
+  };
+
   const handleConfirmRestore = async () => {
     if (!pendingRestore) return;
     try {
       await saveRotatingAutoSnapshot(exportEncryptedJSON());
-    } catch {}
+    } catch {
+      // Best-effort pre-restore safety snapshot
+    }
+    if (pendingRestore.autoSafetyRecord) {
+      try {
+        restorePreUpdateSnapshot(pendingRestore.autoSafetyRecord);
+        clearIntegrityBannerAfterRestore();
+        reloadStateFromLocalStorage();
+        setPendingRestore(null);
+        await refreshSnapshots();
+        showAndroidToast(`Restored from ${pendingRestore.sourceLabel}`, 2800, 'success');
+      } catch {
+        showAndroidToast('Could not restore automatic backup', 3200, 'error');
+      }
+      return;
+    }
+    if (!pendingRestore.normalizedJsonString) return;
     const ok = replaceAllAppDataFromBackup(pendingRestore.normalizedJsonString);
     if (ok) {
       setPendingRestore(null);
@@ -1303,15 +1344,40 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
               </div>
             )}
 
+            {/* Automatic Safety Backup (daily + pre-update, up to 7 kept) */}
+            <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 bg-slate-50/40 dark:bg-zinc-950/30">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-slate-800 dark:text-zinc-100">
+                  Automatic backups ({autoSafetySnapshots.length}/7)
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                  {autoSafetySnapshots[0]?.timestamp
+                    ? `Latest ${formatRelativeSyncTime(autoSafetySnapshots[0].timestamp)}`
+                    : 'Saved once daily and before updates'}
+                </div>
+              </div>
+              <button
+                type="button"
+                id="btn-restore-auto-safety-backup"
+                disabled={autoSafetySnapshots.length === 0}
+                onClick={() => {
+                  void handleStageLatestAutoSafetyRestore();
+                }}
+                className="min-h-[44px] px-3.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-zinc-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 disabled:opacity-50 text-xs font-semibold text-indigo-700 dark:text-indigo-300 transition cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                Restore from automatic backup
+              </button>
+            </div>
+
             {/* Collapsible Auto-Snapshots */}
-            {snapshots.length > 0 && (
+            {(snapshots.length > 0 || autoSafetySnapshots.length > 0) && (
               <div>
                 <button
                   type="button"
                   onClick={() => setShowSnapshots((v) => !v)}
-                  className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-medium text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition cursor-pointer"
+                  className="w-full min-h-[44px] px-4 py-2.5 flex items-center justify-between text-xs font-medium text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition cursor-pointer"
                 >
-                  <span>Recent Auto-Snapshots ({snapshots.length})</span>
+                  <span>Recent Auto-Snapshots ({snapshots.length + autoSafetySnapshots.length})</span>
                   {showSnapshots ? (
                     <ChevronUp className="w-4 h-4 text-slate-400" />
                   ) : (
@@ -1321,6 +1387,33 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
 
                 <SmoothCollapse isOpen={showSnapshots}>
                   <div className="px-4 pb-3 space-y-2">
+                    {autoSafetySnapshots.map((rec) => (
+                      <div
+                        key={rec.filename}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-indigo-200/70 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/25 px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-slate-800 dark:text-zinc-100 truncate">
+                            {rec.label || rec.filename}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                            {rec.timestamp ? formatRelativeSyncTime(rec.timestamp) : 'Saved'} · {rec.keyCount} keys
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPendingRestore({
+                              sourceLabel: `Automatic backup (${rec.label || rec.filename})`,
+                              autoSafetyRecord: rec,
+                            })
+                          }
+                          className="min-h-[44px] px-3 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-zinc-900 hover:bg-indigo-50 dark:hover:bg-zinc-800 text-xs font-semibold text-indigo-700 dark:text-indigo-300 transition cursor-pointer shrink-0"
+                        >
+                          Restore
+                        </button>
+                      </div>
+                    ))}
                     {snapshots.map((snap) => (
                       <div
                         key={snap.filename}
@@ -1338,7 +1431,7 @@ export const BackupSyncScreen: React.FC<BackupSyncScreenProps> = ({ onBack }) =>
                         <button
                           type="button"
                           onClick={() => handleStageSnapshotRestore(snap)}
-                          className="h-8 px-3 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-slate-100 dark:hover:bg-zinc-800 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition cursor-pointer shrink-0"
+                          className="min-h-[44px] px-3 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-slate-100 dark:hover:bg-zinc-800 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition cursor-pointer shrink-0"
                         >
                           Restore
                         </button>

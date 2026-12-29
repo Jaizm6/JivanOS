@@ -5,13 +5,22 @@ import App from './App.tsx';
 import './index.css';
 import { runStartupDataSafety } from './utils/dataMigrations';
 import { shouldEnableServiceWorker } from './utils/swRouting';
+import { scheduleIdleTask } from './utils/sessionRestore';
+import {
+  appendSafetyLog,
+  bindGlobalCrashLogging,
+  checkStorageQuota,
+  recordStartupAttempt,
+  requestPersistentStorageOnce,
+  runStartupIntegrityCheck,
+  setPendingSwUpdate,
+} from './utils/appSafety';
 
-// Request persistent storage on startup (ignore unsupported or rejected environments)
-if (typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.persist === 'function') {
-  navigator.storage.persist().catch(() => {});
-}
+// Bind global sanitized error / rejection logging & quiet persistent storage request
+bindGlobalCrashLogging();
+void requestPersistentStorageOnce();
 
-function setupServiceWorker(didUpgradeVersion: boolean) {
+function setupServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   const enableSw =
     typeof window !== 'undefined' &&
@@ -29,93 +38,121 @@ function setupServiceWorker(didUpgradeVersion: boolean) {
       .getRegistrations()
       .then(registrations => {
         registrations.forEach(reg => {
-          reg.unregister().catch(() => {});
+          reg.unregister().catch(err => appendSafetyLog('warn', 'sw_unregister_failed', err));
         });
       })
-      .catch(() => {});
+      .catch(err => appendSafetyLog('warn', 'sw_get_registrations_failed', err));
     if ('caches' in window) {
       caches
         .keys()
         .then(keys => {
-          keys.forEach(k => caches.delete(k).catch(() => {}));
+          keys.forEach(k =>
+            caches.delete(k).catch(err => appendSafetyLog('warn', 'cache_delete_failed', err))
+          );
         })
-        .catch(() => {});
+        .catch(err => appendSafetyLog('warn', 'cache_keys_failed', err));
     }
-  } else {
-    if (didUpgradeVersion && 'caches' in window) {
-      caches
-        .keys()
-        .then(keys => {
-          keys.forEach(k => caches.delete(k).catch(() => {}));
-        })
-        .catch(() => {});
+    return;
+  }
+
+  let hasReloadedForUpdate = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // Reload only once after the user explicitly confirmed an update (SKIP_WAITING)
+    if (!hasReloadedForUpdate && typeof window !== 'undefined') {
+      hasReloadedForUpdate = true;
+      window.location.reload();
     }
-    const registerSW = () => {
-      navigator.serviceWorker
-        .register('/sw.js', { scope: '/' })
-        .then(registration => {
-          registration.update().catch(() => {});
-        })
-        .catch(() => {});
-    };
+  });
 
-    const scheduleRegister = () => {
-      if ('requestIdleCallback' in window) {
-        (window as any).requestIdleCallback(registerSW, { timeout: 3000 });
-      } else {
-        setTimeout(registerSW, 1500);
-      }
-    };
+  const monitorRegistration = (registration: ServiceWorkerRegistration) => {
+    if (registration.waiting && navigator.serviceWorker.controller) {
+      setPendingSwUpdate(registration);
+    }
+    registration.addEventListener('updatefound', () => {
+      const installing = registration.installing;
+      if (!installing) return;
+      installing.addEventListener('statechange', () => {
+        if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+          setPendingSwUpdate(registration);
+        }
+      });
+    });
+  };
 
-    if (document.readyState === 'complete') {
-      scheduleRegister();
+  const registerSW = () => {
+    navigator.serviceWorker
+      .register('/sw.js', { scope: '/' })
+      .then(registration => {
+        monitorRegistration(registration);
+        registration.update().catch(err => appendSafetyLog('warn', 'sw_update_check_failed', err));
+      })
+      .catch(err => appendSafetyLog('warn', 'sw_register_failed', err));
+  };
+
+  const scheduleRegister = () => {
+    if ('requestIdleCallback' in window) {
+      (window as any).requestIdleCallback(registerSW, { timeout: 3000 });
     } else {
-      window.addEventListener('load', scheduleRegister, { once: true });
+      setTimeout(registerSW, 1500);
     }
+  };
+
+  if (document.readyState === 'complete') {
+    scheduleRegister();
+  } else {
+    window.addEventListener('load', scheduleRegister, { once: true });
   }
 }
 
 const STARTUP_SAFETY_TIMEOUT_MS = 3000;
 
 async function bootApp() {
-  let didUpgradeVersion = false;
+  const { safeMode } = recordStartupAttempt();
+  runStartupIntegrityCheck();
+
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
-  try {
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        controller?.abort();
-        reject(new Error(`Startup data safety timed out after ${STARTUP_SAFETY_TIMEOUT_MS}ms`));
-      }, STARTUP_SAFETY_TIMEOUT_MS);
-    });
+  if (!safeMode) {
+    try {
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller?.abort();
+          reject(new Error(`Startup data safety timed out after ${STARTUP_SAFETY_TIMEOUT_MS}ms`));
+        }, STARTUP_SAFETY_TIMEOUT_MS);
+      });
 
-    const result = await Promise.race([
-      runStartupDataSafety({ signal: controller?.signal }),
-      timeoutPromise,
-    ]);
+      const result = await Promise.race([
+        runStartupDataSafety({ signal: controller?.signal }),
+        timeoutPromise,
+      ]);
 
-    if (result.ok) {
-      didUpgradeVersion = result.didUpgradeVersion;
-    } else {
-      console.warn('[DataSafety] Startup safety skipped; booting without version bump:', result.error || 'unknown error');
+      if (!result.ok) {
+        appendSafetyLog('warn', 'startup_safety_skipped', result.error || 'unknown');
+      }
+    } catch (err) {
+      controller?.abort();
+      appendSafetyLog('warn', 'startup_safety_timeout', err);
+    } finally {
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
     }
-  } catch (err) {
-    controller?.abort();
-    console.warn('[DataSafety] Startup safety timed out or failed; booting without version bump:', err);
-  } finally {
-    if (timer !== null) {
-      clearTimeout(timer);
-    }
+
   }
-
-  setupServiceWorker(didUpgradeVersion);
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />
     </StrictMode>,
   );
+
+  if (!safeMode) {
+    scheduleIdleTask(() => {
+      void checkStorageQuota();
+      setupServiceWorker();
+    }, 500);
+  }
 }
 
 void bootApp();

@@ -1,7 +1,7 @@
 // JivanOS Service Worker & Notification Handler
 // Supports background notifications, FCM push payload delivery, and notification action clicks
 
-const CACHE_NAME = 'jivanos-v4';
+const CACHE_NAME = 'jivanos-v5';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
@@ -65,7 +65,7 @@ self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache => cache.addAll(PRECACHE_ASSETS)).catch(() => {})
   );
-  self.skipWaiting();
+  // Safe updates (HOTFIX N+25): wait for explicit SKIP_WAITING confirmation before activating
 });
 
 self.addEventListener('activate', event => {
@@ -285,6 +285,10 @@ self.addEventListener('push', event => {
 // Allow main app to delegate showing system OS notifications reliably through SW
 self.addEventListener('message', event => {
   const msg = event.data || {};
+  if (msg.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    return;
+  }
   if (msg.type === 'SHOW_SYSTEM_NOTIFICATION' && msg.title) {
     event.waitUntil(
       self.registration.showNotification(msg.title, msg.options || {})

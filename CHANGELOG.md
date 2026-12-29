@@ -4,7 +4,14 @@ All notable changes to **JivanOS** (`https://github.com/Jaizm6/JivanOS`) are doc
 
 ---
 
-## [4.5.0] — 2026-12-19
+## [4.5.0] — 2026-12-29
+
+### Stability & Data Safety (HOTFIX N+25)
+- **Startup Integrity Check**: Validates persisted `jivanos_state_v1_*` keys and schema version before writes; never overwrites corrupt data; copies raw entries to `<key>_recovery_<timestamp>` and shows recovery actions (**Restore latest backup**, **Export what's recoverable**, **Start fresh**).
+- **Automatic Safety Snapshots**: Saves daily and pre-update snapshots (newest 7 kept in IndexedDB) with **Restore from automatic backup** in **Settings → Backup & Sync**.
+- **Crash Containment & Safe Mode**: Top-level and per-tab `ErrorBoundary` screens with **Reload** and **Export my data**, sanitized local crash log (`jivanos_safety_log_v1`), and safe mode after 3 consecutive startup crashes.
+- **Storage Health & Safe Updates**: Visible quota-exceeded / write-failure alerts with **Retry** (keeping edits in memory), 80% quota warning, one-time `navigator.storage.persist()` request, non-disruptive SW `SKIP_WAITING` update banner, and build date + **Check for update** in Settings.
+- **Cross-App Safety & Tests**: Graceful handling for missing/offline/malformed external source links, golden-master persistence lock, smoke-flow & 3 legacy schema upgrade fixtures, and `README.md` safety/limits sections.
 
 ### Final QA, Release Hardening & Version Alignment (Part 12)
 - Aligned version string consistently to **`4.5.0`** across `package.json`, `src/utils/appVersion.ts`, `src/utils/dataMigrations.ts` (`APP_BASE_BUILD_VERSION`), `src/utils/coreCheck.ts`, and the **About JivanOS** card (now showing both version and build ID). CI Android `versionCode`/`versionName` logic remains untouched.

@@ -1,5 +1,6 @@
 import React from 'react';
-import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
+import { AlertTriangle, Download, RefreshCw } from 'lucide-react';
+import { appendSafetyLog, downloadRecoverableData } from '../../utils/appSafety';
 
 interface Props {
   children: React.ReactNode;
@@ -29,6 +30,8 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
     const msg = error?.message || '';
+    appendSafetyLog('error', error?.name || 'render_error', msg);
+
     const isStaleChunkOrReactMismatch =
       msg.includes("reading 'useState'") ||
       msg.includes("reading 'useEffect'") ||
@@ -47,11 +50,10 @@ export class ErrorBoundary extends React.Component<Props, State> {
           window.location.reload();
           return;
         }
-      } catch {
-        // Fallback to normal error UI
+      } catch (err) {
+        appendSafetyLog('warn', 'chunk_reload_guard_failed', err);
       }
     }
-    console.error('Uncaught error in component tree:', error, errorInfo);
     this.setState({ errorInfo });
   }
 
@@ -62,20 +64,28 @@ export class ErrorBoundary extends React.Component<Props, State> {
     }
   };
 
+  private handleExportData = (): void => {
+    downloadRecoverableData();
+  };
+
   public render(): React.ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/50 shadow-xl max-w-2xl mx-auto my-8 animate-in fade-in">
+        <div
+          role="alert"
+          data-testid="error-boundary-fallback"
+          className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/50 shadow-xl max-w-2xl mx-auto my-8"
+        >
           <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400 mb-3">
             <div className="p-2.5 rounded-2xl bg-rose-100 dark:bg-rose-950/60">
               <AlertTriangle className="w-6 h-6" />
             </div>
             <div>
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                {this.props.fallbackTitle || 'Unable to display view'}
+                {this.props.fallbackTitle || 'Something went wrong on this screen'}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                A rendering issue was safely intercepted to prevent app crash.
+                Your data is safe. Other tabs remain usable, or you can export a copy below.
               </p>
             </div>
           </div>
@@ -84,20 +94,22 @@ export class ErrorBoundary extends React.Component<Props, State> {
             {this.state.error?.message || 'Unknown runtime error'}
           </div>
 
-          <div className="flex items-center gap-3 pt-2">
+          <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
+              type="button"
               onClick={this.handleReset}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-xs transition"
+              className="min-h-[44px] flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Retry / Reload View</span>
+              <span>Reload</span>
             </button>
             <button
-              onClick={() => window.location.reload()}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              type="button"
+              onClick={this.handleExportData}
+              className="min-h-[44px] flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
             >
-              <Home className="w-3.5 h-3.5" />
-              <span>Restart App</span>
+              <Download className="w-3.5 h-3.5" />
+              <span>Export my data</span>
             </button>
           </div>
         </div>

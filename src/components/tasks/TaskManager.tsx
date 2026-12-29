@@ -69,6 +69,8 @@ import { makeFocusItemKey, useFocusSession } from '../../context/FocusSessionCon
 import { Priority, TaskItem, TaskStatus, EisenhowerQuadrant, DEFAULT_TASK_CATEGORIES, TaskCategory, ScheduleItem } from '../../types';
 import { compareTasksByDoPlanPassSkip, compareTasksWithRank, sortTasksByDoPlanPassSkip, getQuadrantLabel } from '../../utils/taskSorter';
 import { matchesTaskSearch } from '../../utils/taskSearch';
+import { MAX_RENDERED_SEARCH_ROWS, sharedTaskIndex } from '../../data/derivedIndex';
+import { recordDevRender, recordDevSearchMs } from '../../utils/devPerfMetrics';
 import { ListWindowSentinel } from '../common/ListWindowSentinel';
 import { SmoothCollapse, getPetalPosition } from '../common/PetalExpressive';
 import {
@@ -781,6 +783,26 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       [groupKey]: (prev[groupKey] ?? LIST_WINDOW_INITIAL) + LIST_WINDOW_STEP,
     }));
   }, []);
+  recordDevRender();
+
+  useEffect(() => {
+    sharedTaskIndex.syncFromArray(tasks);
+  }, [tasks]);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV || !deferredSearchQuery.trim()) return;
+    const t0 =
+      typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
+    sharedTaskIndex.search(deferredSearchQuery, MAX_RENDERED_SEARCH_ROWS);
+    const t1 =
+      typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
+    recordDevSearchMs(t1 - t0);
+  }, [deferredSearchQuery, tasks]);
+
   useEffect(() => {
     setWindowLimits({});
   }, [filter, deferredSearchQuery, selectedListId, selectedCategory, selectedSourceFilter, selectedPriority, selectedGoal, selectedProject, selectedTag, selectedTaskDate, selectedStageFilter, taskTypeFilter]);
@@ -2640,7 +2662,10 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       {viewMode === 'list' && (() => {
         const activeTagFilterLower = cleanTagName(deferredSearchQuery).toLowerCase();
         const renderEntriesGroup = (groupEntries: UnifiedTaskListEntry[], groupKey: string) => {
-          const groupWindowLimit = getGroupWindowLimit(groupKey);
+          const rawWindowLimit = getGroupWindowLimit(groupKey);
+          const groupWindowLimit = deferredSearchQuery.trim()
+            ? Math.min(rawWindowLimit, MAX_RENDERED_SEARCH_ROWS)
+            : rawWindowLimit;
           const visibleEntries = groupEntries.length > groupWindowLimit
             ? groupEntries.slice(0, groupWindowLimit)
             : groupEntries;

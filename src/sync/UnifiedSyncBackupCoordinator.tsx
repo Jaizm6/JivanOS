@@ -38,6 +38,7 @@ import { googleDriveSyncProvider } from './providers/GoogleDriveProvider';
 import { dropboxSyncProvider } from './providers/DropboxProvider';
 import { getRealSyncOverview } from './syncConnectionState';
 import { isS3UnavailableOnThisBuild } from '../utils/joplinSyncEngine';
+import { centralScheduler } from '../utils/centralScheduler';
 import { showAndroidToast } from '../components/common/AndroidToast';
 
 export const TRIGGER_UNIFIED_SYNC_NOW_EVENT = 'jivanos:trigger-unified-sync-now';
@@ -760,14 +761,13 @@ export const UnifiedSyncBackupCoordinator: React.FC = React.memo(() => {
 
     const effectiveMinutes = Math.max(1, settings.receiveIntervalMinutes);
 
-    const timer = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-        return;
-      }
-      void runSyncPull({ manual: false });
-    }, effectiveMinutes * 60 * 1000);
-
-    return () => window.clearInterval(timer);
+    return centralScheduler.scheduleInterval(
+      'unified_sync_pull',
+      () => {
+        void runSyncPull({ manual: false });
+      },
+      effectiveMinutes * 60 * 1000
+    );
   }, [syncConfigTick, ensureActiveProviderIfConnected, runSyncPull]);
 
   // 4. Listen for explicit "Sync now" and "Back up now" triggers (including per-provider popups)
@@ -915,13 +915,17 @@ export const UnifiedSyncBackupCoordinator: React.FC = React.memo(() => {
       void checkAndRunScheduledBackup();
     }, 4500);
 
-    const intervalTimer = window.setInterval(() => {
-      void checkAndRunScheduledBackup();
-    }, 60000);
+    const cancelBackupPoll = centralScheduler.scheduleInterval(
+      'unified_scheduled_backup_check',
+      () => {
+        void checkAndRunScheduledBackup();
+      },
+      60000
+    );
 
     return () => {
       window.clearTimeout(catchUpTimer);
-      window.clearInterval(intervalTimer);
+      cancelBackupPoll();
     };
   }, [backupConfigTick, getLocalDataObject]);
 
