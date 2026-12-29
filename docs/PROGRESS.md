@@ -362,3 +362,62 @@
 - **Verified**: `clockCardFinal.test.tsx` (`8/8`), `hotfix1ClockHaptics.test.tsx` (`4/4`), `bundleBudget.test.ts` (`1/1`), `vite build` (`14.80s`, `1,539.53 kB` raw / `382.72 kB` gzip). `grep SidebarClockCard|clock-card-` returned 0 production matches. Full suite against prod build: `52/53` test files (`271/271` tests) green.
 - **BLOCKED**: `src/__tests__/androidAssemblePatchers.test.ts` — fails in `vitest run` and `tsc --noEmit` (`TS2307`) because `scripts/android/assemble.mjs` is missing (deleted outside this session; not recreated or modified here).
 - **Device-Only Unverified**: Real-phone inspection of final rendered card height, spacing balance, tick evenness, divider visibility, and `Roboto Condensed` font rendering at `360px` and `412px` widths.
+
+## HOTFIX N+21 — JIVANOS ON GITHUB PAGES (PWA) + PUBLIC-REPO SAFETY — PARTIAL
+- **Origins**: `JIVANOS_ORIGIN = https://jaizm6.github.io`, `JIVANLEKH_ORIGIN = https://jivanlekh.github.io`.
+- **Baseline (before edits)**: `npm run selfcheck` failed at `tsc --noEmit` (`src/__tests__/androidAssemblePatchers.test.ts(15,8): TS2307 Cannot find module '../../scripts/android/assemble.mjs'`); `vitest run`: `52/53` passed (`271/271` tests), `1` failed suite (`androidAssemblePatchers.test.ts`).
+- **Secret Audit Findings (names & paths only — no values recorded)**:
+  - `firebase-applet-config.json` (`apiKey`): real-format Google/Firebase API key previously statically imported by `src/lib/googleAuth.ts` and baked into `dist/assets/index-*.js` — **removed from client bundle** (switched to optional runtime `window.__JIVANOS_FIREBASE_CONFIG__` / `VITE_FIREBASE_*` env vars), added to `.gitignore`, and flagged for rotation.
+  - `src/desktop/OAuthLoopback.ts`, `.env.example`, `.github/workflows/build.yml`, `.github/workflows/build-android-apk.yml`: referenced `VITE_GOOGLE_DESKTOP_CLIENT_SECRET` / `client_secret` (no value on disk, literal emitted into `dist/`) — **removed** (PKCE S256 only).
+  - `data/user_profiles.json`, `data/sync_state.json`, `android-signing/debug.keystore.b64`: personal data / keystore file present on disk — added to `.gitignore`. Note: no `.git` directory exists in this sandbox; run `git rm --cached` and purge from git history if any of these files were previously committed before making the repository public.
+- **Implemented**:
+  - Added `scripts/scanDist.mjs` (zero-dep Node ESM scanner for Google API keys, private key blocks, `client_secret`, GitHub PATs, and AWS access keys; prints file:line:col + rule name only, never matched values).
+  - Added `.github/workflows/pages.yml` (push to `main`/`master` + `workflow_dispatch`; `contents: read`, `pages: write`, `id-token: write`; `group: pages`, `cancel-in-progress: true`, `timeout-minutes: 15`; `npm ci --legacy-peer-deps` → `npm run build` → `node scripts/scanDist.mjs` → `actions/configure-pages@v5` → `actions/upload-pages-artifact@v3` → `actions/deploy-pages@v4`). Syntax/indentation validated (0 tabs, 0 odd indents; `actionlint` / `pyyaml` unavailable in sandbox).
+  - Added `src/config/appOrigins.ts` (`SELF_ORIGIN`, `JIVANOS_ORIGIN`, `JIVANLEKH_ORIGIN`) and updated `src/utils/externalIntake.ts` to prepend `JIVANLEKH_ORIGIN` to `EXTERNAL_SOURCE_RETURN_URL_ALLOWLIST` with strict `protocol` + `hostname` + `port` + `origin` matching.
+  - Root-path PWA: explicit `base: '/'` + `githubPagesFilesPlugin()` in `vite.config.ts` emitting `dist/.nojekyll` and `dist/404.html` (exact copy of `dist/index.html`); added `src/utils/swRouting.ts`; updated `src/main.tsx` (`scope: '/'`, disabled on `localhost`, `127.0.0.1`, `ais-dev-*`, Tauri, Capacitor) and `public/sw.js` (navigation requests including query strings fall back to app shell with `ignoreSearch: true`).
+  - Gemini key UX: updated `src/components/ai/AIChatDrawer.tsx` and `src/components/settings/SecurityAiSystemSections.tsx` to display `"Add your Gemini API key in Settings to use AI"` when no device key is saved.
+  - Updated `docs/INTEGRATIONS.md` (real origins + Hosting section) and `README.md` (GitHub Pages PWA + ONE-TIME GITHUB SETTINGS).
+  - Added `src/__tests__/githubPagesPwa.test.tsx` (`9/9` passing) covering scanner fixtures, origins & spoof rejection, `manifest.json`, SW eligibility & query-string routing, Gemini empty state, and `pages.yml` config.
+- **Verification (after edits)**:
+  - `npm run build`: passed (`12.01s`; `dist/assets/index-C-uLqeRH.js` `1,539.90 kB` raw / `382.74 kB` gzip; `dist/.nojekyll` and `dist/404.html` present and matching `dist/index.html`).
+  - `node scripts/scanDist.mjs`: exit `0` — scanned `50` file(s) in `/app/applet/dist`, zero secret patterns found.
+  - `npx tsc --noEmit`: 1 pre-existing error only (`src/__tests__/androidAssemblePatchers.test.ts(15,8): TS2307`).
+  - `npx vitest run`: `53/54` test files passed (`280/280` executed tests, including `bundleBudget.test.ts` and `githubPagesPwa.test.tsx`); `1` pre-existing failed suite (`androidAssemblePatchers.test.ts`).
+  - Self-review grep for `REPLACE_ME`, `<jivanos-origin>`, `VITE_GOOGLE_DESKTOP_CLIENT_SECRET`, `firebase-applet-config.json` in `src/`, docs, workflows, `vite.config.ts`, `.env.example`: `0` matches.
+- **Deployment Status**: **First Pages deployment not yet observed**.
+- **ONE-TIME GITHUB SETTINGS**:
+  1. Name the repository `jaizm6.github.io`.
+  2. Set the repository visibility to **Public**.
+  3. Go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
+  4. Run the **Deploy JivanOS to GitHub Pages** workflow once (via push or `workflow_dispatch`).
+- **BLOCKED**:
+  - `rotate this key: firebase-applet-config.json (apiKey)`
+  - `src/__tests__/androidAssemblePatchers.test.ts` fails in `vitest run` and `tsc --noEmit` (`TS2307`) because `scripts/android/assemble.mjs` is missing (deleted outside this session; untouched).
+- **Device-Only Unverified**: Installing the PWA from `https://jaizm6.github.io` on Android Chrome; opening a JivanLekh link inside the installed PWA; offline start; notification taps; update flow when a new version is deployed.
+
+## HOTFIX N+24 — CLOSE N+21 (FIREBASE WEB KEY + .gitignore + ANDROID ASSEMBLY) — PARTIAL
+- **Baseline (before edits)**: `npm run selfcheck` exited `2` at `tsc --noEmit` (`src/__tests__/androidAssemblePatchers.test.ts(15,8): TS2307 Cannot find module '../../scripts/android/assemble.mjs'`); `scripts/android/assemble.mjs` was missing, `native/android-overlay/` (25 files) and `@capacitor/{core,android,cli}@6.2.4` in `package.json`/`package-lock.json` were present.
+- **Root Cause (`.gitignore`)**: Unanchored `android/` matched `scripts/android/` at any depth. Anchored `/android/`, `/android/.gradle/`, `/android/app/build/`, `/android/local.properties`, kept `local.properties` / keystores / `.env` / `dist/` / `android-signing/*.b64` / `data/user_profiles.json` / `data/sync_state.json` ignored, added `!scripts/android/`, `!scripts/android/**`, `!native/`, `!native/**`, `!native/android-overlay/**`, and removed `firebase-applet-config.json` from `.gitignore`. No `.git` directory exists in this sandbox, so tracking behavior is verified by the pure-JS `.gitignore` matcher test in `src/__tests__/hotfixN24.test.ts`.
+- **Android Assembly Restored**: Restored `scripts/android/assemble.mjs` (pure Node ESM, zero extra deps, idempotent, loud anchor failures including `android:allowBackup` and `    </application>`) exporting `APP_ID`, `KOTLIN_VERSION`, `REQUIRED_MIN_SDK`, and all 6 patchers; kept `native/android-overlay/`, `.github/workflows/android.yml`, `capacitor.config.{json,ts}`, `@capacitor/*@6.2.4` pins, and `src/__tests__/androidAssemblePatchers.test.ts` intact.
+- **Firebase Web Key & Scanner**:
+  - Kept `firebase-applet-config.json` intact (never rotated or removed) and restored it as fallback in `src/lib/googleAuth.ts` (after optional `window.__JIVANOS_FIREBASE_CONFIG__` and `VITE_FIREBASE_*` overrides) so optional Firebase sign-in/sync continues working.
+  - Added `scripts/scanDist.allow.json` storing ONLY the SHA-256 hash (`351e1aa43029ed0c588f19659e094a9c63aa8c9b34489ef8ce525cf804650337`, `kind: "firebase_web_api_key"`) — zero raw key copies.
+  - Updated `scripts/scanDist.mjs` to validate the allowlist strictly and fail closed on missing/malformed files or non-Firebase kinds; any other `AIza...` key (e.g. Gemini) still fails. Updated `.github/workflows/pages.yml` `push.paths` to include `scripts/scanDist.allow.json` and `firebase-applet-config.json`.
+  - Verified no `GEMINI_API_KEY` or `loadEnv` is injected into the client bundle (`vite.config.ts`) and AI uses only user-supplied keys typed in Settings.
+  - Firestore rules audit: neither `firestore.rules` nor `DRAFT_firestore.rules` exists in this working copy (only `security_spec.md` exists; `src/` currently imports only `firebase/app` and `firebase/auth`, not `firebase/firestore`). Added static validator test in `src/__tests__/hotfixN24.test.ts` rejecting `if true` and missing deny-all fallback.
+- **Why the Firebase web key is public by design**:
+  - A Firebase web API key only identifies your Firebase project to Google's client SDKs and is intentionally shipped inside public browser bundles and mobile apps; it is not a secret credential like a service-account private key or Gemini API key.
+  - Actual data protection is enforced server-side by Firestore Security Rules (requiring `request.auth` and owner-scoped paths) combined with Google Cloud API key restrictions (allowed referrer domains and allowed APIs only).
+  - Rotating or hiding the web key alone does not protect data without proper rules and restrictions, and would break client-side Firebase sign-in and optional sync.
+- **ONE-TIME MANUAL STEPS (me)**:
+  Google Cloud console, APIs and services, Credentials: open the browser key used by the Firebase web app. Set Application restrictions to Websites and add https://jaizm6.github.io/* and the localhost addresses used for development. Set API restrictions to only the Firebase APIs the app uses. Then test Firebase sign-in and sync on the installed PWA, the Android shell and the Windows or Linux desktop app, because the Tauri and Capacitor shells use their own origins.
+- **N+21 Re-verification & Final Checks**:
+  - `npm run selfcheck`: **PASSED** (`tsc --noEmit` 0 errors; `vitest run` **55/55** files, **294/294** tests incl. `androidAssemblePatchers.test.ts`, `githubPagesPwa.test.tsx`, `hotfixN24.test.ts`, `bundleBudget.test.ts`; `vite build` `12.20s`, `dist/assets/index-CUCI7mLh.js` `1,540.37 kB` raw / `383.01 kB` gzip).
+  - `node scripts/scanDist.mjs`: exit `0` — scanned `50` file(s) in `/app/applet/dist`, zero non-allowlisted secret patterns found.
+  - `dist/.nojekyll` and `dist/404.html` match `dist/index.html`; `.github/workflows/pages.yml` and `android.yml` have 0 tabs and 0 odd indents.
+  - **First Pages deployment and first Android CI run not yet observed**.
+- **BLOCKED**:
+  - `firestore.rules and DRAFT_firestore.rules are absent from this working copy (cannot audit deployed rules text directly; static guard test added and src/ uses only firebase/app and firebase/auth).`
+- **Device-Only Unverified**: Installing the PWA from `https://jaizm6.github.io` on Android Chrome; Firebase sign-in & sync on installed PWA, Android Capacitor shell, and Windows/Linux Tauri shell; opening a JivanLekh link inside the installed PWA; offline start; notification taps; update flow when a new version is deployed; native Android checklist notifications, Gradle build, lint, and JUnit execution in CI/device.
+
+

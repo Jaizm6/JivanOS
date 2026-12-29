@@ -34,7 +34,6 @@ export interface LoopbackOAuthConfig {
   authorizeEndpoint: string;
   tokenEndpoint: string;
   clientId: string;
-  clientSecret?: string;
   scope?: string;
   extraAuthorizeParams?: Record<string, string>;
   timeoutSeconds?: number;
@@ -85,20 +84,13 @@ function assertSafeHttpsUrl(rawUrl: string): void {
   }
 }
 
-const FALLBACK_GOOGLE_DESKTOP_CLIENT_ID =
-  '';
-const FALLBACK_GOOGLE_DESKTOP_CLIENT_SECRET =
-  '';
+const FALLBACK_GOOGLE_DESKTOP_CLIENT_ID = '';
 
 export function getGoogleDesktopCredentials(): { clientId: string; clientSecret: string } {
   const envId = String((import.meta as any).env?.VITE_GOOGLE_DESKTOP_CLIENT_ID || '').trim();
-  const envSecret = String((import.meta as any).env?.VITE_GOOGLE_DESKTOP_CLIENT_SECRET || '').trim();
   return {
     clientId: envId && !envId.includes('PASTE_YOUR') ? envId : FALLBACK_GOOGLE_DESKTOP_CLIENT_ID,
-    clientSecret:
-      envSecret && !envSecret.includes('PASTE_YOUR')
-        ? envSecret
-        : FALLBACK_GOOGLE_DESKTOP_CLIENT_SECRET,
+    clientSecret: '',
   };
 }
 
@@ -121,13 +113,12 @@ export function getProviderOAuthConfig(provider: DesktopOAuthProvider): Loopback
     };
   }
 
-  const { clientId, clientSecret } = getGoogleDesktopCredentials();
+  const { clientId } = getGoogleDesktopCredentials();
   return {
     provider,
     authorizeEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenEndpoint: 'https://oauth2.googleapis.com/token',
     clientId,
-    clientSecret,
     scope:
       provider === 'gdrive'
         ? 'https://www.googleapis.com/auth/drive.appdata openid email profile'
@@ -199,9 +190,6 @@ export async function runDesktopOAuthLoopback(
       code_verifier: verifier,
       redirect_uri: callback.redirectUri,
     });
-    if (config.clientSecret) {
-      body.set('client_secret', config.clientSecret);
-    }
 
     const tokenRes = await fetch(config.tokenEndpoint, {
       method: 'POST',
@@ -278,9 +266,6 @@ export async function getValidDesktopOAuthToken(
     refresh_token: bundle.refreshToken,
     client_id: config.clientId,
   });
-  if (config.clientSecret) {
-    body.set('client_secret', config.clientSecret);
-  }
 
   const res = await fetch(config.tokenEndpoint, {
     method: 'POST',

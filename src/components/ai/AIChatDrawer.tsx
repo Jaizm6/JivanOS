@@ -515,7 +515,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
               <div className="relative flex items-center">
                 <input
                   type={showApiKey ? 'text' : 'password'}
-                  placeholder={provider === 'gemini' ? 'Optional Gemini API key (uses default if blank)' : `Enter ${activeProviderConfig.name} API key`}
+                  placeholder={provider === 'gemini' ? 'Paste your Gemini API key (stored on this device)' : `Enter ${activeProviderConfig.name} API key`}
                   value={apiKey}
                   onChange={e => {
                     setApiKey(e.target.value);
@@ -601,6 +601,15 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
                 <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">
                   Create tasks, habits, bills, medication schedules, or build your daily plan.
                 </p>
+                {provider === 'gemini' && !apiKey.trim() && (
+                  <p
+                    data-testid="ai-missing-gemini-key-notice"
+                    className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-amber-200 dark:border-amber-800/80 bg-amber-50 dark:bg-amber-950/50 px-3 py-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-200"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Add your Gemini API key in Settings to use AI</span>
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left">

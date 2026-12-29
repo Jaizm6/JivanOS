@@ -1,0 +1,11 @@
+{
+  "comment": "Allowlisted SHA-256 hashes of public-by-design Firebase web config apiKey values ONLY (never Gemini or other Google API keys).",
+  "allowedGoogleApiKeySha256": [
+    {
+      "sha256": "351e1aa43029ed0c588f19659e094a9c63aa8c9b34489ef8ce525cf804650337",
+      "kind": "firebase_web_api_key",
+      "projectId": "involuted-smile-443816-t1",
+      "note": "Public Firebase web identifier from firebase-applet-config.json; protected by Firestore rules and Google Cloud Console key restrictions."
+    }
+  ]
+}

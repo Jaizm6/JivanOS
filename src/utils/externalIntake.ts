@@ -8,6 +8,7 @@ import type {
   Subtask,
   TaskItem,
 } from '../types';
+import { JIVANLEKH_ORIGIN } from '../config/appOrigins';
 
 export {
   EXTERNAL_CREATE_SETTLED_EVENT,
@@ -34,6 +35,7 @@ export const MAX_CHECKLIST_ITEM_LENGTH = 300;
  * in URL handoff (`/?create=<base64url>&returnUrl=<url>`).
  */
 export const EXTERNAL_SOURCE_RETURN_URL_ALLOWLIST: readonly string[] = [
+  JIVANLEKH_ORIGIN,
   'https://jivanlekh.app',
   'https://www.jivanlekh.app',
   'https://jivanlekh.web.app',
@@ -255,9 +257,25 @@ export function isAllowedReturnUrl(
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      return allowList.includes(parsed.origin);
+      return allowList.some(entry => {
+        if (!entry || (!entry.startsWith('https://') && !entry.startsWith('http://'))) {
+          return false;
+        }
+        try {
+          const allowed = new URL(entry);
+          return (
+            parsed.protocol === allowed.protocol &&
+            parsed.hostname === allowed.hostname &&
+            parsed.port === allowed.port &&
+            parsed.origin === allowed.origin
+          );
+        } catch {
+          return false;
+        }
+      });
     }
-    return allowList.includes(`${parsed.protocol}//`);
+    const schemePrefix = `${parsed.protocol}//`.toLowerCase();
+    return allowList.some(entry => entry.toLowerCase() === schemePrefix);
   } catch {
     return false;
   }

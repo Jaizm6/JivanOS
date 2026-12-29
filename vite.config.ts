@@ -1,16 +1,35 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'node:fs';
 import path from 'path';
-import {defineConfig, loadEnv} from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
-export default defineConfig(({mode}) => {
-  const env = loadEnv(mode, '.', '');
+function githubPagesFilesPlugin(): Plugin {
+  return {
+    name: 'jivanos-github-pages-files',
+    apply: 'build',
+    closeBundle() {
+      const distDir = path.resolve(__dirname, 'dist');
+      if (!fs.existsSync(distDir)) return;
+      const indexHtml = path.join(distDir, 'index.html');
+      const fallbackHtml = path.join(distDir, '404.html');
+      const nojekyll = path.join(distDir, '.nojekyll');
+      if (fs.existsSync(indexHtml)) {
+        fs.copyFileSync(indexHtml, fallbackHtml);
+      }
+      fs.writeFileSync(nojekyll, '', 'utf8');
+    },
+  };
+}
+
+export default defineConfig(() => {
   const appBuildId = process.env.GITHUB_RUN_NUMBER?.trim() || 'dev';
   return {
+    base: '/',
     define: {
       __JIVANOS_BUILD_ID__: JSON.stringify(appBuildId),
     },
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), githubPagesFilesPlugin()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

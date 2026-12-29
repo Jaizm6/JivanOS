@@ -5,7 +5,7 @@
  * - Web: Google Identity Services (GIS) using VITE_GOOGLE_WEB_CLIENT_ID (in-memory tokens only).
  * - Tauri v2 Desktop: Installed App Authorization Code + PKCE (S256) loopback via Rust commands
  *   (`oauth_start_loopback`, `@tauri-apps/plugin-shell`, `oauth_wait_callback`, `oauth_cancel_loopback`)
- *   using VITE_GOOGLE_DESKTOP_CLIENT_ID / VITE_GOOGLE_DESKTOP_CLIENT_SECRET and OS keychain persistence.
+ *   using VITE_GOOGLE_DESKTOP_CLIENT_ID and PKCE (S256) with OS keychain persistence.
  * - Android Capacitor: Native Google Sign-In SDK (`com.jaiz.jivanos`).
  * - Separates Google Drive (`drive.appdata`) from Profile Sign-In (`openid email profile`)
  *   so connecting Google Drive never auto-signs-in Profile or vice versa.
@@ -55,9 +55,30 @@ let inMemoryGDriveDisplayName: string | null = null;
 let inMemoryProfileToken: string | null = null;
 let inMemoryProfileUser: GoogleProfileUser | null = null;
 
+function getRuntimeFirebaseConfig(): Record<string, any> | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const globalCfg = (window as any).__JIVANOS_FIREBASE_CONFIG__;
+  if (globalCfg && typeof globalCfg === 'object') {
+    return globalCfg as Record<string, any>;
+  }
+  const env = (import.meta as any).env || {};
+  const apiKey = String(env.VITE_FIREBASE_API_KEY || '').trim();
+  const authDomain = String(env.VITE_FIREBASE_AUTH_DOMAIN || '').trim();
+  if (apiKey && authDomain) {
+    return {
+      apiKey,
+      authDomain,
+      projectId: String(env.VITE_FIREBASE_PROJECT_ID || '').trim() || undefined,
+      appId: String(env.VITE_FIREBASE_APP_ID || '').trim() || undefined,
+      oAuthClientId: String(env.VITE_GOOGLE_WEB_CLIENT_ID || '').trim() || undefined,
+    };
+  }
+  return firebaseConfig as Record<string, any>;
+}
+
 function getFirebaseAuthInstance(): Auth | null {
   if (typeof window === 'undefined' || typeof document === 'undefined') return null;
-  const cfg = firebaseConfig as Record<string, any> | undefined;
+  const cfg = getRuntimeFirebaseConfig();
   if (!cfg?.apiKey || !cfg?.authDomain) return null;
 
   if (!cachedFirebaseAuth) {
@@ -142,7 +163,7 @@ export function getGoogleWebClientId(): string {
   const envId = String((import.meta as any).env?.VITE_GOOGLE_WEB_CLIENT_ID || '').trim();
   if (envId && !envId.includes('PASTE_YOUR')) return envId;
   if (cachedServerClientId) return cachedServerClientId;
-  const firebaseClientId = String((firebaseConfig as Record<string, any>)?.oAuthClientId || '').trim();
+  const firebaseClientId = String(getRuntimeFirebaseConfig()?.oAuthClientId || '').trim();
   return firebaseClientId || '';
 }
 
@@ -473,8 +494,8 @@ export async function silentReAuthGoogleProfileTauri(): Promise<GoogleProfileUse
 /**
  * Connect Google Drive AppData (`drive.appdata` scope).
  * - On Tauri Desktop: runs Installed App Authorization Code + PKCE loopback via system browser.
- * - On Web: uses Firebase Authentication GoogleAuthProvider popup (`firebase-applet-config.json`),
- *   falling back to GIS only when a distinct custom overrideClientId is explicitly requested.
+ * - On Web: uses Firebase Authentication GoogleAuthProvider popup when runtime Firebase config is supplied,
+ *   or Google Identity Services (GIS) with VITE_GOOGLE_WEB_CLIENT_ID.
  */
 export async function connectGoogleDriveWithGIS(overrideClientId?: string): Promise<{
   accessToken: string;
@@ -486,7 +507,7 @@ export async function connectGoogleDriveWithGIS(overrideClientId?: string): Prom
   }
 
   const customClientId = (overrideClientId || '').trim();
-  const configuredClientId = String((firebaseConfig as Record<string, any>)?.oAuthClientId || '').trim();
+  const configuredClientId = String(getRuntimeFirebaseConfig()?.oAuthClientId || '').trim();
 
   if (!customClientId || customClientId === configuredClientId) {
     const auth = getFirebaseAuthInstance();

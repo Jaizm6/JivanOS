@@ -13,13 +13,52 @@ const PRECACHE_ASSETS = [
   '/apple-touch-icon.png'
 ];
 
-const IS_TAURI_ORIGIN =
-  self.location.hostname.includes('tauri') ||
-  self.location.protocol === 'tauri:' ||
-  self.location.protocol === 'asset:';
+const SW_HOSTNAME = String(self.location.hostname || '').toLowerCase();
+const SW_PROTOCOL = String(self.location.protocol || '').toLowerCase();
+const IS_DISABLED_ORIGIN =
+  SW_PROTOCOL === 'tauri:' ||
+  SW_PROTOCOL === 'asset:' ||
+  !SW_HOSTNAME ||
+  SW_HOSTNAME === 'localhost' ||
+  SW_HOSTNAME === '127.0.0.1' ||
+  SW_HOSTNAME.includes('tauri') ||
+  SW_HOSTNAME.startsWith('ais-dev-');
+
+// Pure fetch-routing decision kept in sync with src/utils/swRouting.ts (SW runs standalone)
+function decideFetchStrategy(method, requestUrl, requestMode) {
+  if (method !== 'GET') return { action: 'bypass' };
+  let url;
+  try {
+    url = new URL(requestUrl);
+  } catch {
+    return { action: 'bypass' };
+  }
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.endsWith('.tsx') ||
+    url.pathname.endsWith('.ts') ||
+    url.protocol.startsWith('ws')
+  ) {
+    return { action: 'bypass' };
+  }
+  if (requestMode === 'navigate') {
+    return { action: 'navigate', fallbackKey: '/index.html', ignoreSearch: true };
+  }
+  if (url.searchParams.has('t') || url.searchParams.has('v')) {
+    return { action: 'bypass' };
+  }
+  if (url.pathname.startsWith('/assets/') || PRECACHE_ASSETS.includes(url.pathname)) {
+    return { action: 'static', cacheKey: requestUrl };
+  }
+  return { action: 'bypass' };
+}
 
 self.addEventListener('install', event => {
-  if (IS_TAURI_ORIGIN) {
+  if (IS_DISABLED_ORIGIN) {
     self.skipWaiting();
     return;
   }
@@ -30,7 +69,7 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('activate', event => {
-  if (IS_TAURI_ORIGIN) {
+  if (IS_DISABLED_ORIGIN) {
     event.waitUntil(
       caches
         .keys()
@@ -49,41 +88,32 @@ self.addEventListener('activate', event => {
   );
 });
 
-// Fast, non-blocking fetch handler that never intercepts Tauri desktop, Vite dev/HMR modules, or API calls
+// Fast, non-blocking fetch handler that never intercepts disabled origins, Vite dev/HMR modules, or API calls
 self.addEventListener('fetch', event => {
-  if (IS_TAURI_ORIGIN) return;
-  if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
+  if (IS_DISABLED_ORIGIN) return;
+  const strategy = decideFetchStrategy(event.request.method, event.request.url, event.request.mode);
+  if (strategy.action === 'bypass') return;
 
-  // Skip cross-origin requests, API routes, websockets, and Vite module/dev requests
-  if (
-    url.origin !== self.location.origin ||
-    url.pathname.startsWith('/api') ||
-    url.pathname.startsWith('/src/') ||
-    url.pathname.startsWith('/node_modules/') ||
-    url.pathname.startsWith('/@') ||
-    url.pathname.endsWith('.tsx') ||
-    url.pathname.endsWith('.ts') ||
-    url.searchParams.has('t') ||
-    url.searchParams.has('v') ||
-    url.protocol.startsWith('ws')
-  ) {
-    return;
-  }
-
-  // Navigation requests: network-first with cached index.html fallback (never returns a blank 503 Offline text page)
-  if (event.request.mode === 'navigate') {
+  // Navigation requests (incl. /?create=..., /?open=task:..., /?open=source:...):
+  // network-first with cached app shell fallback using ignoreSearch: true (never returns blank 503/404 page)
+  if (strategy.action === 'navigate') {
     event.respondWith(
       fetch(event.request)
-        .then(networkResponse => {
+        .then(async networkResponse => {
           if (networkResponse && networkResponse.status === 200) {
             const copy = networkResponse.clone();
             caches.open(CACHE_NAME).then(cache => cache.put('/index.html', copy)).catch(() => {});
+            return networkResponse;
           }
-          return networkResponse;
+          const cached =
+            (await caches.match(strategy.fallbackKey, { ignoreSearch: strategy.ignoreSearch })) ||
+            (await caches.match('/', { ignoreSearch: true }));
+          return cached || networkResponse;
         })
         .catch(async () => {
-          const cached = (await caches.match('/index.html')) || (await caches.match('/'));
+          const cached =
+            (await caches.match(strategy.fallbackKey, { ignoreSearch: strategy.ignoreSearch })) ||
+            (await caches.match('/', { ignoreSearch: true }));
           if (cached) return cached;
           return fetch(event.request);
         })
@@ -92,10 +122,7 @@ self.addEventListener('fetch', event => {
   }
 
   // Static production assets (icons, manifest, built assets): Stale-while-revalidate
-  if (
-    url.pathname.startsWith('/assets/') ||
-    PRECACHE_ASSETS.includes(url.pathname)
-  ) {
+  if (strategy.action === 'static') {
     event.respondWith(
       caches.match(event.request).then(cached => {
         const fetchPromise = fetch(event.request).then(networkResponse => {

@@ -115,4 +115,14 @@ node scripts/android/assemble.mjs && cd android && ./gradlew assembleDebug
 - **Download CI debug APK**: Open GitHub **Actions** → select an **Android CI** run → **Artifacts** → download `app-debug.apk` (plus `android-unit-test-reports` and `android-lint-report`).
 - **Sideload**: Copy `app-debug.apk` to your Android device, enable **Install from unknown sources** for your file manager/browser, open the APK, and tap **Install**.
 
-See [CHANGELOG.md](CHANGELOG.md), [docs/PERF.md](docs/PERF.md), and [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) for release notes, benchmarks, and device verification steps.
+## Free Hosting on GitHub Pages (PWA)
+
+JivanOS is built as a static, secret-free PWA served at **`https://jaizm6.github.io/`** via `.github/workflows/pages.yml` (with `node scripts/scanDist.mjs` guarding `dist/`).
+
+### ONE-TIME GITHUB SETTINGS
+1. Name the repository `jaizm6.github.io` (`<owner>.github.io`).
+2. Keep the repository visibility **Public**.
+3. Open **Settings → Pages → Source** and choose **GitHub Actions**.
+4. Run the **Deploy JivanOS to GitHub Pages** workflow once (or push to `main`).
+
+See [CHANGELOG.md](CHANGELOG.md), [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md), [docs/PERF.md](docs/PERF.md), and [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) for release notes, link contracts, benchmarks, and device verification steps.

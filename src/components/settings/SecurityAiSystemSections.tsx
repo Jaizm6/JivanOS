@@ -508,7 +508,7 @@ export const AiSettingsSection: React.FC<AiSettingsSectionProps> = ({
 
             <div>
               <label className="block text-xs font-medium text-slate-500 dark:text-zinc-400 mb-1">
-                Custom API key (optional)
+                {provider === 'gemini' ? 'Gemini API key (stored locally on this device)' : 'Custom API key (stored locally on this device)'}
               </label>
               <div className="relative">
                 <input
@@ -526,6 +526,14 @@ export const AiSettingsSection: React.FC<AiSettingsSectionProps> = ({
                   {showApiKey ? 'Hide' : 'Show'}
                 </button>
               </div>
+              {provider === 'gemini' && !customGeminiKey.trim() && (
+                <p
+                  data-testid="settings-missing-gemini-key-notice"
+                  className="mt-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-300"
+                >
+                  Add your Gemini API key in Settings to use AI
+                </p>
+              )}
             </div>
           </div>
 

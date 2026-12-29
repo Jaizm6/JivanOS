@@ -8,10 +8,16 @@ coverage/
 !.env.example
 public/assets/aistudio/
 .aistudio/
-android/
-android/.gradle/
-android/app/build/
-android/local.properties
+/android/
+/android/.gradle/
+/android/app/build/
+/android/local.properties
+local.properties
+!scripts/android/
+!scripts/android/**
+!native/
+!native/**
+!native/android-overlay/**
 *.apk
 *.aab
 
@@ -27,3 +33,8 @@ google-services.json
 # Local signing config
 keystore.properties
 signing.properties
+android-signing/*.b64
+
+# Local user data - NEVER commit to public repo
+data/user_profiles.json
+data/sync_state.json

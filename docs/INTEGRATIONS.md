@@ -10,9 +10,24 @@ JivanOS is the **single owner** of tasks, events, schedules, reminders, and noti
 | :--- | :--- | :--- | :--- |
 | **(A)** | Same origin / shared storage | Unavailable | JivanLekh runs on a separate origin/app and cannot read JivanOS `localStorage` (`jivanos_state_v1`). |
 | **(B)** | Shared backend / sync layer | Unavailable | JivanOS has no shared live task database or external API; cloud sync vaults are encrypted backup blobs owned by JivanOS. |
-| **(C)** | **URL handoff** (`/?create=<base64url JSON>&returnUrl=<url>`) | **Active** | Works identically on Web, installed PWA, Android APK, and Desktop with zero new backend auth/secrets. |
+| **(C)** | **URL handoff** (`https://jaizm6.github.io/?create=<base64url JSON>&returnUrl=<url>`) | **Active** | Works identically on Web, installed PWA, Android APK, and Desktop with zero new backend auth/secrets. |
 
 > **Status Feedback Limitation (Transport C):** Because URL handoff is one-way, JivanOS does **not** currently emit a live status feed back to JivanLekh when a linked task is completed, edited, rescheduled, or deleted. When a shared backend/storage layer (A/B) is introduced later, the same `src/utils/externalIntake.ts` contract will carry status events (`{ v: 1, idempotencyKey, taskId, status, due, updatedAt }`).
+
+---
+
+## Hosting (GitHub Pages PWA)
+
+- **Hosting**: Free **GitHub Pages** from a **public repository** (`jaizm6.github.io`), deployed by `.github/workflows/pages.yml` after `scripts/scanDist.mjs` verifies `dist/` contains zero secret patterns.
+- **Root Path**: Served strictly from `/` (`vite base: '/'`, manifest `id` / `start_url` / `scope` = `'/'`, service worker `/sw.js` with `scope: '/'`, plus `.nojekyll` and `404.html`).
+- **Origins** (`src/config/appOrigins.ts`):
+  - **JivanOS**: `https://jaizm6.github.io`
+  - **JivanLekh**: `https://jivanlekh.github.io`
+- **Install as PWA**: Open `https://jaizm6.github.io` in Chrome/Edge/Safari and install to Home Screen / Desktop for offline standalone launch and background notification routing.
+- **Exact Cross-App Link Formats**:
+  - Create / update from JivanLekh: `https://jaizm6.github.io/?create=<base64url-utf8-json>&returnUrl=<percent-encoded-url>`
+  - Open linked item by `idempotencyKey`: `https://jaizm6.github.io/?open=source:<percent-encoded idempotencyKey>`
+  - Return back to JivanLekh: `https://jivanlekh.github.io/...` (exact scheme + host + port match in `EXTERNAL_SOURCE_RETURN_URL_ALLOWLIST`)
 
 ---
 
@@ -112,12 +127,13 @@ Mirrors `src/components/tasks/TaskForm.tsx` (`isTimelineBlock = Boolean(startTim
 ## URL Handoff Format (Transport C)
 
 ```text
-https://<jivanos-origin>/?create=<base64url-utf8-json>&returnUrl=<percent-encoded-url>
+https://jaizm6.github.io/?create=<base64url-utf8-json>&returnUrl=<percent-encoded-url>
 ```
 
 - **Max query length**: `4096` chars (`MAX_EXTERNAL_CREATE_URL_LENGTH`). Oversize URLs are rejected with `URL_TOO_LONG`.
 - **Encoding**: UTF-8 JSON encoded as unpadded base64url (`+` → `-`, `/` → `_`, strip `=`).
 - **`returnUrl` allow-list** (single config constant `EXTERNAL_SOURCE_RETURN_URL_ALLOWLIST` in `src/utils/externalIntake.ts`):
+  - `https://jivanlekh.github.io`
   - `https://jivanlekh.app`
   - `https://www.jivanlekh.app`
   - `https://jivanlekh.web.app`
@@ -157,8 +173,8 @@ const create = encodeCreatePayload({
   },
 });
 
-const returnUrl = encodeURIComponent('https://jivanlekh.app/notes/note_abc123');
-const handoffUrl = `https://<jivanos-origin>/?create=${create}&returnUrl=${returnUrl}`;
+const returnUrl = encodeURIComponent('https://jivanlekh.github.io/notes/note_abc123');
+const handoffUrl = `https://jaizm6.github.io/?create=${create}&returnUrl=${returnUrl}`;
 ```
 
 ---
@@ -188,13 +204,13 @@ const handoffUrl = `https://<jivanos-origin>/?create=${create}&returnUrl=${retur
 Because Transport (C) is one-way, the source app already knows the `idempotencyKey` it sent and can deep-link back into JivanOS without needing JivanOS's internal task/event `id`.
 
 ```text
-https://<jivanos-origin>/?open=source:<percent-encoded idempotencyKey>
+https://jaizm6.github.io/?open=source:<percent-encoded idempotencyKey>
 ```
 
 Example:
 
 ```text
-/?open=source:jivanlekh%3Anote_abc123%3Alk_x1
+https://jaizm6.github.io/?open=source:jivanlekh%3Anote_abc123%3Alk_x1
 ```
 
 Behaviour:
@@ -203,7 +219,7 @@ Behaviour:
 - **When found**: Behaves identically to `open=task:<id>` or `open=schedule:<id>` (switches tab, clears hiding filters, expands/opens item, scrolls into view with a brief highlight respecting `prefers-reduced-motion`, handles archived/completed items and recurring `date` occurrences).
 - **When not found** (deleted or never confirmed): Opens the **Tasks** list and shows the toast `"That linked item isn't in JivanOS (it may have been deleted or never added)"`.
 - **Lifecycle & ordering**: Handled on cold start, foreground, and background resume (`pageshow`, `popstate`, `visibilitychange`, optional Capacitor `appUrlOpen`), deduplicated so a single tap navigates once only. When `?create=` and `?open=` appear in the same URL, `?create=` is always handled first and `?open=` runs after the confirm sheet settles.
-- **Android shell note (device-only)**: Receiving `https://<jivanos-origin>/?open=...` links directly inside the Capacitor Android app requires verified Android App Links (`assetlinks.json` hosted on the JivanOS origin + matching `autoVerify` intent-filter); this cannot be verified in a headless sandbox and is listed as device-only unverified in `docs/PROGRESS.md`.
+- **Android shell note (device-only)**: Receiving `https://jaizm6.github.io/?open=...` links directly inside the Capacitor Android app requires verified Android App Links (`assetlinks.json` hosted on the JivanOS origin + matching `autoVerify` intent-filter); this cannot be verified in a headless sandbox and is listed as device-only unverified in `docs/PROGRESS.md`.
 
 ---
 

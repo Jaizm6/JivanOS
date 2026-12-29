@@ -4,24 +4,27 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { runStartupDataSafety } from './utils/dataMigrations';
+import { shouldEnableServiceWorker } from './utils/swRouting';
 
 // Request persistent storage on startup (ignore unsupported or rejected environments)
 if (typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.persist === 'function') {
   navigator.storage.persist().catch(() => {});
 }
 
-const isTauriOrNativeShell =
-  typeof window !== 'undefined' &&
-  ('__TAURI_INTERNALS__' in window ||
-    '__TAURI__' in window ||
-    window.location.hostname.includes('tauri') ||
-    Boolean((window as any).Capacitor?.isNativePlatform?.()));
-
 function setupServiceWorker(didUpgradeVersion: boolean) {
   if (!('serviceWorker' in navigator)) return;
-  if (isTauriOrNativeShell) {
-    // Unregister any stale service workers inside Tauri Desktop or Capacitor WebView
-    // so they never intercept local asset navigation with an "Offline" response or serve old APK bundles.
+  const enableSw =
+    typeof window !== 'undefined' &&
+    shouldEnableServiceWorker({
+      hostname: window.location.hostname,
+      protocol: window.location.protocol,
+      hasTauri: '__TAURI_INTERNALS__' in window || '__TAURI__' in window,
+      isCapacitorNative: Boolean((window as any).Capacitor?.isNativePlatform?.()),
+    });
+
+  if (!enableSw) {
+    // Unregister any stale service workers inside Tauri Desktop, Capacitor WebView,
+    // localhost, or ais-dev-* previews so they never intercept local navigation.
     navigator.serviceWorker
       .getRegistrations()
       .then(registrations => {
@@ -49,7 +52,7 @@ function setupServiceWorker(didUpgradeVersion: boolean) {
     }
     const registerSW = () => {
       navigator.serviceWorker
-        .register('/sw.js')
+        .register('/sw.js', { scope: '/' })
         .then(registration => {
           registration.update().catch(() => {});
         })
