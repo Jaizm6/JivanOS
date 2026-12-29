@@ -1,15 +1,13 @@
 // JivanOS Service Worker & Notification Handler
 // Supports background notifications, FCM push payload delivery, and notification action clicks
 
-const CACHE_NAME = 'jivanos-v5';
+const CACHE_NAME = 'jivanos-v6';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
   '/icon.svg',
   '/pwa-192x192.png',
-  '/pwa-512x512.png',
-  '/pwa-maskable-512x512.png',
   '/apple-touch-icon.png'
 ];
 

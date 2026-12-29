@@ -232,3 +232,41 @@ Measures how many commits and render ms each consumer incurs per single state ac
 - `src/__tests__/perf/bundleBudget.test.ts`: enforces main chunk `<=1600 kB` raw / `<=400 kB` gzip, required split chunks, no empty vendor shells, and no forbidden heavy imports in `index-*.js`.
 - Verified `AppContext.tsx` persistence & memory caps already healthy: `scheduleStorageWrite` flushes on `visibilitychange`, `pagehide`, and Capacitor `pause`; `trashBin` capped at 300, `notificationHistory` at 100, `notifications` at 40, `alarmHistory` at 120/60.
 
+---
+
+## HOTFIX N+23 — Size & Proof (`v4.5.0`, `2026-12-29`)
+
+**Environment:** Node `v22.24.0`, `linux-x64`, 6× AMD EPYC 7B13, 3,924 MB RAM.  
+**Bundle sizes measured in binary KiB (`1024 B`)** from `NODE_ENV=production npx vite build` via `scripts/checkBundleBudget.mjs` and Vite's `generateBundle` report (`docs/BUNDLE_REPORT.md`).
+
+### BEFORE vs AFTER — Production Bundle (`dist/`)
+| Metric | BASELINE (N+23 start) | AFTER (N+23) | Budget (+10%) | Delta |
+|---|---:|---:|---:|---:|
+| Main entry `index-*.js` (raw) | `1,346.25 KiB` (`1,378,557 B`) | **`897.29 KiB`** (`918,826 B`) | `<= 988 KiB` | **-448.96 KiB (-33.3%)** |
+| Main entry `index-*.js` (gzip) | `366.43 KiB` (`375,228 B`) | **`247.24 KiB`** (`253,171 B`) | `<= 272 KiB` | **-119.19 KiB (-32.5%)** |
+| Initial JS+CSS in `index.html` (gzip) | included `vendor-firebase` | **`394.03 KiB`** (`403,486 B`) | `<= 434 KiB` | `vendor-firebase` removed from preload |
+| Largest lazy chunk (gzip) | `vendor-firebase` / `megajs` | **`118.46 KiB`** (`quotesData-*.js`) | `<= 131 KiB` | Split out of entry |
+| SW precache (`jivanos-v6`, raw) | included two 512px PNGs (~108 KB extra) | **`43.57 KiB`** (`44,619 B`) | `<= 48 KiB` | App shell only; 512px icons cache on use |
+
+### Repeatable 5-Run Benchmark (`bench/run.mjs`)
+Committed results: [`bench/results-4.5.0-2026-12-29.jsonl`](../bench/results-4.5.0-2026-12-29.jsonl).  
+Method: deterministic `mulberry32(20261229)` generator (`bench/generateDataset.mjs`) producing **5,000 tasks** (with subtasks, notes, tags), **500 schedule items**, **200 habits**, **100 bills**, and **50 medications** (`1,904,120 B` serialized tasks). 1 warmup pass discarded, 5 timed passes via `node:perf_hooks`, median + all 5 samples recorded.
+
+| Metric | Median (ms) | All 5 Samples (ms) |
+|---|---:|---|
+| `indexBuildMs` (5,000 tasks) | `9.026` | `9.916, 9.026, 10.344, 4.972, 6.923` |
+| `indexedTodayLookupMs` | `0.307` | `0.307, 0.254, 0.21, 0.362, 0.45` |
+| `searchMs` (lowercased corpus, 1 hit / 5k) | `1.075` | `1.235, 1.075, 0.786, 1.092, 1.041` |
+| `incrementalToggleMs` | `0.003` | `0.003, 0.004, 0.002, 0.003, 0.003` |
+| `sortAllMs` (5,000 tasks) | `4.466` | `4.786, 5.914, 4.405, 4.153, 4.466` |
+| `serializeTasksMs` (`1.90 MB`) | `13.178` | `14.653, 12.061, 24.484, 13.178, 9.974` |
+| `parseTasksMs` (`1.90 MB`) | `12.416` | `13.268, 15.14, 10.826, 10.554, 12.416` |
+| `derivedSummariesMs` (bills/meds/habits) | `0.615` | `0.615, 0.822, 0.545, 0.517, 0.629` |
+
+### What These Numbers Do NOT Show
+- They do **not** measure real browser layout, style recalculation, paint, rasterization, or compositor frame drops / INP.
+- They do **not** measure real mobile CPU throttling, Android WebView startup, cold-cache cellular download time, or offline-first install size on a phone.
+- They do **not** measure `localStorage` disk fsync latency, IndexedDB quota behavior, memory pressure, or battery draw over a full day.
+- CI timing numbers from `.github/workflows/perf.yml` are emitted as **warnings only** because shared GitHub runners exhibit CPU variance; only deterministic bundle byte budgets fail CI.
+
+

@@ -11,15 +11,7 @@
  *   so connecting Google Drive never auto-signs-in Profile or vice versa.
  */
 
-import { getApp, getApps, initializeApp } from 'firebase/app';
-import {
-  getAuth,
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-  type Auth,
-} from 'firebase/auth';
+import type { Auth } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { KeychainService } from '../desktop/KeychainService';
 import {
@@ -76,31 +68,47 @@ function getRuntimeFirebaseConfig(): Record<string, any> | undefined {
   return firebaseConfig as Record<string, any>;
 }
 
-function getFirebaseAuthInstance(): Auth | null {
+type FirebaseAuthModule = typeof import('firebase/auth');
+
+let cachedFirebaseAuthModule: FirebaseAuthModule | null = null;
+let firebaseLoadPromise: Promise<{ auth: Auth; authMod: FirebaseAuthModule } | null> | null = null;
+
+async function loadFirebaseAuth(): Promise<{ auth: Auth; authMod: FirebaseAuthModule } | null> {
   if (typeof window === 'undefined' || typeof document === 'undefined') return null;
   const cfg = getRuntimeFirebaseConfig();
   if (!cfg?.apiKey || !cfg?.authDomain) return null;
 
-  if (!cachedFirebaseAuth) {
-    const app = getApps().length > 0 ? getApp() : initializeApp(cfg);
-    cachedFirebaseAuth = getAuth(app);
+  if (cachedFirebaseAuth && cachedFirebaseAuthModule) {
+    return { auth: cachedFirebaseAuth, authMod: cachedFirebaseAuthModule };
   }
 
-  if (!firebaseAuthListenerRegistered && cachedFirebaseAuth) {
-    firebaseAuthListenerRegistered = true;
-    onAuthStateChanged(cachedFirebaseAuth, (user) => {
-      if (!user && !isFirebaseSigningIn) {
-        inMemoryGDriveToken = null;
-        inMemoryGDriveTokenExpiresAt = 0;
-        inMemoryGDriveEmail = null;
-        inMemoryGDriveDisplayName = null;
-        inMemoryProfileToken = null;
-        inMemoryProfileUser = null;
+  if (!firebaseLoadPromise) {
+    firebaseLoadPromise = (async () => {
+      const [appMod, authMod] = await Promise.all([
+        import('firebase/app'),
+        import('firebase/auth'),
+      ]);
+      const app = appMod.getApps().length > 0 ? appMod.getApp() : appMod.initializeApp(cfg);
+      const auth = authMod.getAuth(app);
+      cachedFirebaseAuth = auth;
+      cachedFirebaseAuthModule = authMod;
+      if (!firebaseAuthListenerRegistered) {
+        firebaseAuthListenerRegistered = true;
+        authMod.onAuthStateChanged(auth, (user) => {
+          if (!user && !isFirebaseSigningIn) {
+            inMemoryGDriveToken = null;
+            inMemoryGDriveTokenExpiresAt = 0;
+            inMemoryGDriveEmail = null;
+            inMemoryGDriveDisplayName = null;
+            inMemoryProfileToken = null;
+            inMemoryProfileUser = null;
+          }
+        });
       }
-    });
+      return { auth, authMod };
+    })();
   }
-
-  return cachedFirebaseAuth;
+  return firebaseLoadPromise;
 }
 
 function mapFirebaseAuthError(error: any): Error {
@@ -218,11 +226,8 @@ export function clearInMemoryGDriveToken(): void {
       (window as any).google?.accounts?.oauth2?.revoke?.(tokenToRevoke, () => {});
     } catch {}
   }
-  if (!inMemoryProfileUser) {
-    const auth = getFirebaseAuthInstance();
-    if (auth?.currentUser) {
-      signOut(auth).catch(() => {});
-    }
+  if (!inMemoryProfileUser && cachedFirebaseAuth?.currentUser && cachedFirebaseAuthModule) {
+    cachedFirebaseAuthModule.signOut(cachedFirebaseAuth).catch(() => {});
   }
 }
 
@@ -510,9 +515,10 @@ export async function connectGoogleDriveWithGIS(overrideClientId?: string): Prom
   const configuredClientId = String(getRuntimeFirebaseConfig()?.oAuthClientId || '').trim();
 
   if (!customClientId || customClientId === configuredClientId) {
-    const auth = getFirebaseAuthInstance();
-    if (auth) {
-      const provider = new GoogleAuthProvider();
+    const fb = await loadFirebaseAuth();
+    if (fb) {
+      const { auth, authMod } = fb;
+      const provider = new authMod.GoogleAuthProvider();
       provider.addScope(GDRIVE_SCOPE);
       provider.addScope('https://www.googleapis.com/auth/userinfo.email');
       provider.addScope('https://www.googleapis.com/auth/userinfo.profile');
@@ -520,8 +526,8 @@ export async function connectGoogleDriveWithGIS(overrideClientId?: string): Prom
 
       isFirebaseSigningIn = true;
       try {
-        const result = await signInWithPopup(auth, provider);
-        const credential = GoogleAuthProvider.credentialFromResult(result);
+        const result = await authMod.signInWithPopup(auth, provider);
+        const credential = authMod.GoogleAuthProvider.credentialFromResult(result);
         const accessToken = credential?.accessToken;
         if (!accessToken) {
           throw new Error(
@@ -640,17 +646,18 @@ export async function signInWithGoogleProfileGIS(): Promise<GoogleProfileUser> {
     }
   }
 
-  const auth = getFirebaseAuthInstance();
-  if (auth) {
-    const provider = new GoogleAuthProvider();
+  const fb = await loadFirebaseAuth();
+  if (fb) {
+    const { auth, authMod } = fb;
+    const provider = new authMod.GoogleAuthProvider();
     provider.addScope('https://www.googleapis.com/auth/userinfo.email');
     provider.addScope('https://www.googleapis.com/auth/userinfo.profile');
     provider.setCustomParameters({ prompt: 'select_account' });
 
     isFirebaseSigningIn = true;
     try {
-      const result = await signInWithPopup(auth, provider);
-      const credential = GoogleAuthProvider.credentialFromResult(result);
+      const result = await authMod.signInWithPopup(auth, provider);
+      const credential = authMod.GoogleAuthProvider.credentialFromResult(result);
       inMemoryProfileToken = credential?.accessToken || null;
       const user: GoogleProfileUser = {
         uid: String(result.user?.uid || result.user?.email || `google_${Date.now()}`),
@@ -719,11 +726,8 @@ export async function signOutGoogleProfileGIS(): Promise<void> {
     } catch {}
   }
 
-  if (!getInMemoryGDriveToken()) {
-    const auth = getFirebaseAuthInstance();
-    if (auth?.currentUser) {
-      await signOut(auth).catch(() => {});
-    }
+  if (!getInMemoryGDriveToken() && cachedFirebaseAuth?.currentUser && cachedFirebaseAuthModule) {
+    await cachedFirebaseAuthModule.signOut(cachedFirebaseAuth).catch(() => {});
   }
 
   if (isCapacitorNative()) {

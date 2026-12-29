@@ -41,7 +41,7 @@ import {
 } from '../../sync/syncConnectionState';
 import { DRIVE_SYNC_STATE_EVENT } from '../../utils/googleDriveSync';
 import { DROPBOX_SYNC_STATE_EVENT } from '../../utils/dropboxSync';
-import { MEGA_SYNC_STATE_EVENT } from '../../sync/providers/MEGASyncProvider';
+import { MEGA_SYNC_STATE_EVENT } from '../../sync/syncEvents';
 
 import { JivanLogoMark, useAppLogo } from '../common/JivanLogo';
 import { ClockCard } from './ClockCard';

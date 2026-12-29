@@ -484,3 +484,18 @@
   - Two browser windows/tabs editing the same collection simultaneously.
   - Background/resume behavior and battery usage on Android/desktop.
 
+## HOTFIX N+23 — SIZE & PROOF: COMPLETE
+- **Bundle Report Plugin**: Added `bundleReportPlugin()` (`generateBundle`, Node `zlib.gzipSync`, `\0` sanitized to `virtual:`) in `vite.config.ts` writing `docs/BUNDLE_REPORT.md` (raw/gzip per chunk + top 25 modules).
+- **BASELINE → AFTER (`NODE_ENV=production npx vite build`, binary KiB)**: Entry chunk `1,346.25 KiB` raw / `366.43 KiB` gz → **`897.29 KiB` raw / `247.24 KiB` gz** (**-33.3% raw / -32.5% gz**); initial JS+CSS in `index.html` = **`394.03 KiB` gz** (`vendor-firebase` no longer preloaded); largest lazy chunk = `quotesData-*.js` **`118.46 KiB` gz**; SW precache (`jivanos-v6`) = **`43.57 KiB` raw** (trimmed two 512px PNGs to runtime cache). `quoteWorker` shrunk `464.32 → 6.87 kB` by sharing the lazy `quotesData` chunk.
+- **Dependency Diet**: Removed unused `dotenv` & `@tauri-apps/plugin-stronghold`; moved build/dev/server-only deps (`@google/genai`, `@tailwindcss/vite`, `@tauri-apps/cli`, `@vitejs/plugin-react`, `esbuild`, `express`, `framer-motion`, `tailwindcss`, `tsx`, `typescript`, `vite`) to `devDependencies`; synced `package-lock.json`; removed dead `vendor-motion`/`vendor-charts` manualChunks & `optimizeDeps`. No `THIRD_PARTY_NOTICES` file in repo. `bun.lock` not manually regenerated (no `bun` binary in sandbox).
+- **Lazy Splitting & Fonts**: Added `src/sync/syncEvents.ts` & `src/sync/megaAuthMeta.ts`; converted `GoogleDriveProvider`, `DropboxProvider`, `MEGASyncProvider`, `firebase/app` & `firebase/auth` (`src/lib/googleAuth.ts`), and `quotesData.json` (`src/data/quotes.ts` `loadCuratedQuotes()` w/ 7-quote fallback, idle-hydrated in `AppContext.tsx`) to dynamic `import()`. Switched `Zilla Slab` in `index.html` to non-blocking weights `400;600;700` w/ `display=swap` + `<noscript>`.
+- **Budgets, Bench & CI**: Added `scripts/checkBundleBudget.mjs` (enforcing measured+10% budgets: `988 / 272 / 434 / 131 / 48 KiB` + split-chunk & `BUNDLE_REPORT.md` module guards), updated `src/__tests__/perf/bundleBudget.test.ts` & `docs/DEV_RULES.md`, added `bench/generateDataset.mjs`, `bench/run.mjs`, committed `bench/results-4.5.0-2026-12-29.jsonl`, updated `docs/PERF.md`, added `.github/workflows/perf.yml` (hard byte-budget gate, timing warnings only). Added `hotfixN23Golden.test.ts` (`4/4`) & `lazyChunkError.test.tsx` (`2/2`, mocked import failure retry + error boundary fallback).
+- **Verification**: `tsc --noEmit` green, `vitest run` `62/62` files (`319/319` tests) green, `checkBundleBudget.mjs` PASS, `scanDist.mjs` OK (55 files). Protected areas (notifications, intake, source links, storage formats, Android assembly) untouched.
+- **CI Status**: First CI run not yet observed.
+- **Device-Only Unverified**:
+  - Install size & first-load speed on a real phone / slow cellular network.
+  - Offline start after service worker cache upgrade (`jivanos-v5` → `jivanos-v6`).
+  - Lazy chunk load failure behavior & retry UX on real flaky network (unit-tested with mocked failure in `lazyChunkError.test.tsx`).
+  - Update flow after a new GitHub Pages / APK deployment.
+
+

@@ -23,8 +23,8 @@ Never change unless a task explicitly instructs otherwise:
 - **Permanent Speed Pass Budgets** (enforced by `src/__tests__/perf/speedPassBench.test.tsx` & `src/__tests__/perf/bundleBudget.test.ts`):
   - 5k-task list DOM cap: `<= 160` rows mounted on Today initial paint, `<= 80` rows on All tab (progressive windowing).
   - 5k-task latency guards: mount `< 4000ms`, search `< 700ms`, All-tab switch `< 2000ms`, single toggle `< 500ms`, storage flush `< 250ms`.
-  - Production main entry chunk (`dist/assets/index-*.js`): `<= 1600 kB` raw / `<= 400 kB` gzip; keep `SettingsManager`, `NotificationDrawer`, `TaskFormModal`, `ActivityManager`, `ScheduleEventModal`, and `vendor-firebase` split out.
-  - Zero `recharts`, `megajs`, `@google/genai`, `sampleData`, or `BackupSyncScreen` in the main entry chunk.
+  - Production bundle byte budgets (binary KiB = 1024 B, measured + 10%, enforced by `scripts/checkBundleBudget.mjs` & `src/__tests__/perf/bundleBudget.test.ts`): entry chunk `<= 988 KiB` raw / `<= 272 KiB` gzip; total initial JS+CSS `<= 434 KiB` gzip; largest lazy chunk `<= 131 KiB` gzip; service worker precache `<= 48 KiB` raw. Keep `SettingsManager`, `NotificationDrawer`, `TaskFormModal`, `ActivityManager`, `ScheduleEventModal`, `vendor-firebase`, `GoogleDriveProvider`, `DropboxProvider`, `MEGASyncProvider`, and `quotesData` split out (and never preloaded in `index.html`).
+  - Zero `recharts`, `megajs`, `@google/genai`, `sampleData`, `BackupSyncScreen`, `firebase`, `quotesData`, `MEGASyncProvider`, or `DevPerfOverlay` in the main entry chunk.
 
 ## 5. Native (Java / Kotlin)
 - Keep changes minimal, additive, wrapped in `try/catch`, and guarded by explicit Android API-level checks.

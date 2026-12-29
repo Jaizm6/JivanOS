@@ -1,4 +1,4 @@
-import { CURATED_QUOTES, DEFAULT_QUOTE_CATEGORIES, QuoteCategory, QuoteItem } from '../data/quotes';
+import { DEFAULT_QUOTE_CATEGORIES, getLoadedCuratedQuotes, QuoteCategory, QuoteItem } from '../data/quotes';
 import { isCustomQuote } from './quoteText';
 
 export const QUOTE_CUSTOM_KEY = 'jivanos_user_custom_quotes_v5';
@@ -253,12 +253,12 @@ export function ensureQuoteMetaMigrated(): QuoteMeta {
 }
 
 /**
- * Rebuilds the live quotes array from localStorage + bundled CURATED_QUOTES.
- * Used on initial app mount and after applying a synced/restored QuoteSyncData payload.
+ * Rebuilds the live quotes array from localStorage + loaded curated quotes.
+ * Used on initial app mount, after lazy quotes load, and after applying a synced/restored payload.
  */
-export function buildQuotesFromStorage(): QuoteItem[] {
+export function buildQuotesFromStorage(curatedBase?: QuoteItem[]): QuoteItem[] {
+  const curatedPool = curatedBase ?? getLoadedCuratedQuotes();
   try {
-
     let userCustomQuotes: QuoteItem[] = [];
     const parsedCustom = safeParseJson<unknown>(safeGetItem(QUOTE_CUSTOM_KEY));
     if (Array.isArray(parsedCustom)) {
@@ -286,14 +286,14 @@ export function buildQuotesFromStorage(): QuoteItem[] {
     }
 
     const activeCustom = userCustomQuotes.filter(q => !deletedQuoteIds.has(q.id));
-    const activeCurated = CURATED_QUOTES.filter(
+    const activeCurated = curatedPool.filter(
       q => !isProhibitedQuote(q) && !deletedQuoteIds.has(q.id)
     ).map(q => editedQuotesMap.get(q.id) || q);
 
     return [...activeCustom, ...activeCurated];
   } catch (e) {
     console.error(e);
-    return CURATED_QUOTES.filter(q => !isProhibitedQuote(q));
+    return curatedPool.filter(q => !isProhibitedQuote(q));
   }
 }
 

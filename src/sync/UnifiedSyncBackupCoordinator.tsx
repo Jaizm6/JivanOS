@@ -33,9 +33,7 @@ import {
   getStoredDropboxSyncMeta,
   updateStoredDropboxSyncMeta,
 } from '../utils/dropboxSync';
-import { MEGA_SYNC_STATE_EVENT, megaSyncProvider } from './providers/MEGASyncProvider';
-import { googleDriveSyncProvider } from './providers/GoogleDriveProvider';
-import { dropboxSyncProvider } from './providers/DropboxProvider';
+import { MEGA_SYNC_STATE_EVENT } from './syncEvents';
 import { getRealSyncOverview } from './syncConnectionState';
 import { isS3UnavailableOnThisBuild } from '../utils/joplinSyncEngine';
 import { centralScheduler } from '../utils/centralScheduler';
@@ -314,12 +312,15 @@ export const UnifiedSyncBackupCoordinator: React.FC = React.memo(() => {
           const res = await pushToSyncthingFolder(payload);
           syncedIso = res.updatedAt;
         } else if (providerId === 'gdrive') {
+          const { googleDriveSyncProvider } = await import('./providers/GoogleDriveProvider');
           const res = await googleDriveSyncProvider.backup(payload);
           syncedIso = res.lastModified || syncedIso;
         } else if (providerId === 'dropbox') {
+          const { dropboxSyncProvider } = await import('./providers/DropboxProvider');
           const res = await dropboxSyncProvider.backup(payload);
           syncedIso = res.lastModified || syncedIso;
         } else if (providerId === 'mega') {
+          const { megaSyncProvider } = await import('./providers/MEGASyncProvider');
           const res = await megaSyncProvider.backup(payload);
           syncedIso = res.lastModified || syncedIso;
         } else if (providerId === 'webdav' || providerId === 's3') {
@@ -458,6 +459,7 @@ export const UnifiedSyncBackupCoordinator: React.FC = React.memo(() => {
         let remoteModifiedIso: string | null = null;
 
         if (providerId === 'gdrive') {
+          const { googleDriveSyncProvider } = await import('./providers/GoogleDriveProvider');
           const info = await googleDriveSyncProvider.getLastSyncInfo();
           const driveLastSynced = getStoredDriveSyncMeta().lastSyncedAt;
           const remoteChanged = Boolean(
@@ -471,6 +473,7 @@ export const UnifiedSyncBackupCoordinator: React.FC = React.memo(() => {
             remoteModifiedIso = res.lastModified;
           }
         } else if (providerId === 'dropbox') {
+          const { dropboxSyncProvider } = await import('./providers/DropboxProvider');
           const info = await dropboxSyncProvider.getLastSyncInfo();
           const dbxLastSynced = getStoredDropboxSyncMeta().lastSyncedAt;
           const remoteChanged = Boolean(
@@ -484,6 +487,7 @@ export const UnifiedSyncBackupCoordinator: React.FC = React.memo(() => {
             remoteModifiedIso = res.lastModified;
           }
         } else if (providerId === 'mega') {
+          const { megaSyncProvider } = await import('./providers/MEGASyncProvider');
           const res = await megaSyncProvider.restore();
           remoteEnvelope = res.envelope;
           remoteModifiedIso = res.lastModified;

@@ -24,7 +24,7 @@ import {
   Gauge,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { CURATED_QUOTES, QuoteItem } from '../../data/quotes';
+import { getLoadedCuratedQuotes, isCuratedQuotesLoaded, loadCuratedQuotes, QuoteItem } from '../../data/quotes';
 import { AddIconButton } from '../../ui';
 import { notificationService } from '../../utils/notifications';
 import {
@@ -67,9 +67,24 @@ type CategoryFilter = string;
 type SourceFilter = 'all' | 'favorites' | 'custom';
 type SearchScope = 'all' | 'body' | 'author' | 'source';
 
-const BUILT_IN_QUOTE_IDS = CURATED_QUOTES.map(q => q.id);
-
 export const QuotesManager: React.FC = () => {
+  const [builtInQuoteIds, setBuiltInQuoteIds] = useState<string[]>(() =>
+    getLoadedCuratedQuotes().map(q => q.id)
+  );
+  useEffect(() => {
+    if (isCuratedQuotesLoaded()) return;
+    let cancelled = false;
+    loadCuratedQuotes()
+      .then(loaded => {
+        if (!cancelled) {
+          setBuiltInQuoteIds(loaded.map(q => q.id));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const {
     quotes,
     deletedQuoteIds,
@@ -496,8 +511,8 @@ export const QuotesManager: React.FC = () => {
         customIds.push(id);
       }
     }
-    return buildQuoteNumberMap(BUILT_IN_QUOTE_IDS, customIds, deletedQuoteIds);
-  }, [quotes, deletedQuoteIds]);
+    return buildQuoteNumberMap(builtInQuoteIds, customIds, deletedQuoteIds);
+  }, [quotes, builtInQuoteIds, deletedQuoteIds]);
 
   // Category counts computed once for CategoryManagerModal
   const categoryQuoteCounts = useMemo(() => {

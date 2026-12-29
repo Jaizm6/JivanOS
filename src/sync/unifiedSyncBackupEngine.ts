@@ -23,12 +23,7 @@ import {
   getConnectedDropboxAccount,
   getValidDropboxAccessToken,
 } from '../utils/dropboxSync';
-import {
-  getStoredMegaAuth,
-  megaSyncProvider,
-} from './providers/MEGASyncProvider';
-import { googleDriveSyncProvider } from './providers/GoogleDriveProvider';
-import { dropboxSyncProvider } from './providers/DropboxProvider';
+import { getStoredMegaAuth } from './megaAuthMeta';
 import {
   isAndroidNativeBackupAvailable,
   saveRotatingAutoSnapshot,
@@ -919,6 +914,7 @@ async function writeGoogleDriveHistoryBackup(
     if (!parsedEnvelope?.data || typeof parsedEnvelope.data !== 'object') {
       throw new Error('Backup payload could not be prepared for Google Drive.');
     }
+    const { googleDriveSyncProvider } = await import('./providers/GoogleDriveProvider');
     await googleDriveSyncProvider.backup(parsedEnvelope.data);
     return [filename];
   }
@@ -989,6 +985,7 @@ async function writeDropboxHistoryBackup(
 ): Promise<string[]> {
   const token = await getValidDropboxAccessToken().catch(() => '');
   if (!token) {
+    const { dropboxSyncProvider } = await import('./providers/DropboxProvider');
     await dropboxSyncProvider.backup(JSON.parse(fileContent)?.data || {});
     return [filename];
   }
@@ -1226,6 +1223,7 @@ export async function executeMultiDestinationBackup(options: {
         if (!getStoredMegaAuth()?.email) {
           throw new Error('MEGA is not connected.');
         }
+        const { megaSyncProvider } = await import('./providers/MEGASyncProvider');
         await megaSyncProvider.backup(options.rawData);
         if (!keptFiles.includes(filename)) keptFiles.push(filename);
         keptFiles = keptFiles.slice(-4);

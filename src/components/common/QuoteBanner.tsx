@@ -15,7 +15,7 @@ import {
   Sparkles,
   ChevronDown,
 } from 'lucide-react';
-import { CURATED_QUOTES, QuoteItem } from '../../data/quotes';
+import { INITIAL_FALLBACK_QUOTES, QuoteItem } from '../../data/quotes';
 import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
 import { formatQuoteForShare } from '../../utils/quoteText';
 import {
@@ -50,7 +50,7 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = React.memo(({ className =
     getCategoryForQuote,
     soundEngine,
   } = useAppActions();
-  const allQuotes = quotes && quotes.length > 0 ? quotes : CURATED_QUOTES;
+  const allQuotes = quotes && quotes.length > 0 ? quotes : INITIAL_FALLBACK_QUOTES;
 
   const [quoteOffset, setQuoteOffset] = useState(() => {
     try {
@@ -135,7 +135,7 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = React.memo(({ className =
 
   const totalQuotes = allQuotes.length || 1;
   const currentIdx = ((dayOfYear + quoteOffset) % totalQuotes + totalQuotes) % totalQuotes;
-  const currentQuote: QuoteItem = allQuotes[currentIdx] || CURATED_QUOTES[0];
+  const currentQuote: QuoteItem = allQuotes[currentIdx] || INITIAL_FALLBACK_QUOTES[0];
   const isFav = isQuoteFavorited(currentQuote.id);
 
   const toSentenceCase = (text: string) => {

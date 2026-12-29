@@ -1,7 +1,7 @@
 import type { JoplinSyncSettings } from '../types';
 import { getConnectedDriveAccount, getStoredDriveSyncMeta } from '../utils/googleDriveSync';
 import { getConnectedDropboxAccount, getStoredDropboxSyncMeta } from '../utils/dropboxSync';
-import { getStoredMegaAuth, hasActiveMegaSession } from './providers/MEGASyncProvider';
+import { getStoredMegaAuth, hasActiveMegaSession } from './megaAuthMeta';
 import { getCachedDesktopOAuthAccount } from './desktop/DesktopSyncTransport';
 import { isDesktop } from '../desktop/KeychainService';
 import { getSyncthingFolderState } from './unifiedSyncBackupEngine';

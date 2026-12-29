@@ -35,7 +35,7 @@ import {
   formatRelativeSyncTime,
 } from '../../utils/googleDriveSync';
 import { DROPBOX_SYNC_STATE_EVENT } from '../../utils/dropboxSync';
-import { MEGA_SYNC_STATE_EVENT } from '../../sync/providers/MEGASyncProvider';
+import { MEGA_SYNC_STATE_EVENT } from '../../sync/syncEvents';
 import {
   LocalSnapshotMeta,
   PreUpdateSnapshotRecord,

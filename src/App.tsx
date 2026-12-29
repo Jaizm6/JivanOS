@@ -49,12 +49,7 @@ import {
   formatRelativeSyncTime,
 } from './utils/googleDriveSync';
 import { DROPBOX_SYNC_STATE_EVENT } from './utils/dropboxSync';
-import {
-  MEGA_SYNC_STATE_EVENT,
-  megaSyncProvider,
-} from './sync/providers/MEGASyncProvider';
-import { googleDriveSyncProvider } from './sync/providers/GoogleDriveProvider';
-import { dropboxSyncProvider } from './sync/providers/DropboxProvider';
+import { MEGA_SYNC_STATE_EVENT } from './sync/syncEvents';
 import { UnifiedSyncBackupCoordinator } from './sync/UnifiedSyncBackupCoordinator';
 import { BACK_PRIORITY, useBackHandler } from './utils/backNavigation';
 import { useDrawerSwipe } from './hooks/useDrawerSwipe';
@@ -589,8 +584,8 @@ const AppContent: React.FC = () => {
 
     // Hydrate OS keychain cache silently on desktop startup
     void Promise.allSettled([
-      googleDriveSyncProvider.silentReAuth(),
-      dropboxSyncProvider.silentReAuth(),
+      import('./sync/providers/GoogleDriveProvider').then((m) => m.googleDriveSyncProvider.silentReAuth()),
+      import('./sync/providers/DropboxProvider').then((m) => m.dropboxSyncProvider.silentReAuth()),
     ]).then(() => refreshTrayTooltip());
 
     const handleDesktopSyncNow = async () => {
@@ -615,10 +610,13 @@ const AppContent: React.FC = () => {
       try {
         const localPayload = JSON.parse(ctx.exportEncryptedJSON()) as Record<string, unknown>;
         if (target.id === 'gdrive') {
+          const { googleDriveSyncProvider } = await import('./sync/providers/GoogleDriveProvider');
           await googleDriveSyncProvider.backup(localPayload);
         } else if (target.id === 'dropbox') {
+          const { dropboxSyncProvider } = await import('./sync/providers/DropboxProvider');
           await dropboxSyncProvider.backup(localPayload);
         } else if (target.id === 'mega') {
+          const { megaSyncProvider } = await import('./sync/providers/MEGASyncProvider');
           await megaSyncProvider.backup(localPayload);
         } else {
           await ctx.syncDriveNow(target.id);

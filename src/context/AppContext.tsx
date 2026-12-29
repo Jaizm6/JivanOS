@@ -6,7 +6,7 @@ import {
 } from '../utils/appSafety';
 import { centralScheduler } from '../utils/centralScheduler';
 import { recordDevSaveMetric } from '../utils/devPerfMetrics';
-import { loadSessionSnapshot, saveSessionSnapshot } from '../utils/sessionRestore';
+import { loadSessionSnapshot, saveSessionSnapshot, scheduleIdleTask } from '../utils/sessionRestore';
 import {
   WRITE_BEHIND_DEBOUNCE_MS,
   WRITE_BEHIND_MAX_WAIT_MS,
@@ -58,8 +58,10 @@ import {
   WorkflowStage,
 } from '../types';
 import {
-  CURATED_QUOTES,
   DEFAULT_QUOTE_CATEGORIES,
+  getLoadedCuratedQuotes,
+  isCuratedQuotesLoaded,
+  loadCuratedQuotes,
   QuoteCategory,
   QuoteItem,
 } from '../data/quotes';
@@ -6904,11 +6906,29 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     ensureQuoteMetaMigrated();
   }, []);
 
-  // Quotes Repository State & Handlers
+  // Quotes Repository State & Handlers (starts with compact fallback, hydrates full 505 KB catalog on idle)
   const [quotes, setQuotes] = useState<QuoteItem[]>(() => {
     ensureQuoteMetaMigrated();
     return buildQuotesFromStorage();
   });
+
+  useEffect(() => {
+    if (isCuratedQuotesLoaded()) return;
+    let cancelled = false;
+    const cancelIdle = scheduleIdleTask(() => {
+      loadCuratedQuotes()
+        .then(loaded => {
+          if (!cancelled) {
+            setQuotes(buildQuotesFromStorage(loaded));
+          }
+        })
+        .catch(() => {});
+    }, 300);
+    return () => {
+      cancelled = true;
+      cancelIdle();
+    };
+  }, []);
 
   useEffect(() => {
     reminderStateRef.current.quotes = quotes;
@@ -7302,7 +7322,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       // ignore
     }
     setDeletedQuoteIds([]);
-    setQuotes(CURATED_QUOTES.filter(q => !isProhibitedQuote(q)));
+    setQuotes(getLoadedCuratedQuotes().filter(q => !isProhibitedQuote(q)));
+    if (!isCuratedQuotesLoaded()) {
+      loadCuratedQuotes()
+        .then(loaded => {
+          setQuotes(loaded.filter(q => !isProhibitedQuote(q)));
+        })
+        .catch(() => {});
+    }
   };
 
   // Task Workflow Stages (Customizable Kanban columns)

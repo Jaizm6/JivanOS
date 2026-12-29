@@ -1,0 +1,74 @@
+name: Performance & Bundle Budget Gate
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  perf-gate:
+    name: Bundle Budgets & Benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Build production web app
+        env:
+          NODE_ENV: production
+        run: npm run build
+
+      - name: Check deterministic bundle byte budgets (hard gate)
+        run: node scripts/checkBundleBudget.mjs
+
+      - name: Run 5-sample benchmark (warnings only, never fails job)
+        continue-on-error: true
+        run: |
+          node bench/run.mjs || echo "::warning::Benchmark runner exited non-zero"
+          node -e "
+            const fs = require('node:fs');
+            const files = fs.readdirSync('bench').filter(f => /^results-.*\.jsonl$/.test(f)).sort();
+            const latest = files[files.length - 1];
+            if (!latest) process.exit(0);
+            const lines = fs.readFileSync('bench/' + latest, 'utf8').trim().split('\n').map(JSON.parse);
+            for (const row of lines) {
+              if (row.type === 'metric') {
+                console.log(row.name + ': median=' + row.median + 'ms');
+                if (row.name === 'indexBuildMs' && row.median > 150) console.log('::warning::indexBuildMs median ' + row.median + 'ms > 150ms');
+                if (row.name === 'searchMs' && row.median > 50) console.log('::warning::searchMs median ' + row.median + 'ms > 50ms');
+                if (row.name === 'sortAllMs' && row.median > 100) console.log('::warning::sortAllMs median ' + row.median + 'ms > 100ms');
+              }
+            }
+          "
+
+      - name: Upload bundle report and benchmark results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-reports
+          path: |
+            docs/BUNDLE_REPORT.md
+            bench/results-*.jsonl
+          if-no-files-found: warn
+          retention-days: 30
