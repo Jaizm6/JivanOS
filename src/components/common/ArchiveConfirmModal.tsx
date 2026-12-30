@@ -4,7 +4,8 @@ import { Archive } from 'lucide-react';
 import { PetalShapeBadge } from './PetalExpressive';
 import { useModalScrollLock } from './FormPrimitives';
 import { haptics } from '../../utils/haptics';
-import { MOTION_TOKENS, animateCompositor } from '../../utils/motion';
+import { animateCompositor } from '../../utils/motion';
+import { MOTION_KIT_TOKENS } from '../../ui/motion';
 
 export interface ArchiveConfirmModalProps {
   isOpen: boolean;
@@ -50,20 +51,20 @@ export const ArchiveConfirmModal: React.FC<ArchiveConfirmModalProps> = ({
       }
       if (scrimRef.current) {
         animateCompositor(scrimRef.current, [{ opacity: 0 }, { opacity: 1 }], {
-          duration: MOTION_TOKENS.durations.micro,
-          easing: MOTION_TOKENS.easings.standard,
+          duration: MOTION_KIT_TOKENS.dialogEnter,
+          easing: MOTION_KIT_TOKENS.ease.out,
         });
       }
       if (cardRef.current) {
         animateCompositor(
           cardRef.current,
           [
-            { opacity: 0, transform: 'translate3d(0, 10px, 0) scale(0.98)' },
-            { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+            { opacity: 0, transform: 'scale(0.98)' },
+            { opacity: 1, transform: 'scale(1)' },
           ],
           {
-            duration: MOTION_TOKENS.durations.sheetOpen,
-            easing: MOTION_TOKENS.easings.criticallyDamped,
+            duration: MOTION_KIT_TOKENS.dialogEnter,
+            easing: MOTION_KIT_TOKENS.ease.out,
           }
         );
       }
@@ -74,19 +75,19 @@ export const ArchiveConfirmModal: React.FC<ArchiveConfirmModalProps> = ({
     const token = ++exitTokenRef.current;
     if (scrimRef.current) {
       animateCompositor(scrimRef.current, [{ opacity: 1 }, { opacity: 0 }], {
-        duration: MOTION_TOKENS.durations.micro,
-        easing: MOTION_TOKENS.easings.exit,
+        duration: MOTION_KIT_TOKENS.dialogExit,
+        easing: MOTION_KIT_TOKENS.ease.in,
       });
     }
     animateCompositor(
       cardRef.current,
       [
-        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
-        { opacity: 0, transform: 'translate3d(0, 8px, 0) scale(0.98)' },
+        { opacity: 1, transform: 'scale(1)' },
+        { opacity: 0, transform: 'scale(0.98)' },
       ],
       {
-        duration: MOTION_TOKENS.durations.sheetClose,
-        easing: MOTION_TOKENS.easings.exit,
+        duration: MOTION_KIT_TOKENS.dialogExit,
+        easing: MOTION_KIT_TOKENS.ease.in,
         onFinish: () => {
           if (exitTokenRef.current === token) setRendered(false);
         },

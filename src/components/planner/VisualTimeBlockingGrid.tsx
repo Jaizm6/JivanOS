@@ -2603,7 +2603,7 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                                                 {measurableInfo && (
                                                   <div className="mt-1 h-1 w-full max-w-[110px] rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
                                                     <div
-                                                      className="h-full rounded-full transition-transform duration-300"
+                                                      className="h-full rounded-full transition-transform duration-[220ms]"
                                                       style={getProgressScaleStyle(measurableInfo.progressPct, 'x', {
                                                         backgroundColor: measurableInfo.isGoalMet ? '#10b981' : color,
                                                       })}
@@ -2905,7 +2905,7 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                                       <div className="mt-1 flex items-center gap-1.5">
                                         <div className="flex-1 max-w-[120px] h-1.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
                                           <div
-                                            className="h-full rounded-full transition-transform duration-300"
+                                            className="h-full rounded-full transition-transform duration-[220ms]"
                                             style={getProgressScaleStyle(measurableInfo.progressPct, 'x', {
                                               backgroundColor: measurableInfo.isGoalMet ? '#10b981' : color,
                                             })}

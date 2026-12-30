@@ -489,7 +489,7 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
                   <div className="flex flex-col items-stretch gap-1 shrink-0">
                     <div className="w-[88%] mx-auto h-1 bg-cyan-200/80 dark:bg-zinc-700/80 rounded-full overflow-hidden">
                       <div
-                        className="h-full rounded-full transition-transform duration-300 ease-out"
+                        className="h-full rounded-full transition-transform duration-[220ms] ease-out"
                         style={getProgressScaleStyle(Math.round(waterProgressRatio * 100), 'x', {
                           backgroundColor: waterAccent,
                         })}
@@ -539,7 +539,7 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
                   <div className="flex flex-col items-stretch gap-1 shrink-0">
                     <div className="w-[88%] mx-auto h-1 bg-slate-200/90 dark:bg-zinc-700/80 rounded-full overflow-hidden">
                       <div
-                        className="h-full rounded-full transition-transform duration-300 ease-out"
+                        className="h-full rounded-full transition-transform duration-[220ms] ease-out"
                         style={getProgressScaleStyle(Math.round(progressRatio * 100), 'x', {
                           backgroundColor: habitAccent,
                         })}

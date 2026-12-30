@@ -483,7 +483,7 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
             </div>
             <div className="w-full bg-slate-200/90 dark:bg-zinc-800 rounded-full h-1.5 overflow-hidden">
               <div
-                className="h-full rounded-full transition-transform duration-300"
+                className="h-full rounded-full transition-transform duration-[220ms]"
                 style={getProgressScaleStyle(coursePct, 'x', {
                   backgroundColor: accent,
                 })}
@@ -529,7 +529,7 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
 
           <div className="w-full bg-slate-200/90 dark:bg-zinc-800 rounded-full h-1.5 overflow-hidden">
             <div
-              className="h-full rounded-full transition-transform duration-300"
+              className="h-full rounded-full transition-transform duration-[220ms]"
               style={getProgressScaleStyle(stockPct, 'x', {
                 backgroundColor: isEmptyStock ? '#ef4444' : isLowStock ? '#f59e0b' : accent,
               })}

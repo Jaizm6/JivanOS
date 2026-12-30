@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { triggerMojsBurst, MojsBurstVariant } from '../../utils/visualEffects';
 import { useUiMode } from '../../ui/uiMode';
 import { MOTION_TOKENS, animateCompositor, useMotionProfile } from '../../utils/motion';
+import { MOTION_KIT_TOKENS, getEffectiveAnimationMode, pop } from '../../ui/motion';
 
 export interface AnimatedCheckIconProps {
   className?: string;
@@ -20,22 +21,15 @@ export const AnimatedCheckIcon: React.FC<AnimatedCheckIconProps> = ({
   const { shouldReduceMotion } = useUiMode();
   const { reducedMotion } = useMotionProfile();
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const shouldAnimate = animate && !shouldReduceMotion && !reducedMotion;
+  const mode = getEffectiveAnimationMode();
+  const shouldAnimate = animate && !shouldReduceMotion && !reducedMotion && mode === 'full';
 
   useLayoutEffect(() => {
     if (!shouldAnimate || !svgRef.current) return;
-    animateCompositor(
-      svgRef.current as unknown as HTMLElement,
-      [
-        { opacity: 0, transform: 'scale(0.8)' },
-        { opacity: 1, transform: 'scale(1)' },
-      ],
-      {
-        duration: MOTION_TOKENS.durations.pop,
-        easing: MOTION_TOKENS.easings.floatingOvershoot,
-        floating: true,
-      }
-    );
+    pop(svgRef.current as unknown as HTMLElement, {
+      duration: MOTION_KIT_TOKENS.pop,
+      easing: MOTION_KIT_TOKENS.ease.out,
+    });
   }, [shouldAnimate]);
 
   return (
@@ -52,6 +46,7 @@ export const AnimatedCheckIcon: React.FC<AnimatedCheckIconProps> = ({
         strokeWidth={strokeWidth}
         strokeLinecap="round"
         strokeLinejoin="round"
+        className={shouldAnimate ? 'animate-check-draw' : undefined}
       />
     </svg>
   );

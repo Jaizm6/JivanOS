@@ -341,7 +341,9 @@ export function animateCompositor(
   keyframes: CompositorKeyframe[],
   options: CompositorAnimateOptions = {}
 ): Animation | null {
-  if (!el || keyframes.length === 0) {
+  const motionModeOff =
+    typeof document !== 'undefined' && document.documentElement.dataset.motionMode === 'off';
+  if (!el || keyframes.length === 0 || motionModeOff) {
     options.onFinish?.();
     return null;
   }
@@ -522,6 +524,8 @@ export interface UnifiedGestureConfig {
   fallbackSpanPx?: number;
   openDurationMs?: number;
   closeDurationMs?: number;
+  openEasing?: string;
+  closeEasing?: string;
   velocityThresholdPxMs?: number;
   distanceThresholdRatio?: number;
   onOpenStateChange?: (nextOpen: boolean) => void;
@@ -555,6 +559,8 @@ export function createUnifiedGestureController(
     fallbackSpanPx = 320,
     openDurationMs = MOTION_TOKENS.durations.sheetOpen,
     closeDurationMs = MOTION_TOKENS.durations.sheetClose,
+    openEasing = MOTION_TOKENS.easings.criticallyDamped,
+    closeEasing = MOTION_TOKENS.easings.exit,
     velocityThresholdPxMs = MOTION_TOKENS.limits.swipeVelocityPxMs,
     distanceThresholdRatio = MOTION_TOKENS.limits.swipeDistanceRatio,
   } = config;
@@ -658,9 +664,7 @@ export function createUnifiedGestureController(
       ],
       {
         duration: adjustedMs,
-        easing: targetOpen
-          ? MOTION_TOKENS.easings.criticallyDamped
-          : MOTION_TOKENS.easings.exit,
+        easing: targetOpen ? openEasing : closeEasing,
         fromProgress: currentP,
         toProgress: targetP,
         floating: false,

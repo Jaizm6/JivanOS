@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { MOTION_TOKENS, animateCompositor } from '../../utils/motion';
+import { MOTION_KIT_TOKENS, cancelAll } from '../../ui/motion';
 
 export interface AndroidToastPayload {
   id: number;
@@ -73,8 +74,8 @@ export const AndroidToastContainer: React.FC = () => {
         { transform: `translate3d(${exitX * 1.4}px, ${exitY + 8}px, 0) scale(0.95)`, opacity: 0 },
       ],
       {
-        duration: MOTION_TOKENS.durations.toastClose,
-        easing: MOTION_TOKENS.easings.exit,
+        duration: MOTION_KIT_TOKENS.toastExit,
+        easing: MOTION_KIT_TOKENS.ease.in,
         onFinish: () => {
           if (dismissTokenRef.current !== token) return;
           setToast(null);
@@ -126,10 +127,13 @@ export const AndroidToastContainer: React.FC = () => {
         { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
       ],
       {
-        duration: MOTION_TOKENS.durations.toastOpen,
-        easing: MOTION_TOKENS.easings.criticallyDamped,
+        duration: MOTION_KIT_TOKENS.toastEnter,
+        easing: MOTION_KIT_TOKENS.ease.out,
       }
     );
+    return () => {
+      cancelAll(cardRef.current);
+    };
   }, [toast?.id]);
 
   if (!toast) return null;

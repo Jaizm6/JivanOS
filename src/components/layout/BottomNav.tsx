@@ -14,6 +14,7 @@ import { UniversalAddMenu } from '../common/UniversalAddMenu';
 import { haptics } from '../../utils/haptics';
 import { prefetchTab } from '../../utils/tabPrefetch';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import { MOTION_KIT_TOKENS, getEffectiveAnimationMode } from '../../ui/motion';
 
 const ActivityManager = lazyWithRetry(() =>
   import('../common/ActivityManager').then(m => ({ default: m.ActivityManager }))
@@ -108,9 +109,13 @@ export const BottomNav: React.FC = React.memo(() => {
     },
   ], [pendingTasksCount, pendingMedsCount, unpaidBillsCount]);
 
-  // Auto-scroll the active tab into view only if clipped
+  const activePillRef = useRef<HTMLDivElement | null>(null);
+  const lastPillRectRef = useRef<DOMRect | null>(null);
+
+  // Auto-scroll active tab into view if clipped, and slide active pill via transform-only FLIP (200ms)
   useEffect(() => {
-    const activeEl = document.getElementById(`tab-mobile-${activeTab}`);
+    const activeKey = isAIChatOpen ? 'ai' : activeTab;
+    const activeEl = document.getElementById(`tab-mobile-${activeKey}`);
     const container = scrollContainerRef.current;
     if (activeEl && container) {
       const elLeft = activeEl.offsetLeft;
@@ -122,7 +127,31 @@ export const BottomNav: React.FC = React.memo(() => {
         container.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
       }
     }
-  }, [activeTab]);
+
+    const pill = activePillRef.current;
+    if (pill && typeof pill.getBoundingClientRect === 'function') {
+      const nextRect = pill.getBoundingClientRect();
+      const prevRect = lastPillRectRef.current;
+      lastPillRectRef.current = nextRect;
+      if (
+        prevRect &&
+        getEffectiveAnimationMode() === 'full' &&
+        typeof pill.animate === 'function'
+      ) {
+        const dx = prevRect.left - nextRect.left;
+        if (Math.abs(dx) > 1) {
+          const anim = pill.animate(
+            [
+              { transform: `translate3d(${Math.round(dx)}px, 0, 0)` },
+              { transform: 'translate3d(0, 0, 0)' },
+            ],
+            { duration: MOTION_KIT_TOKENS.tabIndicator, easing: MOTION_KIT_TOKENS.ease.out }
+          );
+          anim.finished?.catch?.(() => {});
+        }
+      }
+    }
+  }, [activeTab, isAIChatOpen]);
 
   const isDrawerOpen = !isSidebarCollapsed;
 
@@ -162,7 +191,9 @@ export const BottomNav: React.FC = React.memo(() => {
                   <div className="relative flex items-center justify-center w-13 sm:w-15 h-7 rounded-full">
                     {isActive && (
                       <div
-                        className="animate-m3-indicator absolute inset-0 rounded-full bg-indigo-100 dark:bg-indigo-950/85 border border-indigo-200/80 dark:border-indigo-800/70 z-0"
+                        ref={activePillRef}
+                        data-bottom-nav-indicator="true"
+                        className="absolute inset-0 rounded-full bg-indigo-100 dark:bg-indigo-950/85 border border-indigo-200/80 dark:border-indigo-800/70 z-0"
                       />
                     )}
                     <span
@@ -207,7 +238,9 @@ export const BottomNav: React.FC = React.memo(() => {
               <div className="relative flex items-center justify-center w-13 sm:w-15 h-7 rounded-full">
                 {isAIChatOpen && (
                   <div
-                    className="animate-m3-indicator absolute inset-0 rounded-full bg-indigo-100 dark:bg-indigo-950/85 border border-indigo-200/80 dark:border-indigo-800/70 z-0"
+                    ref={activePillRef}
+                    data-bottom-nav-indicator="true"
+                    className="absolute inset-0 rounded-full bg-indigo-100 dark:bg-indigo-950/85 border border-indigo-200/80 dark:border-indigo-800/70 z-0"
                   />
                 )}
                 <span

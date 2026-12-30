@@ -2,6 +2,13 @@
 
 :root {
   --app-height: 100dvh;
+  --motion-press: 80ms;
+  --motion-fast: 120ms;
+  --motion-base: 160ms;
+  --motion-slow: 220ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
@@ -1100,50 +1107,34 @@ html.dark select:not(.bg-transparent):focus {
   animation: sysPageEnter 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Expand/Collapse using CSS Grid 0fr -> 1fr */
-.grid-collapse {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition: grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
-}
-
-.grid-collapse[data-open="true"] {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-
-.grid-collapse > .grid-collapse-inner {
-  min-height: 0;
-  overflow: hidden;
-}
+/* HOTFIX N+29: dead .grid-collapse layout transition removed (cards use one-piece WAAPI clip-path). */
 
 /* Universal Modal & Dialog Entrance (critically damped, clamped [0, 1]) */
 [role="dialog"]:not([data-unified-modal="true"]),
 .modal-content:not([data-unified-modal="true"]),
 div[class*="fixed inset-0"]:not([data-unified-modal="true"]) > div[class*="rounded-2xl"]:not([data-unified-modal="true"]),
 div[class*="fixed inset-0"]:not([data-unified-modal="true"]) > div[class*="rounded-3xl"]:not([data-unified-modal="true"]) {
-  animation: sysModalSpringIn 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: sysModalSpringIn 240ms var(--ease-sheet) backwards;
 }
 
 div[class*="fixed inset-0"][class*="bg-slate-900"]:not(.opacity-0):not([data-drawer-backdrop]):not([data-unified-modal="true"]),
 div[class*="fixed inset-0"][class*="bg-black"]:not(.opacity-0):not([data-drawer-backdrop]):not([data-unified-modal="true"]) {
-  animation: sysBackdropFadeIn 160ms cubic-bezier(0.2, 0, 0, 1) backwards;
+  animation: sysBackdropFadeIn var(--motion-base) var(--ease-out) backwards;
 }
 
-/* Universal 160ms Press Feedback with scale(0.97) on :active (compositor-only) */
+/* Universal 80ms Press Feedback with scale(0.97) on :active (compositor-only, touch-action: manipulation) */
 button:not(:disabled):not([data-motion-anim="true"]),
 [role="button"]:not([aria-disabled="true"]):not([data-motion-anim="true"]),
 a[href]:not([data-motion-anim="true"]),
 [role="tab"]:not([aria-disabled="true"]):not([data-motion-anim="true"]) {
   transition-property: transform, opacity;
-  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
-  transition-duration: 160ms;
+  transition-timing-function: var(--ease-out);
+  transition-duration: var(--motion-press);
 }
 
 button:active:not(:disabled):not([data-no-press-scale="true"]):not([data-motion-anim="true"]),
 [role="button"]:active:not([aria-disabled="true"]):not([data-no-press-scale="true"]):not([data-motion-anim="true"]) {
-  transition-duration: 160ms;
+  transition-duration: var(--motion-press);
   transform: scale(0.97);
 }
 
@@ -1151,7 +1142,7 @@ button[data-no-press-scale="true"]:active:not(:disabled):not([data-motion-anim="
 [role="button"][data-no-press-scale="true"]:active:not([aria-disabled="true"]):not([data-motion-anim="true"]),
 [role="tab"]:active:not([aria-disabled="true"]):not([data-motion-anim="true"]),
 a[href]:active:not([data-motion-anim="true"]) {
-  transition-duration: 140ms;
+  transition-duration: var(--motion-press);
   opacity: 0.78;
 }
 
@@ -2018,8 +2009,7 @@ html[data-perf="lite"] [data-drawer-backdrop="true"][data-open="true"],
 html[data-perf="lite"] [data-drawer-backdrop="true"][data-open="false"],
 html[data-perf="lite"] main [data-m3-tonal-card="true"],
 html[data-perf="lite"] main .group.border.cursor-pointer,
-html[data-perf="lite"] [data-drawer-sidebar="true"] button,
-html[data-perf="lite"] .grid-collapse {
+html[data-perf="lite"] [data-drawer-sidebar="true"] button {
   transition-duration: 150ms !important;
   transition-timing-function: ease-out !important;
 }
@@ -2471,7 +2461,7 @@ html:not([data-ui-mode="minimal"]) .ui-analytics-bar--animate {
   }
 }
 
-/* HOTFIX N+27 — Native Popover API top-layer dropdown rules (transform + opacity only, 140ms ease-out) */
+/* HOTFIX N+27 / N+29 — Native Popover API top-layer dropdown rules (140ms ease-out in, 90ms ease-in out) */
 @layer base {
   [popover][data-anchored-popover="true"] {
     margin: 0;
@@ -2483,21 +2473,56 @@ html:not([data-ui-mode="minimal"]) .ui-analytics-bar--animate {
 
 [popover][data-anchored-popover="true"] {
   opacity: 0;
-  transform: translate3d(0, 4px, 0) scale(0.98);
-  transition: opacity 140ms ease-out, transform 140ms ease-out;
+  transform: scale(0.96);
+  transition: opacity 90ms var(--ease-in), transform 90ms var(--ease-in);
   contain: layout paint style;
   touch-action: manipulation;
 }
 
 [popover][data-anchored-popover="true"]:popover-open {
   opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1);
+  transform: scale(1);
+  transition: opacity 140ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+/* HOTFIX N+29 — Checkbox SVG tick stroke draw (140ms ease-out) */
+@keyframes jivanCheckDraw {
+  from { stroke-dashoffset: 28; }
+  to { stroke-dashoffset: 0; }
+}
+
+.animate-check-draw {
+  stroke-dasharray: 28;
+  stroke-dashoffset: 0;
+  animation: jivanCheckDraw 140ms var(--ease-out) both;
+}
+
+/* HOTFIX N+29 — Settings "Animations: Full / Reduced / Off" global DOM overrides */
+html[data-motion-mode="reduced"] .animate-page-enter,
+html[data-motion-mode="reduced"] .animate-view-enter,
+html[data-motion-mode="reduced"] .animate-nav-pill,
+html[data-motion-mode="reduced"] .animate-first-stagger,
+html[data-motion-mode="reduced"] .animate-m3-indicator,
+html[data-motion-mode="reduced"] .animate-check-draw {
+  animation: sysReducedFadeIn 80ms linear both !important;
+  animation-delay: 0ms !important;
+}
+
+html[data-motion-mode="off"] *,
+html[data-motion-mode="off"] *::before,
+html[data-motion-mode="off"] *::after {
+  animation: none !important;
+  transition: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   [popover][data-anchored-popover="true"] {
-    transition: none !important;
+    transition: opacity 80ms linear !important;
     transform: none !important;
+  }
+  .animate-check-draw {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
   }
 }
 

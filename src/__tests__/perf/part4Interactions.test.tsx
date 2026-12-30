@@ -1,6 +1,5 @@
 import React, { act, useState } from 'react';
 import { createRoot, Root } from 'react-dom/client';
-import { MotionConfig } from 'framer-motion';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../../App';
 import { AppProvider, flushPendingStorageWrites } from '../../context/AppContext';
@@ -173,19 +172,17 @@ describe('Part 4 — Taps, Scroll, Full-Height Panels, Navigation', () => {
         onReorderTasks: vi.fn(),
       });
       return (
-        <MotionConfig reducedMotion="user">
-          <EisenhowerGoogleBoard
-            tasks={[task]}
-            onToggleTask={onToggleTask}
-            onToggleStar={vi.fn()}
-            onOpenEditTask={vi.fn()}
-            onOpenDetailTask={vi.fn()}
-            onAddTask={vi.fn()}
-            onUpdateTaskQuadrant={vi.fn()}
-            matchesFilterTab={() => true}
-            dndProps={dndProps}
-          />
-        </MotionConfig>
+        <EisenhowerGoogleBoard
+          tasks={[task]}
+          onToggleTask={onToggleTask}
+          onToggleStar={vi.fn()}
+          onOpenEditTask={vi.fn()}
+          onOpenDetailTask={vi.fn()}
+          onAddTask={vi.fn()}
+          onUpdateTaskQuadrant={vi.fn()}
+          matchesFilterTab={() => true}
+          dndProps={dndProps}
+        />
       );
     };
 
@@ -219,12 +216,10 @@ describe('Part 4 — Taps, Scroll, Full-Height Panels, Navigation', () => {
     activeRoot = createRoot(container);
     await act(async () => {
       activeRoot!.render(
-        <MotionConfig reducedMotion="user">
-          <AppProvider>
-            <TaskManager />
-            <UndoSnackbar />
-          </AppProvider>
-        </MotionConfig>
+        <AppProvider>
+          <TaskManager />
+          <UndoSnackbar />
+        </AppProvider>
       );
     });
     await flushTicks(4, 20);

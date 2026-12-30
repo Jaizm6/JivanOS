@@ -28,7 +28,7 @@ export const CircularProgress: React.FC<{
           cy={size / 2}
         />
         <circle
-          className={`${!isHex ? color : ''} transition-[stroke-dashoffset,opacity] duration-300 ease-out`}
+          className={`${!isHex ? color : ''} transition-[stroke-dashoffset,opacity] duration-[220ms] ease-out`}
           style={isHex ? { color } : undefined}
           strokeWidth={strokeWidth}
           strokeDasharray={circumference}

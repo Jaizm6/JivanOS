@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { MOTION_KIT_TOKENS } from '../ui/motion';
 
 export const ONE_PIECE_MAX_WARM_ROWS = 10;
-export const ONE_PIECE_EXPAND_MS = 200;
-export const ONE_PIECE_COLLAPSE_MS = 190;
-export const ONE_PIECE_EASING = 'cubic-bezier(0.2, 0, 0, 1)';
+export const ONE_PIECE_EXPAND_MS = MOTION_KIT_TOKENS.cardExpand;
+export const ONE_PIECE_COLLAPSE_MS = MOTION_KIT_TOKENS.cardCollapse;
+export const ONE_PIECE_EASING = MOTION_KIT_TOKENS.ease.out;
 
 // Shared LRU registry capping warmed expandable bodies near the viewport
 const warmRegistry = new Map<string, () => void>();

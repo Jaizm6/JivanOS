@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { MOTION_DURATIONS } from './motion';
+import { MOTION_DURATIONS, MOTION_KIT_TOKENS, pop } from './motion';
 import { useUiMode } from './uiMode';
 import {
   MOTION_TOKENS,
@@ -33,7 +33,7 @@ export const PressableScale: React.FC<PressableScaleProps> = ({
     <button
       type={type}
       disabled={disabled}
-      className={`touch-manipulation transition-transform duration-[160ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+      className={`touch-manipulation transition-transform duration-[80ms] ease-[cubic-bezier(0.2,0,0,1)] ${
         staticMode ? '' : activeScaleClassName
       } ${className}`}
       {...rest}
@@ -98,8 +98,8 @@ export const SheetTransition: React.FC<SheetTransitionProps> = ({
           },
         ],
         {
-          duration: MOTION_TOKENS.durations.sheetOpen,
-          easing: MOTION_TOKENS.easings.criticallyDamped,
+          duration: MOTION_KIT_TOKENS.sheetEnter,
+          easing: MOTION_KIT_TOKENS.ease.sheet,
           floating: false,
         }
       );
@@ -122,8 +122,8 @@ export const SheetTransition: React.FC<SheetTransitionProps> = ({
         { opacity: 0, transform: 'translate3d(0, 10px, 0) scale(0.985)' },
       ],
       {
-        duration: MOTION_TOKENS.durations.sheetClose,
-        easing: MOTION_TOKENS.easings.exit,
+        duration: MOTION_KIT_TOKENS.sheetExit,
+        easing: MOTION_KIT_TOKENS.ease.in,
         floating: false,
         onFinish: () => {
           if (exitTokenRef.current !== token) return;
@@ -186,8 +186,8 @@ export const ListItemTransition: React.FC<ListItemTransitionProps> = ({
         { opacity: 1, transform: 'translate3d(0, 0, 0)' },
       ],
       {
-        duration: MOTION_TOKENS.durations.tab,
-        easing: MOTION_TOKENS.easings.criticallyDamped,
+        duration: 140,
+        easing: MOTION_KIT_TOKENS.ease.out,
         delay,
       }
     );
@@ -227,18 +227,10 @@ export const CompletionPop: React.FC<CompletionPopProps> = ({
     if (!el || !active || prev === triggeredKey) return;
     if (shouldReduceMotion && !reducedMotion) return;
 
-    animateCompositor(
-      el,
-      [
-        { transform: 'scale(0.86)', opacity: 0.9 },
-        { transform: 'scale(1)', opacity: 1 },
-      ],
-      {
-        duration: MOTION_TOKENS.durations.pop,
-        easing: MOTION_TOKENS.easings.floatingOvershoot,
-        floating: true,
-      }
-    );
+    pop(el, {
+      duration: MOTION_KIT_TOKENS.pop,
+      easing: MOTION_KIT_TOKENS.ease.out,
+    });
   }, [triggeredKey, shouldReduceMotion, reducedMotion]);
 
   return (

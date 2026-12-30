@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 import {
-  MOTION_TOKENS,
   useUnifiedGestureSurface,
 } from '../../utils/motion';
+import { MOTION_KIT_TOKENS } from '../../ui/motion';
 
 /**
  * Shared full-height sheet & sticky footer primitives using dynamic viewport units (dvh/svh)
@@ -85,8 +85,10 @@ export const SheetShell: React.FC<SheetShellProps> = ({
       axis: 'y',
       closeDirection: 1,
       fallbackSpanPx: 360,
-      openDurationMs: MOTION_TOKENS.durations.sheetOpen,
-      closeDurationMs: MOTION_TOKENS.durations.sheetClose,
+      openDurationMs: MOTION_KIT_TOKENS.sheetEnter,
+      closeDurationMs: MOTION_KIT_TOKENS.sheetExit,
+      openEasing: MOTION_KIT_TOKENS.ease.sheet,
+      closeEasing: MOTION_KIT_TOKENS.ease.in,
       onProgressFrame: (p) => {
         if (backdropRef.current) {
           backdropRef.current.style.opacity = String(Math.max(0, Math.min(1, p)));

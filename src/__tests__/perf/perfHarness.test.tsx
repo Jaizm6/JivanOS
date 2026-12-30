@@ -1,6 +1,5 @@
 import React, { Profiler, ProfilerOnRenderCallback, Suspense, act, useEffect } from 'react';
 import { createRoot, Root } from 'react-dom/client';
-import { MotionConfig } from 'framer-motion';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../../App';
 import { AppProvider, flushPendingStorageWrites, useApp } from '../../context/AppContext';
@@ -277,43 +276,41 @@ describe('Performance Pass A Harness (500 tasks, 60 habits x 365d, 40 meds, 200 
     activeRoot = createRoot(container);
     await act(async () => {
       activeRoot!.render(
-        <MotionConfig reducedMotion="user">
-          <AppProvider>
-            <Bridge />
-            <Suspense fallback={null}>
-              <Profiler id="Navbar" onRender={tracker.onRender}>
-                <Navbar />
-              </Profiler>
-              <Profiler id="Sidebar" onRender={tracker.onRender}>
-                <Sidebar />
-              </Profiler>
-              <Profiler id="BottomNav" onRender={tracker.onRender}>
-                <BottomNav />
-              </Profiler>
-              <Profiler id="TaskManager" onRender={tracker.onRender}>
-                <TaskManager initialViewMode="list" />
-              </Profiler>
-              <Profiler id="HabitTracker" onRender={tracker.onRender}>
-                <HabitTracker />
-              </Profiler>
-              <Profiler id="MedicationManager" onRender={tracker.onRender}>
-                <MedicationManager />
-              </Profiler>
-              <Profiler id="BillsManager" onRender={tracker.onRender}>
-                <BillsManager />
-              </Profiler>
-              <Profiler id="TasksWidget" onRender={tracker.onRender}>
-                <TasksWidget />
-              </Profiler>
-              <Profiler id="HabitsWidget" onRender={tracker.onRender}>
-                <HabitsWidget />
-              </Profiler>
-              <Profiler id="MedsWidget" onRender={tracker.onRender}>
-                <MedsWidget />
-              </Profiler>
-            </Suspense>
-          </AppProvider>
-        </MotionConfig>
+        <AppProvider>
+          <Bridge />
+          <Suspense fallback={null}>
+            <Profiler id="Navbar" onRender={tracker.onRender}>
+              <Navbar />
+            </Profiler>
+            <Profiler id="Sidebar" onRender={tracker.onRender}>
+              <Sidebar />
+            </Profiler>
+            <Profiler id="BottomNav" onRender={tracker.onRender}>
+              <BottomNav />
+            </Profiler>
+            <Profiler id="TaskManager" onRender={tracker.onRender}>
+              <TaskManager initialViewMode="list" />
+            </Profiler>
+            <Profiler id="HabitTracker" onRender={tracker.onRender}>
+              <HabitTracker />
+            </Profiler>
+            <Profiler id="MedicationManager" onRender={tracker.onRender}>
+              <MedicationManager />
+            </Profiler>
+            <Profiler id="BillsManager" onRender={tracker.onRender}>
+              <BillsManager />
+            </Profiler>
+            <Profiler id="TasksWidget" onRender={tracker.onRender}>
+              <TasksWidget />
+            </Profiler>
+            <Profiler id="HabitsWidget" onRender={tracker.onRender}>
+              <HabitsWidget />
+            </Profiler>
+            <Profiler id="MedsWidget" onRender={tracker.onRender}>
+              <MedsWidget />
+            </Profiler>
+          </Suspense>
+        </AppProvider>
       );
     });
     await flushTicks(8, 25);

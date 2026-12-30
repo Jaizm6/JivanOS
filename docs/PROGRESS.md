@@ -612,3 +612,22 @@
   - Rapid double/triple taps, expanding near bottom of viewport, expanding inside drawers, and scrolling immediately after toggle.
   - Battery saver mode / reduced-motion feel, and installed PWA vs Android WebView rendering parity.
 
+## HOTFIX N+29 — SNAPPY ANIMATION SYSTEM (NO NEW LIBRARY) — PARTIAL
+- **Blocker**: `BLOCKED: no browser in sandbox: first CI run will produce the baseline` (no Chromium binary in sandbox; no browser measurements invented).
+- **Motion Kit & Settings (`src/ui/motion.ts`, `src/index.css`, `src/main.tsx`, `src/components/settings/AppearanceSettingsSection.tsx`)**:
+  - Built zero-dependency WAAPI + CSS kit (`MOTION_KIT_TOKENS`: `press 80ms`, `fast 120ms`, `base 160ms`, `slow 220ms`, `max 260ms`, `reducedFade 80ms`, `maxConcurrent 12`, `maxFlipRows 30`; `--ease-out`, `--ease-in`, `--ease-sheet`).
+  - Exported `enter`, `exit` (resolves on both finish and `cancelAll()`/replacement cancellation via `settleCancel`), `pop`, `flip` (transform-only, capped at 30 rows), and `cancelAll`; strict keyframe allowlist (`transform`, `opacity`, `clipPath`, `offset`, `easing`); temporary `will-change` restored on finish/cancel.
+  - Added **Animations: Full / Reduced / Off** control (`jivanos_animations_mode_v1`, synced before first paint to `html[data-motion-mode]`), `document.hidden` skip, `prefers-reduced-motion` (`<= 80ms` opacity fade), and idle-zero adaptive guard (flips session to `reduced` after 3 consecutive interactions with p95 `> 33ms`, logs anonymous `motion_adaptive_reduced` via `appendSafetyLog`).
+- **Animated Surfaces & Consistency Sweep**:
+  - Aligned `useOnePieceExpand.ts` (`220ms` expand / `150ms` collapse, `ease.out`), `SheetShell.tsx` (`240ms ease.sheet` / `160ms ease.in`, plus optional `openEasing`/`closeEasing` & `off` mode guard in `src/utils/motion.ts`), `AndroidToast.tsx` (`160ms` / `100ms` + `cancelAll`), `ArchiveConfirmModal.tsx` (`120ms` / `85ms` `fadeScale`), `CheckmarkCelebration.tsx` (`140ms` `stroke-dashoffset` tick draw + `180ms` `pop`), `MotionPrimitives.tsx` (`PressableScale` `80ms`, `SheetTransition`, `ListItemTransition`, `CompletionPop`), `BottomNav.tsx` (transform-only FLIP active indicator `200ms`, replacing `animate-m3-indicator`), and popover CSS (`140ms` / `90ms`).
+  - Removed dead `.grid-collapse` (`grid-template-rows` transition) from `src/index.css`; tightened all 12 `duration-300` classes to `duration-[220ms]` across `PetalExpressive`, `CircularProgress`, `HydrationProgressWidget`, `HabitCardItem`, `TaskListRows`, `TaskForm`, `MedicationCardItem`, and `VisualTimeBlockingGrid`; removed unused `framer-motion` `<MotionConfig>` wrappers from 4 test files (`renderSmoke`, `hotfixN4PerfHarness`, `part4Interactions`, `perfHarness`).
+- **Docs & Real-Browser Harness**:
+  - Added Section 10 **Motion Guide** to `docs/DEV_RULES.md`.
+  - Extended `tests/perf-browser/dropdown-jank.spec.ts` to assert `document.getAnimations()` uses compositor-only properties and `<= 260ms`, plus `CLS = 0` across interactive scenarios `S1`–`S4`.
+- **Verification**:
+  - `src/__tests__/perf/hotfixN29Golden.test.tsx` (`4/4`), `src/__tests__/perf/hotfixN29MotionKit.test.tsx` (`7/7`), `src/__tests__/perf/part6MotionHaptics.test.tsx` (`5/5`; updated legacy `baseMs`/`slowMs` assertions from `200`/`320` to `160`/`220`).
+  - `npx tsc --noEmit` green; full Vitest run green (`70/70` files, `359/359` tests — initial run caught `cancelAll()` hanging `exit()` Promise and legacy `part6MotionHaptics` assertion; both fixed and re-verified).
+  - Production build & guards: `Entry raw: 916.06 / 988 KiB` (`+4.61 KiB`), `Entry gzip: 253.12 / 272 KiB` (`+1.63 KiB` vs N+28 `251.49 KiB`, within `<= 3 KB` delta), `Initial JS+CSS gzip: 400.24 / 434 KiB`, `Largest lazy gzip: 118.46 / 131 KiB`, `Precache raw: 43.57 / 48 KiB` — `PASS`; `[scanDist] OK` (55 files, 0 secrets).
+- **Device-Only Unverified**:
+  - Real mid-range Android feel for tab switch, dropdown, sheet, completion tick/pop, list reorder FLIP, and toast.
+  - Rapid double/triple tapping across animated controls, battery saver mode, installed PWA vs Android shell WebView parity, and `Reduced` / `Off` modes on device.

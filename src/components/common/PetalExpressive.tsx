@@ -493,7 +493,7 @@ export const PetalShapeBadge: React.FC<PetalShapeBadgeProps> = ({
         viewBox="0 0 100 100"
         className="
           absolute inset-0 w-full h-full pointer-events-none
-          transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]
+          transition-transform duration-[220ms] ease-[cubic-bezier(0.34,1.56,0.64,1)]
           group-hover:rotate-6 group-hover:scale-105
         "
       >

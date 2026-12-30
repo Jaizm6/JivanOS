@@ -1,6 +1,5 @@
 import React, { Suspense, act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
-import { MotionConfig } from 'framer-motion';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProvider } from '../context/AppContext';
 import { TaskManager } from '../components/tasks/TaskManager';
@@ -102,13 +101,11 @@ async function renderScreen(
   const root = createRoot(container);
   await act(async () => {
     root.render(
-      <MotionConfig reducedMotion="user">
-        <AppProvider>
-          <Suspense fallback={<div data-testid="suspense-loading">Loading</div>}>
-            {node}
-          </Suspense>
-        </AppProvider>
-      </MotionConfig>
+      <AppProvider>
+        <Suspense fallback={<div data-testid="suspense-loading">Loading</div>}>
+          {node}
+        </Suspense>
+      </AppProvider>
     );
   });
   await flushAsyncRender(4);

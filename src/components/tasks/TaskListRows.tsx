@@ -804,7 +804,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                     className="w-10 h-1 rounded-full bg-slate-200/90 dark:bg-slate-700/80 overflow-hidden inline-flex shrink-0"
                   >
                     <span
-                      className={`w-full h-full rounded-full transition-transform duration-300 ${
+                      className={`w-full h-full rounded-full transition-transform duration-[220ms] ${
                         allSubsDone ? 'bg-emerald-500' : 'bg-[var(--ui-brand)]'
                       }`}
                       style={getProgressScaleStyle(subsProgressPct, 'x')}
@@ -900,7 +900,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                   </span>
                   <div className="w-20 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                     <div
-                      className={`w-full h-full rounded-full transition-transform duration-300 ${
+                      className={`w-full h-full rounded-full transition-transform duration-[220ms] ${
                         allSubsDone ? 'bg-emerald-500' : 'bg-indigo-500'
                       }`}
                       style={getProgressScaleStyle(subsProgressPct, 'x')}

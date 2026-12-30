@@ -386,7 +386,7 @@ export const HydrationProgressWidget: React.FC = React.memo(() => {
       <div className="space-y-1 pt-1">
         <div className="w-full bg-slate-100 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
           <div
-            className="bg-gradient-to-r from-cyan-500 via-teal-400 to-blue-600 h-2.5 rounded-full transition-transform duration-300"
+            className="bg-gradient-to-r from-cyan-500 via-teal-400 to-blue-600 h-2.5 rounded-full transition-transform duration-[220ms]"
             style={getProgressScaleStyle(achievementPct, 'x')}
           />
         </div>

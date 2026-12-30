@@ -41,6 +41,7 @@ interface ScenarioMetrics {
   outsideDropdownRenders: number;
   firstRafMissingSections: string[];
   reactCommits: number | null;
+  animationViolations: string[];
 }
 
 function median(vals: number[]): number {
@@ -67,6 +68,7 @@ async function installInPageCollectors(page: Page): Promise<void> {
       recordingFrames: false,
       lastFrameTs: 0,
       listenerNet: 0,
+      animationViolations: [] as string[],
     };
 
     const state = win.__n27 as {
@@ -78,6 +80,29 @@ async function installInPageCollectors(page: Page): Promise<void> {
       recordingFrames: boolean;
       lastFrameTs: number;
       listenerNet: number;
+      animationViolations: string[];
+    };
+
+    const allowedAnimProps = new Set(['transform', 'opacity', 'clipPath', 'strokeDashoffset', 'offset', 'easing', 'composite']);
+    const sampleAnimations = () => {
+      if (!state.recordingFrames || typeof document.getAnimations !== 'function') return;
+      for (const anim of document.getAnimations()) {
+        const timing = anim.effect?.getComputedTiming?.();
+        const dur = Number(timing?.duration ?? 0);
+        if (dur > 260) {
+          state.animationViolations.push(`duration:${dur.toFixed(0)}ms`);
+        }
+        const eff = anim.effect as KeyframeEffect | null;
+        if (eff && typeof eff.getKeyframes === 'function') {
+          for (const kf of eff.getKeyframes()) {
+            for (const key of Object.keys(kf)) {
+              if (!allowedAnimProps.has(key) && key !== 'computedOffset') {
+                state.animationViolations.push(`prop:${key}`);
+              }
+            }
+          }
+        }
+      }
     };
 
     // Track document listeners added/removed during dropdown open/close
@@ -138,6 +163,7 @@ async function installInPageCollectors(page: Page): Promise<void> {
 
     const tick = (ts: number) => {
       if (state.recordingFrames) {
+        sampleAnimations();
         if (state.lastFrameTs > 0) {
           state.frames.push(ts - state.lastFrameTs);
         }
@@ -167,6 +193,7 @@ async function runWithTrace<T>(
     state.recordingFrames = true;
     state.lastFrameTs = 0;
     state.listenerNet = 0;
+    state.animationViolations = [];
   });
 
   const traceEvents: Array<Record<string, unknown>> = [];
@@ -200,6 +227,7 @@ async function runWithTrace<T>(
       cls: Number(state.cls ?? 0),
       frames: state.frames as number[],
       listenerNet: Number(state.listenerNet ?? 0),
+      animationViolations: Array.from(new Set(state.animationViolations as string[])),
     };
   });
 
@@ -269,6 +297,7 @@ async function runWithTrace<T>(
       outsideDropdownRenders: 0,
       firstRafMissingSections: [],
       reactCommits: null,
+      animationViolations: pageData.animationViolations,
     },
   };
 }
@@ -445,10 +474,10 @@ test('HOTFIX N+27 — Real-Browser Dropdown & Interaction Profiling (4x CPU thro
 
   // Build compact <=40-line markdown summary
   const rows: string[] = [
-    '# Real-Browser Performance Report (HOTFIX N+27 / N+28)',
+    '# Real-Browser Performance Report (HOTFIX N+27 / N+28 / N+29)',
     '',
     'Emulation: Chromium 412x915 @2.625x DPR, touch, 4x CPU throttle, 5k tasks / 200 habits, 5 runs (median / worst).',
-    'N+28 Targets (warnings in CI): LoAF>50ms = 0, Frame p95 <33ms, Layout events <=2/anim, React commits = 1 (verified in unit Profiler).',
+    'N+29 Gates: compositor-only Web Animations (transform/opacity/clip-path/stroke-dashoffset), <=260ms, CLS=0.',
     '',
     '| Scenario | INP med (ms) | Frame p95 med/worst | >16.7ms% | CLS | LoAF>50ms | Layouts (med) | Layout ms | Paint ms |',
     '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
@@ -500,10 +529,18 @@ test('HOTFIX N+27 — Real-Browser Dropdown & Interaction Profiling (4x CPU thro
   );
   const s2Missing = allRuns.S2.flatMap((r) => r.firstRafMissingSections);
   const s3Missing = allRuns.S3.flatMap((r) => r.firstRafMissingSections);
+  const animViolations = Array.from(
+    new Set(['S1', 'S2', 'S3', 'S4', 'S5'].flatMap((k) => allRuns[k].flatMap((r) => r.animationViolations)))
+  );
+  const totalClsMax = Math.max(
+    ...['S1', 'S2', 'S3', 'S4'].flatMap((k) => allRuns[k].map((r) => r.clsSum))
+  );
 
   expect(s1ClsMax, 'S1 CLS sum during dropdown scenarios must be 0').toBe(0);
+  expect(totalClsMax, 'S1-S4 interactive scenarios CLS must be 0').toBe(0);
   expect(s1ListenersMax, 'S1 listeners left after close must be 0').toBe(0);
   expect(s1ForcedLoaf.length, 'S1 LoAF >50ms with forced layout must be 0').toBe(0);
   expect(s2Missing, 'S2 all expanded sections must be present on first rAF after tap').toEqual([]);
   expect(s3Missing, 'S3 habit expanded body must be present on first rAF after tap').toEqual([]);
+  expect(animViolations, 'N+29 animations must be compositor-only and <=260ms').toEqual([]);
 });

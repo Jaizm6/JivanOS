@@ -1480,7 +1480,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                         </span>
                         <div className="w-14 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-emerald-500 transition-transform duration-300"
+                            className="h-full rounded-full bg-emerald-500 transition-transform duration-[220ms]"
                             style={getProgressScaleStyle(
                               Math.round((subtasks.filter(s => s.completed).length / subtasks.length) * 100),
                               'x'

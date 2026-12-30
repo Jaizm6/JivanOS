@@ -146,8 +146,8 @@ describe('Part 6 — Motion Tokens, Minimal/Funky UI Mode & Semantic Haptics', (
     expect(MOTION_SPRINGS.list).toEqual({ type: 'spring', stiffness: 300, damping: 30 });
     expect(MOTION_SPRINGS.pop).toEqual({ type: 'spring', stiffness: 600, damping: 22 });
     expect(MOTION_DURATIONS.fastMs).toBe(120);
-    expect(MOTION_DURATIONS.baseMs).toBe(200);
-    expect(MOTION_DURATIONS.slowMs).toBe(320);
+    expect(MOTION_DURATIONS.baseMs).toBe(160);
+    expect(MOTION_DURATIONS.slowMs).toBe(220);
 
     // High-spec, no reduced-motion, no jank -> auto resolves to funky
     expect(resolveEffectiveUiMode('auto')).toBe('funky');

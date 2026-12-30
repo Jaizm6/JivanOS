@@ -1,7 +1,6 @@
 import React, { Profiler, ProfilerOnRenderCallback, act } from 'react';
 import { performance as realPerf } from 'node:perf_hooks';
 import { createRoot, Root } from 'react-dom/client';
-import { MotionConfig } from 'framer-motion';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProvider, flushPendingStorageWrites } from '../../context/AppContext';
 import { TaskManager } from '../../components/tasks/TaskManager';
@@ -183,13 +182,11 @@ describe('HOTFIX N+4 — Performance Harness & Golden-Master Regression Suite', 
     };
 
     const wrap = (id: string, node: React.ReactNode) => (
-      <MotionConfig reducedMotion="never">
-        <AppProvider>
-          <Profiler id={id} onRender={onRender}>
-            {node}
-          </Profiler>
-        </AppProvider>
-      </MotionConfig>
+      <AppProvider>
+        <Profiler id={id} onRender={onRender}>
+          {node}
+        </Profiler>
+      </AppProvider>
     );
 
     // 1. TaskManager mount (550 tasks)

@@ -6,6 +6,7 @@ import { soundEngine } from '../../utils/audio';
 import { haptics } from '../../utils/haptics';
 import { useUiMode, type UiModePreference } from '../../ui/uiMode';
 import { useMotionProfile, type PerfLitePreference } from '../../utils/motion';
+import { useAnimationMode, type AnimationMode } from '../../ui/motion';
 import {
   getVisualPaletteMode,
   setVisualPaletteMode,
@@ -51,6 +52,12 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
     { id: 'minimal', label: 'Minimal', desc: 'Clean, zero-distraction & instant' },
   ];
 
+  const { pref: animationModePref, effective: animationModeEffective, setMode: setAnimationMode } = useAnimationMode();
+  const ANIMATION_MODE_OPTIONS: { id: AnimationMode; label: string; desc: string }[] = [
+    { id: 'full', label: 'Full', desc: 'Fast compositor animations across tabs, sheets, and cards' },
+    { id: 'reduced', label: 'Reduced', desc: 'Opacity-only subtle fades (80 ms max)' },
+    { id: 'off', label: 'Off', desc: 'Instant state changes with zero motion' },
+  ];
   const PERF_LITE_OPTIONS: { id: PerfLitePreference; label: string; desc: string }[] = [
     { id: 'auto', label: 'Auto', desc: 'Automatically uses 150ms ease-out on low-end devices' },
     { id: 'on', label: 'On', desc: '150ms ease-out transitions only; disables stagger & particles' },
@@ -245,6 +252,63 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
 
         <p className="text-[11px] text-slate-500 dark:text-zinc-400">
           {PERF_LITE_OPTIONS.find((o) => o.id === perfPreference)?.desc}
+        </p>
+      </div>
+
+      {/* Card 0C: Animations Mode (Full / Reduced / Off -> data-motion-mode) */}
+      <div className="rounded-[22px] bg-white dark:bg-zinc-900 border border-[#E5E7EB]/80 dark:border-zinc-800/90 overflow-hidden p-4 space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[15px] font-medium text-slate-900 dark:text-zinc-100">
+              Animations
+            </div>
+            <p className="text-xs text-slate-500 dark:text-zinc-400">
+              Control transition intensity across the app
+            </p>
+          </div>
+          <span className="text-[12px] font-semibold text-indigo-600 dark:text-indigo-400 capitalize shrink-0">
+            {animationModePref === 'full' && animationModeEffective === 'reduced'
+              ? 'Full (Reduced active)'
+              : animationModePref}
+          </span>
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label="Animations"
+          data-testid="animations-mode-group"
+          className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-zinc-800/80 border border-slate-200/70 dark:border-zinc-700/60"
+        >
+          {ANIMATION_MODE_OPTIONS.map((opt) => {
+            const selected = animationModePref === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setAnimationMode(opt.id);
+                  haptics.select();
+                  try {
+                    soundEngine.playClick?.();
+                  } catch {}
+                  showAndroidToast(`Animations: ${opt.label}`);
+                }}
+                className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-semibold transition-transform duration-[80ms] cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+                  selected
+                    ? 'bg-white dark:bg-zinc-900 text-indigo-700 dark:text-indigo-300 shadow-xs ring-1 ring-indigo-500/25'
+                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                }`}
+              >
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+          {ANIMATION_MODE_OPTIONS.find((o) => o.id === animationModePref)?.desc}
         </p>
       </div>
 
