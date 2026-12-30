@@ -164,7 +164,7 @@ export const ModularDashboard: React.FC = React.memo(() => {
           return (
             <div
               key={widget.id}
-              className={`transition-all ${
+              className={`transition-[transform,opacity,background-color,border-color,color,box-shadow] ${
                 isFullWidth
                   ? 'col-span-1 md:col-span-2 lg:col-span-3'
                   : isMedium

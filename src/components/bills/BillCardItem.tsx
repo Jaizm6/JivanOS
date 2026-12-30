@@ -24,7 +24,7 @@ import { Bill, BillCategory } from '../../types';
 import { getSafeFontColor } from '../../utils/activityStyles';
 import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { PetalShapeBadge, getPetalGroupRadiusClass } from '../common/PetalExpressive';
-import { AnchoredPopover } from '../common/AnchoredPopover';
+import { AnchoredPopover, commitSelectionAfterClose } from '../common/AnchoredPopover';
 import { DashedDivider, SoftCard } from '../../ui';
 import { EffectiveUiMode } from '../../ui/uiMode';
 import { CompletionPop } from '../../ui/MotionPrimitives';
@@ -320,10 +320,9 @@ export const BillCardItem: React.FC<BillCardItemProps> = React.memo(({
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => {
-                  onSelectDetail(bill);
-                  onCloseMenu();
-                }}
+                onClick={() =>
+                  commitSelectionAfterClose(onCloseMenu, () => onSelectDetail(bill))
+                }
                 className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f4f7fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-medium"
               >
                 <ReceiptText className="w-3.5 h-3.5 text-slate-500" />
@@ -333,7 +332,9 @@ export const BillCardItem: React.FC<BillCardItemProps> = React.memo(({
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => onDuplicate(bill)}
+                onClick={() =>
+                  commitSelectionAfterClose(onCloseMenu, () => onDuplicate(bill))
+                }
                 className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f4f7fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-medium"
               >
                 <Copy className="w-3.5 h-3.5 text-indigo-500" />
@@ -344,7 +345,9 @@ export const BillCardItem: React.FC<BillCardItemProps> = React.memo(({
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => onToggleArchive(bill)}
+                  onClick={() =>
+                    commitSelectionAfterClose(onCloseMenu, () => onToggleArchive(bill))
+                  }
                   className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f4f7fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-medium"
                 >
                   <Archive className="w-3.5 h-3.5 text-amber-500" />

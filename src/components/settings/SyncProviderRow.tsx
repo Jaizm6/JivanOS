@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   Check,
   ChevronRight,
@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import type { AutoSyncIntervalMinutes } from '../../utils/googleDriveSync';
 import { SmoothCollapse } from '../common/PetalExpressive';
-import { AnchoredPopover } from '../common/AnchoredPopover';
+import { AnchoredPopover, AnchoredPopoverHandle, commitSelectionAfterClose } from '../common/AnchoredPopover';
 
 export type SyncRowStatus =
   | 'disconnected'
@@ -121,9 +121,11 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
   isFirst = false,
   isLast = false,
 }) => {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const rowRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<AnchoredPopoverHandle | null>(null);
+  const otherMenuCleanupRef = useRef<(() => void) | null>(null);
 
   const shouldTint = highlightTint ?? isConnected;
   const hasMenu = Boolean(
@@ -138,19 +140,41 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
     onSyncNow || onOpenSyncOptions || onBackupNow || onOpenBackupOptions
   );
 
-  useEffect(() => {
-    if (!menuOpen) return;
+  const handleMenuOpenChange = (open: boolean) => {
+    if (rowRef.current) {
+      rowRef.current.classList.toggle('z-50', open);
+      rowRef.current.classList.toggle('z-0', !open);
+    }
+    if (otherMenuCleanupRef.current) {
+      otherMenuCleanupRef.current();
+      otherMenuCleanupRef.current = null;
+    }
+    if (!open) return;
+    window.dispatchEvent(
+      new CustomEvent('jivanos:sync-row-menu-open', {
+        detail: { source: menuRef.current },
+      })
+    );
     const handleOtherMenuOpen = (e: Event) => {
       const detail = (e as CustomEvent<{ source: HTMLDivElement | null }>).detail;
       if (detail?.source !== menuRef.current) {
-        setMenuOpen(false);
+        popoverRef.current?.hide();
       }
     };
     window.addEventListener('jivanos:sync-row-menu-open', handleOtherMenuOpen);
-    return () => {
+    otherMenuCleanupRef.current = () => {
       window.removeEventListener('jivanos:sync-row-menu-open', handleOtherMenuOpen);
     };
-  }, [menuOpen]);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (otherMenuCleanupRef.current) {
+        otherMenuCleanupRef.current();
+        otherMenuCleanupRef.current = null;
+      }
+    };
+  }, []);
 
   const renderStatusText = () => {
     if (status === 'syncing') {
@@ -290,8 +314,9 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
 
   return (
     <div
+      ref={rowRef}
       id={id}
-      className={`relative transition-colors ${menuOpen ? 'z-50' : 'z-0'} ${radiusClasses} ${
+      className={`relative transition-colors z-0 ${radiusClasses} ${
         shouldTint
           ? 'bg-indigo-50/40 dark:bg-indigo-950/15'
           : 'bg-white dark:bg-zinc-900 hover:bg-slate-50/70 dark:hover:bg-zinc-800/35'
@@ -421,21 +446,9 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
                     <button
                       ref={menuBtnRef}
                       type="button"
-                      onClick={() => {
-                        setMenuOpen((prev) => {
-                          const next = !prev;
-                          if (next) {
-                            window.dispatchEvent(
-                              new CustomEvent('jivanos:sync-row-menu-open', {
-                                detail: { source: menuRef.current },
-                              })
-                            );
-                          }
-                          return next;
-                        });
-                      }}
+                      onClick={() => popoverRef.current?.toggle()}
                       aria-haspopup="menu"
-                      aria-expanded={menuOpen}
+                      aria-expanded={false}
                       aria-label={`More options for ${name}`}
                       title="More options"
                       className="w-8 h-8 rounded-lg hover:bg-slate-200/70 dark:hover:bg-zinc-800 text-slate-500 dark:text-zinc-400 inline-flex items-center justify-center transition-colors cursor-pointer"
@@ -444,9 +457,9 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
                     </button>
 
                     <AnchoredPopover
-                      isOpen={menuOpen}
+                      ref={popoverRef}
                       anchorRef={menuBtnRef}
-                      onClose={() => setMenuOpen(false)}
+                      onOpenChange={handleMenuOpenChange}
                       placement="bottom-end"
                       offset={6}
                       role="menu"
@@ -457,10 +470,12 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
                             <button
                               type="button"
                               role="menuitem"
-                              onClick={() => {
-                                setMenuOpen(false);
-                                onOpenSyncOptions();
-                              }}
+                              onClick={() =>
+                                commitSelectionAfterClose(
+                                  () => popoverRef.current?.hide(),
+                                  () => onOpenSyncOptions()
+                                )
+                              }
                               className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center gap-2 transition cursor-pointer"
                             >
                               <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
@@ -472,10 +487,12 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
                             <button
                               type="button"
                               role="menuitem"
-                              onClick={() => {
-                                setMenuOpen(false);
-                                onOpenBackupOptions();
-                              }}
+                              onClick={() =>
+                                commitSelectionAfterClose(
+                                  () => popoverRef.current?.hide(),
+                                  () => onOpenBackupOptions()
+                                )
+                              }
                               className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center gap-2 transition cursor-pointer"
                             >
                               <HardDriveDownload className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -491,7 +508,7 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
                                 href={item.href}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                onClick={() => setMenuOpen(false)}
+                                onClick={() => popoverRef.current?.hide()}
                                 className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center gap-2 transition"
                               >
                                 {item.icon}
@@ -502,10 +519,12 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
                                 key={item.id}
                                 type="button"
                                 role="menuitem"
-                                onClick={() => {
-                                  setMenuOpen(false);
-                                  item.onClick();
-                                }}
+                                onClick={() =>
+                                  commitSelectionAfterClose(
+                                    () => popoverRef.current?.hide(),
+                                    () => item.onClick()
+                                  )
+                                }
                                 className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition cursor-pointer ${
                                   item.danger
                                     ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40'
@@ -529,10 +548,12 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
                             <button
                               type="button"
                               role="menuitem"
-                              onClick={() => {
-                                setMenuOpen(false);
-                                onRestore();
-                              }}
+                              onClick={() =>
+                                commitSelectionAfterClose(
+                                  () => popoverRef.current?.hide(),
+                                  () => onRestore()
+                                )
+                              }
                               className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center gap-2 transition cursor-pointer"
                             >
                               <CloudDownload className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400 shrink-0" />
@@ -554,10 +575,12 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
                               <button
                                 type="button"
                                 role="menuitem"
-                                onClick={() => {
-                                  setMenuOpen(false);
-                                  onDisconnect();
-                                }}
+                                onClick={() =>
+                                  commitSelectionAfterClose(
+                                    () => popoverRef.current?.hide(),
+                                    () => onDisconnect()
+                                  )
+                                }
                                 className="w-full px-3 py-2 text-left text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 transition cursor-pointer"
                               >
                                 <LogOut className="w-3.5 h-3.5 shrink-0" />

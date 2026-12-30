@@ -149,7 +149,7 @@ export const EntitiesManagerModal: React.FC<EntitiesManagerModalProps> = ({
                 setIsAddingTag(false);
                 setEditingTag(null);
               }}
-              className="inline-flex items-center gap-1.5 px-4 min-h-[44px] rounded-full text-xs font-bold transition-all cursor-pointer shadow-xs shrink-0 whitespace-nowrap bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200"
+              className="inline-flex items-center gap-1.5 px-4 min-h-[44px] rounded-full text-xs font-bold transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer shadow-xs shrink-0 whitespace-nowrap bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200"
             >
               <X className="w-3.5 h-3.5" />
               <span>Cancel</span>
@@ -289,7 +289,7 @@ export const EntitiesManagerModal: React.FC<EntitiesManagerModalProps> = ({
               return (
                 <div
                   key={tagItem.id || tagItem.name}
-                  className="group p-3.5 rounded-[20px] bg-white dark:bg-[#14141a] ring-1 ring-black/[0.045] dark:ring-white/[0.06] hover:ring-indigo-500/30 transition-all flex items-center justify-between gap-2.5 shadow-2xs"
+                  className="group p-3.5 rounded-[20px] bg-white dark:bg-[#14141a] ring-1 ring-black/[0.045] dark:ring-white/[0.06] hover:ring-indigo-500/30 transition-[transform,opacity,background-color,border-color,color,box-shadow] flex items-center justify-between gap-2.5 shadow-2xs"
                 >
                   <div className="min-w-0 space-y-1">
                     <TagLogoBadge tag={tagItem.name} appTags={tags} size="md" className="max-w-full" />

@@ -410,7 +410,8 @@ describe('HOTFIX N+26 — Baseline Measurements & Golden-Master Verification', (
       syncOpt!.click();
     });
     expect(onOpenSyncOptions).toHaveBeenCalledTimes(1);
-    expect(document.body.querySelector('[role="menu"]')).toBeNull();
+    expect(document.body.querySelector('[role="menu"][data-open="true"]')).toBeNull();
+    expect(syncMenuBtn!.getAttribute('aria-expanded')).toBe('false');
     const syncNetListeners = listenerSpy.snapshot().net;
 
     listenerSpy.restore();

@@ -228,7 +228,7 @@ export const KanbanGoogleBoard: React.FC<KanbanGoogleBoardProps> = ({
               key={col.id}
               type="button"
               onClick={() => scrollToColumn(col.id)}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-t-xl text-xs font-semibold whitespace-nowrap transition-all border-b-2 cursor-pointer shrink-0 ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-t-xl text-xs font-semibold whitespace-nowrap transition-[transform,opacity,background-color,border-color,color,box-shadow] border-b-2 cursor-pointer shrink-0 ${
                 isActive
                   ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 bg-indigo-50/40 dark:bg-indigo-950/30'
                   : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100/50 dark:hover:bg-slate-800/50'
@@ -271,7 +271,7 @@ export const KanbanGoogleBoard: React.FC<KanbanGoogleBoardProps> = ({
               ref={el => {
                 columnRefs.current[col.id] = el;
               }}
-              className={`w-[82vw] sm:w-[260px] md:w-[220px] lg:w-full shrink-0 lg:shrink snap-center rounded-xl sm:rounded-2xl border transition-all flex flex-col min-h-[440px] p-2 sm:p-2.5 shadow-2xs ${
+              className={`w-[82vw] sm:w-[260px] md:w-[220px] lg:w-full shrink-0 lg:shrink snap-center rounded-xl sm:rounded-2xl border transition-[transform,opacity,background-color,border-color,color,box-shadow] flex flex-col min-h-[440px] p-2 sm:p-2.5 shadow-2xs ${
                 isDropTarget
                   ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/40 ring-2 ring-indigo-500/40 shadow-md'
                   : 'border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-slate-900'
@@ -424,7 +424,7 @@ export const KanbanGoogleBoard: React.FC<KanbanGoogleBoardProps> = ({
             key={col.id}
             type="button"
             onClick={() => scrollToColumn(col.id)}
-            className={`transition-all rounded-full ${
+            className={`transition-[transform,opacity,background-color,border-color,color,box-shadow] rounded-full ${
               activeStageId === col.id
                 ? 'w-4 h-1.5 bg-indigo-600 dark:bg-indigo-400'
                 : 'w-1.5 h-1.5 bg-slate-300 dark:bg-slate-700 hover:bg-slate-400'

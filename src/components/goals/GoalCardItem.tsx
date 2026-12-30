@@ -266,6 +266,7 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
       <div className="min-w-0 w-full">
         <button
           type="button"
+          aria-expanded={isExpanded}
           onClick={() => onToggleExpanded(goal.id)}
           className="w-full min-w-0 px-2.5 py-1.5 rounded-[12px] bg-[#f5f7fb] dark:bg-[#171a24] border border-slate-300/80 dark:border-zinc-700/80 hover:border-indigo-300 dark:hover:border-indigo-500/60 flex flex-col gap-1.5 text-[11px] transition-colors cursor-pointer"
         >
@@ -315,7 +316,7 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
           </div>
         </button>
 
-        <SmoothCollapse isOpen={isExpanded}>
+        <SmoothCollapse onePiece={true} warmId={`goal_${goal.id}`} isOpen={isExpanded}>
           <div className="pt-1.5 min-w-0 w-full">
             {totalCount > 0 ? (
               <div className="space-y-[3px] min-w-0 w-full">

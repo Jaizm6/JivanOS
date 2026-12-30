@@ -523,7 +523,7 @@ export const SettingsManager: React.FC = () => {
 
             <div
               data-m3-tonal-card="true"
-              className="relative flex items-center w-full h-10 rounded-full px-3.5 gap-2.5 transition-all focus-within:ring-2 focus-within:ring-[var(--primary-accent-ring,rgba(79,70,229,0.22))] focus-within:border-[var(--primary-accent,#4f46e5)]"
+              className="relative flex items-center w-full h-10 rounded-full px-3.5 gap-2.5 transition-[transform,opacity,background-color,border-color,color,box-shadow] focus-within:ring-2 focus-within:ring-[var(--primary-accent-ring,rgba(79,70,229,0.22))] focus-within:border-[var(--primary-accent,#4f46e5)]"
             >
               <Search className="w-4 h-4 text-slate-400 dark:text-zinc-500 shrink-0 pointer-events-none" />
               <input

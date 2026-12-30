@@ -551,3 +551,64 @@
 - Perceived first-open speed on real cold boot with 5,000 tasks and active Drive/Dropbox/MEGA sync.
 - Tab switching animation smoothness and scroll restoration under real momentum scrolling.
 
+---
+
+## HOTFIX N+27 — DROPDOWN JANK, REAL-BROWSER FIX — PARTIAL
+
+- **BLOCKED**: `no browser in sandbox: first CI run will produce the baseline` (no Chromium binary in sandbox; `@playwright/test@1.66.0` pinned as Apache-2.0 devDependency, zero invented real-browser timing numbers).
+- **Real-Browser Profiling Harness & CI**:
+  - Added `tests/perf-browser/playwright.config.ts` (`412x915`, `deviceScaleFactor: 2.625`, `hasTouch: true`, `isMobile: true`, serves production `vite preview`), deterministic Mulberry32 `tests/perf-browser/seed.ts`, and `tests/perf-browser/dropdown-jank.spec.ts` (CDP 4× CPU throttling, `PerformanceObserver` for `event`/`long-animation-frame`/`layout-shift`/`longtask`, `rAF` frame metrics, CDP `Tracing`, writes `bench/perf-browser-results.json`, `bench/traces/`, and `docs/PERF_REAL.md`).
+  - Added `.github/workflows/perf-browser.yml` (`actions/upload-artifact@v4`, `timeout-minutes: 25`, separate concurrency group) and documented `@playwright/test@1.66.0` in `THIRD_PARTY_NOTICES.md`.
+- **Structural Rendering & Main-Thread Fixes**:
+  - **Shared `AnchoredPopover` (`src/components/common/AnchoredPopover.tsx`, `src/index.css`)**: Native Popover API (`popover="auto"`) + CSS Anchor Positioning (`position-anchor`/`position-area`/`flip-block, flip-inline`) where supported, single batched read → `translate3d` write fallback where unsupported, imperative `AnchoredPopoverHandle` (`show`/`hide`/`toggle`) with zero parent React renders after first open, strict 1:1 interaction lock pairing, fallback dismiss/Escape listeners, `@layer base` popover reset, transform/opacity-only 140ms ease-out transition, `will-change` only during transition, `contain: layout paint style`, `touch-action: manipulation`, `commitSelectionAfterClose()`, and `WindowedPopoverList`.
+  - **Call Sites**: Switched `SyncProviderRow.tsx` and `EisenhowerGoogleBoard.tsx` to imperative zero-render `AnchoredPopoverHandle` (CSS `group-aria-expanded:rotate-180` chevron on Eisenhower), wrapped selections with `commitSelectionAfterClose` across `SyncProviderRow`, `EisenhowerGoogleBoard`, `BillCardItem`, `QuoteBanner`, and `TaskForm`, and windowed the 99-item sequence rank picker in `TaskForm.tsx` via `WindowedPopoverList`.
+  - **Interaction Quiet Window**: Added `INTERACTION_COOLDOWN_MS = 200`, `beginInteraction()`, `endInteraction()`, `isInteractionInProgress()`, `deferDuringInteraction()`, and `globalThis.__jivanosInteractionUntil` in `src/utils/centralScheduler.ts`; guarded `ClockCard.tsx` 1s ticks (strict imports `['react', './clockCardConstants']` preserved); deferred debounced `scheduleStorageWrite` commits in `src/context/AppContext.tsx` without delaying explicit `visibilitychange`/`pagehide`/`pause` flushes or max-wait ceilings.
+  - **Compositor Hygiene**: Replaced all `64` `transition-all` occurrences across `26` files in `src/` with explicit non-layout properties (`0` remaining); verified `0` `backdrop-blur-*` classes and `0` non-passive `touchstart`/`touchmove`/`wheel`/`scroll` listeners.
+- **Verification**:
+  - `src/__tests__/perf/hotfixN27Golden.test.tsx` (`3/3`), `src/__tests__/perf/hotfixN27Budgets.test.tsx` (`5/5`), `src/__tests__/perf/hotfixN26Budgets.test.tsx` (`5/5`), `src/__tests__/perf/hotfixN26Baseline.test.tsx` (`5/5`), `src/__tests__/perf/hotfixN22Budgets.test.tsx` (`5/5`); full Vitest run green (`66/66` files, `337/337` tests after updating two imperative closed-menu assertions in N+26 tests).
+  - `npx tsc --noEmit` green (`0` errors).
+  - Production build & guards: `Entry raw: 906.92 / 988 KiB`, `Entry gzip: 249.88 / 272 KiB`, `Initial JS+CSS gzip: 396.85 / 434 KiB`, `Largest lazy gzip: 118.46 / 131 KiB`, `Precache raw: 43.57 / 48 KiB` — `PASS`; `[scanDist] OK` (55 files, 0 secrets).
+- **Device-Only Unverified**:
+  - Real mid-range Android dropdown feel: open, close, fast repeated taps, near viewport edges, inside scrolled lists, and inside drawers.
+  - Installed PWA vs Android Capacitor WebView fallback path (without CSS Anchor Positioning / older WebView Popover API).
+  - Battery saver mode and real thermal throttling frame pacing (`docs/PERF_REAL.md` awaits first CI Chromium run).
+
+---
+
+## HOTFIX N+28 — ONE-PIECE CARD OPEN/CLOSE — PARTIAL
+
+- **BLOCKED**: `no browser in sandbox: first CI run will produce the baseline` (no Chromium binary in sandbox; zero invented real-browser timing numbers).
+- **Root Cause Fixed**: `SmoothCollapse` (`src/components/common/PetalExpressive.tsx`) previously animated `grid-template-rows: 0fr <-> 1fr`, executed 3 internal `useState` updates (`setHasMounted`, `setIsSettledOpen`, `setIsTransitioning`) + 2 `setTimeout`s, and ran a per-frame `rAF` loop polling `anchor.getBoundingClientRect()` and mutating `scroller.scrollTop`.
+- **Structural Solution (`src/hooks/useOnePieceExpand.ts` & `SmoothCollapse`)**:
+  - Zero internal `useState` updates in `onePiece` mode (1 React commit per open and 1 per close; 0 sibling commits).
+  - Final layout applied immediately; all sections mounted synchronously on frame 1 (zero staged rendering).
+  - Compositor-only WAAPI animations: expand clips `inset(0 0 100% 0) -> inset(0 0 0% 0)` + `opacity 0.6 -> 1` (200ms); collapse places a non-interactive `[data-one-piece-ghost="true"]` clone clipped bottom-up `inset(0 0 0% 0) -> inset(0 0 100% 0)` + `opacity 1 -> 0` (190ms) and removes it on both `onfinish` and `oncancel` (with `.finished?.catch?.(() => {})` preventing unhandled `AbortError` rejections).
+  - Visible sibling rows slide smoothly (`translateY`) when `delta > 0 && delta <= viewportHeight && !globalIsScrolling && !disableSiblingSlide` (capped at viewport + 1 screen, max 40 inspected).
+  - Rapid double-tap cancels in-flight animations and clears stale ghosts; `prefers-reduced-motion: reduce` runs 0 animations and 0 ghosts; `will-change` and `overflow-anchor: none` cleared on settle; single synchronous N+2 `scrollTop` delta compensation (zero per-frame `rAF` loop); `overflow-hidden` preserved on inner wrapper while N+27 popovers use the top layer.
+  - Shared LRU warm-body registry (`ONE_PIECE_MAX_WARM_ROWS = 10`) with `IntersectionObserver` (`rootMargin: '100% 0px 100% 0px'`) eviction; collapsed mount performs 0 `getComputedStyle` / `getBoundingClientRect` calls (N+26 budget preserved).
+- **Expandable Component Inventory (all routed through `SmoothCollapse` → `useOnePieceExpand`)**:
+  1. `src/components/tasks/TaskListRows.tsx` (`TaskListRow` & `ScheduleEventListRow`, `onePiece={true}`, `data-expanded-section` tags, memoized `TaskChecklistItemRow`)
+  2. `src/components/tasks/UniformTaskCard.tsx` (`onePiece={true}`)
+  3. `src/components/habits/HabitCardItem.tsx` (`onePiece={true}`, memoized `HabitSubStepRow`)
+  4. `src/components/habits/HabitsRoutineSection.tsx` (outer routine `disableSiblingSlide={true}` + inner habit `onePiece={true}`)
+  5. `src/components/goals/GoalCardItem.tsx` (`onePiece={true}`)
+  6. `src/components/bills/BillsManager.tsx`
+  7. `src/components/ai/AIChatDrawer.tsx` (`disableSiblingSlide={true}`)
+  8. `src/components/settings/SyncProviderRow.tsx`
+  9. `src/components/settings/AppearanceSettingsSection.tsx`
+  10. `src/components/settings/BackupSyncScreen.tsx`
+  11. `src/components/settings/SoundHapticsSettingsSection.tsx`
+  12. `src/components/settings/UniversalExportHub.tsx`
+  13. `src/components/common/ScrollableCompactDateStrip.tsx`
+- **Real-Browser Harness Extended (`tests/perf-browser/seed.ts`, `tests/perf-browser/dropdown-jank.spec.ts`)**:
+  - Seeded `n27_task_0` (notes + 10 checklist items + 5 subtasks) and `n27_task_1` (50 subtasks) at top of list.
+  - S2/S3 assert all `[data-expanded-section]` elements exist on the first `requestAnimationFrame` after tap and report `Layouts (med)`, `Layout ms`, `Paint ms`, `LoAF>50ms`, and `Frame p95` in `docs/PERF_REAL.md` / `$GITHUB_STEP_SUMMARY`.
+- **Verification**:
+  - `src/__tests__/perf/hotfixN28Golden.test.tsx` (`4/4`), `src/__tests__/perf/hotfixN28Budgets.test.tsx` (`7/7`), `hotfixN2CollapseScroll` (`5/5`), `hotfixN26Budgets` (`5/5`), `hotfixN26Baseline` (`5/5`), `hotfixN27Budgets` (`5/5`).
+  - Full Vitest suite: `68/68` files, `348/348` tests green; `npx tsc --noEmit` green (`0` errors).
+  - Production build & guards: `Entry raw: 911.45 / 988 KiB`, `Entry gzip: 251.49 / 272 KiB`, `Initial JS+CSS gzip: 398.42 / 434 KiB`, `Largest lazy gzip: 118.46 / 131 KiB`, `Precache raw: 43.57 / 48 KiB` — `PASS`; `[scanDist] OK` (55 files, 0 secrets).
+- **Device-Only Unverified**:
+  - Real mid-range Android open/close feel for notes+checklist+subtasks task, 50-subtask task, and habit cards.
+  - Rapid double/triple taps, expanding near bottom of viewport, expanding inside drawers, and scrolling immediately after toggle.
+  - Battery saver mode / reduced-motion feel, and installed PWA vs Android WebView rendering parity.
+

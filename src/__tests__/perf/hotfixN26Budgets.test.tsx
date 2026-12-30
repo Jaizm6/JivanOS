@@ -215,7 +215,7 @@ describe('HOTFIX N+26 — Deterministic Interaction Smoothness Budgets', () => {
     // Portal panel has containment + touch-action manipulation + no backdrop-blur
     const panel = document.body.querySelector('[data-anchored-popover="true"]') as HTMLElement;
     expect(panel).not.toBeNull();
-    expect(panel.style.contain).toBe('layout paint');
+    expect(panel.style.contain).toBe('layout paint style');
     expect(panel.style.touchAction).toBe('manipulation');
     expect(panel.className).not.toContain('backdrop-blur');
 
@@ -521,7 +521,11 @@ describe('HOTFIX N+26 — Deterministic Interaction Smoothness Budgets', () => {
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
-    expect(document.body.querySelectorAll('[role="menuitem"]').length).toBe(0);
+    expect(document.body.querySelectorAll('[data-open="true"] [role="menuitem"]').length).toBe(0);
+    const closedPanel = document.body.querySelector('[data-anchored-popover="true"]') as HTMLElement;
+    expect(closedPanel?.dataset.open).toBe('false');
+    expect(closedPanel?.style.pointerEvents).toBe('none');
+    expect((syncContainer.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement).getAttribute('aria-expanded')).toBe('false');
     await act(async () => {
       syncRoot.unmount();
     });

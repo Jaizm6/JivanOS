@@ -739,7 +739,7 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
               </div>
 
               {/* Routine Cards Grid (Compact Material 3 Expressive Card Layout Matching Habits) */}
-              <SmoothCollapse isOpen={!isCollapsed} eager={true}>
+              <SmoothCollapse isOpen={!isCollapsed} eager={true} disableSiblingSlide={true}>
                 {entries.length === 0 ? (
                   <div className="py-3.5 px-3 text-center rounded-[14px] bg-white/60 dark:bg-zinc-900/50 border border-dashed border-slate-200/80 dark:border-zinc-800 space-y-1">
                     <p className="text-[11.5px] font-semibold text-slate-500 dark:text-zinc-400">
@@ -1146,6 +1146,8 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
 
                           {/* Expandable Material 3 Action & Sub-Step Drawer */}
                           <SmoothCollapse
+                            onePiece={true}
+                            warmId={`routine_hab_${habit.id}`}
                             isOpen={isExpanded}
                             onClick={e => e.stopPropagation()}
                           >

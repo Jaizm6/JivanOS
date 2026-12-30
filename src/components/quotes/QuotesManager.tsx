@@ -991,7 +991,7 @@ export const QuotesManager: React.FC = () => {
                 setSelectedCategory('all');
                 setCurrentPage(1);
               }}
-              className={`h-7 px-2.5 text-[11px] font-bold transition-all shrink-0 cursor-pointer whitespace-nowrap inline-flex items-center gap-1 border ${
+              className={`h-7 px-2.5 text-[11px] font-bold transition-[transform,opacity,background-color,border-color,color,box-shadow] shrink-0 cursor-pointer whitespace-nowrap inline-flex items-center gap-1 border ${
                 selectedCategory === 'all'
                   ? 'rounded-full bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-300 border-indigo-500/40 dark:border-indigo-400/40 shadow-2xs'
                   : 'rounded-[11px] bg-[#f3f6fc] dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200/80 dark:border-zinc-700/80 hover:bg-slate-200/70 dark:hover:bg-zinc-800'
@@ -1011,7 +1011,7 @@ export const QuotesManager: React.FC = () => {
                     setSelectedCategory(cat.id);
                     setCurrentPage(1);
                   }}
-                  className={`h-7 px-2.5 text-[11px] font-bold transition-all shrink-0 cursor-pointer whitespace-nowrap inline-flex items-center gap-1 border ${
+                  className={`h-7 px-2.5 text-[11px] font-bold transition-[transform,opacity,background-color,border-color,color,box-shadow] shrink-0 cursor-pointer whitespace-nowrap inline-flex items-center gap-1 border ${
                     active
                       ? 'rounded-full bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-300 border-indigo-500/40 dark:border-indigo-400/40 shadow-2xs'
                       : 'rounded-[11px] bg-[#f3f6fc] dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200/80 dark:border-zinc-700/80 hover:bg-slate-200/70 dark:hover:bg-zinc-800'
@@ -1026,7 +1026,7 @@ export const QuotesManager: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowCategoryManager(true)}
-              className="h-7 px-2.5 text-[11px] font-bold transition-all shrink-0 cursor-pointer whitespace-nowrap inline-flex items-center gap-1 border rounded-[11px] bg-[#f3f6fc] dark:bg-zinc-900 text-indigo-600 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-800/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
+              className="h-7 px-2.5 text-[11px] font-bold transition-[transform,opacity,background-color,border-color,color,box-shadow] shrink-0 cursor-pointer whitespace-nowrap inline-flex items-center gap-1 border rounded-[11px] bg-[#f3f6fc] dark:bg-zinc-900 text-indigo-600 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-800/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
             >
               <Palette className="w-3 h-3 shrink-0" />
               <span>Manage categories</span>
@@ -1270,7 +1270,7 @@ export const QuotesManager: React.FC = () => {
                 type="button"
                 disabled={!formText.trim() || !formAuthor.trim()}
                 onClick={() => (editingQuote ? handleSubmitEdit() : handleSubmitAdd())}
-                className="min-h-[48px] px-5 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:opacity-40 text-white text-xs font-bold shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-1.5"
+                className="min-h-[48px] px-5 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:opacity-40 text-white text-xs font-bold shadow-sm transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer inline-flex items-center justify-center gap-1.5"
               >
                 <Check size={14} className="stroke-[2.5]" />
                 <span>Save</span>

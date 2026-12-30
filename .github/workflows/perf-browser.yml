@@ -1,0 +1,61 @@
+name: Real-Browser Dropdown Perf
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'src/**'
+      - 'tests/perf-browser/**'
+      - '.github/workflows/perf-browser.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/perf-browser/**'
+      - '.github/workflows/perf-browser.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  perf-browser:
+    name: Chromium 4x Throttle Profile
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Build production web app
+        run: NODE_ENV=production npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run real-browser profiling harness
+        run: npx playwright test --config=tests/perf-browser/playwright.config.ts
+
+      - name: Upload traces and JSON results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-browser-artifacts
+          path: |
+            bench/perf-browser-results.json
+            bench/traces/
+            docs/PERF_REAL.md

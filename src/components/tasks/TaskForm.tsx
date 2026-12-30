@@ -44,7 +44,11 @@ import {
 import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
 import { getProgressScaleStyle } from '../../utils/motion';
 import { SourceLinkChip } from '../common/SourceLinkChip';
-import { AnchoredPopover } from '../common/AnchoredPopover';
+import {
+  AnchoredPopover,
+  WindowedPopoverList,
+  commitSelectionAfterClose,
+} from '../common/AnchoredPopover';
 import {
   UnifiedSubModal,
   FormHeroTitleCard,
@@ -1324,7 +1328,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
             <button
               type="button"
               onClick={() => setIsStarred(prev => !prev)}
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+              className={`w-8 h-8 rounded-full flex items-center justify-center transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer active:scale-95 ${
                 isStarred
                   ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-500 ring-1 ring-amber-400/50'
                   : 'bg-[#f1f4fa] dark:bg-zinc-800/80 text-zinc-400 hover:text-amber-500'
@@ -1496,7 +1500,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                               className="flex items-center gap-2 cursor-pointer flex-1 min-w-0 text-left"
                             >
                               <div
-                                className={`w-4 h-4 rounded-full flex items-center justify-center transition-all shrink-0 ${
+                                className={`w-4 h-4 rounded-full flex items-center justify-center transition-[transform,opacity,background-color,border-color,color,box-shadow] shrink-0 ${
                                   s.completed
                                     ? 'bg-emerald-500 text-white'
                                     : 'bg-white dark:bg-zinc-800 ring-1 ring-zinc-300 dark:ring-zinc-600'
@@ -1993,36 +1997,50 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                                     Grey = Used
                                   </span>
                                 </div>
-                                <div className="grid grid-cols-4 gap-1">
-                                  {Array.from({ length: 99 }, (_, i) => i + 1).map(num => {
-                                    const isUsed = usedWeightsInQuadrant.has(num);
-                                    const isSelected = taskWeight === num;
-                                    return (
-                                      <button
-                                        key={num}
-                                        type="button"
-                                        onClick={() => {
-                                          setTaskWeight(num);
-                                          setOpenRankDropdown('none');
-                                        }}
-                                        className={`py-1 px-1.5 text-[11px] font-mono tabular-nums transition cursor-pointer flex items-center justify-center ${
-                                          isSelected
-                                            ? 'rounded-full bg-orange-500 text-white font-extrabold shadow-2xs'
-                                            : isUsed
-                                            ? 'rounded-lg bg-zinc-100/80 dark:bg-zinc-800/50 text-zinc-400/65 dark:text-zinc-500/55 opacity-55 font-medium hover:opacity-85'
-                                            : 'rounded-lg bg-[#f3f5fa] dark:bg-zinc-800/90 text-zinc-800 dark:text-zinc-100 font-bold hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:text-orange-600'
-                                        }`}
-                                        title={
-                                          isUsed
-                                            ? `Rank #${num} (Used in ${currentQuadrantInfo.action})`
-                                            : `Rank #${num} (Free)`
-                                        }
-                                      >
-                                        #{num}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
+                                <WindowedPopoverList
+                                  items={Array.from({ length: 25 }, (_, rowIdx) =>
+                                    [1, 2, 3, 4]
+                                      .map((col) => rowIdx * 4 + col)
+                                      .filter((num) => num <= 99)
+                                  )}
+                                  itemHeight={30}
+                                  maxVisible={12}
+                                  containerHeight={164}
+                                  renderItem={(rowNums, rowIdx) => (
+                                    <div key={rowIdx} className="grid grid-cols-4 gap-1 pb-1">
+                                      {rowNums.map((num) => {
+                                        const isUsed = usedWeightsInQuadrant.has(num);
+                                        const isSelected = taskWeight === num;
+                                        return (
+                                          <button
+                                            key={num}
+                                            type="button"
+                                            onClick={() =>
+                                              commitSelectionAfterClose(
+                                                () => setOpenRankDropdown('none'),
+                                                () => setTaskWeight(num)
+                                              )
+                                            }
+                                            className={`py-1 px-1.5 text-[11px] font-mono tabular-nums transition cursor-pointer flex items-center justify-center ${
+                                              isSelected
+                                                ? 'rounded-full bg-orange-500 text-white font-extrabold shadow-2xs'
+                                                : isUsed
+                                                ? 'rounded-lg bg-zinc-100/80 dark:bg-zinc-800/50 text-zinc-400/65 dark:text-zinc-500/55 opacity-55 font-medium hover:opacity-85'
+                                                : 'rounded-lg bg-[#f3f5fa] dark:bg-zinc-800/90 text-zinc-800 dark:text-zinc-100 font-bold hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:text-orange-600'
+                                            }`}
+                                            title={
+                                              isUsed
+                                                ? `Rank #${num} (Used in ${currentQuadrantInfo.action})`
+                                                : `Rank #${num} (Free)`
+                                            }
+                                          >
+                                            #{num}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                />
                           </AnchoredPopover>
                         </div>
                       </div>
@@ -2066,31 +2084,35 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                                 </span>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setTaskWeight(nextAvailableWeight);
-                                    setOpenRankDropdown('none');
-                                  }}
-                                  className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
-                                >
-                                  Free #{nextAvailableWeight}
-                                </button>
-                              </div>
-
-                              {usedRanksDetailsInQuadrant.length === 0 ? (
-                                <div className="py-3 text-center text-[11px] text-zinc-400">
-                                  No ranks used in {currentQuadrantInfo.action} yet
+                                    onClick={() =>
+                                      commitSelectionAfterClose(
+                                        () => setOpenRankDropdown('none'),
+                                        () => setTaskWeight(nextAvailableWeight)
+                                      )
+                                    }
+                                    className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                                  >
+                                    Free #{nextAvailableWeight}
+                                  </button>
                                 </div>
-                              ) : (
-                                usedRanksDetailsInQuadrant.map(entry => {
-                                  const isSelected = taskWeight === entry.rank;
-                                  return (
-                                    <button
-                                      key={entry.rank}
-                                      type="button"
-                                      onClick={() => {
-                                        setTaskWeight(entry.rank);
-                                        setOpenRankDropdown('none');
-                                      }}
+
+                                {usedRanksDetailsInQuadrant.length === 0 ? (
+                                  <div className="py-3 text-center text-[11px] text-zinc-400">
+                                    No ranks used in {currentQuadrantInfo.action} yet
+                                  </div>
+                                ) : (
+                                  usedRanksDetailsInQuadrant.map(entry => {
+                                    const isSelected = taskWeight === entry.rank;
+                                    return (
+                                      <button
+                                        key={entry.rank}
+                                        type="button"
+                                        onClick={() =>
+                                          commitSelectionAfterClose(
+                                            () => setOpenRankDropdown('none'),
+                                            () => setTaskWeight(entry.rank)
+                                          )
+                                        }
                                       className={`w-full px-2.5 py-1.5 rounded-[12px] text-left text-xs flex items-center justify-between gap-2 transition cursor-pointer ${
                                         isSelected
                                           ? 'bg-orange-50 dark:bg-orange-950/50 text-orange-600 dark:text-orange-300 font-bold'
@@ -2165,7 +2187,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                             key={cat}
                             type="button"
                             onClick={() => setEventCategory(cat)}
-                            className={`px-2.5 py-1 text-[10.5px] font-bold capitalize cursor-pointer transition-all ${
+                            className={`px-2.5 py-1 text-[10.5px] font-bold capitalize cursor-pointer transition-[transform,opacity,background-color,border-color,color,box-shadow] ${
                               eventCategory === cat
                                 ? 'rounded-full bg-indigo-600 text-white shadow-xs'
                                 : 'rounded-[11px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/70'
@@ -2370,7 +2392,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
             type="button"
             onClick={() => handleSubmit()}
             disabled={!title.trim()}
-            className={`min-h-[48px] px-5 rounded-full font-bold text-xs active:scale-95 disabled:opacity-40 text-white shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+            className={`min-h-[48px] px-5 rounded-full font-bold text-xs active:scale-95 disabled:opacity-40 text-white shadow-sm transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer inline-flex items-center justify-center gap-1.5 ${
               isTimelineBlock
                 ? 'bg-indigo-600 hover:bg-indigo-500'
                 : 'bg-orange-500 hover:bg-orange-600'
@@ -2432,7 +2454,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                 key={q.id}
                 type="button"
                 onClick={() => handleSelectQuadrant(q.id)}
-                className={`p-3 text-left transition-all flex flex-col justify-between gap-2.5 cursor-pointer active:scale-95 ${
+                className={`p-3 text-left transition-[transform,opacity,background-color,border-color,color,box-shadow] flex flex-col justify-between gap-2.5 cursor-pointer active:scale-95 ${
                   isSelected
                     ? 'rounded-[22px] bg-orange-50 dark:bg-orange-950/50 ring-1 ring-orange-500/45 shadow-xs'
                     : 'rounded-[16px] bg-[#f3f5fa] dark:bg-[#111116] hover:bg-zinc-200/70'
@@ -2481,7 +2503,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                     key={q.id}
                     type="button"
                     onClick={() => setQuadrant(q.id)}
-                    className={`py-2 px-1.5 text-center transition-all cursor-pointer flex flex-col items-center gap-0.5 ${
+                    className={`py-2 px-1.5 text-center transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer flex flex-col items-center gap-0.5 ${
                       isSelected
                         ? 'rounded-[18px] bg-orange-50 dark:bg-orange-950/50 text-orange-600 dark:text-orange-300 font-bold ring-1 ring-orange-500/45 shadow-2xs'
                         : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-600 dark:text-zinc-400'
@@ -2572,7 +2594,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                     setInspectedWeight(null);
                     weightListRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 transition-all cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer ${
                     inspectedWeight === null
                       ? 'bg-purple-600 text-white shadow-2xs'
                       : 'bg-[#f3f5fa] dark:bg-[#111116] text-zinc-600 dark:text-zinc-400'
@@ -2594,7 +2616,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                           setInspectedWeight(w);
                           scrollToWeight(w);
                         }}
-                        className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 transition-all cursor-pointer tabular-nums ${
+                        className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer tabular-nums ${
                           isInspected || isSelected
                             ? 'bg-purple-600 text-white shadow-2xs'
                             : 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300'
@@ -2645,7 +2667,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                         setInspectedWeight(w);
                         triggerBlink(t.id);
                       }}
-                      className={`flex items-center justify-between px-3 py-2 transition-all cursor-pointer ${
+                      className={`flex items-center justify-between px-3 py-2 transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer ${
                         isBlinking
                           ? 'bg-purple-100 dark:bg-purple-950/80 ring-2 ring-purple-500'
                           : isInspected || isSelected
@@ -2727,7 +2749,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                     key={`${cd.dateStr}-${idx}`}
                     type="button"
                     onClick={() => toggleDateSelection(cd.dateStr)}
-                    className={`h-7 w-full text-xs font-semibold flex items-center justify-center relative transition-all cursor-pointer tabular-nums ${
+                    className={`h-7 w-full text-xs font-semibold flex items-center justify-center relative transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer tabular-nums ${
                       isSelected
                         ? 'rounded-full bg-orange-500 text-white font-bold shadow-xs'
                         : cd.isCurrentMonth
@@ -2840,7 +2862,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                     key={d}
                     type="button"
                     onClick={() => setActiveReminderDate(d)}
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 transition-all cursor-pointer ${
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer ${
                       activeReminderDate === d
                         ? 'bg-amber-500 text-white shadow-2xs'
                         : 'bg-[#f3f5fa] dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
@@ -3110,7 +3132,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
               setGoalId('');
               setActiveModal('none');
             }}
-            className={`w-full px-3 py-2.5 text-left font-bold text-xs transition-all cursor-pointer flex items-center justify-between ${
+            className={`w-full px-3 py-2.5 text-left font-bold text-xs transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer flex items-center justify-between ${
               !goalId
                 ? 'rounded-full bg-indigo-50 dark:bg-indigo-950/45 text-indigo-700 dark:text-indigo-300 ring-1 ring-indigo-500/40'
                 : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-700 dark:text-zinc-300'
@@ -3128,7 +3150,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                 setGoalId(g.id);
                 setActiveModal('none');
               }}
-              className={`w-full px-3 py-2.5 text-left font-bold text-xs transition-all flex items-center justify-between cursor-pointer ${
+              className={`w-full px-3 py-2.5 text-left font-bold text-xs transition-[transform,opacity,background-color,border-color,color,box-shadow] flex items-center justify-between cursor-pointer ${
                 goalId === g.id
                   ? 'rounded-full bg-indigo-50 dark:bg-indigo-950/45 text-indigo-700 dark:text-indigo-300 ring-1 ring-indigo-500/40'
                   : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-700 dark:text-zinc-300'
@@ -3332,7 +3354,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                   setEventCategory(cat);
                   setActiveModal('none');
                 }}
-                className={`p-2.5 text-xs font-bold capitalize text-left flex items-center justify-between cursor-pointer transition-all ${
+                className={`p-2.5 text-xs font-bold capitalize text-left flex items-center justify-between cursor-pointer transition-[transform,opacity,background-color,border-color,color,box-shadow] ${
                   eventCategory === cat
                     ? 'rounded-full bg-indigo-50 dark:bg-indigo-950/45 text-indigo-700 dark:text-indigo-300 ring-1 ring-indigo-500/40'
                     : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-700 dark:text-zinc-300'
@@ -3390,7 +3412,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => setEventReminderType(opt.id)}
-                      className={`py-2 px-3 text-xs font-bold transition-all cursor-pointer ${
+                      className={`py-2 px-3 text-xs font-bold transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer ${
                         eventReminderType === opt.id
                           ? 'rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 ring-1 ring-indigo-500/40'
                           : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-600 dark:text-zinc-400'
@@ -3466,7 +3488,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
               setEventTaskId('');
               setActiveModal('none');
             }}
-            className={`w-full px-3 py-2.5 text-left font-bold text-xs transition-all cursor-pointer flex items-center justify-between ${
+            className={`w-full px-3 py-2.5 text-left font-bold text-xs transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer flex items-center justify-between ${
               !eventTaskId
                 ? 'rounded-full bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300 ring-1 ring-rose-500/40'
                 : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-700 dark:text-zinc-300'
@@ -3487,7 +3509,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                   if (!title.trim()) setTitle(t.title);
                   setActiveModal('none');
                 }}
-                className={`w-full px-3 py-2.5 text-left font-bold text-xs transition-all flex items-center justify-between cursor-pointer ${
+                className={`w-full px-3 py-2.5 text-left font-bold text-xs transition-[transform,opacity,background-color,border-color,color,box-shadow] flex items-center justify-between cursor-pointer ${
                   eventTaskId === t.id
                     ? 'rounded-full bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300 ring-1 ring-rose-500/40'
                     : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-700 dark:text-zinc-300'

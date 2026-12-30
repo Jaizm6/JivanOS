@@ -900,14 +900,17 @@ export const scheduleStorageWrite = (key: string, value: unknown) => {
     if (!(key in pendingStorageValues)) return;
     pendingStorageIdleHandles[key] = scheduleIdleWork(() => {
       delete pendingStorageIdleHandles[key];
-      if (pendingStorageMaxWaitTimers[key]) {
-        clearTimeout(pendingStorageMaxWaitTimers[key]);
-        delete pendingStorageMaxWaitTimers[key];
-      }
       if (!(key in pendingStorageValues)) return;
-      const latest = pendingStorageValues[key];
-      delete pendingStorageValues[key];
-      commitStorageWrite(key, latest);
+      centralScheduler.deferDuringInteraction(() => {
+        if (pendingStorageMaxWaitTimers[key]) {
+          clearTimeout(pendingStorageMaxWaitTimers[key]);
+          delete pendingStorageMaxWaitTimers[key];
+        }
+        if (!(key in pendingStorageValues)) return;
+        const latest = pendingStorageValues[key];
+        delete pendingStorageValues[key];
+        commitStorageWrite(key, latest);
+      });
     }, 1000);
   }, WRITE_BEHIND_DEBOUNCE_MS);
 };

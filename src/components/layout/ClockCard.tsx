@@ -72,11 +72,13 @@ export const ClockCard: React.FC<ClockCardProps> = React.memo(({ now: injectedNo
         return;
       }
       const msUntilNextSecond = 1000 - (Date.now() % 1000);
+      const isInteractionBusy = () =>
+        Date.now() < ((globalThis as { __jivanosInteractionUntil?: number }).__jivanosInteractionUntil ?? 0);
       tickTimeoutId = window.setTimeout(() => {
         tickTimeoutId = undefined;
-        setInternalNow(new Date());
+        if (!isInteractionBusy()) setInternalNow(new Date());
         tickIntervalId = window.setInterval(() => {
-          setInternalNow(new Date());
+          if (!isInteractionBusy()) setInternalNow(new Date());
         }, 1000);
       }, msUntilNextSecond);
       scheduleMidnight(new Date());

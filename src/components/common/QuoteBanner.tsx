@@ -22,7 +22,7 @@ import {
   UnifiedFormModal,
   FormHeroTitleCard,
 } from './FormPrimitives';
-import { AnchoredPopover } from './AnchoredPopover';
+import { AnchoredPopover, commitSelectionAfterClose } from './AnchoredPopover';
 
 interface QuoteBannerProps {
   className?: string;
@@ -188,28 +188,40 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = React.memo(({ className =
 
   const handleOpenParticularQuote = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    setIsMenuOpen(false);
-    setIsExpanded(false);
-    try {
-      localStorage.setItem('jivanos_focused_quote_id', currentQuote.id);
-    } catch {}
-    setActiveTab('quotes');
-    setTimeout(() => {
-      window.dispatchEvent(
-        new CustomEvent('jivanos_focus_quote', { detail: { quoteId: currentQuote.id } })
-      );
-    }, 50);
+    commitSelectionAfterClose(
+      () => {
+        setIsMenuOpen(false);
+        setIsExpanded(false);
+      },
+      () => {
+        try {
+          localStorage.setItem('jivanos_focused_quote_id', currentQuote.id);
+        } catch {}
+        setActiveTab('quotes');
+        setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent('jivanos_focus_quote', { detail: { quoteId: currentQuote.id } })
+          );
+        }, 50);
+      }
+    );
   };
 
   const handleOpenEditQuote = (e: React.MouseEvent) => {
     e.stopPropagation();
-    setIsMenuOpen(false);
-    setIsExpanded(false);
-    setEditFormText(currentQuote.text);
-    setEditFormAuthor(currentQuote.author);
-    setEditFormCategory(getCategoryForQuote(currentQuote).id);
-    setEditFormSource(currentQuote.source || '');
-    setIsEditModalOpen(true);
+    commitSelectionAfterClose(
+      () => {
+        setIsMenuOpen(false);
+        setIsExpanded(false);
+      },
+      () => {
+        setEditFormText(currentQuote.text);
+        setEditFormAuthor(currentQuote.author);
+        setEditFormCategory(getCategoryForQuote(currentQuote).id);
+        setEditFormSource(currentQuote.source || '');
+        setIsEditModalOpen(true);
+      }
+    );
   };
 
   const handleSaveEditedQuote = () => {
@@ -240,7 +252,7 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = React.memo(({ className =
           title={isExpanded ? 'Tap to minimize quote' : 'Tap to expand full quote'}
         >
           <p
-            className={`text-slate-700 dark:text-zinc-200 font-medium leading-snug text-[11.5px] sm:text-xs transition-all ${
+            className={`text-slate-700 dark:text-zinc-200 font-medium leading-snug text-[11.5px] sm:text-xs transition-[transform,opacity,background-color,border-color,color,box-shadow] ${
               isExpanded ? 'break-words whitespace-normal' : 'truncate'
             }`}
           >
@@ -396,14 +408,20 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = React.memo(({ className =
 
               <button
                 type="button"
-                onClick={() => {
-                  setIsMenuOpen(false);
-                  setIsExpanded(false);
-                  try {
-                    localStorage.removeItem('jivanos_focused_quote_id');
-                  } catch {}
-                  setActiveTab('quotes');
-                }}
+                onClick={() =>
+                  commitSelectionAfterClose(
+                    () => {
+                      setIsMenuOpen(false);
+                      setIsExpanded(false);
+                    },
+                    () => {
+                      try {
+                        localStorage.removeItem('jivanos_focused_quote_id');
+                      } catch {}
+                      setActiveTab('quotes');
+                    }
+                  )
+                }
                 className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60 transition font-semibold text-[11.5px] cursor-pointer"
               >
                 <span className="flex items-center gap-2">

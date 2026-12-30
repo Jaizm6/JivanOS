@@ -2470,3 +2470,34 @@ html:not([data-ui-mode="minimal"]) .ui-analytics-bar--animate {
     box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.35);
   }
 }
+
+/* HOTFIX N+27 — Native Popover API top-layer dropdown rules (transform + opacity only, 140ms ease-out) */
+@layer base {
+  [popover][data-anchored-popover="true"] {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+}
+
+[popover][data-anchored-popover="true"] {
+  opacity: 0;
+  transform: translate3d(0, 4px, 0) scale(0.98);
+  transition: opacity 140ms ease-out, transform 140ms ease-out;
+  contain: layout paint style;
+  touch-action: manipulation;
+}
+
+[popover][data-anchored-popover="true"]:popover-open {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [popover][data-anchored-popover="true"] {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+

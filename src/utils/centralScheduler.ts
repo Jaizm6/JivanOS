@@ -16,10 +16,20 @@ type ScheduledTask = {
   handle: ReturnType<typeof setInterval> | null;
 };
 
+type GlobalInteractionState = typeof globalThis & {
+  __jivanosInteractionUntil?: number;
+};
+
+export const INTERACTION_COOLDOWN_MS = 200;
+
 class CentralScheduler {
   private tasks = new Map<string, ScheduledTask>();
+  private deferredCallbacks = new Set<() => void>();
   private bound = false;
   private isPaused = false;
+  private interactionActiveCount = 0;
+  private interactionUntil = 0;
+  private cooldownHandle: ReturnType<typeof setTimeout> | null = null;
 
   private ensureBound(): void {
     if (this.bound || typeof document === 'undefined') return;
@@ -37,6 +47,68 @@ class CentralScheduler {
     }
   };
 
+  private setGlobalInteractionUntil(ts: number): void {
+    this.interactionUntil = ts;
+    (globalThis as GlobalInteractionState).__jivanosInteractionUntil = ts;
+  }
+
+  private flushDeferred(): void {
+    if (this.deferredCallbacks.size === 0) return;
+    const queued = Array.from(this.deferredCallbacks);
+    this.deferredCallbacks.clear();
+    for (const cb of queued) {
+      try {
+        cb();
+      } catch {
+        // Individual deferred errors must not block remaining flushes
+      }
+    }
+  }
+
+  /**
+   * Mark an interaction (e.g. dropdown open/close) in progress.
+   * Recurring scheduler ticks, index rebuilds, and persistence flushes pause
+   * until `endInteraction` plus `cooldownMs` (default 200 ms).
+   */
+  beginInteraction(cooldownMs: number = INTERACTION_COOLDOWN_MS): void {
+    this.interactionActiveCount += 1;
+    if (this.cooldownHandle !== null) {
+      clearTimeout(this.cooldownHandle);
+      this.cooldownHandle = null;
+    }
+    this.setGlobalInteractionUntil(Date.now() + Math.max(cooldownMs, INTERACTION_COOLDOWN_MS) + 1000);
+  }
+
+  /**
+   * End an interaction and schedule deferred callbacks to flush right after cooldown.
+   */
+  endInteraction(cooldownMs: number = INTERACTION_COOLDOWN_MS): void {
+    this.interactionActiveCount = Math.max(0, this.interactionActiveCount - 1);
+    if (this.interactionActiveCount > 0) return;
+    if (this.cooldownHandle !== null) {
+      clearTimeout(this.cooldownHandle);
+    }
+    this.setGlobalInteractionUntil(Date.now() + cooldownMs);
+    this.cooldownHandle = setTimeout(() => {
+      this.cooldownHandle = null;
+      this.setGlobalInteractionUntil(0);
+      this.flushDeferred();
+    }, cooldownMs);
+  }
+
+  isInteractionInProgress(): boolean {
+    return this.interactionActiveCount > 0 || Date.now() < this.interactionUntil;
+  }
+
+  /** Runs `fn` immediately when idle, or defers it until after the active interaction cooldown. */
+  deferDuringInteraction(fn: () => void): void {
+    if (!this.isInteractionInProgress()) {
+      fn();
+      return;
+    }
+    this.deferredCallbacks.add(fn);
+  }
+
   pauseAll(): void {
     this.isPaused = true;
     for (const task of this.tasks.values()) {
@@ -52,18 +124,22 @@ class CentralScheduler {
     for (const task of this.tasks.values()) {
       if (task.handle === null) {
         if (task.runOnResume) {
-          try {
-            task.fn();
-          } catch {
-            // Individual task errors must not stop other scheduled jobs
-          }
+          this.deferDuringInteraction(() => {
+            try {
+              task.fn();
+            } catch {
+              // Individual task errors must not stop other scheduled jobs
+            }
+          });
         }
         task.handle = setInterval(() => {
-          try {
-            task.fn();
-          } catch {
-            // Keep scheduler resilient
-          }
+          this.deferDuringInteraction(() => {
+            try {
+              task.fn();
+            } catch {
+              // Keep scheduler resilient
+            }
+          });
         }, task.intervalMs);
       }
     }
@@ -72,6 +148,7 @@ class CentralScheduler {
   /**
    * Register a recurring task. Returns an unsubscribe function.
    * When the page is hidden, no underlying timer handle is allocated.
+   * During active interactions, firing is deferred until right after the cooldown.
    */
   scheduleInterval(
     id: string,
@@ -92,11 +169,13 @@ class CentralScheduler {
 
     if (!this.isPaused && typeof setInterval === 'function') {
       task.handle = setInterval(() => {
-        try {
-          task.fn();
-        } catch {
-          // Keep scheduler resilient
-        }
+        this.deferDuringInteraction(() => {
+          try {
+            task.fn();
+          } catch {
+            // Keep scheduler resilient
+          }
+        });
       }, intervalMs);
     }
 
@@ -131,6 +210,13 @@ class CentralScheduler {
   resetForTest(): void {
     this.pauseAll();
     this.tasks.clear();
+    this.deferredCallbacks.clear();
+    this.interactionActiveCount = 0;
+    if (this.cooldownHandle !== null) {
+      clearTimeout(this.cooldownHandle);
+      this.cooldownHandle = null;
+    }
+    this.setGlobalInteractionUntil(0);
     if (this.bound && typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.handleVisibilityChange);
       this.bound = false;

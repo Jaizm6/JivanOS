@@ -137,7 +137,7 @@ export const PriorityScheduleView: React.FC<PriorityScheduleViewProps> = ({
                   groupItems.map(item => (
                     <div
                       key={item.id}
-                      className={`p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 hover:border-indigo-300 dark:hover:border-indigo-700 transition-all ${
+                      className={`p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 hover:border-indigo-300 dark:hover:border-indigo-700 transition-[transform,opacity,background-color,border-color,color,box-shadow] ${
                         item.completed ? 'opacity-60' : ''
                       }`}
                     >

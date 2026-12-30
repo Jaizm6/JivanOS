@@ -182,7 +182,7 @@ export const HabitsSelfCareSection: React.FC = () => {
           {SELF_CARE_TIPS.map(tip => (
             <div
               key={tip.id}
-              className={`p-5 rounded-3xl border ${tip.borderColor} bg-gradient-to-br ${tip.bgGradient} shadow-xs hover:shadow-md transition-all flex flex-col justify-between`}
+              className={`p-5 rounded-3xl border ${tip.borderColor} bg-gradient-to-br ${tip.bgGradient} shadow-xs hover:shadow-md transition-[transform,opacity,background-color,border-color,color,box-shadow] flex flex-col justify-between`}
             >
               <div>
                 <div className="flex items-center justify-between mb-3">

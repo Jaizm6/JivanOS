@@ -59,7 +59,7 @@ export const PinnedItemDashboard: React.FC = React.memo(() => {
   };
 
   return (
-    <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 shadow-2xs space-y-1.5 select-none transition-all relative">
+    <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 shadow-2xs space-y-1.5 select-none transition-[transform,opacity,background-color,border-color,color,box-shadow] relative">
       <div className="flex items-center justify-between gap-1">
         <div
           className="flex items-center gap-1.5 min-w-0 flex-1 cursor-pointer group"

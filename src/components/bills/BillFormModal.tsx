@@ -336,7 +336,7 @@ export const BillFormModal: React.FC<BillFormModalProps> = React.memo(({
                 type="button"
                 onClick={handleSave}
                 disabled={!title.trim()}
-                className="min-h-[48px] px-5 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:opacity-40 text-white text-xs font-bold shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-1.5"
+                className="min-h-[48px] px-5 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:opacity-40 text-white text-xs font-bold shadow-sm transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer inline-flex items-center justify-center gap-1.5"
               >
                 <Check size={14} className="stroke-[2.5]" />
                 <span>Save</span>

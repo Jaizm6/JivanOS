@@ -29,7 +29,7 @@ import { TaskItem, EisenhowerQuadrant, Priority } from '../../types';
 import { getTaskWeight, getSingleTaskDateReminder } from '../../utils/taskSorter';
 import { formatLocalDate } from '../../utils/date';
 import { DragAndDropContextType, TouchDragGhost } from '../../hooks/useTaskDragAndDrop';
-import { AnchoredPopover } from '../common/AnchoredPopover';
+import { AnchoredPopover, AnchoredPopoverHandle, commitSelectionAfterClose } from '../common/AnchoredPopover';
 
 interface EisenhowerGoogleBoardProps {
   tasks: TaskItem[];
@@ -500,8 +500,8 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
   const [activeSortMenuQuad, setActiveSortMenuQuad] = useState<string | null>(null);
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('grid2x2');
   const [focusedQuadId, setFocusedQuadId] = useState<EisenhowerQuadrant | null>(null);
-  const [isTimeDropdownOpen, setIsTimeDropdownOpen] = useState(false);
   const timeDropdownBtnRef = useRef<HTMLButtonElement | null>(null);
+  const timePopoverRef = useRef<AnchoredPopoverHandle | null>(null);
   const [localFilter, setLocalFilter] = useState<'all' | 'today' | 'overdue' | 'upcoming' | 'completed' | 'date' | 'archived'>('today');
   const [completingIds, setCompletingIds] = useState<Set<string>>(new Set());
   const [fadingIds, setFadingIds] = useState<Set<string>>(new Set());
@@ -706,10 +706,10 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
             <button
               ref={timeDropdownBtnRef}
               type="button"
-              onClick={() => setIsTimeDropdownOpen(prev => !prev)}
+              onClick={() => timePopoverRef.current?.toggle()}
               aria-haspopup="menu"
-              aria-expanded={isTimeDropdownOpen}
-              className={`h-5.5 sm:h-6 inline-flex items-center gap-1 px-1.5 sm:px-2 rounded-md text-[10.5px] sm:text-[11px] font-semibold border transition cursor-pointer shadow-2xs select-none ${
+              aria-expanded={false}
+              className={`group h-5.5 sm:h-6 inline-flex items-center gap-1 px-1.5 sm:px-2 rounded-md text-[10.5px] sm:text-[11px] font-semibold border transition cursor-pointer shadow-2xs select-none ${
                 activeFilter === 'today'
                   ? 'bg-amber-500/10 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-600/50 hover:bg-amber-500/20'
                   : activeFilter === 'upcoming'
@@ -748,13 +748,12 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
                   : 'All'}
               </span>
 
-              <ChevronDown className={`w-2.5 h-2.5 text-slate-400 dark:text-slate-500 transition-transform duration-150 ${isTimeDropdownOpen ? 'rotate-180' : ''}`} />
+              <ChevronDown className="w-2.5 h-2.5 text-slate-400 dark:text-slate-500 transition-transform duration-150 group-aria-expanded:rotate-180" />
             </button>
 
             <AnchoredPopover
-              isOpen={isTimeDropdownOpen}
+              ref={timePopoverRef}
               anchorRef={timeDropdownBtnRef}
-              onClose={() => setIsTimeDropdownOpen(false)}
               placement="bottom-start"
               offset={4}
               role="menu"
@@ -768,10 +767,12 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
                   {/* Today */}
                   <button
                     type="button"
-                    onClick={() => {
-                      handleSelectFilter('today');
-                      setIsTimeDropdownOpen(false);
-                    }}
+                    onClick={() =>
+                      commitSelectionAfterClose(
+                        () => timePopoverRef.current?.hide(),
+                        () => handleSelectFilter('today')
+                      )
+                    }
                     className={`w-full flex items-center justify-between px-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition cursor-pointer ${
                       activeFilter === 'today'
                         ? 'text-amber-600 dark:text-amber-400 font-bold bg-amber-50/60 dark:bg-amber-950/30'
@@ -790,10 +791,12 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
                   {/* Overdue */}
                   <button
                     type="button"
-                    onClick={() => {
-                      handleSelectFilter('overdue');
-                      setIsTimeDropdownOpen(false);
-                    }}
+                    onClick={() =>
+                      commitSelectionAfterClose(
+                        () => timePopoverRef.current?.hide(),
+                        () => handleSelectFilter('overdue')
+                      )
+                    }
                     className={`w-full flex items-center justify-between px-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition cursor-pointer ${
                       activeFilter === 'overdue'
                         ? 'text-rose-600 dark:text-rose-400 font-bold bg-rose-50/60 dark:bg-rose-950/30'
@@ -812,10 +815,12 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
                   {/* Upcoming */}
                   <button
                     type="button"
-                    onClick={() => {
-                      handleSelectFilter('upcoming');
-                      setIsTimeDropdownOpen(false);
-                    }}
+                    onClick={() =>
+                      commitSelectionAfterClose(
+                        () => timePopoverRef.current?.hide(),
+                        () => handleSelectFilter('upcoming')
+                      )
+                    }
                     className={`w-full flex items-center justify-between px-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition cursor-pointer ${
                       activeFilter === 'upcoming'
                         ? 'text-blue-600 dark:text-blue-400 font-bold bg-blue-50/60 dark:bg-blue-950/30'
@@ -835,10 +840,12 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
                   <div className="px-2.5 py-1.5 border-t border-slate-100 dark:border-slate-700/60">
                     <button
                       type="button"
-                      onClick={() => {
-                        handleSelectFilter('date');
-                        setIsTimeDropdownOpen(false);
-                      }}
+                      onClick={() =>
+                        commitSelectionAfterClose(
+                          () => timePopoverRef.current?.hide(),
+                          () => handleSelectFilter('date')
+                        )
+                      }
                       className={`w-full flex items-center justify-between mb-1.5 transition cursor-pointer ${
                         activeFilter === 'date'
                           ? 'text-rose-600 dark:text-rose-400 font-bold'
@@ -869,10 +876,12 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
                   {/* All Tasks */}
                   <button
                     type="button"
-                    onClick={() => {
-                      handleSelectFilter('all');
-                      setIsTimeDropdownOpen(false);
-                    }}
+                    onClick={() =>
+                      commitSelectionAfterClose(
+                        () => timePopoverRef.current?.hide(),
+                        () => handleSelectFilter('all')
+                      )
+                    }
                     className={`w-full flex items-center justify-between px-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition cursor-pointer ${
                       activeFilter === 'all'
                         ? 'text-slate-900 dark:text-white font-bold bg-slate-100 dark:bg-slate-700/50'
@@ -891,10 +900,12 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
                   {/* Completed / Done */}
                   <button
                     type="button"
-                    onClick={() => {
-                      handleSelectFilter('completed');
-                      setIsTimeDropdownOpen(false);
-                    }}
+                    onClick={() =>
+                      commitSelectionAfterClose(
+                        () => timePopoverRef.current?.hide(),
+                        () => handleSelectFilter('completed')
+                      )
+                    }
                     className={`w-full flex items-center justify-between px-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition cursor-pointer ${
                       activeFilter === 'completed'
                         ? 'text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50/60 dark:bg-emerald-950/30'
@@ -913,10 +924,12 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
                   {/* Archived */}
                   <button
                     type="button"
-                    onClick={() => {
-                      handleSelectFilter('archived');
-                      setIsTimeDropdownOpen(false);
-                    }}
+                    onClick={() =>
+                      commitSelectionAfterClose(
+                        () => timePopoverRef.current?.hide(),
+                        () => handleSelectFilter('archived')
+                      )
+                    }
                     className={`w-full flex items-center justify-between px-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition cursor-pointer ${
                       activeFilter === 'archived'
                         ? 'text-slate-900 dark:text-white font-bold bg-slate-100 dark:bg-slate-700/60'
@@ -1186,7 +1199,7 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
               key={quad.id}
               type="button"
               onClick={() => scrollToQuad(quad.id)}
-              className={`transition-all rounded-full ${
+              className={`transition-[transform,opacity,background-color,border-color,color,box-shadow] rounded-full ${
                 activeQuadId === quad.id
                   ? 'w-4 h-1.5 bg-blue-600 dark:bg-blue-400'
                   : 'w-1.5 h-1.5 bg-slate-300 dark:bg-slate-700 hover:bg-slate-400'

@@ -51,7 +51,7 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
   return (
     <div
       onClick={() => onOpenDetail?.(activity)}
-      className={`group rounded-xl sm:rounded-2xl border transition-all cursor-pointer p-3 sm:p-3.5 flex flex-col justify-between gap-2.5 shadow-2xs hover:shadow-xs ${
+      className={`group rounded-xl sm:rounded-2xl border transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer p-3 sm:p-3.5 flex flex-col justify-between gap-2.5 shadow-2xs hover:shadow-xs ${
         isCompleted
           ? 'bg-slate-50/60 dark:bg-slate-900/60 border-slate-200/60 dark:border-slate-800/60'
           : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800/90 hover:border-slate-300 dark:hover:border-slate-700'

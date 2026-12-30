@@ -30,7 +30,7 @@ export const DailySummaryWidget: React.FC = React.memo(() => {
   const overallScore = Math.round((taskPct + medPct + waterPct) / 3);
 
   return (
-    <div className="w-full rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-md transition-all">
+    <div className="w-full rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-md transition-[transform,opacity,background-color,border-color,color,box-shadow]">
       <div className="flex flex-col gap-3.5 sm:gap-4">
         {/* Card Header (Matches Daily Wisdom title color palette & squircle pill structure) */}
         <div className="flex items-center justify-between pb-1 text-slate-800 dark:text-slate-200">

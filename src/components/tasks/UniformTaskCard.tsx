@@ -485,6 +485,7 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
 
           <button
             type="button"
+            aria-expanded={isSubtasksExpanded}
             onClick={(e) => {
               e.stopPropagation();
               setIsSubtasksExpanded(!isSubtasksExpanded);
@@ -503,6 +504,8 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
 
       {/* Expandable Progressive-Disclosure Drawer: Subtasks, Notes, Due Date, Quadrant & Focus Timer */}
       <SmoothCollapse
+        onePiece={true}
+        warmId={`utask_${task.id}`}
         isOpen={isSubtasksExpanded}
         onClick={e => e.stopPropagation()}
       >

@@ -487,7 +487,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
               <button
                 type="button"
                 onClick={onSwitchToTask}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-l-full rounded-r-[6px] font-bold text-[11px] text-zinc-600 dark:text-zinc-400 hover:bg-white/70 dark:hover:bg-zinc-800 hover:text-orange-500 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-l-full rounded-r-[6px] font-bold text-[11px] text-zinc-600 dark:text-zinc-400 hover:bg-white/70 dark:hover:bg-zinc-800 hover:text-orange-500 transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer"
               >
                 <CheckSquare size={11} />
                 <span>Task</span>
@@ -1057,7 +1057,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
                           key={m}
                           type="button"
                           onClick={() => setTimerMinutes(m)}
-                          className={`px-2.5 py-1 text-xs font-bold tabular-nums transition-all cursor-pointer ${
+                          className={`px-2.5 py-1 text-xs font-bold tabular-nums transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer ${
                             timerMinutes === m
                               ? 'rounded-full bg-blue-600 text-white shadow-xs'
                               : 'rounded-[10px] bg-[#f1f4fa] dark:bg-[#111116] text-zinc-600 dark:text-zinc-400'
@@ -1307,7 +1307,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
             type="button"
             onClick={() => handleSubmit()}
             disabled={!name.trim()}
-            className="min-h-[48px] px-5 rounded-full font-bold text-xs bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-40 text-white shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+            className="min-h-[48px] px-5 rounded-full font-bold text-xs bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-40 text-white shadow-sm transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
             <Check size={14} className="stroke-[2.5]" />
             <span>Save</span>
@@ -1357,7 +1357,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
                         setTargetDaysPerWeek(2);
                       }
                     }}
-                    className={`py-2 px-3 text-xs font-bold transition-all cursor-pointer active:scale-95 ${
+                    className={`py-2 px-3 text-xs font-bold transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer active:scale-95 ${
                       isSelected
                         ? 'rounded-full bg-emerald-600 text-white shadow-xs'
                         : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
@@ -1385,7 +1385,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
                     type="button"
                     onClick={() => handleToggleDay(day)}
                     title={day}
-                    className={`h-9 flex items-center justify-center text-xs font-mono font-extrabold transition-all cursor-pointer active:scale-90 ${
+                    className={`h-9 flex items-center justify-center text-xs font-mono font-extrabold transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer active:scale-90 ${
                       isSelected
                         ? isSunday
                           ? 'rounded-full bg-rose-500 text-white shadow-xs'
@@ -1426,7 +1426,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
                         setReminderTime(t.defaultTime);
                       }
                     }}
-                    className={`py-2 px-3 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+                    className={`py-2 px-3 text-xs font-bold flex items-center justify-center gap-1.5 transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer active:scale-95 ${
                       isSelected
                         ? 'rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/40'
                         : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
@@ -1470,7 +1470,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
                     key={t.id}
                     type="button"
                     onClick={() => setHabitType(t.id as HabitType)}
-                    className={`py-2 px-3 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+                    className={`py-2 px-3 text-xs font-bold flex items-center justify-center gap-1.5 transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer active:scale-95 ${
                       isSelected
                         ? 'rounded-full bg-blue-600 text-white shadow-xs'
                         : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
@@ -1525,7 +1525,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
                         key={stepVal}
                         type="button"
                         onClick={() => setIncrementStep(stepVal)}
-                        className={`px-3 py-1.5 text-xs font-bold transition-all cursor-pointer tabular-nums ${
+                        className={`px-3 py-1.5 text-xs font-bold transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer tabular-nums ${
                           incrementStep === stepVal
                             ? 'rounded-full bg-blue-600 text-white shadow-xs'
                             : 'rounded-[12px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70'
@@ -1641,7 +1641,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => setReminderType(opt.id)}
-                    className={`${segShape} py-2 px-2 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    className={`${segShape} py-2 px-2 text-xs font-bold flex items-center justify-center gap-1.5 transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer ${
                       isSelected
                         ? 'bg-amber-500 text-white shadow-xs'
                         : 'bg-white/75 dark:bg-[#1b1b22] text-zinc-600 dark:text-zinc-300'
@@ -1919,7 +1919,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
               setGoalId('');
               setActiveModal('none');
             }}
-            className={`w-full px-3 py-2.5 text-left font-bold text-xs transition-all cursor-pointer flex items-center justify-between ${
+            className={`w-full px-3 py-2.5 text-left font-bold text-xs transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer flex items-center justify-between ${
               !goalId
                 ? 'rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 ring-1 ring-indigo-500/40'
                 : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-700 dark:text-zinc-300'
@@ -1937,7 +1937,7 @@ export const HabitForm: React.FC<HabitFormProps> = ({
                 setGoalId(g.id);
                 setActiveModal('none');
               }}
-              className={`w-full px-3 py-2.5 text-left font-bold text-xs transition-all flex items-center justify-between cursor-pointer ${
+              className={`w-full px-3 py-2.5 text-left font-bold text-xs transition-[transform,opacity,background-color,border-color,color,box-shadow] flex items-center justify-between cursor-pointer ${
                 goalId === g.id
                   ? 'rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 ring-1 ring-indigo-500/40'
                   : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-700 dark:text-zinc-300'

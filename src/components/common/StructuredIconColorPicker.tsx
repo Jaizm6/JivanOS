@@ -217,7 +217,7 @@ export const StructuredIconColorPicker: React.FC<StructuredIconColorPickerProps>
                 setActiveCategoryId(cat.id);
               }}
               style={isActive ? { backgroundColor: selectedColor || '#55789b' } : undefined}
-              className={`h-7 sm:h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+              className={`h-7 sm:h-8 rounded-full flex items-center justify-center transition-[transform,opacity,background-color,border-color,color,box-shadow] cursor-pointer ${
                 isActive
                   ? 'text-white shadow-2xs'
                   : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800'
@@ -265,7 +265,7 @@ export const StructuredIconColorPicker: React.FC<StructuredIconColorPickerProps>
                               }
                             : undefined
                         }
-                        className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full border flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-2xs ${
+                        className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full border flex items-center justify-center transition-[transform,opacity,background-color,border-color,color,box-shadow] hover:scale-105 active:scale-95 cursor-pointer shadow-2xs ${
                           isSelected
                             ? 'text-white shadow-sm ring-2 ring-offset-1 ring-slate-300 dark:ring-zinc-700'
                             : 'bg-white dark:bg-zinc-900 border-slate-100 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-700'
@@ -304,7 +304,7 @@ export const StructuredIconColorPicker: React.FC<StructuredIconColorPickerProps>
                           }
                         : undefined
                     }
-                    className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full border flex items-center justify-center text-base transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-2xs ${
+                    className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full border flex items-center justify-center text-base transition-[transform,opacity,background-color,border-color,color,box-shadow] hover:scale-105 active:scale-95 cursor-pointer shadow-2xs ${
                       isSelected
                         ? 'text-white shadow-sm'
                         : 'bg-white dark:bg-zinc-900 border-slate-100 dark:border-zinc-800 hover:border-slate-300'

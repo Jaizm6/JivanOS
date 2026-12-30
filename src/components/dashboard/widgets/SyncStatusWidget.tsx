@@ -171,7 +171,7 @@ export const SyncStatusWidget: React.FC = React.memo(() => {
   const isBusy = syncStatus === 'syncing' || isSyncingManual || isRestoringManual;
 
   return (
-    <div className="w-full rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-md transition-all">
+    <div className="w-full rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-md transition-[transform,opacity,background-color,border-color,color,box-shadow]">
       {/* Top Bar Header */}
       <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 gap-2 flex-wrap">
         <div className="flex items-center gap-2.5 min-w-0">

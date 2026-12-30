@@ -1045,7 +1045,7 @@ export const ScrollableCompactDateStrip: React.FC<ScrollableCompactDateStripProp
             aria-expanded={isCalendarOpen}
             aria-label="Open monthly calendar picker"
             title="Pick any date from monthly calendar"
-            className={`h-8 inline-flex items-center gap-1.5 cursor-pointer group min-w-0 px-2 sm:px-2.5 rounded-xl border transition-all duration-150 ${
+            className={`h-8 inline-flex items-center gap-1.5 cursor-pointer group min-w-0 px-2 sm:px-2.5 rounded-xl border transition-[transform,opacity,background-color,border-color,color,box-shadow] duration-150 ${
               isCalendarOpen
                 ? 'border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 shadow-2xs'
                 : 'border-slate-200/70 dark:border-zinc-800/80 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-800/80'
@@ -1101,7 +1101,7 @@ export const ScrollableCompactDateStrip: React.FC<ScrollableCompactDateStripProp
                 return next;
               });
             }}
-            className={`group/trig h-8 px-2 rounded-xl border transition-all duration-200 cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+            className={`group/trig h-8 px-2 rounded-xl border transition-[transform,opacity,background-color,border-color,color,box-shadow] duration-200 cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               isStudioOpen
                 ? 'border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 text-slate-900 dark:text-white shadow-2xs'
                 : 'border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-800/70'
@@ -1122,7 +1122,7 @@ export const ScrollableCompactDateStrip: React.FC<ScrollableCompactDateStripProp
 
             {/* Hover / Open Detail Reveal (Desktop sm+ only so mobile date header is never squeezed) */}
             <span
-              className={`hidden sm:flex overflow-hidden transition-all duration-200 text-[11.5px] font-semibold items-center gap-1 ${
+              className={`hidden sm:flex overflow-hidden transition-[transform,opacity,background-color,border-color,color,box-shadow] duration-200 text-[11.5px] font-semibold items-center gap-1 ${
                 isStudioOpen
                   ? 'max-w-[150px] opacity-100'
                   : 'max-w-0 opacity-0 group-hover/trig:max-w-[150px] group-hover/trig:opacity-100'

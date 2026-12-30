@@ -17,6 +17,7 @@ import {
 import { Goal, ScheduleItem, AppTag, TaskItem } from '../../types';
 import { getQuadrantLabel } from '../../utils/taskSorter';
 import { SmoothCollapse } from '../common/PetalExpressive';
+import { registerWarmExpandable } from '../../hooks/useOnePieceExpand';
 import { InteractiveTagButton, cleanTagName } from '../common/TagVisuals';
 import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
@@ -305,6 +306,7 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
         <div className="shrink-0 flex items-center gap-1.5 h-[20px] self-start ml-1.5">
           <button
             type="button"
+            aria-expanded={isExpanded}
             onClick={(e) => {
               e.stopPropagation();
               onToggleExpand(sched.id);
@@ -321,7 +323,7 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
         </div>
       </div>
 
-      <SmoothCollapse isOpen={isExpanded} onClick={e => e.stopPropagation()}>
+      <SmoothCollapse onePiece={true} warmId={`sched_${sched.id}`} isOpen={isExpanded} onClick={e => e.stopPropagation()}>
         <div className="pt-2.5">
           <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 space-y-2.5">
             {sched.notes && sched.notes.trim().length > 0 && (
@@ -420,6 +422,44 @@ export interface TaskListRowProps {
   onFocusAction: (task: TaskItem) => void;
 }
 
+const TaskChecklistItemRow: React.FC<{
+  taskId: string;
+  sub: { id: string; title: string; completed: boolean };
+  onToggleSubtask: (taskId: string, subId: string) => void;
+}> = React.memo(({ taskId, sub, onToggleSubtask }) => (
+  <button
+    type="button"
+    data-subtask-id={sub.id}
+    onClick={(e) => {
+      e.stopPropagation();
+      onToggleSubtask(taskId, sub.id);
+    }}
+    className="w-full flex items-start gap-2 px-2 py-1.5 rounded-xl hover:bg-white dark:hover:bg-slate-800/90 transition-colors cursor-pointer text-left group/sub"
+  >
+    <span className="h-[18px] flex items-center shrink-0">
+      <span
+        className={`w-[15px] h-[15px] rounded-full border-[1.75px] flex items-center justify-center transition-colors shrink-0 ${
+          sub.completed
+            ? 'bg-emerald-500 border-emerald-500 text-white shadow-2xs'
+            : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 group-hover/sub:border-indigo-500'
+        }`}
+      >
+        {sub.completed && <Check className="w-2.5 h-2.5 text-white stroke-[3]" />}
+      </span>
+    </span>
+    <span
+      className={`text-[12.5px] font-sans leading-[18px] flex-1 min-w-0 break-words transition-colors ${
+        sub.completed
+          ? 'line-through text-slate-400 dark:text-slate-500'
+          : 'text-slate-700 dark:text-slate-200 font-normal'
+      }`}
+    >
+      {sub.title}
+    </span>
+  </button>
+));
+TaskChecklistItemRow.displayName = 'TaskChecklistItemRow';
+
 export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
   task,
   linkedSched,
@@ -463,6 +503,14 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
   onOpenEditTask,
   onFocusAction,
 }) => {
+  const [isWarm, setIsWarm] = React.useState(false);
+  const handleWarmPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isExpanded && !isWarm) {
+      setIsWarm(true);
+      registerWarmExpandable(`task_${task.id}`, () => setIsWarm(false));
+    }
+    onRowPointerDown(e);
+  };
   const qLabel = getQuadrantLabel(task.quadrant);
   const taskSubtasks = (Array.isArray(task.subtasks) && task.subtasks.length > 0)
     ? task.subtasks
@@ -556,7 +604,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
       data-ui-primitive="list-card"
       data-ui-mode={effectiveMode}
       data-overdue={isOverdueRow ? 'true' : 'false'}
-      onPointerDown={onRowPointerDown}
+      onPointerDown={handleWarmPointerDown}
       onContextMenu={onRowContextMenu}
       onClick={() => onRowClick(task)}
       className={`group ui-list-card relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-[transform,opacity,background-color,border-color] duration-200 cursor-pointer select-none [-webkit-touch-callout:none] ${
@@ -817,6 +865,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
 
           <button
             type="button"
+            aria-expanded={isExpanded}
             onClick={(e) => {
               e.stopPropagation();
               onToggleExpand(task.id);
@@ -834,12 +883,16 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
       </div>
 
       <SmoothCollapse
+        onePiece={true}
+        isWarm={isWarm}
+        warmId={`task_${task.id}`}
+        onWarmEvict={() => setIsWarm(false)}
         isOpen={isExpanded}
         onClick={e => e.stopPropagation()}
       >
-        <div className="pt-2.5">
+        <div className="pt-2.5" data-expanded-section="root">
           <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 space-y-2.5">
-            <div className="rounded-2xl bg-slate-50/90 dark:bg-slate-800/45 border border-slate-200/70 dark:border-slate-800/90 p-2 space-y-1">
+            <div className="rounded-2xl bg-slate-50/90 dark:bg-slate-800/45 border border-slate-200/70 dark:border-slate-800/90 p-2 space-y-1" data-expanded-section="checklist">
               {hasChecklist && (
                 <div className="flex items-center justify-between gap-2 px-1.5 pb-1">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
@@ -857,37 +910,12 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
               )}
 
               {hasChecklist && taskSubtasks.map(sub => (
-                <button
-                  type="button"
+                <TaskChecklistItemRow
                   key={sub.id}
-                  data-subtask-id={sub.id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleSubtask(task.id, sub.id);
-                  }}
-                  className="w-full flex items-start gap-2 px-2 py-1.5 rounded-xl hover:bg-white dark:hover:bg-slate-800/90 transition-colors cursor-pointer text-left group/sub"
-                >
-                  <span className="h-[18px] flex items-center shrink-0">
-                    <span
-                      className={`w-[15px] h-[15px] rounded-full border-[1.75px] flex items-center justify-center transition-colors shrink-0 ${
-                        sub.completed
-                          ? 'bg-emerald-500 border-emerald-500 text-white shadow-2xs'
-                          : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 group-hover/sub:border-indigo-500'
-                      }`}
-                    >
-                      {sub.completed && <Check className="w-2.5 h-2.5 text-white stroke-[3]" />}
-                    </span>
-                  </span>
-                  <span
-                    className={`text-[12.5px] font-sans leading-[18px] flex-1 min-w-0 break-words transition-colors ${
-                      sub.completed
-                        ? 'line-through text-slate-400 dark:text-slate-500'
-                        : 'text-slate-700 dark:text-slate-200 font-normal'
-                    }`}
-                  >
-                    {sub.title}
-                  </span>
-                </button>
+                  taskId={task.id}
+                  sub={sub}
+                  onToggleSubtask={onToggleSubtask}
+                />
               ))}
 
               <div className="flex items-center gap-2 px-2 py-1 rounded-xl bg-white/70 dark:bg-slate-900/50 border border-dashed border-slate-200/80 dark:border-slate-700/70">
@@ -922,13 +950,13 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
             </div>
 
             {task.notes && task.notes.trim().length > 0 && (
-              <div className="py-1.5 px-3 rounded-r-xl rounded-l-sm border-l-[3px] border-l-amber-400 bg-amber-50/60 dark:bg-amber-950/25 border border-amber-200/40 dark:border-amber-800/30 text-[11.5px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
+              <div data-expanded-section="notes" className="py-1.5 px-3 rounded-r-xl rounded-l-sm border-l-[3px] border-l-amber-400 bg-amber-50/60 dark:bg-amber-950/25 border border-amber-200/40 dark:border-amber-800/30 text-[11.5px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
                 <MessageSquare className="w-3.5 h-3.5 shrink-0 text-amber-500 mt-0.5" />
                 <span className="line-clamp-3 flex-1 min-w-0 leading-relaxed">{task.notes}</span>
               </div>
             )}
 
-            <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+            <div data-expanded-section="chips" className="flex items-center gap-1.5 flex-wrap text-[11px]">
               <button
                 type="button"
                 onClick={(e) => {
@@ -994,7 +1022,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
               })}
             </div>
 
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/70">
+            <div data-expanded-section="actions" className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/70">
               <div
                 onClick={e => e.stopPropagation()}
                 className="relative inline-flex items-center h-7 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/80 hover:border-indigo-300 dark:hover:border-indigo-700 transition min-w-0 max-w-[165px] sm:max-w-[200px]"

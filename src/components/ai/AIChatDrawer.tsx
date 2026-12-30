@@ -466,7 +466,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
         </div>
 
         {/* COMPACT MODEL & KEY SETTINGS PANEL (0fr -> 1fr Grid collapse) */}
-        <SmoothCollapse isOpen={showConfig} className="shrink-0">
+        <SmoothCollapse isOpen={showConfig} disableSiblingSlide={true} className="shrink-0">
           <div
             id="ai-model-config-panel"
             className="p-4 bg-[#f4f3fa] dark:bg-[#1a1b22] border-b border-slate-200/80 dark:border-zinc-800 space-y-3 text-xs"

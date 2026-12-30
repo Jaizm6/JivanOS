@@ -1,47 +1,18 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Check } from 'lucide-react';
 import { useVisualEffects } from '../../utils/visualEffects';
 import { haptics } from '../../utils/haptics';
-import { useMotionProfile } from '../../utils/motion';
-
-function findScrollableAncestor(el: HTMLElement | null): HTMLElement | null {
-  let node = el?.parentElement ?? null;
-  while (node && node !== document.body && node !== document.documentElement) {
-    const inlineOverflowY = node.style?.overflowY;
-    let computedOverflowY = '';
-    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
-      try {
-        computedOverflowY = window.getComputedStyle(node).overflowY;
-      } catch {
-        computedOverflowY = '';
-      }
-    }
-    const overflowY = inlineOverflowY || computedOverflowY;
-    if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') {
-      return node;
-    }
-    node = node.parentElement;
-  }
-  return null;
-}
-
-function getCollapseAnchorElement(root: HTMLElement | null): HTMLElement | null {
-  if (!root) return null;
-  const prev = root.previousElementSibling;
-  if (prev instanceof HTMLElement) return prev;
-  return root;
-}
+import { useOnePieceExpand } from '../../hooks/useOnePieceExpand';
 
 /**
  * ============================================================================
- * 1. SMOOTH COLLAPSE (BOTTOM-EDGE COLLAPSE + SCROLL-ANCHORED STABILITY)
+ * 1. SMOOTH COLLAPSE (HOTFIX N+28 — ONE-PIECE FLIP ON SHARED useOnePieceExpand)
  * ============================================================================
- * Uses native CSS Grid 0fr <-> 1fr interpolation (zero height:'auto' layout
- * thrashing) anchored strictly at the top edge:
- * - No negative translateY pull on close (shrinks cleanly bottom-edge upward)
- * - Disables browser CSS scroll-anchoring inside the collapsible wrapper
- * - Compensates scrollTop if closing ever shifts the toggle relative to viewport
- * - Mounts content synchronously on open so expanding starts cleanly on frame 1
+ * Static CSS Grid 0fr <-> 1fr final layout (ZERO per-frame height/grid animation,
+ * ZERO per-frame rAF layout polling). All motion runs through `useOnePieceExpand`
+ * using compositor-only WAAPI animations (`clip-path`, `opacity`, sibling FLIP).
+ * - Preserves HOTFIX N+2 bottom-edge collapse & synchronous toggle scrollTop pin.
+ * - `onePiece` mode performs ZERO internal setState updates (1 commit open/close).
  */
 interface SmoothCollapseProps {
   isOpen: boolean;
@@ -50,6 +21,16 @@ interface SmoothCollapseProps {
   innerClassName?: string;
   onClick?: (e: React.MouseEvent) => void;
   eager?: boolean;
+  /** Zero-extra-commit mode for expandable cards (Task/Habit/Goal/Event). */
+  onePiece?: boolean;
+  /** Optional warm state controlled by parent/pointerdown (hidden via content-visibility). */
+  isWarm?: boolean;
+  /** Optional stable ID for LRU warm body eviction (max 10 rows near viewport). */
+  warmId?: string;
+  /** Called when a warm hidden body scrolls far away or is evicted from LRU cap. */
+  onWarmEvict?: () => void;
+  /** Disable sibling FLIP row slide (e.g. drawer accordions). */
+  disableSiblingSlide?: boolean;
 }
 
 export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
@@ -59,182 +40,60 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
   innerClassName = '',
   onClick,
   eager = false,
+  onePiece = false,
+  isWarm = false,
+  warmId,
+  onWarmEvict,
+  disableSiblingSlide = false,
 }) => {
-  const { part2SpringPhysics } = useVisualEffects();
-  const { reducedMotion, perfLite } = useMotionProfile();
-  const [hasMounted, setHasMounted] = useState(isOpen || eager);
-  const [isSettledOpen, setIsSettledOpen] = useState(isOpen);
-  const [isTransitioning, setIsTransitioning] = useState(false);
-
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const scrollerRef = useRef<HTMLElement | null>(null);
-  const prevIsOpenRef = useRef<boolean>(isOpen);
-  const hasMountedOnceRef = useRef<boolean>(false);
-  const lastAnchorTopRef = useRef<number | null>(null);
-  const compensationRafRef = useRef<number | null>(null);
-
-  const settleDelayMs = reducedMotion ? 100 : perfLite ? 150 : part2SpringPhysics ? 220 : 160;
-  const shouldRenderChildren = isOpen || hasMounted || eager;
-
-  // Track the toggle/header viewport Y while open so closing never shifts it off-screen.
-  // Skip all DOM/style reads when collapsed and not transitioning from open -> closed.
-  useLayoutEffect(() => {
-    const cancelCompensation = () => {
-      if (compensationRafRef.current !== null && typeof window !== 'undefined') {
-        window.cancelAnimationFrame(compensationRafRef.current);
-        compensationRafRef.current = null;
-      }
-    };
-
-    const wasOpen = prevIsOpenRef.current;
-    prevIsOpenRef.current = isOpen;
-
-    if (!isOpen && !wasOpen) {
-      return cancelCompensation;
-    }
-
-    const root = rootRef.current;
-    const anchor = getCollapseAnchorElement(root);
-    if (!scrollerRef.current && root) {
-      scrollerRef.current = findScrollableAncestor(root);
-    }
-    const scroller = scrollerRef.current;
-
-    if (isOpen) {
-      cancelCompensation();
-      if (anchor && typeof anchor.getBoundingClientRect === 'function') {
-        lastAnchorTopRef.current = anchor.getBoundingClientRect().top;
-      }
-      if (!scroller) return undefined;
-
-      const recordAnchorTop = () => {
-        if (anchor && typeof anchor.getBoundingClientRect === 'function') {
-          lastAnchorTopRef.current = anchor.getBoundingClientRect().top;
-        }
-      };
-
-      scroller.addEventListener('scroll', recordAnchorTop, { passive: true });
-      scroller.addEventListener('pointerdown', recordAnchorTop, { passive: true, capture: true });
-      return () => {
-        scroller.removeEventListener('scroll', recordAnchorTop);
-        scroller.removeEventListener('pointerdown', recordAnchorTop, { capture: true });
-      };
-    }
-
-    // Transitioning open -> closed: pin toggle element at its pre-close viewport Y
-    if (wasOpen && !isOpen && scroller && anchor && typeof anchor.getBoundingClientRect === 'function') {
-      const savedTop = lastAnchorTopRef.current;
-      if (savedTop !== null) {
-        const applyCompensation = () => {
-          const currentTop = anchor.getBoundingClientRect().top;
-          const delta = currentTop - savedTop;
-          if (Math.abs(delta) > 0.5) {
-            const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-            const nextScrollTop = Math.min(maxScroll, Math.max(0, scroller.scrollTop + delta));
-            scroller.scrollTop = nextScrollTop;
-          }
-        };
-
-        applyCompensation();
-
-        // Keep the toggle pinned across the collapse transition frames unless the user scrolls manually
-        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-          const startTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
-          const stopOnUserInput = () => {
-            cancelCompensation();
-          };
-          scroller.addEventListener('wheel', stopOnUserInput, { passive: true, once: true });
-          scroller.addEventListener('touchmove', stopOnUserInput, { passive: true, once: true });
-
-          const step = () => {
-            applyCompensation();
-            const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-            if (now - startTime < settleDelayMs + 40) {
-              compensationRafRef.current = window.requestAnimationFrame(step);
-            } else {
-              compensationRafRef.current = null;
-              scroller.removeEventListener('wheel', stopOnUserInput);
-              scroller.removeEventListener('touchmove', stopOnUserInput);
-            }
-          };
-          compensationRafRef.current = window.requestAnimationFrame(step);
-
-          return () => {
-            cancelCompensation();
-            scroller.removeEventListener('wheel', stopOnUserInput);
-            scroller.removeEventListener('touchmove', stopOnUserInput);
-          };
-        }
-      }
-    }
-
-    return cancelCompensation;
-  }, [isOpen, settleDelayMs]);
+  // Legacy callers (without `onePiece`) keep deferred unmount after close animation settles
+  const [legacyMounted, setLegacyMounted] = useState(isOpen || eager);
 
   useEffect(() => {
+    if (onePiece) return undefined;
     if (isOpen) {
-      if (!hasMounted) setHasMounted(true);
-      const settleTimer = window.setTimeout(
-        () => setIsSettledOpen(true),
-        settleDelayMs
-      );
-      return () => window.clearTimeout(settleTimer);
+      if (!legacyMounted) setLegacyMounted(true);
+      return undefined;
     }
-
-    setIsSettledOpen(false);
-    if (!eager && hasMounted) {
-      const unmountTimer = window.setTimeout(
-        () => setHasMounted(false),
-        settleDelayMs
-      );
+    if (!eager && legacyMounted) {
+      const unmountTimer = window.setTimeout(() => setLegacyMounted(false), 220);
       return () => window.clearTimeout(unmountTimer);
     }
     return undefined;
-  }, [isOpen, eager, hasMounted, settleDelayMs]);
+  }, [onePiece, isOpen, eager, legacyMounted]);
 
-  useEffect(() => {
-    if (!hasMountedOnceRef.current) {
-      hasMountedOnceRef.current = true;
-      return undefined;
-    }
-    setIsTransitioning(true);
-    const transitionTimer = window.setTimeout(
-      () => setIsTransitioning(false),
-      settleDelayMs + 20
-    );
-    return () => window.clearTimeout(transitionTimer);
-  }, [isOpen, settleDelayMs]);
+  const { rootRef, innerRef } = useOnePieceExpand({
+    isOpen,
+    warmId,
+    onWarmEvict,
+    disableSiblingSlide,
+  });
 
-  const rowTransitionClass = reducedMotion
-    ? 'transition-opacity duration-[100ms] ease-linear'
-    : perfLite
-    ? 'transition-[grid-template-rows,opacity] duration-[150ms] ease-out'
-    : part2SpringPhysics
-    ? 'transition-[grid-template-rows,opacity] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
-    : 'transition-[grid-template-rows,opacity] duration-[160ms] ease-out';
+  const shouldRenderChildren = onePiece
+    ? isOpen || isWarm || eager
+    : isOpen || legacyMounted || eager;
 
-  const willChangeClass = isTransitioning
-    ? reducedMotion
-      ? 'will-change-[opacity]'
-      : 'will-change-[grid-template-rows,opacity]'
-    : '';
+  const isHiddenWarm = onePiece && !isOpen && (isWarm || eager);
 
   return (
     <div
       ref={rootRef}
       data-smooth-collapse="true"
+      data-one-piece={onePiece ? 'true' : undefined}
       onClick={onClick}
       aria-hidden={!isOpen}
-      className={`grid grid-cols-[minmax(0,1fr)] w-full min-w-0 overflow-anchor-none ${rowTransitionClass} ${willChangeClass} ${
+      inert={!isOpen ? true : undefined}
+      className={`grid grid-cols-[minmax(0,1fr)] w-full min-w-0 overflow-anchor-none ${
         isOpen
           ? 'grid-rows-[1fr] opacity-100'
           : 'grid-rows-[0fr] opacity-0 pointer-events-none'
       } ${className}`}
     >
       <div
-        className={`${
-          isSettledOpen && isOpen ? 'overflow-visible' : 'overflow-hidden'
-        } min-h-0 min-w-0 w-full self-start translate-y-0 overflow-anchor-none ${innerClassName}`}
+        ref={innerRef}
+        hidden={isHiddenWarm || undefined}
+        style={isHiddenWarm ? { contentVisibility: 'hidden' } : undefined}
+        className={`overflow-hidden min-h-0 min-w-0 w-full self-start translate-y-0 overflow-anchor-none ${innerClassName}`}
       >
         {shouldRenderChildren ? children : null}
       </div>

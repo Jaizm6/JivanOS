@@ -422,7 +422,7 @@ export const UniversalExportHub: React.FC = () => {
           return (
             <div
               key={mod.id}
-              className={`p-3 rounded-2xl border transition-all ${
+              className={`p-3 rounded-2xl border transition-[transform,opacity,background-color,border-color,color,box-shadow] ${
                 isChecked
                   ? 'border-indigo-300 dark:border-indigo-700 bg-indigo-50/20 dark:bg-indigo-950/20'
                   : 'border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 opacity-75'

@@ -244,7 +244,7 @@ export const InteractiveTagButton: React.FC<{
         data-no-press-scale="true"
         onClick={onClick}
         title={title || `Filter by ${label}`}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
+        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold transition-[transform,opacity,background-color,border-color,color,box-shadow] duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
           selected
             ? 'rounded-full text-white shadow-2xs'
             : 'rounded-full bg-slate-100/90 dark:bg-zinc-800/90 text-slate-700 dark:text-zinc-200 hover:bg-slate-200/80 dark:hover:bg-zinc-700/80'
@@ -266,7 +266,7 @@ export const InteractiveTagButton: React.FC<{
       data-no-press-scale="true"
       onClick={onClick}
       title={title}
-      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
+      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold transition-[transform,opacity,background-color,border-color,color,box-shadow] duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
         selected
           ? 'rounded-full text-white shadow-xs'
           : 'rounded-[12px] bg-[#f1f4fa] dark:bg-[#111116] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'

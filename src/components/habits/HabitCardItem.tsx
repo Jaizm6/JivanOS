@@ -30,6 +30,7 @@ import {
   getHabitExpressiveShape,
   getPetalGroupRadiusClass,
 } from '../common/PetalExpressive';
+import { registerWarmExpandable } from '../../hooks/useOnePieceExpand';
 import {
   isHabitScheduledForDate,
   getNextScheduledDayInfo,
@@ -87,6 +88,30 @@ export interface HabitCardItemProps {
   onToggleSubStep: (habit: Habit, stepId: string) => void;
 }
 
+const HabitSubStepRow: React.FC<{
+  habit: Habit;
+  step: { id: string; text: string; completed?: boolean };
+  onToggleSubStep: (habit: Habit, stepId: string) => void;
+}> = React.memo(({ habit, step, onToggleSubStep }) => (
+  <button
+    type="button"
+    onClick={() => onToggleSubStep(habit, step.id)}
+    className={`w-full p-1.5 rounded-[10px] flex items-center gap-2 transition text-[11px] text-left cursor-pointer ${
+      step.completed
+        ? 'bg-indigo-50/90 dark:bg-indigo-950/35 text-indigo-700 dark:text-indigo-300'
+        : 'bg-[#f3f6fc] dark:bg-zinc-900/75 text-slate-700 dark:text-zinc-300'
+    }`}
+  >
+    <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
+      step.completed ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 dark:border-zinc-700'
+    }`}>
+      {step.completed && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+    </div>
+    <span className={step.completed ? 'line-through opacity-75' : ''}>{step.text}</span>
+  </button>
+));
+HabitSubStepRow.displayName = 'HabitSubStepRow';
+
 export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
   habit,
   habitIdx,
@@ -125,6 +150,13 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
   onUpdateHabitCounter,
   onToggleSubStep,
 }) => {
+  const [isWarm, setIsWarm] = React.useState(false);
+  const handleWarm = () => {
+    if (!isSubStepsExpanded && !isWarm) {
+      setIsWarm(true);
+      registerWarmExpandable(`habit_${habit.id}`, () => setIsWarm(false));
+    }
+  };
   const isSyncedWaterHabit =
     Boolean(habit.syncHydration) &&
     (habit.habitType === 'counter' || habit.habitType === 'measurement');
@@ -167,6 +199,7 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
       data-ui-mode={resolvedUiMode}
       data-m3-tonal-card="true"
       data-tonal-tone="neutral"
+      onPointerDown={handleWarm}
       draggable={canDrag}
       onDragStart={(e) => e.dataTransfer.setData('text/plain', habit.id)}
       onDragOver={(e) => e.preventDefault()}
@@ -278,6 +311,7 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
                 <span aria-hidden="true" className="opacity-45 shrink-0">·</span>
                 <button
                   type="button"
+                  aria-expanded={isSubStepsExpanded}
                   onClick={(e) => {
                     e.stopPropagation();
                     onToggleExpandSubSteps(habit.id);
@@ -603,10 +637,14 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
 
       {/* Expanded Progressive-Disclosure Drawer: Notes, Sub-steps & Secondary Actions */}
       <SmoothCollapse
+        onePiece={true}
+        isWarm={isWarm}
+        warmId={`habit_${habit.id}`}
+        onWarmEvict={() => setIsWarm(false)}
         isOpen={isSubStepsExpanded}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mt-1 pt-1 border-t border-slate-200/60 dark:border-zinc-800/70 space-y-1">
+        <div className="mt-1 pt-1 border-t border-slate-200/60 dark:border-zinc-800/70 space-y-1" data-expanded-section="root">
           {habit.notes && habit.notes.trim().length > 0 && (
             <div className="py-1 px-2 rounded-[10px] bg-[#f3f6fc] dark:bg-zinc-900/75 text-[10.5px] font-medium text-slate-600 dark:text-zinc-300 flex items-center gap-1.5">
               <FileText className="w-3 h-3 shrink-0 text-slate-400" />
@@ -649,23 +687,12 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
           </div>
 
           {hasSubSteps && habit.subSteps?.map(step => (
-            <button
+            <HabitSubStepRow
               key={step.id}
-              type="button"
-              onClick={() => onToggleSubStep(habit, step.id)}
-              className={`w-full p-1.5 rounded-[10px] flex items-center gap-2 transition text-[11px] text-left cursor-pointer ${
-                step.completed
-                  ? 'bg-indigo-50/90 dark:bg-indigo-950/35 text-indigo-700 dark:text-indigo-300'
-                  : 'bg-[#f3f6fc] dark:bg-zinc-900/75 text-slate-700 dark:text-zinc-300'
-              }`}
-            >
-              <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
-                step.completed ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 dark:border-zinc-700'
-              }`}>
-                {step.completed && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-              </div>
-              <span className={step.completed ? 'line-through opacity-75' : ''}>{step.text}</span>
-            </button>
+              habit={habit}
+              step={step}
+              onToggleSubStep={onToggleSubStep}
+            />
           ))}
         </div>
       </SmoothCollapse>
