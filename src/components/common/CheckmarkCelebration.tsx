@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { triggerMojsBurst, MojsBurstVariant } from '../../utils/visualEffects';
 import { useUiMode } from '../../ui/uiMode';
 import { MOTION_TOKENS, animateCompositor, useMotionProfile } from '../../utils/motion';
-import { MOTION_KIT_TOKENS, getEffectiveAnimationMode, pop } from '../../ui/motion';
+import { MOTION_KIT_TOKENS, getEffectiveAnimationMode, getSpringEasing, pop } from '../../ui/motion';
 
 export interface AnimatedCheckIconProps {
   className?: string;
@@ -28,7 +28,7 @@ export const AnimatedCheckIcon: React.FC<AnimatedCheckIconProps> = ({
     if (!shouldAnimate || !svgRef.current) return;
     pop(svgRef.current as unknown as HTMLElement, {
       duration: MOTION_KIT_TOKENS.pop,
-      easing: MOTION_KIT_TOKENS.ease.out,
+      easing: getSpringEasing('pop'),
     });
   }, [shouldAnimate]);
 

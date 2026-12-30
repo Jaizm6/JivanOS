@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { MOTION_KIT_TOKENS } from '../ui/motion';
+import {
+  MOTION_KIT_TOKENS,
+  acquireAnimationLock,
+  getEffectiveAnimationMode,
+  getExitEasing,
+  getSpringEasing,
+  releaseAnimationLock,
+  scaleMotionDuration,
+} from '../ui/motion';
 
 export const ONE_PIECE_MAX_WARM_ROWS = 10;
 export const ONE_PIECE_EXPAND_MS = MOTION_KIT_TOKENS.cardExpand;
 export const ONE_PIECE_COLLAPSE_MS = MOTION_KIT_TOKENS.cardCollapse;
-export const ONE_PIECE_EASING = MOTION_KIT_TOKENS.ease.out;
+export const ONE_PIECE_EASING = MOTION_KIT_TOKENS.fallbackEnter;
 
 // Shared LRU registry capping warmed expandable bodies near the viewport
 const warmRegistry = new Map<string, () => void>();
@@ -190,6 +198,7 @@ export function useOnePieceExpand({
   const activeAnimationsRef = useRef<Animation[]>([]);
   const activeAnimatedElsRef = useRef<HTMLElement[]>([]);
   const activeGhostRef = useRef<HTMLElement | null>(null);
+  const lockHeldRef = useRef<boolean>(false);
 
   const onWarmEvictRef = useRef(onWarmEvict);
   onWarmEvictRef.current = onWarmEvict;
@@ -226,6 +235,10 @@ export function useOnePieceExpand({
     activeAnimatedElsRef.current = [];
     clearAnimatedStyles(els);
     removeActiveGhost();
+    if (lockHeldRef.current) {
+      lockHeldRef.current = false;
+      releaseAnimationLock();
+    }
   }, [clearAnimatedStyles, removeActiveGhost]);
 
   const capturePreChangeGeometry = useCallback(() => {
@@ -305,8 +318,9 @@ export function useOnePieceExpand({
       scrollerRef.current = findScrollableAncestor(root);
     }
     const scroller = scrollerRef.current;
-    const reduced = reducedMotionOverride ?? prefersReducedMotion();
-    const canAnimate = typeof root.animate === 'function' && !reduced;
+    const mode = getEffectiveAnimationMode();
+    const reduced = reducedMotionOverride ?? (prefersReducedMotion() || mode === 'reduced');
+    const canAnimate = typeof root.animate === 'function' && mode !== 'off' && !reduced;
     const viewportHeight = typeof window !== 'undefined' ? window.innerHeight || 800 : 800;
 
     if (isOpen) {
@@ -333,14 +347,20 @@ export function useOnePieceExpand({
         const animatedEls: HTMLElement[] = [root, ...siblings];
         activeAnimatedElsRef.current = animatedEls;
 
+        const expandMs = scaleMotionDuration(ONE_PIECE_EXPAND_MS, 'enter');
+        const expandEase = getSpringEasing('card');
         root.style.willChange = 'clip-path, opacity';
         root.style.overflowAnchor = 'none';
+        if (!lockHeldRef.current) {
+          lockHeldRef.current = true;
+          acquireAnimationLock();
+        }
         const bodyAnim = root.animate(
           [
             { clipPath: 'inset(0 0 100% 0)', opacity: 0.6 },
             { clipPath: 'inset(0 0 0% 0)', opacity: 1 },
           ],
-          { duration: ONE_PIECE_EXPAND_MS, easing: ONE_PIECE_EASING }
+          { duration: expandMs, easing: expandEase, fill: 'both' }
         );
         bodyAnim.finished?.catch?.(() => {});
         const anims: Animation[] = [bodyAnim];
@@ -352,7 +372,7 @@ export function useOnePieceExpand({
               { transform: `translateY(${Math.round(-delta)}px)` },
               { transform: 'translateY(0)' },
             ],
-            { duration: ONE_PIECE_EXPAND_MS, easing: ONE_PIECE_EASING }
+            { duration: expandMs, easing: expandEase, fill: 'both' }
           );
           sibAnim.finished?.catch?.(() => {});
           anims.push(sibAnim);
@@ -363,6 +383,10 @@ export function useOnePieceExpand({
           activeAnimationsRef.current = [];
           clearAnimatedStyles(animatedEls);
           activeAnimatedElsRef.current = [];
+          if (lockHeldRef.current) {
+            lockHeldRef.current = false;
+            releaseAnimationLock();
+          }
         };
         bodyAnim.onfinish = onDone;
         bodyAnim.oncancel = onDone;
@@ -467,12 +491,18 @@ export function useOnePieceExpand({
         const animatedEls: HTMLElement[] = [ghost, ...siblings];
         activeAnimatedElsRef.current = animatedEls;
 
+        const collapseMs = scaleMotionDuration(ONE_PIECE_COLLAPSE_MS, 'exit');
+        const collapseEase = getExitEasing();
+        if (!lockHeldRef.current) {
+          lockHeldRef.current = true;
+          acquireAnimationLock();
+        }
         const ghostAnim = ghost.animate(
           [
             { clipPath: 'inset(0 0 0% 0)', opacity: 1 },
             { clipPath: 'inset(0 0 100% 0)', opacity: 0 },
           ],
-          { duration: ONE_PIECE_COLLAPSE_MS, easing: ONE_PIECE_EASING }
+          { duration: collapseMs, easing: collapseEase, fill: 'both' }
         );
         ghostAnim.finished?.catch?.(() => {});
         const anims: Animation[] = [ghostAnim];
@@ -485,7 +515,7 @@ export function useOnePieceExpand({
               { transform: `translateY(${Math.round(delta)}px)` },
               { transform: 'translateY(0)' },
             ],
-            { duration: ONE_PIECE_COLLAPSE_MS, easing: ONE_PIECE_EASING }
+            { duration: collapseMs, easing: collapseEase, fill: 'both' }
           );
           sibAnim.finished?.catch?.(() => {});
           anims.push(sibAnim);
@@ -500,6 +530,10 @@ export function useOnePieceExpand({
           activeAnimatedElsRef.current = [];
           if (restoreCardPosition) {
             cardEl.style.position = prevCardPosition;
+          }
+          if (lockHeldRef.current) {
+            lockHeldRef.current = false;
+            releaseAnimationLock();
           }
         };
         ghostAnim.onfinish = finishCollapse;

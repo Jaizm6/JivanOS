@@ -2,13 +2,15 @@
 
 :root {
   --app-height: 100dvh;
-  --motion-press: 80ms;
-  --motion-fast: 120ms;
-  --motion-base: 160ms;
-  --motion-slow: 220ms;
-  --ease-out: cubic-bezier(0.2, 0, 0, 1);
-  --ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --motion-press: 120ms;
+  --motion-press-release: 240ms;
+  --motion-fast: 220ms;
+  --motion-base: 320ms;
+  --motion-slow: 420ms;
+  --motion-sheet: 440ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-sheet: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
@@ -1083,65 +1085,67 @@ html.dark select:not(.bg-transparent):focus {
 }
 
 .animate-page-enter {
-  animation: sysPageEnter 160ms cubic-bezier(0.2, 0, 0, 1) backwards;
+  animation: sysPageEnter var(--motion-base) var(--ease-spring-tab, var(--ease-out)) both;
 }
 
 .animate-page-enter[data-nav-dir="forward"] {
-  animation: sysNavSlideForward 160ms cubic-bezier(0.2, 0, 0, 1) backwards;
+  animation: sysNavSlideForward var(--motion-base) var(--ease-spring-tab, var(--ease-out)) both;
 }
 
 .animate-page-enter[data-nav-dir="back"] {
-  animation: sysNavSlideBack 160ms cubic-bezier(0.2, 0, 0, 1) backwards;
+  animation: sysNavSlideBack var(--motion-base) var(--ease-spring-tab, var(--ease-out)) both;
 }
 
 .animate-view-enter {
-  animation: sysViewEnter 160ms cubic-bezier(0.2, 0, 0, 1) backwards;
+  animation: sysViewEnter var(--motion-base) var(--ease-spring-card, var(--ease-out)) both;
 }
 
 .animate-nav-pill {
-  animation: sysNavPillPop 180ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation: sysNavPillPop var(--motion-base) var(--ease-spring-tab, var(--ease-out)) both;
 }
 
-/* First-render stagger row helper (compositor-only, 160ms + index*20ms delay from JS) */
+/* First-render stagger row helper (compositor-only, 280ms + index*24ms delay capped <= 190ms) */
 .animate-first-stagger {
-  animation: sysPageEnter 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: sysPageEnter 280ms var(--ease-spring-card, var(--ease-out)) both;
 }
 
 /* HOTFIX N+29: dead .grid-collapse layout transition removed (cards use one-piece WAAPI clip-path). */
 
-/* Universal Modal & Dialog Entrance (critically damped, clamped [0, 1]) */
+/* Universal Modal & Dialog Entrance (spring, no overshoot, fill: both prevents frame-1 flash) */
 [role="dialog"]:not([data-unified-modal="true"]),
 .modal-content:not([data-unified-modal="true"]),
 div[class*="fixed inset-0"]:not([data-unified-modal="true"]) > div[class*="rounded-2xl"]:not([data-unified-modal="true"]),
 div[class*="fixed inset-0"]:not([data-unified-modal="true"]) > div[class*="rounded-3xl"]:not([data-unified-modal="true"]) {
-  animation: sysModalSpringIn 240ms var(--ease-sheet) backwards;
+  animation: sysModalSpringIn var(--motion-sheet) var(--ease-spring-sheet, var(--ease-sheet)) both;
 }
 
 div[class*="fixed inset-0"][class*="bg-slate-900"]:not(.opacity-0):not([data-drawer-backdrop]):not([data-unified-modal="true"]),
 div[class*="fixed inset-0"][class*="bg-black"]:not(.opacity-0):not([data-drawer-backdrop]):not([data-unified-modal="true"]) {
-  animation: sysBackdropFadeIn var(--motion-base) var(--ease-out) backwards;
+  animation: sysBackdropFadeIn var(--motion-base) var(--ease-out) both;
 }
 
-/* Universal 80ms Press Feedback with scale(0.97) on :active (compositor-only, touch-action: manipulation) */
+/* Universal Press Feedback: scale(0.96) in 120ms, spring release 240ms */
 button:not(:disabled):not([data-motion-anim="true"]),
 [role="button"]:not([aria-disabled="true"]):not([data-motion-anim="true"]),
 a[href]:not([data-motion-anim="true"]),
 [role="tab"]:not([aria-disabled="true"]):not([data-motion-anim="true"]) {
   transition-property: transform, opacity;
-  transition-timing-function: var(--ease-out);
-  transition-duration: var(--motion-press);
+  transition-timing-function: var(--ease-spring-press, var(--ease-out));
+  transition-duration: var(--motion-press-release);
 }
 
 button:active:not(:disabled):not([data-no-press-scale="true"]):not([data-motion-anim="true"]),
 [role="button"]:active:not([aria-disabled="true"]):not([data-no-press-scale="true"]):not([data-motion-anim="true"]) {
+  transition-timing-function: var(--ease-out);
   transition-duration: var(--motion-press);
-  transform: scale(0.97);
+  transform: scale(0.96);
 }
 
 button[data-no-press-scale="true"]:active:not(:disabled):not([data-motion-anim="true"]),
 [role="button"][data-no-press-scale="true"]:active:not([aria-disabled="true"]):not([data-motion-anim="true"]),
 [role="tab"]:active:not([aria-disabled="true"]):not([data-motion-anim="true"]),
 a[href]:active:not([data-motion-anim="true"]) {
+  transition-timing-function: var(--ease-out);
   transition-duration: var(--motion-press);
   opacity: 0.78;
 }
@@ -1157,7 +1161,7 @@ a[href]:active:not([data-motion-anim="true"]) {
   .modal-content,
   div[class*="fixed inset-0"] > div[class*="rounded-2xl"],
   div[class*="fixed inset-0"] > div[class*="rounded-3xl"] {
-    animation: sysReducedFadeIn 100ms linear both !important;
+    animation: sysReducedFadeIn 200ms ease-out both !important;
     animation-delay: 0ms !important;
   }
 
@@ -2461,7 +2465,7 @@ html:not([data-ui-mode="minimal"]) .ui-analytics-bar--animate {
   }
 }
 
-/* HOTFIX N+27 / N+29 — Native Popover API top-layer dropdown rules (140ms ease-out in, 90ms ease-in out) */
+/* HOTFIX N+27 / N+30 — Native Popover API top-layer dropdown rules (240ms spring in, 200ms out) */
 @layer base {
   [popover][data-anchored-popover="true"] {
     margin: 0;
@@ -2473,8 +2477,8 @@ html:not([data-ui-mode="minimal"]) .ui-analytics-bar--animate {
 
 [popover][data-anchored-popover="true"] {
   opacity: 0;
-  transform: scale(0.96);
-  transition: opacity 90ms var(--ease-in), transform 90ms var(--ease-in);
+  transform: scale(0.92);
+  transition: opacity 200ms var(--ease-in), transform 200ms var(--ease-in);
   contain: layout paint style;
   touch-action: manipulation;
 }
@@ -2482,10 +2486,10 @@ html:not([data-ui-mode="minimal"]) .ui-analytics-bar--animate {
 [popover][data-anchored-popover="true"]:popover-open {
   opacity: 1;
   transform: scale(1);
-  transition: opacity 140ms var(--ease-out), transform 140ms var(--ease-out);
+  transition: opacity 240ms var(--ease-spring-popover, var(--ease-out)), transform 240ms var(--ease-spring-popover, var(--ease-out));
 }
 
-/* HOTFIX N+29 — Checkbox SVG tick stroke draw (140ms ease-out) */
+/* HOTFIX N+30 — Checkbox SVG tick stroke draw (200ms) */
 @keyframes jivanCheckDraw {
   from { stroke-dashoffset: 28; }
   to { stroke-dashoffset: 0; }
@@ -2494,18 +2498,23 @@ html:not([data-ui-mode="minimal"]) .ui-analytics-bar--animate {
 .animate-check-draw {
   stroke-dasharray: 28;
   stroke-dashoffset: 0;
-  animation: jivanCheckDraw 140ms var(--ease-out) both;
+  animation: jivanCheckDraw 200ms var(--ease-out) both;
 }
 
-/* HOTFIX N+29 — Settings "Animations: Full / Reduced / Off" global DOM overrides */
+/* HOTFIX N+30 — Settings "Animations: Full / Reduced / Off" global DOM overrides */
 html[data-motion-mode="reduced"] .animate-page-enter,
 html[data-motion-mode="reduced"] .animate-view-enter,
 html[data-motion-mode="reduced"] .animate-nav-pill,
 html[data-motion-mode="reduced"] .animate-first-stagger,
 html[data-motion-mode="reduced"] .animate-m3-indicator,
 html[data-motion-mode="reduced"] .animate-check-draw {
-  animation: sysReducedFadeIn 80ms linear both !important;
+  animation: sysReducedFadeIn 200ms ease-out both !important;
   animation-delay: 0ms !important;
+}
+
+html[data-motion-mode="reduced"] [popover][data-anchored-popover="true"] {
+  transition: opacity 200ms ease-out !important;
+  transform: none !important;
 }
 
 html[data-motion-mode="off"] *,
@@ -2517,7 +2526,7 @@ html[data-motion-mode="off"] *::after {
 
 @media (prefers-reduced-motion: reduce) {
   [popover][data-anchored-popover="true"] {
-    transition: opacity 80ms linear !important;
+    transition: opacity 200ms ease-out !important;
     transform: none !important;
   }
   .animate-check-draw {
@@ -2525,4 +2534,3 @@ html[data-motion-mode="off"] *::after {
     stroke-dashoffset: 0 !important;
   }
 }
-

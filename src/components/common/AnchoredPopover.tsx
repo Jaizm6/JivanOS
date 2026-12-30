@@ -83,6 +83,20 @@ function placementToPositionArea(placement: PopoverPlacement): string {
   }
 }
 
+function placementToTransformOrigin(placement: PopoverPlacement): string {
+  switch (placement) {
+    case 'bottom-start':
+      return 'top left';
+    case 'bottom-end':
+      return 'top right';
+    case 'top-start':
+      return 'bottom left';
+    case 'top-end':
+    default:
+      return 'bottom right';
+  }
+}
+
 export interface AnchoredPopoverHandle {
   show: () => void;
   hide: () => void;
@@ -157,13 +171,13 @@ export const AnchoredPopover = forwardRef<AnchoredPopoverHandle, AnchoredPopover
     const acquireInteraction = () => {
       if (interactionHeldRef.current) return;
       interactionHeldRef.current = true;
-      centralScheduler.beginInteraction(200);
+      centralScheduler.beginInteraction(290);
     };
 
     const releaseInteraction = () => {
       if (!interactionHeldRef.current) return;
       interactionHeldRef.current = false;
-      centralScheduler.endInteraction(200);
+      centralScheduler.endInteraction(290);
     };
 
     // Lazy mount children on first open (stays mounted after first open in imperative mode)
@@ -203,6 +217,7 @@ export const AnchoredPopover = forwardRef<AnchoredPopoverHandle, AnchoredPopover
 
       // Single GPU transform write (no top/left reflow)
       panel.style.maxHeight = `${Math.round(availableHeight)}px`;
+      panel.style.transformOrigin = `${placeTop ? 'bottom' : 'top'} ${alignEnd ? 'right' : 'left'}`;
       panel.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
       panel.style.opacity = '1';
       panel.dataset.side = placeTop ? 'top' : 'bottom';
@@ -254,6 +269,7 @@ export const AnchoredPopover = forwardRef<AnchoredPopoverHandle, AnchoredPopover
       panel.style.willChange = 'transform, opacity';
       panel.style.pointerEvents = 'auto';
 
+      panel.style.transformOrigin = placementToTransformOrigin(placement);
       if (cssAnchor && anchor) {
         anchor.style.setProperty('anchor-name', anchorName);
         panel.style.setProperty('position-anchor', anchorName);

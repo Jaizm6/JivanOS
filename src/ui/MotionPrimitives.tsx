@@ -1,5 +1,16 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { MOTION_DURATIONS, MOTION_KIT_TOKENS, pop } from './motion';
+import {
+  MOTION_DURATIONS,
+  MOTION_KIT_TOKENS,
+  type MotionPreset,
+  cancelAll,
+  enter,
+  exit,
+  getEffectiveAnimationMode,
+  getExitEasing,
+  getSpringEasing,
+  pop,
+} from './motion';
 import { useUiMode } from './uiMode';
 import {
   MOTION_TOKENS,
@@ -7,6 +18,98 @@ import {
   cancelElementAnimation,
   useMotionProfile,
 } from '../utils/motion';
+
+export interface PresenceProps {
+  show: boolean;
+  preset?: MotionPreset;
+  className?: string;
+  direction?: 'left' | 'right';
+  onExitComplete?: () => void;
+  children: React.ReactNode;
+}
+
+/**
+ * Shared stable Presence wrapper (HOTFIX N+30):
+ * - Keeps the DOM element mounted and stable across parent re-renders.
+ * - Starts enter/exit in `useLayoutEffect` (before paint) with `fill: "both"`.
+ * - Interrupting `show` mid-animation reverses smoothly via the kit without unmounting.
+ */
+export const Presence: React.FC<PresenceProps> = React.memo(({
+  show,
+  preset = 'fadeRise',
+  className = '',
+  direction,
+  onExitComplete,
+  children,
+}) => {
+  const [rendered, setRendered] = useState(show);
+  const elRef = useRef<HTMLDivElement | null>(null);
+  const onExitRef = useRef(onExitComplete);
+  onExitRef.current = onExitComplete;
+  const exitTokenRef = useRef(0);
+  const prevShowRef = useRef(show);
+
+  useLayoutEffect(() => {
+    const el = elRef.current;
+    const mode = getEffectiveAnimationMode();
+
+    if (show) {
+      exitTokenRef.current += 1;
+      if (!rendered) {
+        prevShowRef.current = true;
+        setRendered(true);
+        return;
+      }
+      if (!el) return;
+      el.style.pointerEvents = '';
+      el.removeAttribute('aria-hidden');
+      if (mode !== 'off') {
+        enter(el, preset, { direction });
+      }
+      prevShowRef.current = true;
+      return;
+    }
+
+    if (!rendered) {
+      prevShowRef.current = false;
+      return;
+    }
+
+    if (!el || mode === 'off') {
+      prevShowRef.current = false;
+      setRendered(false);
+      onExitRef.current?.();
+      return;
+    }
+
+    if (!prevShowRef.current) return;
+    prevShowRef.current = false;
+    const token = ++exitTokenRef.current;
+    el.style.pointerEvents = 'none';
+    el.setAttribute('aria-hidden', 'true');
+    void exit(el, preset, { direction }).then(() => {
+      if (exitTokenRef.current === token) {
+        setRendered(false);
+        onExitRef.current?.();
+      }
+    });
+  }, [show, rendered, preset, direction]);
+
+  useEffect(() => {
+    const node = elRef.current;
+    return () => {
+      if (node) cancelAll(node);
+    };
+  }, []);
+
+  if (!rendered) return null;
+
+  return (
+    <div ref={elRef} data-presence="true" className={className}>
+      {children}
+    </div>
+  );
+});
 
 export interface PressableScaleProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   children: React.ReactNode;
@@ -33,7 +136,7 @@ export const PressableScale: React.FC<PressableScaleProps> = ({
     <button
       type={type}
       disabled={disabled}
-      className={`touch-manipulation transition-transform duration-[80ms] ease-[cubic-bezier(0.2,0,0,1)] ${
+      className={`touch-manipulation transition-transform duration-[120ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
         staticMode ? '' : activeScaleClassName
       } ${className}`}
       {...rest}
@@ -99,7 +202,8 @@ export const SheetTransition: React.FC<SheetTransitionProps> = ({
         ],
         {
           duration: MOTION_KIT_TOKENS.sheetEnter,
-          easing: MOTION_KIT_TOKENS.ease.sheet,
+          easing: getSpringEasing('sheet'),
+          fill: 'both',
           floating: false,
         }
       );
@@ -123,7 +227,8 @@ export const SheetTransition: React.FC<SheetTransitionProps> = ({
       ],
       {
         duration: MOTION_KIT_TOKENS.sheetExit,
-        easing: MOTION_KIT_TOKENS.ease.in,
+        easing: getExitEasing(),
+        fill: 'both',
         floating: false,
         onFinish: () => {
           if (exitTokenRef.current !== token) return;
@@ -174,23 +279,17 @@ export const ListItemTransition: React.FC<ListItemTransitionProps> = ({
     if (mountedOnceRef.current) return;
     mountedOnceRef.current = true;
     const el = elRef.current;
-    if (!el || shouldReduceMotion) return;
-    const delay =
-      allowStagger && index < MOTION_TOKENS.limits.maxStaggerItems
-        ? index * MOTION_TOKENS.durations.staggerStep
+    if (!el || shouldReduceMotion || getEffectiveAnimationMode() === 'off') return;
+    const rawDelay =
+      allowStagger && index < MOTION_KIT_TOKENS.maxStaggerRows
+        ? index * MOTION_KIT_TOKENS.rowStaggerMs
         : 0;
-    animateCompositor(
-      el,
-      [
-        { opacity: 0, transform: `translate3d(0, ${MOTION_TOKENS.distances.tabTranslatePx}px, 0)` },
-        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
-      ],
-      {
-        duration: 140,
-        easing: MOTION_KIT_TOKENS.ease.out,
-        delay,
-      }
-    );
+    const delay = Math.min(MOTION_KIT_TOKENS.maxStaggerTotalMs, rawDelay);
+    enter(el, 'fadeRise', {
+      duration: MOTION_KIT_TOKENS.rowEnter,
+      easing: getSpringEasing('card'),
+      delay,
+    });
   }, [allowStagger, index, shouldReduceMotion]);
 
   return (
@@ -229,7 +328,7 @@ export const CompletionPop: React.FC<CompletionPopProps> = ({
 
     pop(el, {
       duration: MOTION_KIT_TOKENS.pop,
-      easing: MOTION_KIT_TOKENS.ease.out,
+      easing: getSpringEasing('pop'),
     });
   }, [triggeredKey, shouldReduceMotion, reducedMotion]);
 

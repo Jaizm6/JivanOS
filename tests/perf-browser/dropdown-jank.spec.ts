@@ -89,7 +89,7 @@ async function installInPageCollectors(page: Page): Promise<void> {
       for (const anim of document.getAnimations()) {
         const timing = anim.effect?.getComputedTiming?.();
         const dur = Number(timing?.duration ?? 0);
-        if (dur > 260) {
+        if (dur > 0 && (dur < 80 || dur > 480)) {
           state.animationViolations.push(`duration:${dur.toFixed(0)}ms`);
         }
         const eff = anim.effect as KeyframeEffect | null;
@@ -441,14 +441,25 @@ test('HOTFIX N+27 — Real-Browser Dropdown & Interaction Profiling (4x CPU thro
       firstRafMissingSections: s3MissingSections,
     });
 
-    // S4: Switch Tasks <-> Habits 10 times
+    // S4: Switch Tasks <-> Habits 10 times (verify both panels overlap during transition)
+    let tabOverlapSeen = false;
     const s4 = await runWithTrace(page, cdp, path.join(traceDir, `S4-run${run}.json`), async () => {
       for (let i = 0; i < 10; i += 1) {
         await page.locator(i % 2 === 0 ? '#tab-mobile-tasks' : '#tab-mobile-habits').click().catch(() => {});
-        await page.waitForTimeout(60);
+        const overlap = await page.evaluate(() => {
+          const visible = Array.from(document.querySelectorAll('[data-view-tab]')).filter(
+            (el) => !el.classList.contains('hidden')
+          );
+          return visible.length >= 2;
+        });
+        if (overlap) tabOverlapSeen = true;
+        await page.waitForTimeout(80);
       }
     });
     allRuns.S4.push({ name: 'S4 Tab Switch', iterations: 10, ...s4.metrics });
+    if (!tabOverlapSeen && run === 0) {
+      allRuns.S4[allRuns.S4.length - 1].animationViolations.push('tab:no_overlap');
+    }
 
     // S5: Scroll task list for 5s (reduced to 2s on warmup-free repeats? Keep full 5s on run 0..4)
     await page.locator('#tab-mobile-tasks').click().catch(() => {});
@@ -474,10 +485,10 @@ test('HOTFIX N+27 — Real-Browser Dropdown & Interaction Profiling (4x CPU thro
 
   // Build compact <=40-line markdown summary
   const rows: string[] = [
-    '# Real-Browser Performance Report (HOTFIX N+27 / N+28 / N+29)',
+    '# Real-Browser Performance Report (HOTFIX N+27 / N+28 / N+29 / N+30)',
     '',
     'Emulation: Chromium 412x915 @2.625x DPR, touch, 4x CPU throttle, 5k tasks / 200 habits, 5 runs (median / worst).',
-    'N+29 Gates: compositor-only Web Animations (transform/opacity/clip-path/stroke-dashoffset), <=260ms, CLS=0.',
+    'N+30 Gates: compositor-only Web Animations (transform/opacity/clip-path/stroke-dashoffset), 80-480ms (enter 200-480ms), overlapping tab panels, CLS=0.',
     '',
     '| Scenario | INP med (ms) | Frame p95 med/worst | >16.7ms% | CLS | LoAF>50ms | Layouts (med) | Layout ms | Paint ms |',
     '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
@@ -542,5 +553,5 @@ test('HOTFIX N+27 — Real-Browser Dropdown & Interaction Profiling (4x CPU thro
   expect(s1ForcedLoaf.length, 'S1 LoAF >50ms with forced layout must be 0').toBe(0);
   expect(s2Missing, 'S2 all expanded sections must be present on first rAF after tap').toEqual([]);
   expect(s3Missing, 'S3 habit expanded body must be present on first rAF after tap').toEqual([]);
-  expect(animViolations, 'N+29 animations must be compositor-only and <=260ms').toEqual([]);
+  expect(animViolations, 'N+30 animations must be compositor-only, 80-480ms, and overlap tab switches').toEqual([]);
 });

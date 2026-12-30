@@ -6,7 +6,7 @@ import { soundEngine } from '../../utils/audio';
 import { haptics } from '../../utils/haptics';
 import { useUiMode, type UiModePreference } from '../../ui/uiMode';
 import { useMotionProfile, type PerfLitePreference } from '../../utils/motion';
-import { useAnimationMode, type AnimationMode } from '../../ui/motion';
+import { useAnimationMode, useAnimationSpeed, type AnimationMode, type AnimationSpeed } from '../../ui/motion';
 import {
   getVisualPaletteMode,
   setVisualPaletteMode,
@@ -53,10 +53,16 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
   ];
 
   const { pref: animationModePref, effective: animationModeEffective, setMode: setAnimationMode } = useAnimationMode();
+  const { speed: animationSpeed, setSpeed: setAnimationSpeed } = useAnimationSpeed();
   const ANIMATION_MODE_OPTIONS: { id: AnimationMode; label: string; desc: string }[] = [
-    { id: 'full', label: 'Full', desc: 'Fast compositor animations across tabs, sheets, and cards' },
-    { id: 'reduced', label: 'Reduced', desc: 'Opacity-only subtle fades (80 ms max)' },
+    { id: 'full', label: 'Full', desc: 'Fluid spring animations across tabs, sheets, dropdowns, and cards' },
+    { id: 'reduced', label: 'Reduced', desc: 'Opacity-only smooth fades with no movement or scale' },
     { id: 'off', label: 'Off', desc: 'Instant state changes with zero motion' },
+  ];
+  const ANIMATION_SPEED_OPTIONS: { id: AnimationSpeed; label: string }[] = [
+    { id: 'quick', label: 'Quick 0.8x' },
+    { id: 'normal', label: 'Normal 1x' },
+    { id: 'relaxed', label: 'Relaxed 1.25x' },
   ];
   const PERF_LITE_OPTIONS: { id: PerfLitePreference; label: string; desc: string }[] = [
     { id: 'auto', label: 'Auto', desc: 'Automatically uses 150ms ease-out on low-end devices' },
@@ -295,7 +301,7 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
                   } catch {}
                   showAndroidToast(`Animations: ${opt.label}`);
                 }}
-                className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-semibold transition-transform duration-[80ms] cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+                className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-semibold cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
                   selected
                     ? 'bg-white dark:bg-zinc-900 text-indigo-700 dark:text-indigo-300 shadow-xs ring-1 ring-indigo-500/25'
                     : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
@@ -310,6 +316,50 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
         <p className="text-[11px] text-slate-500 dark:text-zinc-400">
           {ANIMATION_MODE_OPTIONS.find((o) => o.id === animationModePref)?.desc}
         </p>
+
+        <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
+              Animation speed
+            </div>
+            <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 shrink-0">
+              {ANIMATION_SPEED_OPTIONS.find((o) => o.id === animationSpeed)?.label}
+            </span>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="Animation speed"
+            data-testid="animations-speed-group"
+            className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-zinc-800/80 border border-slate-200/70 dark:border-zinc-700/60"
+          >
+            {ANIMATION_SPEED_OPTIONS.map((opt) => {
+              const selected = animationSpeed === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    setAnimationSpeed(opt.id);
+                    haptics.select();
+                    try {
+                      soundEngine.playClick?.();
+                    } catch {}
+                    showAndroidToast(`Animation speed: ${opt.label}`);
+                  }}
+                  className={`min-h-[44px] px-1.5 py-2 rounded-xl text-[11px] font-semibold transition-transform cursor-pointer flex items-center justify-center ${
+                    selected
+                      ? 'bg-white dark:bg-zinc-900 text-indigo-700 dark:text-indigo-300 shadow-xs ring-1 ring-indigo-500/25'
+                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Card 1: Visual Light / Dark Mode Phone Preview + Core Display Toggles */}

@@ -376,7 +376,7 @@ describe('Part 4 — Taps, Scroll, Full-Height Panels, Navigation', () => {
       expect(touchNoneBackdrops.length).toBe(0);
 
       const enterWrapper = () =>
-        container.querySelector('.animate-page-enter') as HTMLDivElement | null;
+        container.querySelector('[data-view-tab][data-nav-dir]') as HTMLDivElement | null;
       expect(enterWrapper()?.getAttribute('data-nav-dir')).toBe('forward');
 
       // Simulate user scrolling on Tasks tab

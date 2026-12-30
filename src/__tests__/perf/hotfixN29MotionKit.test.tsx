@@ -137,7 +137,7 @@ describe('HOTFIX N+29 — Shared Motion Kit Unit Guarantees', () => {
     clearSafetyLog();
   });
 
-  it('every preset animates only allowed compositor properties, stays <= 260ms, and exits faster than it enters', async () => {
+  it('every preset animates only allowed compositor properties, stays 200-480ms, and exits at 80-90% of enter', async () => {
     for (const preset of PRESETS) {
       recorded = [];
       const el = document.createElement('div');
@@ -147,8 +147,8 @@ describe('HOTFIX N+29 — Shared Motion Kit Unit Guarantees', () => {
       expect(recorded.length).toBe(1);
       const enterRec = recorded[0];
       const enterDur = Number(enterRec.options.duration ?? 0);
-      expect(enterDur).toBeGreaterThan(0);
-      expect(enterDur).toBeLessThanOrEqual(260);
+      expect(enterDur).toBeGreaterThanOrEqual(200);
+      expect(enterDur).toBeLessThanOrEqual(480);
       for (const kf of enterRec.frames) {
         for (const prop of Object.keys(kf)) {
           expect(ALLOWED_PROPS.has(prop), `${preset} enter disallowed prop: ${prop}`).toBe(true);
@@ -159,9 +159,10 @@ describe('HOTFIX N+29 — Shared Motion Kit Unit Guarantees', () => {
       expect(recorded.length).toBe(2);
       const exitRec = recorded[1];
       const exitDur = Number(exitRec.options.duration ?? 0);
-      expect(exitDur).toBeGreaterThan(0);
-      expect(exitDur).toBeLessThanOrEqual(260);
-      expect(exitDur, `${preset} exit (${exitDur}ms) must be shorter than enter (${enterDur}ms)`).toBeLessThan(enterDur);
+      expect(exitDur).toBeGreaterThanOrEqual(160);
+      expect(exitDur).toBeLessThanOrEqual(480);
+      expect(exitDur / enterDur).toBeGreaterThanOrEqual(0.8);
+      expect(exitDur / enterDur).toBeLessThanOrEqual(0.9);
       for (const kf of exitRec.frames) {
         for (const prop of Object.keys(kf)) {
           expect(ALLOWED_PROPS.has(prop), `${preset} exit disallowed prop: ${prop}`).toBe(true);
@@ -175,7 +176,7 @@ describe('HOTFIX N+29 — Shared Motion Kit Unit Guarantees', () => {
     expect(getActiveAnimationCount()).toBe(0);
   });
 
-  it('honors prefers-reduced-motion (opacity-only <= 80ms), off setting, and document.hidden', async () => {
+  it('honors prefers-reduced-motion (opacity-only >= 160ms), off setting, and document.hidden', async () => {
     const el = document.createElement('div');
     container.appendChild(el);
 
@@ -184,7 +185,7 @@ describe('HOTFIX N+29 — Shared Motion Kit Unit Guarantees', () => {
     expect(getEffectiveAnimationMode()).toBe('reduced');
     enter(el, 'sheetUp');
     expect(recorded.length).toBe(1);
-    expect(Number(recorded[0].options.duration)).toBeLessThanOrEqual(80);
+    expect(Number(recorded[0].options.duration)).toBeGreaterThanOrEqual(160);
     for (const kf of recorded[0].frames) {
       expect(Object.keys(kf)).toEqual(['opacity']);
     }
@@ -206,27 +207,28 @@ describe('HOTFIX N+29 — Shared Motion Kit Unit Guarantees', () => {
     expect(recorded.length).toBe(0);
   });
 
-  it('enforces max 12 concurrent animations and skips extras cleanly', () => {
+  it('enforces max 24 concurrent animations and skips extras cleanly', () => {
     const nodes: HTMLDivElement[] = [];
-    for (let i = 0; i < 16; i += 1) {
+    for (let i = 0; i < 28; i += 1) {
       const el = document.createElement('div');
       container.appendChild(el);
       nodes.push(el);
       enter(el, 'fadeRise');
     }
     expect(recorded.length).toBe(MOTION_KIT_TOKENS.maxConcurrent);
-    expect(getActiveAnimationCount()).toBe(12);
+    expect(getActiveAnimationCount()).toBe(24);
     cancelAll();
     expect(getActiveAnimationCount()).toBe(0);
   });
 
-  it('adaptive guard flips session to reduced after 3 slow interactions (p95 > 33ms) and logs anonymously', () => {
+  it('adaptive guard flips session to reduced after 5 slow interactions (p95 > 50ms) and logs anonymously', () => {
     expect(isAdaptiveReducedActive()).toBe(false);
-    recordInteractionFrameSamples([40, 44, 48]);
+    recordInteractionFrameSamples([52, 56, 60]);
+    recordInteractionFrameSamples([54, 58, 62]);
+    recordInteractionFrameSamples([55, 60, 64]);
+    recordInteractionFrameSamples([53, 57, 61]);
     expect(isAdaptiveReducedActive()).toBe(false);
-    recordInteractionFrameSamples([35, 39, 41]);
-    expect(isAdaptiveReducedActive()).toBe(false);
-    recordInteractionFrameSamples([16, 20, 38]); // p95 > 33ms
+    recordInteractionFrameSamples([16, 20, 58]); // 5th slow interaction p95 > 50ms
     expect(isAdaptiveReducedActive()).toBe(true);
     expect(getEffectiveAnimationMode()).toBe('reduced');
 
@@ -266,17 +268,22 @@ describe('HOTFIX N+29 — Shared Motion Kit Unit Guarantees', () => {
     expect(getActiveAnimationCount()).toBe(0);
   });
 
-  it('flip() caps at 30 moved rows and uses transform-only keyframes', () => {
+  it('flip() groups >12 moved rows onto parent container and uses transform-only keyframes', () => {
+    const groupParent = document.createElement('div');
+    container.appendChild(groupParent);
     const before = new Map<HTMLElement, DOMRect>();
     const after = new Map<HTMLElement, DOMRect>();
-    for (let i = 0; i < 31; i += 1) {
+    for (let i = 0; i < 16; i += 1) {
       const el = document.createElement('div');
-      container.appendChild(el);
+      groupParent.appendChild(el);
       before.set(el, { left: 0, top: i * 40 } as DOMRect);
       after.set(el, { left: 0, top: i * 40 + 20 } as DOMRect);
     }
-    expect(flip(before, after)).toEqual([]);
-    expect(recorded.length).toBe(0);
+    const groupAnims = flip(before, after);
+    expect(groupAnims.length).toBe(1);
+    expect(recorded[0].el).toBe(groupParent);
+    cancelAll();
+    recorded = [];
 
     const smallBefore = new Map<HTMLElement, DOMRect>();
     const smallAfter = new Map<HTMLElement, DOMRect>();

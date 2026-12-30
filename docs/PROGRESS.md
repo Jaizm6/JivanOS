@@ -631,3 +631,50 @@
 - **Device-Only Unverified**:
   - Real mid-range Android feel for tab switch, dropdown, sheet, completion tick/pop, list reorder FLIP, and toast.
   - Rapid double/triple tapping across animated controls, battery saver mode, installed PWA vs Android shell WebView parity, and `Reduced` / `Off` modes on device.
+
+## HOTFIX N+30 — FLUID SPRING-STYLE MOTION — PARTIAL
+BLOCKED: no browser in sandbox: first CI run will produce the baseline
+
+### Step 0 — Why N+29 Felt Broken
+- (a) **TRUE**: `ActiveViewCanvas` (`src/App.tsx`) sets inactive tab panels to `className="hidden"` immediately with no exit or overlap — cuts instantly then fades in the new tab.
+- (b) **TRUE**: `src/ui/motion.ts` `el.animate()` and `useOnePieceExpand.ts` omitted `fill: 'both'`, allowing a first-frame flash of the final state; `BottomNav.tsx` animated its pill in `useEffect` (post-paint) instead of `useLayoutEffect`.
+- (c) **TRUE**: `BottomNav.tsx` mounts a fresh indicator `<div>` inside each active tab button instead of keeping one persistent element; `useOnePieceExpand.ts` cancels in-flight animations on rapid re-tap instead of reversing from current progress; `AndroidToast.tsx` ran `cancelAll` in cleanup.
+- (d) **TRUE**: The N+29 adaptive guard silently switched to `Reduced` (`80ms` opacity-only) after 3 frames `> 33ms` with no toast; the `12`-element concurrency cap skipped individual rows silently instead of grouping them.
+- (e) **TRUE**: `src/ui/motion.ts` never held the N+22 `centralScheduler` interaction lock during active animations, allowing `ClockCard` ticks, scheduler timers, and persistence flushes to run mid-motion.
+- (f) **TRUE**: Sub-200ms hard-coded durations/easings remained in `src/index.css` (`--motion-press 80ms`, `120/160/220ms`, popover `90/140ms`, `jivanCheckDraw 140ms`), `BottomNav.tsx`, `MotionPrimitives.tsx` (`80ms`/`140ms`), `FormPrimitives.tsx`, and `PetalExpressive.tsx`.
+
+### What Changed
+- **Spring motion kit (`src/ui/motion.ts`, `src/index.css`)**:
+  - Retuned tokens (`pressIn: 120`, `pressRelease: 240`, `fast: 220`, `base: 320`, `slow: 420`, `sheet: 440`, enter `200–480ms`, exit `80–90%` of enter, `reducedFade: 200`, `minReducedMs: 160`, `maxConcurrent: 24`, `groupThreshold: 12`, `animationWindowPadMs: 50`).
+  - Added 48-point damped-spring `linear(...)` generator clamped to overshoot `<= 4%` (`max <= 1.04`), with fallback `cubic-bezier(0.22, 1, 0.36, 1)` (enter) and `cubic-bezier(0.4, 0, 0.2, 1)` (exit).
+  - Enforced `fill: 'both'` across WAAPI calls, interruptible `anim.reverse()` from live progress on same-preset opposite-direction taps, `animateGroup()`/`flip()` container animation above `12` moved rows, and ref-counted `centralScheduler` animation window lock (`+50ms` cooldown).
+  - Updated adaptive guard to trigger after `5` consecutive interactions with `p95 > 50ms`, log `motion_adaptive_reduced`, and emit a one-time toast (`"Animations reduced to keep things smooth. Change this in Settings."`).
+  - Added **Animation speed** (`Quick 0.8x / Normal 1x / Relaxed 1.25x`, key `jivanos_animations_speed_v1`) with enter/exit/press clamping.
+- **UI & Transition Mechanics**:
+  - Added memoized `<Presence>` (`src/ui/MotionPrimitives.tsx`) with stable DOM node, `useLayoutEffect`, and `fill: 'both'`; aligned `PressableScale`, `SheetTransition`, `ListItemTransition` (`24ms` stagger, first `8` rows capped at `190ms`), and `CompletionPop`.
+  - Upgraded `ActiveViewCanvas` (`src/App.tsx`) to overlapping shared-axis tab transitions (`inert`, `aria-hidden="true"`, `pointer-events-none` on outgoing panel at `70%` duration until finish/cancel).
+  - Updated `BottomNav.tsx` pill FLIP to `useLayoutEffect` with `320ms` tab spring and `fill: 'both'`.
+  - Aligned `useOnePieceExpand.ts` (`320ms`/`272ms` + lock), `SheetShell.tsx` / `src/utils/motion.ts` (100ms pointer velocity history, rubber-band resistance, `240–440ms` distance-scaled settle), `AndroidToast.tsx` (`280/240ms`, restored `MOTION_TOKENS` import for swipe velocity threshold), `ArchiveConfirmModal.tsx` (`320/272ms`), `CheckmarkCelebration.tsx` (`280ms` pop spring), `AnchoredPopover.tsx` (trigger-side `transformOrigin` + `290ms` lock), and `AppearanceSettingsSection.tsx` (Animation speed radiogroup).
+  - Deferred max-wait `flushSingleKey(key)` in `src/context/AppContext.tsx` via `centralScheduler.deferDuringInteraction(...)` (in-memory commit remains immediate; `pagehide`/`visibilitychange` still flush synchronously).
+  - Updated `docs/DEV_RULES.md` Section 10 Motion Guide and `tests/perf-browser/dropdown-jank.spec.ts` (`80-480ms` bounds, overlapping tab assertion, N+30 report header).
+
+### Verification
+- `npx tsc --noEmit` — PASS (0 errors).
+- Full Vitest run — **`72/72` test files, `371/371` tests PASS** (including `hotfixN30Golden.test.tsx`, `hotfixN30Motion.test.tsx`, `hotfixN29MotionKit.test.tsx`, `part6MotionHaptics.test.tsx`, and updated `part4Interactions.test.tsx` selector).
+- Production build & guards (`NODE_ENV=production npx vite build`):
+  - `Entry raw`: `925.52 / 988 KiB` (`index-B979QGtM.js`)
+  - `Entry gzip`: `255.91 / 272 KiB` (`+4.42 KiB` vs N+28 `251.49 KiB`, `+2.78 KiB` vs N+29 `253.13 KiB`; within `<= 255.99 KiB` N+30 delta cap)
+  - `Initial JS+CSS gzip`: `403.07 / 434 KiB`
+  - `Largest lazy gzip`: `118.46 / 131 KiB` (`assets/quotesData-BlaZ-vIa.js`)
+  - `Precache raw`: `43.57 / 48 KiB`
+  - `checkBundleBudget.mjs`: **PASS**
+  - `[scanDist] OK`: scanned `55` file(s) in `/app/applet/dist` — zero non-allowlisted secret patterns found.
+
+### Device-Only Unverified
+- Real-phone feel on mid-range Android for tab switch overlap, popover spring, sheet drag & fling, completion tick/pop, and list stagger.
+- Interrupted taps (rapid open/close/tab switch reversal smoothness).
+- `Quick 0.8x` and `Relaxed 1.25x` animation speeds.
+- `Reduced` and `Off` animation modes on device.
+- Battery saver mode behavior.
+- Installed PWA vs Android shell WebView parity.
+

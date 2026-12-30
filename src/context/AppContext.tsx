@@ -889,10 +889,12 @@ export const scheduleStorageWrite = (key: string, value: unknown) => {
     cancelIdleWork(pendingStorageIdleHandles[key]);
     delete pendingStorageIdleHandles[key];
   }
-  // Max-wait ceiling ensures continuous typing/editing still commits within ~2s
+  // Max-wait ceiling ensures continuous typing/editing still commits within ~2s (deferred during active animations)
   if (!pendingStorageMaxWaitTimers[key]) {
     pendingStorageMaxWaitTimers[key] = setTimeout(() => {
-      flushSingleKey(key);
+      centralScheduler.deferDuringInteraction(() => {
+        flushSingleKey(key);
+      });
     }, WRITE_BEHIND_MAX_WAIT_MS);
   }
   pendingStorageTimers[key] = setTimeout(() => {

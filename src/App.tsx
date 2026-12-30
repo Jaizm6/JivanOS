@@ -1,5 +1,14 @@
-import React, { useState, useEffect, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, Suspense } from 'react';
 import { AppProvider, shallowEqual, useAppActions, useAppSelector } from './context/AppContext';
+import {
+  MOTION_KIT_TOKENS,
+  enter as motionEnter,
+  exit as motionExit,
+  getEffectiveAnimationMode,
+  getExitEasing,
+  getSpringEasing,
+  scaleMotionDuration,
+} from './ui/motion';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar } from './components/layout/Sidebar';
 import { BottomNav } from './components/layout/BottomNav';
@@ -159,32 +168,111 @@ const renderTabContent = (tabKey: KeepAliveTabKey) => {
   }
 };
 
+const TAB_ORDER: KeepAliveTabKey[] = [
+  'tasks',
+  'planner',
+  'habits',
+  'goals',
+  'medications',
+  'bills',
+  'quotes',
+  'tags',
+  'analytics',
+  'focus',
+  'settings',
+];
+
 const ActiveViewCanvas: React.FC<{
   activeTab: ActiveTab;
   navigationDirection?: 'forward' | 'back' | 'none';
 }> = React.memo(({ activeTab, navigationDirection }) => {
   const activeKey = resolveKeepAliveTabKey(activeTab);
   const [visitedKeys, setVisitedKeys] = useState<KeepAliveTabKey[]>(() => [activeKey]);
+  const [exitingKey, setExitingKey] = useState<KeepAliveTabKey | null>(null);
+  const prevActiveRef = useRef<KeepAliveTabKey>(activeKey);
+  const panelRefs = useRef<Partial<Record<KeepAliveTabKey, HTMLDivElement | null>>>({});
+  const transitionTokenRef = useRef(0);
 
   useEffect(() => {
     setVisitedKeys(prev => (prev.includes(activeKey) ? prev : [...prev, activeKey]));
   }, [activeKey]);
 
+  useLayoutEffect(() => {
+    const prevKey = prevActiveRef.current;
+    if (prevKey === activeKey) return;
+    prevActiveRef.current = activeKey;
+
+    const mode = getEffectiveAnimationMode();
+    if (mode === 'off') {
+      setExitingKey(null);
+      return;
+    }
+
+    const fromIdx = TAB_ORDER.indexOf(prevKey);
+    const toIdx = TAB_ORDER.indexOf(activeKey);
+    const dir: 'left' | 'right' =
+      navigationDirection === 'back' || (fromIdx >= 0 && toIdx >= 0 && toIdx < fromIdx)
+        ? 'left'
+        : 'right';
+
+    const token = ++transitionTokenRef.current;
+    const enterMs = scaleMotionDuration(MOTION_KIT_TOKENS.tabEnter, 'enter');
+    const exitMs = Math.max(160, Math.round(enterMs * MOTION_KIT_TOKENS.tabOverlapExitFactor));
+    const incomingEl = panelRefs.current[activeKey];
+    const outgoingEl = panelRefs.current[prevKey];
+
+    setExitingKey(prevKey);
+
+    if (incomingEl) {
+      incomingEl.removeAttribute('inert');
+      incomingEl.style.pointerEvents = '';
+      motionEnter(incomingEl, 'slideTab', {
+        direction: dir,
+        duration: enterMs,
+        easing: getSpringEasing('tab'),
+      });
+    }
+
+    if (outgoingEl) {
+      outgoingEl.setAttribute('inert', '');
+      outgoingEl.style.pointerEvents = 'none';
+      void motionExit(outgoingEl, 'slideTab', {
+        direction: dir,
+        duration: exitMs,
+        easing: getExitEasing(),
+      }).then(() => {
+        if (transitionTokenRef.current === token) {
+          setExitingKey(null);
+        }
+      });
+    } else {
+      setExitingKey(null);
+    }
+  }, [activeKey, navigationDirection]);
+
   const keysToRender = visitedKeys.includes(activeKey) ? visitedKeys : [...visitedKeys, activeKey];
 
   return (
-    <>
+    <div className="relative flex-1 flex flex-col min-w-0 w-full max-w-full">
       {keysToRender.map(tabKey => {
         const isActive = tabKey === activeKey;
+        const isExiting = tabKey === exitingKey && !isActive;
+        const isVisible = isActive || isExiting;
         return (
           <div
             key={tabKey}
+            ref={el => {
+              panelRefs.current[tabKey] = el;
+            }}
             data-view-tab={tabKey}
             data-nav-dir={isActive ? navigationDirection : undefined}
+            data-tab-exiting={isExiting ? 'true' : undefined}
             aria-hidden={!isActive ? 'true' : undefined}
             className={
-              isActive
-                ? 'animate-page-enter flex-1 flex flex-col min-w-0 w-full max-w-full overflow-x-clip [&>*]:w-full [&>*]:min-w-0 [&>*]:max-w-full'
+              isExiting
+                ? 'absolute inset-0 z-0 pointer-events-none flex flex-col min-w-0 w-full max-w-full overflow-x-clip [&>*]:w-full [&>*]:min-w-0 [&>*]:max-w-full'
+                : isVisible
+                ? 'relative z-10 flex-1 flex flex-col min-w-0 w-full max-w-full overflow-x-clip [&>*]:w-full [&>*]:min-w-0 [&>*]:max-w-full'
                 : 'hidden'
             }
           >
@@ -192,7 +280,7 @@ const ActiveViewCanvas: React.FC<{
           </div>
         );
       })}
-    </>
+    </div>
   );
 });
 

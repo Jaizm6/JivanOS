@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, Suspense } from 'react';
 import {
   CheckCircle2,
   Flame,
@@ -14,7 +14,12 @@ import { UniversalAddMenu } from '../common/UniversalAddMenu';
 import { haptics } from '../../utils/haptics';
 import { prefetchTab } from '../../utils/tabPrefetch';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
-import { MOTION_KIT_TOKENS, getEffectiveAnimationMode } from '../../ui/motion';
+import {
+  MOTION_KIT_TOKENS,
+  getEffectiveAnimationMode,
+  getSpringEasing,
+  scaleMotionDuration,
+} from '../../ui/motion';
 
 const ActivityManager = lazyWithRetry(() =>
   import('../common/ActivityManager').then(m => ({ default: m.ActivityManager }))
@@ -111,23 +116,10 @@ export const BottomNav: React.FC = React.memo(() => {
 
   const activePillRef = useRef<HTMLDivElement | null>(null);
   const lastPillRectRef = useRef<DOMRect | null>(null);
+  const pillAnimRef = useRef<Animation | null>(null);
 
-  // Auto-scroll active tab into view if clipped, and slide active pill via transform-only FLIP (200ms)
-  useEffect(() => {
-    const activeKey = isAIChatOpen ? 'ai' : activeTab;
-    const activeEl = document.getElementById(`tab-mobile-${activeKey}`);
-    const container = scrollContainerRef.current;
-    if (activeEl && container) {
-      const elLeft = activeEl.offsetLeft;
-      const elRight = elLeft + activeEl.clientWidth;
-      const viewLeft = container.scrollLeft;
-      const viewRight = viewLeft + container.clientWidth;
-      if (elLeft < viewLeft || elRight > viewRight) {
-        const targetLeft = elLeft - (container.clientWidth - activeEl.clientWidth) / 2;
-        container.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
-      }
-    }
-
+  // Slide active pill before paint (useLayoutEffect) using N+30 tab spring easing
+  useLayoutEffect(() => {
     const pill = activePillRef.current;
     if (pill && typeof pill.getBoundingClientRect === 'function') {
       const nextRect = pill.getBoundingClientRect();
@@ -140,15 +132,40 @@ export const BottomNav: React.FC = React.memo(() => {
       ) {
         const dx = prevRect.left - nextRect.left;
         if (Math.abs(dx) > 1) {
+          try {
+            pillAnimRef.current?.cancel();
+          } catch {}
           const anim = pill.animate(
             [
               { transform: `translate3d(${Math.round(dx)}px, 0, 0)` },
               { transform: 'translate3d(0, 0, 0)' },
             ],
-            { duration: MOTION_KIT_TOKENS.tabIndicator, easing: MOTION_KIT_TOKENS.ease.out }
+            {
+              duration: scaleMotionDuration(MOTION_KIT_TOKENS.tabIndicator, 'enter'),
+              easing: getSpringEasing('tab'),
+              fill: 'both',
+            }
           );
+          pillAnimRef.current = anim;
           anim.finished?.catch?.(() => {});
         }
+      }
+    }
+  }, [activeTab, isAIChatOpen]);
+
+  // Auto-scroll active tab into view if clipped
+  useEffect(() => {
+    const activeKey = isAIChatOpen ? 'ai' : activeTab;
+    const activeEl = document.getElementById(`tab-mobile-${activeKey}`);
+    const container = scrollContainerRef.current;
+    if (activeEl && container) {
+      const elLeft = activeEl.offsetLeft;
+      const elRight = elLeft + activeEl.clientWidth;
+      const viewLeft = container.scrollLeft;
+      const viewRight = viewLeft + container.clientWidth;
+      if (elLeft < viewLeft || elRight > viewRight) {
+        const targetLeft = elLeft - (container.clientWidth - activeEl.clientWidth) / 2;
+        container.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
       }
     }
   }, [activeTab, isAIChatOpen]);
@@ -185,7 +202,7 @@ export const BottomNav: React.FC = React.memo(() => {
                     if (isAIChatOpen) setIsAIChatOpen(false);
                     if (!isTabSelected) setActiveTab(tab.id);
                   }}
-                  className="group relative isolate shrink-0 flex-1 max-w-[104px] flex flex-col items-center justify-center min-w-[48px] sm:min-w-[64px] h-13.5 min-h-[44px] px-0.5 text-xs font-medium transition-[transform,background-color,color,border-radius] duration-200 ease-[cubic-bezier(0.2,0,0,1)] select-none cursor-pointer"
+                  className="group relative isolate shrink-0 flex-1 max-w-[104px] flex flex-col items-center justify-center min-w-[48px] sm:min-w-[64px] h-13.5 min-h-[44px] px-0.5 text-xs font-medium transition-[transform,background-color,color,border-radius] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] select-none cursor-pointer"
                 >
                   {/* Material 4 Active Pill Indicator around Icon */}
                   <div className="relative flex items-center justify-center w-13 sm:w-15 h-7 rounded-full">
@@ -197,7 +214,7 @@ export const BottomNav: React.FC = React.memo(() => {
                       />
                     )}
                     <span
-                      className={`relative z-10 transition-transform duration-200 ${
+                      className={`relative z-10 transition-transform duration-[220ms] ${
                         isActive
                           ? 'text-indigo-700 dark:text-indigo-300 scale-105'
                           : 'text-slate-600 dark:text-zinc-400 group-hover:text-slate-900 dark:group-hover:text-zinc-200'
@@ -212,7 +229,7 @@ export const BottomNav: React.FC = React.memo(() => {
                     )}
                   </div>
                   <span
-                    className={`relative z-10 mt-0.5 text-[10.5px] sm:text-[11px] tracking-tight leading-tight whitespace-nowrap transition-colors duration-200 ${
+                    className={`relative z-10 mt-0.5 text-[10.5px] sm:text-[11px] tracking-tight leading-tight whitespace-nowrap transition-colors duration-[220ms] ${
                       isActive
                         ? 'font-extrabold text-indigo-700 dark:text-indigo-300'
                         : 'font-semibold text-slate-600 dark:text-zinc-400'
@@ -233,7 +250,7 @@ export const BottomNav: React.FC = React.memo(() => {
                 setIsAIChatOpen(!isAIChatOpen);
               }}
               title="Jivan AI"
-              className="group relative isolate shrink-0 flex-1 max-w-[104px] flex flex-col items-center justify-center min-w-[48px] sm:min-w-[64px] h-13.5 min-h-[44px] px-0.5 text-xs font-medium transition-[transform,background-color,color,border-radius] duration-200 ease-[cubic-bezier(0.2,0,0,1)] select-none cursor-pointer"
+              className="group relative isolate shrink-0 flex-1 max-w-[104px] flex flex-col items-center justify-center min-w-[48px] sm:min-w-[64px] h-13.5 min-h-[44px] px-0.5 text-xs font-medium transition-[transform,background-color,color,border-radius] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] select-none cursor-pointer"
             >
               <div className="relative flex items-center justify-center w-13 sm:w-15 h-7 rounded-full">
                 {isAIChatOpen && (
@@ -244,7 +261,7 @@ export const BottomNav: React.FC = React.memo(() => {
                   />
                 )}
                 <span
-                  className={`relative z-10 transition-transform duration-200 ${
+                  className={`relative z-10 transition-transform duration-[220ms] ${
                     isAIChatOpen
                       ? 'text-indigo-700 dark:text-indigo-300 scale-105'
                       : 'text-slate-600 dark:text-zinc-400 group-hover:text-slate-900 dark:group-hover:text-zinc-200'
@@ -254,7 +271,7 @@ export const BottomNav: React.FC = React.memo(() => {
                 </span>
               </div>
               <span
-                className={`relative z-10 mt-0.5 text-[10.5px] sm:text-[11px] tracking-tight leading-tight whitespace-nowrap transition-colors duration-200 ${
+                className={`relative z-10 mt-0.5 text-[10.5px] sm:text-[11px] tracking-tight leading-tight whitespace-nowrap transition-colors duration-[220ms] ${
                   isAIChatOpen
                     ? 'font-extrabold text-indigo-700 dark:text-indigo-300'
                     : 'font-semibold text-slate-600 dark:text-zinc-400'
@@ -278,7 +295,7 @@ export const BottomNav: React.FC = React.memo(() => {
               }}
               aria-expanded={isMenuOpen}
               aria-label="Quick Create"
-              className={`relative flex items-center justify-center w-10 h-10 rounded-[14px] bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-[transform,opacity,background-color,border-radius] duration-150 active:scale-92 active:rounded-full cursor-pointer ${
+              className={`relative flex items-center justify-center w-10 h-10 rounded-[14px] bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-[transform,opacity,background-color,border-radius] duration-[220ms] active:scale-[0.96] active:rounded-full cursor-pointer ${
                 isMenuOpen ? 'opacity-0 pointer-events-none scale-90' : 'opacity-100'
               }`}
               title="Quick Create"

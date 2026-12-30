@@ -5,7 +5,7 @@ import { PetalShapeBadge } from './PetalExpressive';
 import { useModalScrollLock } from './FormPrimitives';
 import { haptics } from '../../utils/haptics';
 import { animateCompositor } from '../../utils/motion';
-import { MOTION_KIT_TOKENS } from '../../ui/motion';
+import { MOTION_KIT_TOKENS, getExitEasing, getSpringEasing, scaleMotionDuration } from '../../ui/motion';
 
 export interface ArchiveConfirmModalProps {
   isOpen: boolean;
@@ -49,22 +49,26 @@ export const ArchiveConfirmModal: React.FC<ArchiveConfirmModalProps> = ({
         setRendered(true);
         return;
       }
+      const enterMs = scaleMotionDuration(MOTION_KIT_TOKENS.dialogEnter, 'enter');
+      const enterEase = getSpringEasing('sheet');
       if (scrimRef.current) {
         animateCompositor(scrimRef.current, [{ opacity: 0 }, { opacity: 1 }], {
-          duration: MOTION_KIT_TOKENS.dialogEnter,
-          easing: MOTION_KIT_TOKENS.ease.out,
+          duration: enterMs,
+          easing: MOTION_KIT_TOKENS.fallbackEnter,
+          fill: 'both',
         });
       }
       if (cardRef.current) {
         animateCompositor(
           cardRef.current,
           [
-            { opacity: 0, transform: 'scale(0.98)' },
+            { opacity: 0, transform: 'scale(0.96)' },
             { opacity: 1, transform: 'scale(1)' },
           ],
           {
-            duration: MOTION_KIT_TOKENS.dialogEnter,
-            easing: MOTION_KIT_TOKENS.ease.out,
+            duration: enterMs,
+            easing: enterEase,
+            fill: 'both',
           }
         );
       }
@@ -73,21 +77,25 @@ export const ArchiveConfirmModal: React.FC<ArchiveConfirmModalProps> = ({
 
     if (!rendered) return;
     const token = ++exitTokenRef.current;
+    const exitMs = scaleMotionDuration(MOTION_KIT_TOKENS.dialogExit, 'exit');
+    const exitEase = getExitEasing();
     if (scrimRef.current) {
       animateCompositor(scrimRef.current, [{ opacity: 1 }, { opacity: 0 }], {
-        duration: MOTION_KIT_TOKENS.dialogExit,
-        easing: MOTION_KIT_TOKENS.ease.in,
+        duration: exitMs,
+        easing: exitEase,
+        fill: 'both',
       });
     }
     animateCompositor(
       cardRef.current,
       [
         { opacity: 1, transform: 'scale(1)' },
-        { opacity: 0, transform: 'scale(0.98)' },
+        { opacity: 0, transform: 'scale(0.96)' },
       ],
       {
-        duration: MOTION_KIT_TOKENS.dialogExit,
-        easing: MOTION_KIT_TOKENS.ease.in,
+        duration: exitMs,
+        easing: exitEase,
+        fill: 'both',
         onFinish: () => {
           if (exitTokenRef.current === token) setRendered(false);
         },

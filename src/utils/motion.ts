@@ -413,7 +413,7 @@ export function animateCompositor(
       duration,
       easing,
       delay,
-      fill: options.fill ?? 'forwards',
+      fill: options.fill ?? 'both',
     });
 
     // Guard against happy-dom AbortError promise rejection when cancelled
@@ -576,6 +576,7 @@ export function createUnifiedGestureController(
   let lastCoord = 0;
   let lastTime = 0;
   let velocityPxMs = 0;
+  let pointerSamples: Array<{ t: number; coord: number }> = [];
   let dragStartProgress = 1;
   let lockedAxis = false;
 
@@ -635,11 +636,12 @@ export function createUnifiedGestureController(
     progress = currentP;
     emitSnapshot();
 
-    const remainingRatio = Math.max(0.2, Math.abs(targetP - currentP));
-    const speedBoost = Math.min(70, Math.abs(releaseVelocityPxMs) * 40);
+    const remainingRatio = Math.max(0.15, Math.abs(targetP - currentP));
+    const speedBoost = Math.min(90, Math.abs(releaseVelocityPxMs) * 45);
     const rawDuration = targetOpen ? openDurationMs : closeDurationMs;
+    const minSettle = Math.min(240, rawDuration);
     const adjustedMs = resolveMotionDuration(
-      Math.max(100, Math.round(rawDuration * remainingRatio - speedBoost))
+      Math.max(minSettle, Math.min(440, Math.round(rawDuration * remainingRatio - speedBoost)))
     );
 
     const fromTf = progressToTransform(currentP);
@@ -707,9 +709,11 @@ export function createUnifiedGestureController(
     pointerActive = true;
     pointerId = e.pointerId;
     startCoord = coord;
+    const now = performance.now();
     lastCoord = coord;
-    lastTime = performance.now();
+    lastTime = now;
     velocityPxMs = 0;
+    pointerSamples = [{ t: now, coord }];
     dragStartProgress = currentProgress;
     lockedAxis = false;
 
@@ -727,22 +731,54 @@ export function createUnifiedGestureController(
 
     if (!lockedAxis) {
       if (Math.abs(deltaPx) < 6) return;
-      // Only engage close drag along closeDirection, or open drag opposite closeDirection
       lockedAxis = true;
       state = 'dragging';
     }
 
     const now = performance.now();
-    const dt = Math.max(1, now - lastTime);
-    const instantV = (coord - lastCoord) / dt;
-    velocityPxMs = velocityPxMs * 0.35 + instantV * 0.65;
+    pointerSamples.push({ t: now, coord });
+    const cutoff = now - 100;
+    while (pointerSamples.length > 2 && pointerSamples[0].t < cutoff) {
+      pointerSamples.shift();
+    }
+    const oldest = pointerSamples[0];
+    const dt = Math.max(1, now - oldest.t);
+    velocityPxMs = (coord - oldest.coord) / dt;
     lastCoord = coord;
     lastTime = now;
 
     const span = getSpanPx();
-    // Moving along closeDirection reduces progress toward 0
-    const progressDelta = -(deltaPx * closeDirection) / Math.max(1, span);
-    applyImmediateFrame(dragStartProgress + progressDelta);
+    const rawProgress = dragStartProgress - (deltaPx * closeDirection) / Math.max(1, span);
+    // Rubber-band resistance when dragging past open (1) or closed (0) limits
+    if (rawProgress > 1) {
+      progress = 1;
+      if (targetEl) {
+        cancelElementAnimation(targetEl);
+        const overPx = (rawProgress - 1) * span * 0.25;
+        const offsetPx = -closeDirection * Math.min(48, overPx);
+        targetEl.style.transform =
+          axis === 'x'
+            ? `translate3d(${offsetPx.toFixed(2)}px, 0, 0)`
+            : `translate3d(0, ${offsetPx.toFixed(2)}px, 0)`;
+      }
+      config.onProgressFrame?.(1);
+      emitSnapshot();
+    } else if (rawProgress < 0) {
+      progress = 0;
+      if (targetEl) {
+        cancelElementAnimation(targetEl);
+        const overPx = Math.abs(rawProgress) * span * 0.25;
+        const offsetPx = closeDirection * (span + Math.min(48, overPx));
+        targetEl.style.transform =
+          axis === 'x'
+            ? `translate3d(${offsetPx.toFixed(2)}px, 0, 0)`
+            : `translate3d(0, ${offsetPx.toFixed(2)}px, 0)`;
+      }
+      config.onProgressFrame?.(0);
+      emitSnapshot();
+    } else {
+      applyImmediateFrame(rawProgress);
+    }
   };
 
   const finishPointer = (e: React.PointerEvent<HTMLElement>, cancelled: boolean) => {
