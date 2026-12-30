@@ -24,6 +24,7 @@ import { Bill, BillCategory } from '../../types';
 import { getSafeFontColor } from '../../utils/activityStyles';
 import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { PetalShapeBadge, getPetalGroupRadiusClass } from '../common/PetalExpressive';
+import { AnchoredPopover } from '../common/AnchoredPopover';
 import { DashedDivider, SoftCard } from '../../ui';
 import { EffectiveUiMode } from '../../ui/uiMode';
 import { CompletionPop } from '../../ui/MotionPrimitives';
@@ -124,6 +125,7 @@ export const BillCardItem: React.FC<BillCardItemProps> = React.memo(({
   onOpenPay,
   onRevertPayment,
 }) => {
+  const menuBtnRef = React.useRef<HTMLButtonElement | null>(null);
   const isMinimal = uiMode === 'minimal';
   const catMeta = BILL_CATEGORY_META[bill.category] || BILL_CATEGORY_META.other;
   const accent = bill.color || catMeta.defaultColor;
@@ -294,85 +296,93 @@ export const BillCardItem: React.FC<BillCardItemProps> = React.memo(({
 
           <div className="relative">
             <button
+              ref={menuBtnRef}
               type="button"
               onClick={() => onToggleMenu(bill.id)}
               title="More options"
+              aria-haspopup="menu"
+              aria-expanded={isMenuOpen}
               className="w-7 h-7 rounded-full flex items-center justify-center bg-white/80 dark:bg-zinc-900/90 border border-slate-200/70 dark:border-zinc-800 hover:bg-slate-200/70 dark:hover:bg-zinc-800 text-slate-500 dark:text-zinc-400 transition-colors cursor-pointer"
             >
               <MoreHorizontal className="w-3.5 h-3.5" />
             </button>
 
-            {isMenuOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-30"
-                  onClick={onCloseMenu}
-                />
-                <div className="absolute right-0 bottom-full mb-1.5 w-44 bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-[20px] shadow-xl z-40 p-1.5 text-xs space-y-0.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectDetail(bill);
-                      onCloseMenu();
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f4f7fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-medium"
-                  >
-                    <ReceiptText className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Full Details</span>
-                  </button>
+            <AnchoredPopover
+              isOpen={isMenuOpen}
+              anchorRef={menuBtnRef}
+              onClose={onCloseMenu}
+              placement="top-end"
+              offset={6}
+              role="menu"
+              ariaLabel="Bill options"
+              className="w-44 bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-[20px] shadow-lg p-1.5 text-xs space-y-0.5"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onSelectDetail(bill);
+                  onCloseMenu();
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f4f7fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-medium"
+              >
+                <ReceiptText className="w-3.5 h-3.5 text-slate-500" />
+                <span>Full Details</span>
+              </button>
 
-                  <button
-                    type="button"
-                    onClick={() => onDuplicate(bill)}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f4f7fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-medium"
-                  >
-                    <Copy className="w-3.5 h-3.5 text-indigo-500" />
-                    <span>Duplicate</span>
-                  </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => onDuplicate(bill)}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f4f7fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-medium"
+              >
+                <Copy className="w-3.5 h-3.5 text-indigo-500" />
+                <span>Duplicate</span>
+              </button>
 
-                  {!bill.archived && (
+              {!bill.archived && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => onToggleArchive(bill)}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f4f7fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-medium"
+                >
+                  <Archive className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Archive Bill</span>
+                </button>
+              )}
+
+              <div className="pt-0.5 border-t border-slate-100 dark:border-zinc-800">
+                {isConfirmingDelete ? (
+                  <div className="flex items-center justify-between gap-1 px-2 py-1">
                     <button
                       type="button"
-                      onClick={() => onToggleArchive(bill)}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-slate-700 dark:text-zinc-200 hover:bg-[#f4f7fc] dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer font-medium"
+                      onClick={() => onConfirmDelete(bill.id, bill.title)}
+                      className="flex-1 py-1 rounded-full bg-rose-600 text-white text-[10.5px] font-bold cursor-pointer"
                     >
-                      <Archive className="w-3.5 h-3.5 text-amber-500" />
-                      <span>Archive Bill</span>
+                      Delete
                     </button>
-                  )}
-
-                  <div className="pt-0.5 border-t border-slate-100 dark:border-zinc-800">
-                    {isConfirmingDelete ? (
-                      <div className="flex items-center justify-between gap-1 px-2 py-1">
-                        <button
-                          type="button"
-                          onClick={() => onConfirmDelete(bill.id, bill.title)}
-                          className="flex-1 py-1 rounded-full bg-rose-600 text-white text-[10.5px] font-bold cursor-pointer"
-                        >
-                          Delete
-                        </button>
-                        <button
-                          type="button"
-                          onClick={onCancelConfirmDelete}
-                          className="flex-1 py-1 rounded-full bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-[10.5px] font-semibold cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onRequestConfirmDelete(bill.id)}
-                        className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors text-left cursor-pointer font-semibold"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                        <span>Delete</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={onCancelConfirmDelete}
+                      className="flex-1 py-1 rounded-full bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-[10.5px] font-semibold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
                   </div>
-                </div>
-              </>
-            )}
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => onRequestConfirmDelete(bill.id)}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-[14px] text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors text-left cursor-pointer font-semibold"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+                    <span>Delete</span>
+                  </button>
+                )}
+              </div>
+            </AnchoredPopover>
           </div>
 
           {bill.archived ? (

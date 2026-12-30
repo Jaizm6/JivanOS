@@ -22,6 +22,7 @@ import {
   UnifiedFormModal,
   FormHeroTitleCard,
 } from './FormPrimitives';
+import { AnchoredPopover } from './AnchoredPopover';
 
 interface QuoteBannerProps {
   className?: string;
@@ -67,7 +68,6 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = React.memo(({ className =
 
   const bannerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Direct inline Edit Modal state for the current Wisdom Quote
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -76,43 +76,27 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = React.memo(({ className =
   const [editFormCategory, setEditFormCategory] = useState<string>('wisdom');
   const [editFormSource, setEditFormSource] = useState('');
 
-  // Auto-minimize expanded quote or dropdown menu when interacting with anything outside
+  // Auto-minimize expanded quote text when clicking outside (menu dismissal is handled by AnchoredPopover)
   useEffect(() => {
-    if (!isExpanded && !isMenuOpen) return;
+    if (!isExpanded || isMenuOpen) return;
 
-    const handleOutsideInteraction = (e: MouseEvent | TouchEvent) => {
+    const handleOutsideInteraction = (e: Event) => {
       const target = e.target as Node;
-      // If user clicked inside the dropdown itself, don't dismiss
-      if (dropdownRef.current && dropdownRef.current.contains(target)) {
-        return;
-      }
-      // If user clicked inside the toggle button, let toggle handler manage it
-      if (menuRef.current && menuRef.current.contains(target)) {
-        return;
-      }
-      // If user clicked completely outside the banner, close both menu and expanded text
       if (bannerRef.current && !bannerRef.current.contains(target)) {
         setIsExpanded(false);
-        setIsMenuOpen(false);
-      } else if (isMenuOpen) {
-        // If user clicked inside the banner (e.g. quote text) while menu was open, close menu
-        setIsMenuOpen(false);
       }
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsExpanded(false);
-        setIsMenuOpen(false);
       }
     };
 
-    document.addEventListener('mousedown', handleOutsideInteraction);
-    document.addEventListener('touchstart', handleOutsideInteraction, { passive: true });
+    document.addEventListener('pointerdown', handleOutsideInteraction, { passive: true });
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handleOutsideInteraction);
-      document.removeEventListener('touchstart', handleOutsideInteraction);
+      document.removeEventListener('pointerdown', handleOutsideInteraction);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isExpanded, isMenuOpen]);
@@ -245,7 +229,7 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = React.memo(({ className =
     <>
       <div
         ref={bannerRef}
-        className={`relative rounded-xl border border-slate-200/80 dark:border-zinc-800/90 bg-slate-50/70 dark:bg-zinc-900/90 px-2.5 sm:px-3 py-1 transition-all duration-200 w-full max-w-full flex ${
+        className={`relative rounded-xl border border-slate-200/80 dark:border-zinc-800/90 bg-slate-50/70 dark:bg-zinc-900/90 px-2.5 sm:px-3 py-1 transition-colors duration-200 w-full max-w-full flex ${
           isExpanded ? 'items-start' : 'items-center'
         } justify-between gap-1.5 ${className}`}
       >
@@ -290,13 +274,22 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = React.memo(({ className =
           </button>
         </div>
 
-        {/* Dropdown Menu Anchored to Bottom Edge of ENTIRE QuoteBanner Box (Never overlaps expanded quote text) */}
-        {isMenuOpen && (
-          <div
-            ref={dropdownRef}
-            onClick={e => e.stopPropagation()}
-            className="absolute right-0 top-full mt-1.5 w-56 rounded-2xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl z-[120] p-1.5 text-xs space-y-1.5 animate-view-enter"
-          >
+        {/* Dropdown Menu Anchored to Bottom Edge of ENTIRE QuoteBanner Box via Shared Portal */}
+        <AnchoredPopover
+          isOpen={isMenuOpen}
+          anchorRef={bannerRef}
+          ignoreRefs={[menuRef]}
+          onClose={() => {
+            setIsMenuOpen(false);
+            setIsExpanded(false);
+          }}
+          placement="bottom-end"
+          offset={6}
+          maxHeight={360}
+          role="menu"
+          ariaLabel="Quote options and navigation"
+          className="w-56 rounded-2xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-lg p-1.5 text-xs space-y-1.5"
+        >
             {/* Top Header Row: Quote Navigation (< Prev | Next >) */}
             <div className="flex items-center justify-between px-1 py-1 rounded-xl bg-slate-100/80 dark:bg-zinc-900 border border-slate-200/60 dark:border-zinc-800/80 text-[11px] font-semibold text-slate-600 dark:text-zinc-300 select-none">
               <button
@@ -422,8 +415,7 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = React.memo(({ className =
                 </span>
               </button>
             </div>
-          </div>
-        )}
+        </AnchoredPopover>
       </div>
 
       {/* Direct Edit Modal for the Current Wisdom Quote */}

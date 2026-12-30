@@ -44,6 +44,7 @@ import {
 import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
 import { getProgressScaleStyle } from '../../utils/motion';
 import { SourceLinkChip } from '../common/SourceLinkChip';
+import { AnchoredPopover } from '../common/AnchoredPopover';
 import {
   UnifiedSubModal,
   FormHeroTitleCard,
@@ -693,6 +694,8 @@ export const TaskForm: React.FC<TaskFormProps> = ({
   }, [activeQuadrantTasksWithWeight, taskGlobalRankMap]);
 
   const [openRankDropdown, setOpenRankDropdown] = useState<'none' | 'sequence' | 'used'>('none');
+  const sequenceRankBtnRef = useRef<HTMLButtonElement | null>(null);
+  const usedRankBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const nextAvailableWeight = useMemo(() => {
     let next = 1;
@@ -1950,10 +1953,13 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                         </span>
                         <div className="relative">
                           <button
+                            ref={sequenceRankBtnRef}
                             type="button"
                             onClick={() =>
                               setOpenRankDropdown(prev => (prev === 'sequence' ? 'none' : 'sequence'))
                             }
+                            aria-haspopup="listbox"
+                            aria-expanded={openRankDropdown === 'sequence'}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f3f5fa] dark:bg-[#111116] hover:bg-zinc-200/70 transition cursor-pointer"
                             title="Select Sequence Rank (1–99)"
                           >
@@ -1968,13 +1974,17 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                             />
                           </button>
 
-                          {openRankDropdown === 'sequence' && (
-                            <>
-                              <div
-                                className="fixed inset-0 z-30"
-                                onClick={() => setOpenRankDropdown('none')}
-                              />
-                              <div className="absolute left-0 bottom-full mb-1.5 z-40 w-[236px] max-h-52 overflow-y-auto overscroll-contain rounded-[22px] bg-white dark:bg-[#18181e] ring-1 ring-black/[0.08] dark:ring-white/[0.1] shadow-xl p-2.5 space-y-1.5 custom-scrollbar">
+                          <AnchoredPopover
+                            isOpen={openRankDropdown === 'sequence'}
+                            anchorRef={sequenceRankBtnRef}
+                            onClose={() => setOpenRankDropdown('none')}
+                            placement="top-start"
+                            offset={6}
+                            maxHeight={208}
+                            role="listbox"
+                            ariaLabel="Select Sequence Rank (1–99)"
+                            className="w-[236px] overscroll-contain rounded-[22px] bg-white dark:bg-[#18181e] ring-1 ring-black/[0.08] dark:ring-white/[0.1] shadow-lg p-2.5 space-y-1.5 custom-scrollbar"
+                          >
                                 <div className="flex items-center justify-between px-1 pb-1 border-b border-zinc-100 dark:border-zinc-800">
                                   <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                                     Select Rank (1–99)
@@ -2013,19 +2023,20 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                                     );
                                   })}
                                 </div>
-                              </div>
-                            </>
-                          )}
+                          </AnchoredPopover>
                         </div>
                       </div>
 
                       {/* Right Dropdown: Used Ranks Selector */}
                       <div className="relative">
                         <button
+                          ref={usedRankBtnRef}
                           type="button"
                           onClick={() =>
                             setOpenRankDropdown(prev => (prev === 'used' ? 'none' : 'used'))
                           }
+                          aria-haspopup="listbox"
+                          aria-expanded={openRankDropdown === 'used'}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f3f5fa] dark:bg-[#111116] hover:bg-zinc-200/70 text-zinc-700 dark:text-zinc-300 text-[11px] font-bold transition cursor-pointer"
                           title="View & Select Used Ranks in this Quadrant"
                         >
@@ -2038,13 +2049,17 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                           />
                         </button>
 
-                        {openRankDropdown === 'used' && (
-                          <>
-                            <div
-                              className="fixed inset-0 z-30"
-                              onClick={() => setOpenRankDropdown('none')}
-                            />
-                            <div className="absolute right-0 bottom-full mb-1.5 z-40 w-[240px] max-h-52 overflow-y-auto overscroll-contain rounded-[22px] bg-white dark:bg-[#18181e] ring-1 ring-black/[0.08] dark:ring-white/[0.1] shadow-xl p-2.5 space-y-1 custom-scrollbar">
+                        <AnchoredPopover
+                          isOpen={openRankDropdown === 'used'}
+                          anchorRef={usedRankBtnRef}
+                          onClose={() => setOpenRankDropdown('none')}
+                          placement="top-end"
+                          offset={6}
+                          maxHeight={208}
+                          role="listbox"
+                          ariaLabel="Used Ranks"
+                          className="w-[240px] overscroll-contain rounded-[22px] bg-white dark:bg-[#18181e] ring-1 ring-black/[0.08] dark:ring-white/[0.1] shadow-lg p-2.5 space-y-1 custom-scrollbar"
+                        >
                               <div className="flex items-center justify-between px-1 pb-1 border-b border-zinc-100 dark:border-zinc-800">
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                                   Used in {currentQuadrantInfo.action}
@@ -2097,9 +2112,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                                   );
                                 })
                               )}
-                            </div>
-                          </>
-                        )}
+                        </AnchoredPopover>
                       </div>
                     </div>
                   </>

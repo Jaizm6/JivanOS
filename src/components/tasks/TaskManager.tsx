@@ -2678,18 +2678,16 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
           >
             {visibleEntries.map((entry, idx) => {
               const petalPos = getPetalPosition(idx, visibleEntries.length);
-              const prevExpanded = idx > 0 && !!expandedSubtasks[visibleEntries[idx - 1].id];
-              const nextExpanded = idx < visibleEntries.length - 1 && !!expandedSubtasks[visibleEntries[idx + 1].id];
               const isExpanded = !!expandedSubtasks[entry.id];
               const groupRadiusClass = isExpanded
                 ? 'rounded-[20px] my-1.5 shadow-sm ring-1 ring-indigo-500/20 dark:ring-indigo-400/20'
                 : petalPos === 'SINGLE'
                 ? 'rounded-[20px]'
                 : petalPos === 'TOP'
-                ? `rounded-t-[20px] ${nextExpanded ? 'rounded-b-[16px]' : 'rounded-b-[6px]'}`
+                ? 'rounded-t-[20px] rounded-b-[6px]'
                 : petalPos === 'BOTTOM'
-                ? `${prevExpanded ? 'rounded-t-[16px]' : 'rounded-t-[6px]'} rounded-b-[20px]`
-                : `${prevExpanded ? 'rounded-t-[16px]' : 'rounded-t-[6px]'} ${nextExpanded ? 'rounded-b-[16px]' : 'rounded-b-[6px]'}`;
+                ? 'rounded-t-[6px] rounded-b-[20px]'
+                : 'rounded-[6px]';
 
               const isFirstStagger = shouldStaggerTask(idx);
               const wrapFirstStagger = (node: React.ReactNode, itemKey: string) => (

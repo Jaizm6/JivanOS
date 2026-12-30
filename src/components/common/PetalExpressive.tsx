@@ -67,6 +67,7 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
   const [isTransitioning, setIsTransitioning] = useState(false);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const scrollerRef = useRef<HTMLElement | null>(null);
   const prevIsOpenRef = useRef<boolean>(isOpen);
   const hasMountedOnceRef = useRef<boolean>(false);
   const lastAnchorTopRef = useRef<number | null>(null);
@@ -75,12 +76,9 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
   const settleDelayMs = reducedMotion ? 100 : perfLite ? 150 : part2SpringPhysics ? 220 : 160;
   const shouldRenderChildren = isOpen || hasMounted || eager;
 
-  // Track the toggle/header viewport Y while open so closing never shifts it off-screen
+  // Track the toggle/header viewport Y while open so closing never shifts it off-screen.
+  // Skip all DOM/style reads when collapsed and not transitioning from open -> closed.
   useLayoutEffect(() => {
-    const root = rootRef.current;
-    const anchor = getCollapseAnchorElement(root);
-    const scroller = findScrollableAncestor(root);
-
     const cancelCompensation = () => {
       if (compensationRafRef.current !== null && typeof window !== 'undefined') {
         window.cancelAnimationFrame(compensationRafRef.current);
@@ -90,6 +88,17 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
 
     const wasOpen = prevIsOpenRef.current;
     prevIsOpenRef.current = isOpen;
+
+    if (!isOpen && !wasOpen) {
+      return cancelCompensation;
+    }
+
+    const root = rootRef.current;
+    const anchor = getCollapseAnchorElement(root);
+    if (!scrollerRef.current && root) {
+      scrollerRef.current = findScrollableAncestor(root);
+    }
+    const scroller = scrollerRef.current;
 
     if (isOpen) {
       cancelCompensation();

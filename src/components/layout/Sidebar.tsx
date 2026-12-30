@@ -42,6 +42,7 @@ import {
 import { DRIVE_SYNC_STATE_EVENT } from '../../utils/googleDriveSync';
 import { DROPBOX_SYNC_STATE_EVENT } from '../../utils/dropboxSync';
 import { MEGA_SYNC_STATE_EVENT } from '../../sync/syncEvents';
+import { prefetchTab } from '../../utils/tabPrefetch';
 
 import { JivanLogoMark, useAppLogo } from '../common/JivanLogo';
 import { ClockCard } from './ClockCard';
@@ -741,6 +742,9 @@ export const Sidebar: React.FC = React.memo(() => {
                 <button
                   type="button"
                   id="sidebar-btn-entities"
+                  onPointerEnter={() => prefetchTab('tags')}
+                  onTouchStart={() => prefetchTab('tags')}
+                  onFocus={() => prefetchTab('tags')}
                   onClick={() => handleNavigate('tags')}
                   className={`flex items-center gap-2.5 px-3 py-2.5 min-h-[46px] rounded-l-[20px] rounded-r-[10px] text-[13px] transition-[transform,background-color,border-color,color,box-shadow] duration-200 active:scale-[0.97] cursor-pointer border ${
                     activeTab === 'tags'
@@ -763,6 +767,9 @@ export const Sidebar: React.FC = React.memo(() => {
                 <button
                   id="sidebar-nav-quotes"
                   type="button"
+                  onPointerEnter={() => prefetchTab('quotes')}
+                  onTouchStart={() => prefetchTab('quotes')}
+                  onFocus={() => prefetchTab('quotes')}
                   onClick={() => handleNavigate('quotes')}
                   className={`flex items-center gap-2.5 px-3 py-2.5 min-h-[46px] rounded-r-[20px] rounded-l-[10px] text-[13px] transition-[transform,background-color,border-color,color,box-shadow] duration-200 active:scale-[0.97] cursor-pointer border ${
                     activeTab === 'quotes'
@@ -788,6 +795,9 @@ export const Sidebar: React.FC = React.memo(() => {
                 <button
                   id="sidebar-nav-analytics"
                   type="button"
+                  onPointerEnter={() => prefetchTab('analytics')}
+                  onTouchStart={() => prefetchTab('analytics')}
+                  onFocus={() => prefetchTab('analytics')}
                   onClick={() => handleNavigate('analytics')}
                   className={`flex items-center gap-2.5 px-3 py-2.5 min-h-[46px] rounded-l-[20px] rounded-r-[10px] text-[13px] transition-[transform,background-color,border-color,color,box-shadow] duration-200 active:scale-[0.97] cursor-pointer border ${
                     activeTab === 'analytics'
@@ -1149,6 +1159,9 @@ export const Sidebar: React.FC = React.memo(() => {
               <button
                 type="button"
                 id="btn-sidebar-settings"
+                onPointerEnter={() => prefetchTab('settings')}
+                onTouchStart={() => prefetchTab('settings')}
+                onFocus={() => prefetchTab('settings')}
                 onClick={() => handleNavigate('settings')}
                 title="Open System Settings"
                 className={`flex-1 min-w-0 py-2.5 px-2.5 min-h-[44px] rounded-[10px] flex items-center justify-center gap-1.5 text-xs font-bold transition-[transform,background-color,border-color,color,box-shadow] duration-200 active:scale-[0.97] cursor-pointer border whitespace-nowrap ${

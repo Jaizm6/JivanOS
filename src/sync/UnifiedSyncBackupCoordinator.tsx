@@ -37,6 +37,7 @@ import { MEGA_SYNC_STATE_EVENT } from './syncEvents';
 import { getRealSyncOverview } from './syncConnectionState';
 import { isS3UnavailableOnThisBuild } from '../utils/joplinSyncEngine';
 import { centralScheduler } from '../utils/centralScheduler';
+import { scheduleIdleTask } from '../utils/sessionRestore';
 import { showAndroidToast } from '../components/common/AndroidToast';
 
 export const TRIGGER_UNIFIED_SYNC_NOW_EVENT = 'jivanos:trigger-unified-sync-now';
@@ -607,65 +608,75 @@ export const UnifiedSyncBackupCoordinator: React.FC = React.memo(() => {
       window.clearTimeout(hashCheckTimerRef.current);
     }
 
-    // Short 600ms quiet check so rapid keystrokes stay 60fps
+    let cancelHashIdle: (() => void) | null = null;
+    // Short 600ms quiet check deferred to an idle slice so rapid taps/keystrokes stay responsive
     hashCheckTimerRef.current = window.setTimeout(() => {
       hashCheckTimerRef.current = null;
       if (applyingRemoteDataRef.current) return;
 
-      const currentData = getLocalDataObject();
-      const hash = computeBackupContentHash(currentData);
+      cancelHashIdle = scheduleIdleTask(() => {
+        cancelHashIdle = null;
+        if (applyingRemoteDataRef.current) return;
 
-      // Baseline hash on first mount without triggering an edit push
-      if (lastObservedHashRef.current === null) {
+        const currentData = getLocalDataObject();
+        const hash = computeBackupContentHash(currentData);
+
+        // Baseline hash on first mount without triggering an edit push
+        if (lastObservedHashRef.current === null) {
+          lastObservedHashRef.current = hash;
+          return;
+        }
+
+        if (hash === lastObservedHashRef.current) return;
         lastObservedHashRef.current = hash;
-        return;
-      }
 
-      if (hash === lastObservedHashRef.current) return;
-      lastObservedHashRef.current = hash;
+        const nowIso = new Date().toISOString();
+        hasUnsyncedChangesRef.current = true;
 
-      const nowIso = new Date().toISOString();
-      hasUnsyncedChangesRef.current = true;
+        const activeProvider = ensureActiveProviderIfConnected();
+        if (activeProvider === 'none') {
+          saveUnifiedSyncSettings({ lastLocalEditAt: nowIso });
+          return;
+        }
 
-      const activeProvider = ensureActiveProviderIfConnected();
-      if (activeProvider === 'none') {
-        saveUnifiedSyncSettings({ lastLocalEditAt: nowIso });
-        return;
-      }
+        if (isUploadingRef.current) {
+          pendingReuploadRef.current = true;
+          saveUnifiedSyncSettings({
+            status: 'waiting',
+            lastLocalEditAt: nowIso,
+          });
+          return;
+        }
 
-      if (isUploadingRef.current) {
-        pendingReuploadRef.current = true;
         saveUnifiedSyncSettings({
           status: 'waiting',
           lastLocalEditAt: nowIso,
         });
-        return;
-      }
 
-      saveUnifiedSyncSettings({
-        status: 'waiting',
-        lastLocalEditAt: nowIso,
-      });
-
-      if (debounceTimerRef.current !== null) {
-        window.clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
-      if (isAutoSyncPushHeld()) {
-        return;
-      }
-      // Automatically pull-merge & push 2.5 seconds after user finishes editing (Joplin-style)
-      debounceTimerRef.current = window.setTimeout(() => {
-        debounceTimerRef.current = null;
-        if (isAutoSyncPushHeld()) return;
-        void runSyncPull({ manual: false, pushAfterMerge: true });
-      }, 2500);
+        if (debounceTimerRef.current !== null) {
+          window.clearTimeout(debounceTimerRef.current);
+          debounceTimerRef.current = null;
+        }
+        if (isAutoSyncPushHeld()) {
+          return;
+        }
+        // Automatically pull-merge & push 2.5 seconds after user finishes editing (Joplin-style)
+        debounceTimerRef.current = window.setTimeout(() => {
+          debounceTimerRef.current = null;
+          if (isAutoSyncPushHeld()) return;
+          void runSyncPull({ manual: false, pushAfterMerge: true });
+        }, 2500);
+      }, 1000);
     }, 600);
 
     return () => {
       if (hashCheckTimerRef.current !== null) {
         window.clearTimeout(hashCheckTimerRef.current);
         hashCheckTimerRef.current = null;
+      }
+      if (cancelHashIdle) {
+        cancelHashIdle();
+        cancelHashIdle = null;
       }
     };
   }, [
@@ -692,8 +703,12 @@ export const UnifiedSyncBackupCoordinator: React.FC = React.memo(() => {
 
   // 2. Receive on app open, window focus, network reconnect, foreground resume, and flush on hide
   useEffect(() => {
+    let cancelInitIdle: (() => void) | null = null;
     const initTimer = window.setTimeout(() => {
-      void runSyncPull({ manual: false });
+      cancelInitIdle = scheduleIdleTask(() => {
+        cancelInitIdle = null;
+        void runSyncPull({ manual: false });
+      }, 2000);
     }, 1500);
 
     const handleVisibilityChange = () => {
@@ -733,6 +748,10 @@ export const UnifiedSyncBackupCoordinator: React.FC = React.memo(() => {
     window.addEventListener('pagehide', handlePageHide);
     return () => {
       window.clearTimeout(initTimer);
+      if (cancelInitIdle) {
+        cancelInitIdle();
+        cancelInitIdle = null;
+      }
       if (remoteApplyTimerRef.current !== null) {
         window.clearTimeout(remoteApplyTimerRef.current);
         remoteApplyTimerRef.current = null;

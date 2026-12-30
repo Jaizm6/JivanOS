@@ -375,6 +375,7 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
             ref={menuRef}
             role="menu"
             aria-label="Focus pill actions"
+            style={{ contain: 'layout paint', touchAction: 'manipulation' }}
             className={`absolute right-0 ${
               openMenuAbove ? 'bottom-[38px]' : 'top-[38px]'
             } z-[100] w-[164px] rounded-[16px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-lg p-1.5 flex flex-col gap-0.5`}

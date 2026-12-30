@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronRight,
@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import type { AutoSyncIntervalMinutes } from '../../utils/googleDriveSync';
 import { SmoothCollapse } from '../common/PetalExpressive';
-import { MOTION_TOKENS, animateCompositor } from '../../utils/motion';
+import { AnchoredPopover } from '../common/AnchoredPopover';
 
 export type SyncRowStatus =
   | 'disconnected'
@@ -123,23 +123,7 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
-
-  useLayoutEffect(() => {
-    if (!menuOpen || !popoverRef.current) return;
-    animateCompositor(
-      popoverRef.current,
-      [
-        { opacity: 0, transform: 'translate3d(0, -4px, 0) scale(0.97)' },
-        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
-      ],
-      {
-        duration: MOTION_TOKENS.durations.micro,
-        easing: MOTION_TOKENS.easings.floatingOvershoot,
-        floating: true,
-      }
-    );
-  }, [menuOpen]);
+  const menuBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const shouldTint = highlightTint ?? isConnected;
   const hasMenu = Boolean(
@@ -156,28 +140,14 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
 
   useEffect(() => {
     if (!menuOpen) return;
-    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
-    };
     const handleOtherMenuOpen = (e: Event) => {
       const detail = (e as CustomEvent<{ source: HTMLDivElement | null }>).detail;
       if (detail?.source !== menuRef.current) {
         setMenuOpen(false);
       }
     };
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('touchstart', handlePointerDown, { passive: true });
-    document.addEventListener('keydown', handleKeyDown);
     window.addEventListener('jivanos:sync-row-menu-open', handleOtherMenuOpen);
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('touchstart', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('jivanos:sync-row-menu-open', handleOtherMenuOpen);
     };
   }, [menuOpen]);
@@ -449,6 +419,7 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
                 {hasMenu && (
                   <div ref={menuRef} className="relative z-50">
                     <button
+                      ref={menuBtnRef}
                       type="button"
                       onClick={() => {
                         setMenuOpen((prev) => {
@@ -467,17 +438,21 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
                       aria-expanded={menuOpen}
                       aria-label={`More options for ${name}`}
                       title="More options"
-                      className="w-8 h-8 rounded-lg hover:bg-slate-200/70 dark:hover:bg-zinc-800 text-slate-500 dark:text-zinc-400 inline-flex items-center justify-center transition cursor-pointer"
+                      className="w-8 h-8 rounded-lg hover:bg-slate-200/70 dark:hover:bg-zinc-800 text-slate-500 dark:text-zinc-400 inline-flex items-center justify-center transition-colors cursor-pointer"
                     >
                       <MoreHorizontal className="w-4 h-4" />
                     </button>
 
-                    {menuOpen && (
-                      <div
-                        ref={popoverRef}
-                        role="menu"
-                        className="absolute right-0 top-9 z-[100] w-56 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-xl py-1.5"
-                      >
+                    <AnchoredPopover
+                      isOpen={menuOpen}
+                      anchorRef={menuBtnRef}
+                      onClose={() => setMenuOpen(false)}
+                      placement="bottom-end"
+                      offset={6}
+                      role="menu"
+                      ariaLabel={`More options for ${name}`}
+                      className="w-56 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg py-1.5"
+                    >
                           {onOpenSyncOptions && (
                             <button
                               type="button"
@@ -590,8 +565,7 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
                               </button>
                             </div>
                           )}
-                      </div>
-                    )}
+                    </AnchoredPopover>
                   </div>
                 )}
               </div>

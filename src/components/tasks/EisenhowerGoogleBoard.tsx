@@ -29,6 +29,7 @@ import { TaskItem, EisenhowerQuadrant, Priority } from '../../types';
 import { getTaskWeight, getSingleTaskDateReminder } from '../../utils/taskSorter';
 import { formatLocalDate } from '../../utils/date';
 import { DragAndDropContextType, TouchDragGhost } from '../../hooks/useTaskDragAndDrop';
+import { AnchoredPopover } from '../common/AnchoredPopover';
 
 interface EisenhowerGoogleBoardProps {
   tasks: TaskItem[];
@@ -500,6 +501,7 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('grid2x2');
   const [focusedQuadId, setFocusedQuadId] = useState<EisenhowerQuadrant | null>(null);
   const [isTimeDropdownOpen, setIsTimeDropdownOpen] = useState(false);
+  const timeDropdownBtnRef = useRef<HTMLButtonElement | null>(null);
   const [localFilter, setLocalFilter] = useState<'all' | 'today' | 'overdue' | 'upcoming' | 'completed' | 'date' | 'archived'>('today');
   const [completingIds, setCompletingIds] = useState<Set<string>>(new Set());
   const [fadingIds, setFadingIds] = useState<Set<string>>(new Set());
@@ -702,8 +704,11 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
           {/* Tiny Dropdown Filter Button for today, upcoming, etc. */}
           <div className="relative shrink-0">
             <button
+              ref={timeDropdownBtnRef}
               type="button"
               onClick={() => setIsTimeDropdownOpen(prev => !prev)}
+              aria-haspopup="menu"
+              aria-expanded={isTimeDropdownOpen}
               className={`h-5.5 sm:h-6 inline-flex items-center gap-1 px-1.5 sm:px-2 rounded-md text-[10.5px] sm:text-[11px] font-semibold border transition cursor-pointer shadow-2xs select-none ${
                 activeFilter === 'today'
                   ? 'bg-amber-500/10 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-600/50 hover:bg-amber-500/20'
@@ -746,13 +751,16 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
               <ChevronDown className={`w-2.5 h-2.5 text-slate-400 dark:text-slate-500 transition-transform duration-150 ${isTimeDropdownOpen ? 'rotate-180' : ''}`} />
             </button>
 
-            {isTimeDropdownOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setIsTimeDropdownOpen(false)}
-                />
-                <div className="absolute left-0 mt-1 w-44 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xl py-1 z-50 text-xs animate-in fade-in zoom-in-95 duration-100">
+            <AnchoredPopover
+              isOpen={isTimeDropdownOpen}
+              anchorRef={timeDropdownBtnRef}
+              onClose={() => setIsTimeDropdownOpen(false)}
+              placement="bottom-start"
+              offset={4}
+              role="menu"
+              ariaLabel="Timeframe Filter"
+              className="w-44 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg py-1 text-xs"
+            >
                   <div className="px-2.5 py-1 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
                     Timeframe Filter
                   </div>
@@ -923,9 +931,7 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
                       {archivedCount !== undefined ? archivedCount : tasks.filter(t => Boolean(t.archived || t.status === 'archived')).length}
                     </span>
                   </button>
-                </div>
-              </>
-            )}
+            </AnchoredPopover>
           </div>
         </div>
 

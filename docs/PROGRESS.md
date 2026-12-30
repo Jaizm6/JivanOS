@@ -498,4 +498,56 @@
   - Lazy chunk load failure behavior & retry UX on real flaky network (unit-tested with mocked failure in `lazyChunkError.test.tsx`).
   - Update flow after a new GitHub Pages / APK deployment.
 
+## HOTFIX N+26 — INTERACTION SMOOTHNESS
+### STEP 0 — Architecture Adaptation (pre-code)
+1. **Local-first storage, no own backend**: Tasks, habits, bills, meds, goals, and schedules live in `localStorage` and memory (`AppContext`). Opening a dropdown, task card, or habit card triggers **zero network requests**.
+2. **Optional sync providers**: Google Drive, Dropbox, MEGA, WebDAV, S3, and local folder sync exist (Firebase auth is lazy-loaded only on sign-in). `UnifiedSyncBackupCoordinator` currently runs a synchronous `computeBackupContentHash(getLocalDataObject())` 600ms after mount and after edits, and triggers `runSyncPull({ manual: false })` 1,500ms after mount — both can stall taps on large datasets.
+3. **API / DB-index / request-dedup items**: Not applicable (local-first; no backend API server, SQL database, or remote query cache).
+4. **Derived indexes & tab caching**: Reusing N+22 incremental `sharedTaskIndex`, `writeBehindPersistence`, `scheduleIdleTask`, and `App.tsx` `ActiveViewCanvas` (keeps visited tabs mounted with `hidden`).
+5. **Scope**: Root-cause fixes only — no redesign, no color/icon/typography/layout changes, no new dependencies, and no changes to notifications, source links, storage formats, Android assembly, N+2 collapse direction, N+3 merged button, or clock card.
+
+### Root Causes Found & Fixes Applied
+1. **`SmoothCollapse` layout-read thrashing (`src/components/common/PetalExpressive.tsx`)**: `findScrollableAncestor()` called `window.getComputedStyle` up the ancestor chain on every collapsed mount (`120` calls for 40 collapsed rows). Added `scrollerRef` cache + early-return when `!isOpen && !wasOpen`, dropping collapsed-mount `getComputedStyle` reads to **`0`**, while preserving HOTFIX N+2 bottom-edge collapse and open→closed scroll compensation.
+2. **Task row expansion invalidated 3 rows (`src/components/tasks/TaskManager.tsx`)**: `prevExpanded`/`nextExpanded` altered `groupRadiusClass` on neighboring rows `idx - 1` and `idx + 1`. Removed neighbor prop coupling so expanding 1 row only updates that row (**`1`** `TaskListRow` re-render).
+3. **Habit row expansion defeated `React.memo` (`src/components/habits/HabitTracker.tsx`)**: Inline arrow props `onPauseSession={() => focusCtx?.pause()}` and `onResumeSession={() => focusCtx?.resume()}` bypassed `React.memo` on every `HabitCardItem`. Replaced with `focusCtxRef` + stable `useCallback` handlers so expanding 1 habit re-renders **`1`** `HabitCardItem`.
+4. **Fragmented custom dropdowns (`src/components/common/AnchoredPopover.tsx` + 5 migrated menus)**: Created one zero-dependency portal popover component with a stable singleton `#jivanos-popover-root`, option mounting only while open (`0` nodes closed), single batched read→write edge-flip/shift positioning (`translate3d`), `transform`/`opacity` only, `contain: layout paint`, `touch-action: manipulation`, zero `backdrop-filter`/blur, and single `pointerdown` + `keydown` listeners removed on close.
+5. **Sidebar tab prefetch parity (`src/components/layout/Sidebar.tsx`)**: Added `prefetchTab` on `onPointerEnter`/`onTouchStart`/`onFocus` for `tags`, `quotes`, `analytics`, and `settings` (matching `BottomNav.tsx`). `App.tsx` `ActiveViewCanvas` already keeps visited tabs mounted with `hidden`.
+6. **Non-blocking startup & edit sync (`src/sync/UnifiedSyncBackupCoordinator.tsx`)**: Moved `computeBackupContentHash(getLocalDataObject())` (600ms debounce) and initial non-manual `runSyncPull` (1500ms) into `scheduleIdleTask` with unmount cancellation so startup/edits never stall taps.
+
+### Custom Dropdown Inventory
+- **Migrated to `AnchoredPopover`**:
+  - `src/components/common/QuoteBanner.tsx` (quote actions menu; also replaced `transition-all` with `transition-colors`)
+  - `src/components/bills/BillCardItem.tsx` (bill row overflow menu; removed full-screen backdrop `<div>`, added Escape close)
+  - `src/components/settings/SyncProviderRow.tsx` (provider `role="menu"`; removed 3 document listeners)
+  - `src/components/tasks/EisenhowerGoogleBoard.tsx` (timeframe filter dropdown; removed full-screen backdrop `<div>`, added Escape close)
+  - `src/components/tasks/TaskForm.tsx` (`sequence` 1–99 rank picker & `used` rank list; removed full-screen backdrop `<div>`, added Escape close)
+- **Kept in place (already portaled in `document.body` w/ focus trap & Escape)**:
+  - `src/components/common/DraggablePiPWidget.tsx` (added `contain: layout paint` and `touchAction: 'manipulation'`)
+- **Native `<select>` controls** (left native for OS picker accessibility & zero overhead): `TaskListRows.tsx` (Goal), `TaskManager.tsx` (filters), `TaskForm.tsx`, `BillsManager.tsx`, `BillFormModal.tsx`, `CurrencyConverterModal.tsx`, `QuickAddBatchModal.tsx`, `HourlyScheduleView.tsx`, `PrintableScheduleView.tsx`, `UnifiedReminderConfig.tsx`, `NotificationSettingsModal.tsx`, `ScrollableCompactDateStrip.tsx`, `ProfileModal.tsx`, `PersonalProfileScreen.tsx`, `UniversalExportHub.tsx`, `ProviderSyncBackupModals.tsx`, `SecurityAiSystemSections.tsx`, `SoundHapticsSettingsSection.tsx`, `BackupModal.tsx`, `TasksWidget.tsx`, `HydrationWidget.tsx`, `WidgetCustomizerModal.tsx`.
+
+### BASELINE vs AFTER (frozen clock `2026-12-29T09:00:00`, median of 5 where looped)
+| Metric | BASELINE | AFTER | Notes |
+| --- | ---: | ---: | --- |
+| `SmoothCollapse` x40 collapsed mount `getComputedStyle` | `120` | **`0`** | Deterministic (-100%) |
+| `SmoothCollapse` x40 collapsed mount `getBoundingClientRect` | `0` | **`0`** | Deterministic |
+| `SmoothCollapse` x40 collapsed mount ms | `38.52 ms` | `21.64 ms` | jsdom indicative only |
+| `TaskListRow` rows re-rendered on 1 expand | `3` (neighbor coupling) | **`1`** | Deterministic budget |
+| `HabitCardItem` rows re-rendered on 1 expand | all (inline arrows) | **`1`** | Deterministic budget |
+| `AnchoredPopover` option nodes while closed | inline / varied | **`0`** | Deterministic budget |
+| `AnchoredPopover` listeners left after close | up to 3 separate | **`0`** | Deterministic (`pointerdown` + `keydown`) |
+| `QuoteBanner` dropdown `getBoundingClientRect` on open | `0` (inline CSS) | **`1`** | Single batched read for edge flip/shift |
+| `QuoteBanner` dropdown open ms | `13.78 ms` | `10.06 ms` | jsdom indicative only |
+| `TaskManager` expand ms | `48.81 ms` | `21.09 ms` | jsdom indicative only |
+| `HabitTracker` expand ms | `119.14 ms` | `37.01 ms` | jsdom indicative only |
+
+### Remaining Bottlenecks (Not Refactored Here)
+- `TaskManager.tsx` still stores `expandedSubtasks` in page state (3 commits on expand inside `TaskManager` subtree); moving expansion state into a keyed subscription store would eliminate parent-level reconciliation on 200+ visible rows if ever needed on low-end devices.
+- `jivanos_state_v1_tasks` (~2.2 MB at 5,000 tasks) still parses synchronously on initial boot (noted in N+22).
+
+### Device-Only Unverified (Require Real Hardware / Browser)
+- True 60fps/120fps frame pacing, jank, and INP on mid-range Android WebView / mobile Safari.
+- Dropdown positioning and touch-scroll feel near Android gesture bar, iOS safe areas, and soft keyboard open/close.
+- Visual pixel-check of `AnchoredPopover` shadow/corner transition and expanded card spacing near neighboring collapsed rows.
+- Perceived first-open speed on real cold boot with 5,000 tasks and active Drive/Dropbox/MEGA sync.
+- Tab switching animation smoothness and scroll restoration under real momentum scrolling.
 

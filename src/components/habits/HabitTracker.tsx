@@ -117,6 +117,14 @@ export const HabitTracker: React.FC = React.memo(() => {
   } = useAppActions();
   const isDarkMode = theme === 'dark';
   const focusCtx = useContext(FocusSessionContext);
+  const focusCtxRef = useRef(focusCtx);
+  focusCtxRef.current = focusCtx;
+  const handlePauseFocusSession = useCallback(() => {
+    focusCtxRef.current?.pause();
+  }, []);
+  const handleResumeFocusSession = useCallback(() => {
+    focusCtxRef.current?.resume();
+  }, []);
   const defaultFocusMinutes = focusCtx?.settings.focusMinutes ?? DEFAULT_FOCUS_MINUTES;
 
   const currentTotalMl = hydration?.todayLogs?.reduce((acc, curr) => acc + (curr.amountMl || 0), 0) || 0;
@@ -1140,8 +1148,8 @@ export const HabitTracker: React.FC = React.memo(() => {
                       onReorderHabits={handleReorderHabits}
                       onToggleArchiveHabit={handleToggleArchiveHabit}
                       onDeleteHabit={deleteHabit}
-                      onPauseSession={() => focusCtx?.pause()}
-                      onResumeSession={() => focusCtx?.resume()}
+                      onPauseSession={handlePauseFocusSession}
+                      onResumeSession={handleResumeFocusSession}
                       onStartTimer={handleStartTimer}
                       onAddWater={addWater}
                       onUpdateHabitCounter={updateHabitCounter}
