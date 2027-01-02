@@ -243,6 +243,7 @@ export const BillsManager: React.FC = React.memo(() => {
 
   const [isMoreActionsOpen, setIsMoreActionsOpen] = useState(false);
   const [activeMenuBillId, setActiveMenuBillId] = useState<string | null>(null);
+  const [expandedBillId, setExpandedBillId] = useState<string | null>(null);
   const [confirmDeleteBillId, setConfirmDeleteBillId] = useState<string | null>(null);
   const [editingBill, setEditingBill] = useState<Bill | null>(null);
   const [selectedBillDetail, setSelectedBillDetail] = useState<Bill | null>(null);
@@ -518,6 +519,10 @@ export const BillsManager: React.FC = React.memo(() => {
       setPendingArchiveBill(b);
     }
   }, [executeToggleArchiveBill]);
+
+  const handleToggleExpandBill = useCallback((billId: string) => {
+    setExpandedBillId(prev => (prev === billId ? null : billId));
+  }, []);
 
   const handleToggleMenu = useCallback((billId: string) => {
     setConfirmDeleteBillId(null);
@@ -1026,6 +1031,8 @@ export const BillsManager: React.FC = React.memo(() => {
                   rowPerfClass={filteredBills.length > 150 ? 'cv-list-card' : ''}
                   uiMode={uiMode}
                   paidPopActive={recentPaidBillId === bill.id}
+                  isExpanded={expandedBillId === bill.id}
+                  onToggleExpand={handleToggleExpandBill}
                   onSelectDetail={setSelectedBillDetail}
                   onOpenSplitter={handleOpenSplitterForBill}
                   onOpenEdit={openEditModal}

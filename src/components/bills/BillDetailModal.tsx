@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ReceiptText,
@@ -19,16 +19,15 @@ import { useApp } from '../../context/AppContext';
 import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { PetalShapeBadge } from '../common/PetalExpressive';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
-import {
-  UNIFIED_MODAL_POSITION_CLASS,
-  useModalScrollLock,
-} from '../common/FormPrimitives';
-import {
-  MOTION_TOKENS,
-  animateCompositor,
-  createUnifiedGestureController,
-} from '../../utils/motion';
+import { useModalScrollLock } from '../common/FormPrimitives';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
+import {
+  HERO_CARD_POSITION_CLASS,
+  HERO_CARD_SHELL_CLASS,
+  consumeCardExpandOrigin,
+  runHeroCardEnter,
+  runHeroCardExit,
+} from '../../ui/cardExpandOrigin';
 
 interface BillDetailModalProps {
   bill: Bill;
@@ -49,54 +48,49 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
 
   const scrimRef = useRef<HTMLDivElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  const originRef = useRef(consumeCardExpandOrigin(initialBill.id));
+  const closingRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  const gestureController = useMemo(
-    () =>
-      createUnifiedGestureController({
-        axis: 'y',
-        closeDirection: 1,
-        fallbackSpanPx: 420,
-        openDurationMs: MOTION_TOKENS.durations.sheetOpen,
-        closeDurationMs: MOTION_TOKENS.durations.sheetClose,
-        onOpenStateChange: next => {
-          if (!next) onCloseRef.current();
-        },
-        onProgressFrame: p => {
-          if (scrimRef.current) {
-            scrimRef.current.style.opacity = String(Math.max(0, Math.min(1, p)));
-          }
-        },
-      }),
-    []
-  );
-  const dragHandlers = useMemo(() => gestureController.getDragHandlers(), [gestureController]);
+  const handleAnimatedClose = useCallback((afterClose?: () => void) => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    runHeroCardExit(
+      sheetRef.current,
+      scrimRef.current,
+      originRef.current,
+      () => {
+        if (afterClose) afterClose();
+        else onCloseRef.current();
+      },
+      'modal:bill-detail'
+    );
+  }, []);
 
   useModalScrollLock(true);
-  useBackHandler(true, onClose, { priority: BACK_PRIORITY.MODAL });
+  useBackHandler(true, handleAnimatedClose, { priority: BACK_PRIORITY.MODAL });
 
   useLayoutEffect(() => {
-    gestureController.attachElement(sheetRef.current);
-    animateCompositor(
+    const handle = runHeroCardEnter(
+      sheetRef.current,
       scrimRef.current,
-      [{ opacity: 0 }, { opacity: 1 }],
-      { duration: MOTION_TOKENS.durations.micro, easing: MOTION_TOKENS.easings.standard }
+      originRef.current,
+      'modal:bill-detail'
     );
-    gestureController.open();
-    return () => gestureController.destroy();
-  }, [gestureController]);
+    return () => handle.cancel();
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        handleAnimatedClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [handleAnimatedClose]);
 
   const bill = bills.find(b => b.id === initialBill.id) || initialBill;
   const isOverdue = !bill.isPaid && bill.dueDate < new Date().toISOString().split('T')[0];
@@ -108,31 +102,24 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
   return createPortal(
     <div
       data-unified-modal="true"
-      className={`${UNIFIED_MODAL_POSITION_CLASS} z-[200]`}
+      data-hero-card="true"
+      className={`${HERO_CARD_POSITION_CLASS} z-[200]`}
     >
       {/* Separate GPU-light Opacity-Only Backdrop Scrim */}
       <div
         ref={scrimRef}
         data-unified-modal="true"
         className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
-        onClick={onClose}
+        onClick={() => handleAnimatedClose()}
       />
 
-      {/* Separate Composited Material 3 Expressive Sheet (critically damped [0, 1]) */}
+      {/* Floating Expanded Card matching reference Today-card expansion */}
       <div
         ref={sheetRef}
         data-unified-modal="true"
         onClick={e => e.stopPropagation()}
-        className="relative z-10 w-full sm:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto"
+        className={HERO_CARD_SHELL_CLASS}
       >
-        {/* Mobile Drag Handle (1:1 Pointer Capture) */}
-        <div
-          {...dragHandlers}
-          className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0 touch-none cursor-grab active:cursor-grabbing"
-        >
-          <div className="w-10 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
-        </div>
-
         {/* Clean Header: Icon + Title + Calendar + Close (Edit & Delete anchored in Footer like Tasks) */}
         <div className="flex items-center justify-between gap-2.5 px-4 py-3 bg-white/95 dark:bg-[#141418]/95 border-b border-zinc-200/60 dark:border-zinc-800/70 shrink-0">
           <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -172,9 +159,10 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
             />
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => handleAnimatedClose()}
               className="w-8 h-8 rounded-full flex items-center justify-center bg-[#f1f4fa] dark:bg-zinc-800/80 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
               title="Close (Esc)"
+              aria-label="Close"
             >
               <X size={16} />
             </button>
@@ -347,10 +335,7 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    onDelete(bill.id);
-                    onClose();
-                  }}
+                  onClick={() => handleAnimatedClose(() => onDelete(bill.id))}
                   className="min-h-[48px] px-3.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors inline-flex items-center justify-center whitespace-nowrap"
                 >
                   Confirm Delete
@@ -391,7 +376,7 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
                     `${bill.title} moved back to active bills`,
                     'system'
                   );
-                  onClose();
+                  handleAnimatedClose();
                 } else {
                   setConfirmArchive(true);
                 }
@@ -407,7 +392,6 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
               type="button"
               onClick={() => {
                 onEdit(bill);
-                onClose();
               }}
               className="min-h-[48px] px-3.5 sm:px-4 rounded-full text-xs font-bold bg-[#eff2f9] dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
             >
@@ -431,7 +415,7 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
                   type="button"
                   onClick={() => {
                     markBillPaid(bill.id, bill.amount);
-                    onClose();
+                    handleAnimatedClose();
                   }}
                   className="min-h-[48px] px-4 sm:px-4.5 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-[0.97] text-white text-xs font-bold shadow-sm transition-[transform,background-color] duration-[160ms] cursor-pointer inline-flex items-center justify-center gap-1.5 tabular-nums whitespace-nowrap shrink-0"
                 >
@@ -459,7 +443,7 @@ export const BillDetailModal: React.FC<BillDetailModalProps> = ({
             archivedAt: new Date().toISOString(),
           });
           pushNotification('Bill Archived', `${bill.title} moved to archive`, 'system');
-          onClose();
+          handleAnimatedClose();
         }}
         onCancel={() => setConfirmArchive(false)}
       />

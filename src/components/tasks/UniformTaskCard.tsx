@@ -29,6 +29,7 @@ import { getFontInlineStyle, getFontSizeClass, getFontTypeClass } from '../../ut
 import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { SmoothCollapse } from '../common/PetalExpressive';
 import { animateCompositor, MOTION_TOKENS } from '../../utils/motion';
+import { captureCardExpandOrigin } from '../../ui/cardExpandOrigin';
 
 interface UniformTaskCardProps {
   task: TaskItem;
@@ -250,7 +251,11 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
       data-task-title={dataTaskTitle || task.title}
       onPointerDown={onPointerDown}
       onContextMenu={onContextMenu}
-      className={`relative group select-none [-webkit-touch-callout:none] transition-[transform,opacity,background-color,border-color] duration-[160ms] ease-[cubic-bezier(0.22,1,0.36,1)] w-full min-w-0 ${
+      onClick={() => {
+        if (isDraggingRef.current || wasDraggingRef?.current) return;
+        setIsSubtasksExpanded(prev => !prev);
+      }}
+      className={`relative group cursor-pointer select-none [-webkit-touch-callout:none] transition-[transform,opacity,background-color,border-color] duration-[160ms] ease-[cubic-bezier(0.22,1,0.36,1)] w-full min-w-0 ${
         isBeingDragged ? 'touch-none' : 'touch-pan-y'
       } ${
         isFading ? 'opacity-0 translate-x-4 scale-[0.98] pointer-events-none' : ''
@@ -304,13 +309,7 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
         </div>
 
         {/* Task Title + Unified Bottom Metadata Line */}
-        <div
-          className="flex-1 min-w-0 cursor-pointer overflow-hidden"
-          onClick={() => {
-            if (isDraggingRef.current || wasDraggingRef?.current) return;
-            onOpenDetailTask(task);
-          }}
-        >
+        <div className="flex-1 min-w-0 overflow-hidden">
           {(() => {
             const fontInlineStyle = getFontInlineStyle({
               fontColor: task.fontColor,
@@ -382,7 +381,13 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
             return (
               <>
                 <span
-                  className={`block w-full ${fontSizeClass} ${fontTypeClass} font-medium break-words whitespace-normal leading-[19px] transition ${
+                  onClick={(e) => {
+                    if (isDraggingRef.current || wasDraggingRef?.current) return;
+                    e.stopPropagation();
+                    captureCardExpandOrigin(e.currentTarget, task.id);
+                    onOpenDetailTask(task);
+                  }}
+                  className={`inline-block max-w-full cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 ${fontSizeClass} ${fontTypeClass} font-medium break-words whitespace-normal leading-[19px] transition ${
                     !isSubtasksExpanded ? 'line-clamp-2' : ''
                   } ${
                     task.completed ? 'line-through text-slate-400 dark:text-slate-500 opacity-75' : task.fontColor ? '' : 'text-slate-800 dark:text-slate-100'

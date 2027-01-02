@@ -118,6 +118,14 @@ export const UNIFIED_CARD_SHELL_CLASS =
 export const UNIFIED_FORM_SHEET_CLASS =
   'relative z-10 w-full sm:max-w-lg h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto';
 
+import {
+  CardExpandOrigin,
+  HERO_CARD_POSITION_CLASS,
+  consumeCardExpandOrigin,
+  runHeroCardEnter,
+  runHeroCardExit,
+} from '../../ui/cardExpandOrigin';
+
 export interface UnifiedFormModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -155,15 +163,72 @@ export const UnifiedFormModal: React.FC<UnifiedFormModalProps> = ({
   children,
   zIndexClass = 'z-[200]',
 }) => {
-  useModalScrollLock(isOpen);
-  useBackHandler(isOpen, onClose, { priority: BACK_PRIORITY.MODAL });
-
   const scrimRef = useRef<HTMLDivElement | null>(null);
+  const heroCardRef = useRef<HTMLDivElement | null>(null);
+  const heroOriginRef = useRef<CardExpandOrigin | null>(null);
+  const isHeroModeRef = useRef(false);
+  const isHeroClosingRef = useRef(false);
+  const prevOpenRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const [isHeroMode, setIsHeroMode] = React.useState(false);
+  const [heroShouldRender, setHeroShouldRender] = React.useState(false);
+
+  if (isOpen && !prevOpenRef.current) {
+    const captured = consumeCardExpandOrigin();
+    heroOriginRef.current = captured;
+    isHeroModeRef.current = Boolean(captured);
+    isHeroClosingRef.current = false;
+  }
+
+  useLayoutEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = isOpen;
+
+    if (isOpen && !wasOpen) {
+      const hero = isHeroModeRef.current;
+      setIsHeroMode(hero);
+      if (hero) {
+        setHeroShouldRender(true);
+      }
+      return;
+    }
+
+    if (!isOpen && wasOpen && isHeroModeRef.current && !isHeroClosingRef.current) {
+      isHeroClosingRef.current = true;
+      runHeroCardExit(
+        heroCardRef.current,
+        scrimRef.current,
+        heroOriginRef.current,
+        () => {
+          isHeroClosingRef.current = false;
+          isHeroModeRef.current = false;
+          heroOriginRef.current = null;
+          setIsHeroMode(false);
+          setHeroShouldRender(false);
+        },
+        'modal:unified-form'
+      );
+    }
+  }, [isOpen]);
+
+  useLayoutEffect(() => {
+    if (!isOpen || !isHeroMode || !heroShouldRender) return;
+    const handle = runHeroCardEnter(
+      heroCardRef.current,
+      scrimRef.current,
+      heroOriginRef.current,
+      'modal:unified-form'
+    );
+    return () => handle.cancel();
+  }, [isOpen, isHeroMode, heroShouldRender]);
+
   const { state: gestureState, shouldRender, attachRef, controller, dragHandlers } =
     useUnifiedGestureSurface(
-      isOpen,
+      isOpen && !isHeroModeRef.current,
       next => {
-        if (!next) onClose();
+        if (!next && !isHeroModeRef.current) onCloseRef.current();
       },
       {
         axis: 'y',
@@ -172,63 +237,97 @@ export const UnifiedFormModal: React.FC<UnifiedFormModalProps> = ({
         openDurationMs: MOTION_TOKENS.durations.sheetOpen,
         closeDurationMs: MOTION_TOKENS.durations.sheetClose,
         onProgressFrame: p => {
-          if (scrimRef.current) {
+          if (scrimRef.current && !isHeroModeRef.current) {
             scrimRef.current.style.opacity = String(Math.max(0, Math.min(1, p)));
           }
         },
       }
     );
 
+  const requestClose = React.useCallback(() => {
+    if (isHeroModeRef.current) {
+      if (isHeroClosingRef.current) return;
+      isHeroClosingRef.current = true;
+      runHeroCardExit(
+        heroCardRef.current,
+        scrimRef.current,
+        heroOriginRef.current,
+        () => {
+          isHeroClosingRef.current = false;
+          isHeroModeRef.current = false;
+          heroOriginRef.current = null;
+          setIsHeroMode(false);
+          setHeroShouldRender(false);
+          onCloseRef.current();
+        },
+        'modal:unified-form'
+      );
+      return;
+    }
+    controller.close();
+  }, [controller]);
+
+  useModalScrollLock(isOpen || heroShouldRender);
+  useBackHandler(isOpen, requestClose, { priority: BACK_PRIORITY.MODAL });
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        controller.close();
+        requestClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, controller]);
+  }, [isOpen, requestClose]);
 
-  if (typeof document === 'undefined') return null;
-  if (!shouldRender && !isOpen) return null;
+  const activeHero = isHeroMode || isHeroModeRef.current;
+  const visible = activeHero ? (isOpen || heroShouldRender) : (shouldRender || isOpen);
+  if (typeof document === 'undefined' || !visible) return null;
 
   const effectiveAccent = accentColor === '#ffffff' ? '#6366f1' : accentColor;
+  const resolvedMaxWidth = maxWidthClass === 'sm:max-w-md' ? 'sm:max-w-lg' : maxWidthClass;
+  const cardShellClass = activeHero
+    ? `relative z-10 w-full ${resolvedMaxWidth} h-[min(86dvh,760px)] max-h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px)-1.25rem)] sm:h-[min(88dvh,780px)] sm:max-h-[90dvh] min-h-0 bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-[28px] ring-1 ring-black/[0.08] dark:ring-white/[0.1] shadow-[0_24px_64px_-16px_rgba(0,0,0,0.45)] flex flex-col overflow-hidden touch-auto`
+    : `relative z-10 w-full ${resolvedMaxWidth} h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto`;
 
   return createPortal(
     <div
       key="unified-form-modal-root"
       data-unified-modal="true"
       data-gesture-state={gestureState}
-      className={`${UNIFIED_MODAL_POSITION_CLASS} ${zIndexClass} ${isOpen ? '' : 'pointer-events-none'}`}
+      data-hero-card={activeHero ? 'true' : undefined}
+      className={`${activeHero ? HERO_CARD_POSITION_CLASS : UNIFIED_MODAL_POSITION_CLASS} ${zIndexClass} ${isOpen ? '' : 'pointer-events-none'}`}
     >
       {/* Separate GPU-light Opacity-Only Backdrop Scrim */}
       <div
         ref={scrimRef}
         data-unified-modal="true"
         className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none transition-opacity duration-[140ms]"
-        onClick={() => controller.close()}
+        onClick={requestClose}
       />
 
-      {/* Separate Composited Sheet / Modal Container (critically damped [0, 1]) */}
+      {/* Separate Composited Sheet / Floating Hero Card */}
       <div
-        ref={attachRef}
+        ref={activeHero ? heroCardRef : attachRef}
         data-unified-modal="true"
         onClick={e => e.stopPropagation()}
-        className={`relative z-10 w-full ${maxWidthClass === 'sm:max-w-md' ? 'sm:max-w-lg' : maxWidthClass} h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] sm:rounded-[28px] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-2xl flex flex-col overflow-hidden touch-auto`}
+        className={cardShellClass}
       >
-        {/* Mobile Drag Handle Pill (1:1 Pointer Capture) */}
-        <div
-          {...dragHandlers}
-          className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0 touch-none cursor-grab active:cursor-grabbing"
-        >
-          <div className="w-10 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
-        </div>
+        {/* Mobile Drag Handle Pill (bottom-sheet mode only) */}
+        {!activeHero && (
+          <div
+            {...dragHandlers}
+            className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0 touch-none cursor-grab active:cursor-grabbing"
+          >
+            <div className="w-10 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
+          </div>
+        )}
 
         {/* Sticky M3 Expressive Header */}
         <div
-          {...dragHandlers}
+          {...(activeHero ? {} : dragHandlers)}
           className="flex items-center justify-between px-4 py-2.5 min-h-[52px] bg-white/95 dark:bg-[#141418]/95 border-b border-zinc-200/60 dark:border-zinc-800/70 shrink-0 gap-2 touch-pan-x"
         >
           <div className="flex items-center gap-2.5 min-w-0">
@@ -279,7 +378,7 @@ export const UnifiedFormModal: React.FC<UnifiedFormModalProps> = ({
             )}
             <button
               type="button"
-              onClick={() => controller.close()}
+              onClick={requestClose}
               className="w-8 h-8 rounded-full flex items-center justify-center bg-[#f1f4fa] dark:bg-zinc-800/80 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
               title="Close (Esc)"
             >

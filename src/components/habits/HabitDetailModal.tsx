@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useLayoutEffect, useEffect, useContext } from 'react';
+import React, { useState, useMemo, useRef, useLayoutEffect, useEffect, useContext, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Flame,
@@ -31,6 +31,7 @@ import { IconRenderer } from '../common/IconRenderer';
 import { getFontInlineStyle, getSafeFontColor } from '../../utils/activityStyles';
 import { InlineTagMeta } from '../common/TagVisuals';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
+import { useModalScrollLock } from '../common/FormPrimitives';
 import {
   MOTION_TOKENS,
   MotionTabContent,
@@ -46,6 +47,12 @@ import {
   computeHabitYearGrid,
   computePeriodCompletionPct,
 } from '../../utils/habitStats';
+import {
+  HERO_CARD_POSITION_CLASS,
+  consumeCardExpandOrigin,
+  runHeroCardEnter,
+  runHeroCardExit,
+} from '../../ui/cardExpandOrigin';
 
 interface HabitDetailModalProps {
   habit: Habit;
@@ -80,7 +87,30 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [notesExpanded, setNotesExpanded] = useState(false);
 
-  useBackHandler(true, onClose, { priority: BACK_PRIORITY.MODAL });
+  const scrimRef = useRef<HTMLDivElement | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const heroOriginRef = useRef(consumeCardExpandOrigin(initialHabit.id));
+  const closingRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const handleAnimatedClose = useCallback((afterClose?: () => void) => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    runHeroCardExit(
+      modalRef.current,
+      scrimRef.current,
+      heroOriginRef.current,
+      () => {
+        if (afterClose) afterClose();
+        else onCloseRef.current();
+      },
+      'modal:habit-detail'
+    );
+  }, []);
+
+  useModalScrollLock(true);
+  useBackHandler(true, handleAnimatedClose, { priority: BACK_PRIORITY.MODAL });
   useBackHandler(showDeleteConfirm, () => setShowDeleteConfirm(false), {
     priority: BACK_PRIORITY.SUB_MODAL,
   });
@@ -427,7 +457,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   const handleConfirmDelete = () => {
     deleteHabit(habit.id);
     setShowDeleteConfirm(false);
-    onClose();
+    handleAnimatedClose();
   };
 
   const handleShare = async () => {
@@ -486,24 +516,30 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   const habitTypeLabel =
     habit.habitType === 'counter' ? 'Measurable' : habit.habitType === 'timer' ? 'Timed' : 'Daily';
 
-  const modalRef = useRef<HTMLDivElement | null>(null);
   const checkBtnRef = useRef<HTMLButtonElement | null>(null);
   const deleteCardRef = useRef<HTMLDivElement | null>(null);
   const toastRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
-    animateCompositor(
+    const handle = runHeroCardEnter(
       modalRef.current,
-      [
-        { transform: 'translate3d(0, 12px, 0) scale(0.99)', opacity: 0 },
-        { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
-      ],
-      {
-        duration: MOTION_TOKENS.durations.sheetOpen,
-        easing: MOTION_TOKENS.easings.criticallyDamped,
-      }
+      scrimRef.current,
+      heroOriginRef.current,
+      'modal:habit-detail'
     );
+    return () => handle.cancel();
   }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !showDeleteConfirm && !showArchiveConfirm) {
+        e.stopPropagation();
+        handleAnimatedClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleAnimatedClose, showDeleteConfirm, showArchiveConfirm]);
 
   useLayoutEffect(() => {
     if (!celebrationKey || !checkBtnRef.current) return;
@@ -556,15 +592,27 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
 
   const modalContent = (
     <div
-      ref={modalRef}
       data-unified-modal="true"
-      data-habit-detail-modal="true"
-      data-dark-modal={isDark ? 'true' : undefined}
-      style={{ backgroundColor: themeStyles.backdrop, color: themeStyles.textColor }}
-      className={`fixed inset-0 z-[100] h-[100dvh] flex flex-col overflow-hidden ${
-        isDark ? 'modal-dark' : 'modal-light'
-      }`}
+      data-hero-card="true"
+      className={`${HERO_CARD_POSITION_CLASS} z-[100]`}
     >
+      <div
+        ref={scrimRef}
+        data-unified-modal="true"
+        className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
+        onClick={() => handleAnimatedClose()}
+      />
+      <div
+        ref={modalRef}
+        data-unified-modal="true"
+        data-habit-detail-modal="true"
+        data-dark-modal={isDark ? 'true' : undefined}
+        onClick={e => e.stopPropagation()}
+        style={{ backgroundColor: themeStyles.backdrop, color: themeStyles.textColor }}
+        className={`relative z-10 w-full max-w-5xl h-[min(88dvh,780px)] max-h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px)-1.25rem)] sm:h-[min(88dvh,800px)] sm:max-h-[90dvh] min-h-0 rounded-[28px] ring-1 ring-black/[0.08] dark:ring-white/[0.1] shadow-[0_24px_64px_-16px_rgba(0,0,0,0.45)] flex flex-col overflow-hidden touch-auto ${
+          isDark ? 'modal-dark' : 'modal-light'
+        }`}
+      >
       {/* Unified Sticky Top Bar: Back + Habit Icon & Title + Metadata + Complete Toggle */}
       <header
         className="shrink-0 w-full border-b px-3 sm:px-6 py-2 flex items-center justify-between gap-2.5"
@@ -575,7 +623,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
       >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <BackButton
-            onClick={onClose}
+            onClick={() => handleAnimatedClose()}
             variant="custom"
             size="lg"
             ariaLabel="Back"
@@ -1525,6 +1573,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
           <span>{toastMessage}</span>
         </div>
       )}
+      </div>
     </div>
   );
 

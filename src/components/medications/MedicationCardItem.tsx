@@ -1,8 +1,8 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { Clock, AlertTriangle, Check, Bell, SkipForward } from 'lucide-react';
+import { Clock, AlertTriangle, Check, Bell, SkipForward, ChevronDown } from 'lucide-react';
 import { Medication, MedicationFrequency } from '../../types';
 import { MedIconRenderer } from './MedicationFormModal';
-import { PetalShapeBadge, getPetalGroupRadiusClass } from '../common/PetalExpressive';
+import { PetalShapeBadge, SmoothCollapse, getPetalGroupRadiusClass } from '../common/PetalExpressive';
 import { formatMinutesCompact } from '../../utils/medicationSchedule';
 import { DoseTodayStatus } from '../../utils/medicationStats';
 import { EffectiveUiMode } from '../../ui/uiMode';
@@ -10,6 +10,7 @@ import { CompletionPop } from '../../ui/MotionPrimitives';
 import { getProgressScaleStyle } from '../../utils/motion';
 import { SoftCard } from '../../ui';
 import { haptics } from '../../utils/haptics';
+import { captureCardExpandOrigin } from '../../ui/cardExpandOrigin';
 
 export interface MedConsumptionStatsView {
   dailyRate: number;
@@ -80,6 +81,8 @@ export interface MedicationCardItemProps {
   pendingSpacingConfirm: MedSpacingConfirmState | null;
   rowPerfClass?: string;
   uiMode?: EffectiveUiMode;
+  isExpanded?: boolean;
+  onToggleExpand?: (medId: string) => void;
   onSelectDetail: (med: Medication) => void;
   onAttemptTakeDose: (med: Medication, scheduledTime: string) => void;
   onSkipDose?: (med: Medication, scheduledTime: string) => void;
@@ -98,6 +101,8 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
   pendingSpacingConfirm,
   rowPerfClass,
   uiMode = 'funky',
+  isExpanded,
+  onToggleExpand,
   onSelectDetail,
   onAttemptTakeDose,
   onSkipDose,
@@ -158,10 +163,21 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
     }
   };
 
+  const [localExpanded, setLocalExpanded] = useState(false);
+  const expanded = isExpanded ?? localExpanded;
+  const handleToggleExpand = () => {
+    if (onToggleExpand) {
+      onToggleExpand(med.id);
+    } else {
+      setLocalExpanded(prev => !prev);
+    }
+  };
+
   return (
     <SoftCard
       tone={isMinimal ? 'default' : allTakenToday ? 'sage' : isEmptyStock ? 'pink' : 'default'}
-      onClick={() => onSelectDetail(med)}
+      onClick={handleToggleExpand}
+      data-med-id={med.id}
       data-deeplink-id={med.id}
       data-m3-tonal-card="true"
       data-tonal-tone="neutral"
@@ -195,7 +211,14 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
             )}
 
             <div className="min-w-0 flex-1">
-              <h3 className="text-[14.5px] font-bold text-slate-900 dark:text-white leading-snug tracking-tight group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors truncate">
+              <h3
+                onClick={(e) => {
+                  e.stopPropagation();
+                  captureCardExpandOrigin(e.currentTarget, med.id);
+                  onSelectDetail(med);
+                }}
+                className="text-[14.5px] font-bold text-slate-900 dark:text-white leading-snug tracking-tight hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors truncate w-fit max-w-full cursor-pointer"
+              >
                 {med.name}
               </h3>
 
@@ -212,6 +235,20 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
                     <span className="truncate">{med.instructions}</span>
                   </>
                 )}
+                <span aria-hidden="true" className="opacity-50">·</span>
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleToggleExpand();
+                  }}
+                  className="inline-flex items-center gap-0.5 text-[10.5px] font-semibold text-slate-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer shrink-0"
+                  title={expanded ? 'Hide details' : 'Show dosage & supply info'}
+                >
+                  <span>Info</span>
+                  <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
+                </button>
               </div>
 
               {/* Compact pills-left / days-left / refill chips */}
@@ -569,6 +606,36 @@ export const MedicationCardItem: React.FC<MedicationCardItemProps> = React.memo(
           )}
         </div>
       )}
+
+      <SmoothCollapse
+        onePiece={true}
+        warmId={`med_${med.id}`}
+        isOpen={expanded}
+        path="card:med"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="pt-1.5" data-expanded-section="root">
+          <div className="pt-2 border-t border-slate-200/70 dark:border-zinc-800/80 space-y-1.5 text-[11px] text-slate-600 dark:text-zinc-300">
+            {med.instructions && (
+              <div className="py-1 px-2.5 rounded-xl bg-white/75 dark:bg-zinc-900/75 border border-slate-200/70 dark:border-zinc-800/80">
+                <span className="font-semibold">Instructions:</span> {med.instructions}
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="tabular-nums font-medium">
+                Rate: {stats.dailyRate} units/day · Est. empty {stats.estimatedEmptyDateStr}
+              </span>
+              {(med.startDate || med.endDate) && (
+                <span className="tabular-nums text-slate-500 dark:text-zinc-400">
+                  {med.startDate ? `Start ${med.startDate}` : ''}
+                  {med.startDate && med.endDate ? ' · ' : ''}
+                  {med.endDate ? `End ${med.endDate}` : ''}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </SmoothCollapse>
     </SoftCard>
   );
 });

@@ -18,11 +18,13 @@ import {
   Bell,
   Repeat,
   Archive,
+  Pencil,
 } from 'lucide-react';
 import { OverdueIcon } from '../common/OverdueIcon';
 import { SubtaskBranchIcon } from '../common/SubtaskBranchIcon';
 import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { AnimatedCheckIcon, CheckmarkCelebration } from '../common/CheckmarkCelebration';
+import { SmoothCollapse } from '../common/PetalExpressive';
 import { soundEngine } from '../../utils/audio';
 import { haptics } from '../../utils/haptics';
 import { TaskItem, EisenhowerQuadrant, Priority } from '../../types';
@@ -30,6 +32,7 @@ import { getTaskWeight, getSingleTaskDateReminder } from '../../utils/taskSorter
 import { formatLocalDate } from '../../utils/date';
 import { DragAndDropContextType, TouchDragGhost } from '../../hooks/useTaskDragAndDrop';
 import { AnchoredPopover, AnchoredPopoverHandle, commitSelectionAfterClose } from '../common/AnchoredPopover';
+import { captureCardExpandOrigin } from '../../ui/cardExpandOrigin';
 
 interface EisenhowerGoogleBoardProps {
   tasks: TaskItem[];
@@ -278,6 +281,7 @@ const EisenhowerTaskCard: React.FC<EisenhowerTaskCardProps> = React.memo(({
   );
   const hasBottomMetaLine = Boolean(dateInfo || hasAlarmSet || hasRepeatSet || hasSubtasks);
   const isVisuallyDone = task.completed || isCompleting;
+  const [isExpanded, setIsExpanded] = useState(false);
 
   return (
     <div
@@ -287,9 +291,9 @@ const EisenhowerTaskCard: React.FC<EisenhowerTaskCardProps> = React.memo(({
       {...rowDragHandlers}
       onClick={() => {
         if (wasDraggingRef.current) return;
-        onOpenDetailTask(task);
+        setIsExpanded(prev => !prev);
       }}
-      className={`group relative flex items-center gap-2 py-1 rounded-md hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-[opacity,background-color,border-color,transform] duration-100 cursor-pointer select-none [-webkit-touch-callout:none] ${
+      className={`group relative flex flex-col py-1 rounded-md hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-[opacity,background-color,border-color,transform] duration-100 cursor-pointer select-none [-webkit-touch-callout:none] ${
         isBeingDragged ? 'touch-none opacity-35 scale-[0.98] ring-2 ring-indigo-400/70 will-change-transform' : 'touch-pan-y'
       } ${
         isFading ? 'opacity-0 translate-x-4 pointer-events-none' : ''
@@ -309,6 +313,7 @@ const EisenhowerTaskCard: React.FC<EisenhowerTaskCardProps> = React.memo(({
           : ''
       }`}
     >
+      <div className="flex items-center gap-2 w-full min-w-0">
       {/* Generous 44px tap target centered on thumb-friendly Quadrant Checkbox */}
       <div
         className={`relative flex items-center justify-center shrink-0 ${
@@ -360,14 +365,24 @@ const EisenhowerTaskCard: React.FC<EisenhowerTaskCardProps> = React.memo(({
       <div className="flex-1 min-w-0">
         <p
           className={`text-[13px] leading-[18px] font-sans font-normal break-words antialiased transition-colors ${
-            isFocused ? '' : 'line-clamp-2'
+            isFocused || isExpanded ? '' : 'line-clamp-2'
           } ${
             isVisuallyDone
               ? 'line-through text-slate-400 dark:text-zinc-500'
               : 'text-slate-800 dark:text-zinc-100'
           }`}
         >
-          <span>{task.title}</span>
+          <span
+            onClick={(e) => {
+              if (wasDraggingRef.current) return;
+              e.stopPropagation();
+              captureCardExpandOrigin(e.currentTarget, task.id);
+              onOpenDetailTask(task);
+            }}
+            className="inline-block max-w-full cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+          >
+            {task.title}
+          </span>
         </p>
 
         {hasBottomMetaLine && (
@@ -429,11 +444,25 @@ const EisenhowerTaskCard: React.FC<EisenhowerTaskCardProps> = React.memo(({
         )}
       </div>
 
-      {/* Right Side: Subtasks chevron & desktop hover arrows (whole card is draggable; Edit opens quadrant picker) */}
+      {/* Right Side: Expand chevron & desktop hover arrows */}
       <div className="flex items-center gap-0.5 shrink-0 h-[22px] relative">
-        {hasSubtasks && (
-          <ChevronRight className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 shrink-0" />
-        )}
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          onPointerDown={e => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsExpanded(prev => !prev);
+          }}
+          className={`w-5 h-5 inline-flex items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 ${
+            isExpanded
+              ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
+              : 'text-slate-400 dark:text-zinc-500 hover:bg-slate-200/70 dark:hover:bg-zinc-700/70'
+          }`}
+          title={isExpanded ? 'Hide details' : 'Show details'}
+        >
+          <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+        </button>
 
         {(prevQ || nextQ) && (
           <div className="hidden sm:group-hover:flex items-center gap-0.5 shrink-0">
@@ -470,6 +499,42 @@ const EisenhowerTaskCard: React.FC<EisenhowerTaskCardProps> = React.memo(({
           </div>
         )}
       </div>
+      </div>
+
+      <SmoothCollapse
+        onePiece={true}
+        warmId={`eisen_${task.id}`}
+        isOpen={isExpanded}
+        path="card:eisenhower"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="pt-1.5 pl-7 space-y-1.5">
+          <div className="rounded-lg bg-slate-50/90 dark:bg-zinc-900/70 border border-slate-200/70 dark:border-zinc-800/80 px-2 py-1.5 text-[11px] space-y-1">
+            {task.notes && task.notes.trim().length > 0 && (
+              <p className="text-slate-600 dark:text-zinc-300 line-clamp-3 leading-relaxed">
+                {task.notes}
+              </p>
+            )}
+            <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-zinc-400">
+              <span>
+                {hasSubtasks ? `${completedSubs}/${taskSubtasks.length} steps` : dateInfo ? dateInfo.label : 'Quick details'}
+              </span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  captureCardExpandOrigin(e.currentTarget, task.id);
+                  onOpenDetailTask(task);
+                }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-zinc-800 border border-slate-200/80 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 font-semibold hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
+              >
+                <Pencil className="w-2.5 h-2.5" />
+                <span>Edit</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </SmoothCollapse>
     </div>
   );
 });

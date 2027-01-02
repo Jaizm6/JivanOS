@@ -27,6 +27,7 @@ import { EffectiveUiMode } from '../../ui/uiMode';
 import { CompletionPop } from '../../ui/MotionPrimitives';
 import { haptics } from '../../utils/haptics';
 import { getProgressScaleStyle } from '../../utils/motion';
+import { captureCardExpandOrigin } from '../../ui/cardExpandOrigin';
 
 const formatGoalDueDate = (dateStr?: string): string => {
   if (!dateStr) return 'No target date';
@@ -156,9 +157,11 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
   return (
     <SoftCard
       tone={isMinimal ? 'default' : isCompleted ? 'sage' : 'default'}
+      onClick={() => onToggleExpanded(goal.id)}
+      data-goal-id={goal.id}
       data-m3-tonal-card="true"
       data-tonal-tone={goal.archived ? 'archived' : isCompleted ? 'done' : 'neutral'}
-      className={`group relative w-full min-w-0 max-w-full overflow-hidden p-2.5 sm:p-3 ${isMinimal ? 'rounded-[14px]' : getPetalGroupRadiusClass(goalIdx, colTotal, false)} ui-list-card flex flex-col justify-between gap-2`}
+      className={`group relative w-full min-w-0 max-w-full overflow-hidden p-2.5 sm:p-3 ${isMinimal ? 'rounded-[14px]' : getPetalGroupRadiusClass(goalIdx, colTotal, false)} ui-list-card flex flex-col justify-between gap-2 cursor-pointer`}
     >
       {/* Compact Header: M3 Petal Badge, Title, Metadata & Quick Actions */}
       <div className="space-y-1.5 min-w-0 w-full">
@@ -179,7 +182,12 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
 
             <div className="min-w-0 flex-1">
               <h3
-                className={`text-[14.5px] sm:text-[15px] leading-snug tracking-tight truncate ${
+                onClick={(e) => {
+                  e.stopPropagation();
+                  captureCardExpandOrigin(e.currentTarget, goal.id);
+                  onEditGoal(goal);
+                }}
+                className={`text-[14.5px] sm:text-[15px] leading-snug tracking-tight truncate w-fit max-w-full cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors ${
                   goal.isBold ? 'font-extrabold' : 'font-bold'
                 } text-slate-900 dark:text-white`}
                 style={safeTitleColor ? { color: safeTitleColor } : undefined}
@@ -222,7 +230,7 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
           </div>
 
           {/* Right Actions */}
-          <div className="flex items-center gap-0.5 shrink-0">
+          <div className="flex items-center gap-0.5 shrink-0" onClick={e => e.stopPropagation()}>
             <button
               type="button"
               onClick={() => focus.openFocus('goal', goal.id, goal.title)}
@@ -245,7 +253,10 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
             )}
             <button
               type="button"
-              onClick={() => onEditGoal(goal)}
+              onClick={(e) => {
+                captureCardExpandOrigin(e.currentTarget, goal.id);
+                onEditGoal(goal);
+              }}
               aria-label={`Edit ${goal.title}`}
               className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
               title="Edit Goal"
@@ -267,7 +278,10 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
         <button
           type="button"
           aria-expanded={isExpanded}
-          onClick={() => onToggleExpanded(goal.id)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleExpanded(goal.id);
+          }}
           className="w-full min-w-0 px-2.5 py-1.5 rounded-[12px] bg-[#f5f7fb] dark:bg-[#171a24] border border-slate-300/80 dark:border-zinc-700/80 hover:border-indigo-300 dark:hover:border-indigo-500/60 flex flex-col gap-1.5 text-[11px] transition-colors cursor-pointer"
         >
           <div className="w-full min-w-0 flex items-center justify-between gap-2">
@@ -316,7 +330,7 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
           </div>
         </button>
 
-        <SmoothCollapse onePiece={true} warmId={`goal_${goal.id}`} isOpen={isExpanded} path="card:goal">
+        <SmoothCollapse onePiece={true} warmId={`goal_${goal.id}`} isOpen={isExpanded} path="card:goal" onClick={e => e.stopPropagation()}>
           <div className="pt-1.5 min-w-0 w-full">
             {totalCount > 0 ? (
               <div className="space-y-[3px] min-w-0 w-full">
@@ -424,7 +438,7 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
             ? 'All done'
             : `${remainingCount} remaining`}
         </span>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
           {goal.archived ? (
             <button
               type="button"

@@ -30,6 +30,7 @@ import { CompletionPop } from '../../ui/MotionPrimitives';
 import { getProgressScaleStyle } from '../../utils/motion';
 import { PriorityChip, mapTaskPriorityLevel } from '../../ui/PriorityChip';
 import { SourceLinkChip } from '../common/SourceLinkChip';
+import { captureCardExpandOrigin } from '../../ui/cardExpandOrigin';
 export { mapTaskPriorityLevel };
 
 const EMPTY_GOALS: Goal[] = [];
@@ -195,7 +196,7 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
       data-drag-kind="event"
       onPointerDown={onRowPointerDown}
       onContextMenu={onRowContextMenu}
-      onClick={() => onOpenEditEvent(sched)}
+      onClick={() => onToggleExpand(sched.id)}
       className={`group ui-list-card relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-[transform,opacity,background-color,border-color] duration-200 cursor-pointer select-none [-webkit-touch-callout:none] ${
         isDraggingThis ? 'touch-none' : 'touch-pan-y'
       } ${groupRadiusClass} ${rowPerfClass} ${
@@ -269,12 +270,17 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
 
         <div className="flex-1 min-w-0 min-h-[19px] flex flex-col justify-center">
           <h4
-            className={`text-[14px] font-sans font-normal sm:font-medium tracking-normal leading-[19px] transition-colors duration-150 antialiased break-words w-full ${
+            onClick={(e) => {
+              e.stopPropagation();
+              captureCardExpandOrigin(e.currentTarget, sched.id);
+              onOpenEditEvent(sched);
+            }}
+            className={`text-[14px] font-sans font-normal sm:font-medium tracking-normal leading-[19px] transition-colors duration-150 antialiased break-words w-fit max-w-full cursor-pointer ${
               !isExpanded ? 'line-clamp-2' : ''
             } ${
               isVisuallyDone
                 ? 'line-through text-slate-400 dark:text-slate-500 opacity-75'
-                : 'text-slate-800 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400'
+                : 'text-slate-800 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400'
             }`}
           >
             <span>{sched.title}</span>
@@ -363,6 +369,7 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
+                    captureCardExpandOrigin(e.currentTarget, sched.id);
                     onOpenEditEvent(sched);
                   }}
                   className="h-7 px-2.5 inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 text-[11px] font-semibold transition cursor-pointer"
@@ -619,7 +626,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
       data-overdue={isOverdueRow ? 'true' : 'false'}
       onPointerDown={handleWarmPointerDown}
       onContextMenu={onRowContextMenu}
-      onClick={() => onRowClick(task)}
+      onClick={() => onToggleExpand(task.id)}
       className={`group ui-list-card relative px-3 py-1.5 sm:px-3.5 sm:py-1.5 transition-[transform,opacity,background-color,border-color] duration-200 cursor-pointer select-none [-webkit-touch-callout:none] ${
         isDraggingThis ? 'touch-none' : 'touch-pan-y'
       } ${groupRadiusClass} ${rowPerfClass} ${
@@ -714,12 +721,17 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
 
         <div className="flex-1 min-w-0 min-h-[19px] flex flex-col justify-center">
           <h4
-            className={`text-[14px] font-sans font-normal sm:font-medium tracking-normal leading-[19px] transition-colors duration-150 antialiased break-words w-full ${
+            onClick={(e) => {
+              e.stopPropagation();
+              captureCardExpandOrigin(e.currentTarget, task.id);
+              onRowClick(task);
+            }}
+            className={`text-[14px] font-sans font-normal sm:font-medium tracking-normal leading-[19px] transition-colors duration-150 antialiased break-words w-fit max-w-full cursor-pointer ${
               !isExpanded ? 'line-clamp-2' : ''
             } ${
               isVisuallyDone
                 ? 'line-through text-slate-400 dark:text-slate-500 opacity-75'
-                : 'text-slate-800 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400'
+                : 'text-slate-800 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400'
             }`}
           >
             <span>{task.title}</span>
@@ -1089,6 +1101,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
+                    captureCardExpandOrigin(e.currentTarget, task.id);
                     onOpenEditTask(task);
                   }}
                   className="h-7 px-2.5 inline-flex items-center justify-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 text-[11px] font-semibold transition cursor-pointer active:scale-95 shadow-2xs whitespace-nowrap shrink-0"

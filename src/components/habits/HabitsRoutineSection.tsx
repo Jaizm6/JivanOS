@@ -68,6 +68,7 @@ import {
   getProgressScaleStyle,
   useUnifiedGestureSurface,
 } from '../../utils/motion';
+import { captureCardExpandOrigin } from '../../ui/cardExpandOrigin';
 
 export interface RoutineWeekDay {
   dateStr: string;
@@ -804,6 +805,7 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                       return (
                         <div
                           key={habit.id}
+                          data-habit-id={habit.id}
                           data-m3-tonal-card="true"
                           data-tonal-tone={tonalTone}
                           draggable={!sortBySequence && !showArchived && inRoutineItems}
@@ -816,7 +818,7 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                               reorderRoutineItems(routine.id, draggedId, habit.id);
                             }
                           }}
-                          onClick={() => setSelectedDetailHabit(habit)}
+                          onClick={() => setExpandedStepId(isExpanded ? null : habit.id)}
                           style={themeStyles.cardStyle}
                           className={`group relative w-full min-w-0 max-w-full overflow-visible ${petalRadius} sm:rounded-[18px] px-2 pt-1.5 pb-1.5 sm:px-2.5 sm:pt-2 sm:pb-1.5 flex flex-col cursor-pointer transition-[opacity,border-color,box-shadow] duration-200 ${
                             celebratingHabitId === habit.id ? 'z-20' : ''
@@ -851,7 +853,12 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
                               <div className="min-w-0 flex-1 overflow-hidden">
                                 <div className="flex items-center gap-1 min-w-0">
                                   <h4
-                                    className={`font-bold text-[13px] sm:text-[13.5px] tracking-tight truncate min-w-0 leading-tight transition-colors ${
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      captureCardExpandOrigin(e.currentTarget, habit.id);
+                                      setSelectedDetailHabit(habit);
+                                    }}
+                                    className={`font-bold text-[13px] sm:text-[13.5px] tracking-tight truncate min-w-0 leading-tight transition-colors cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 ${
                                       isCheckedOnDate
                                         ? 'text-slate-500 dark:text-zinc-400 line-through decoration-slate-400/50'
                                         : safeFontColor ? '' : 'text-slate-900 dark:text-white'

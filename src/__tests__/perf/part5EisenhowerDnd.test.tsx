@@ -166,12 +166,14 @@ describe('Part 5 — Restore Eisenhower Drag-and-Drop (Pointer Events)', () => {
 
     const card = container.querySelector('[data-task-id="t-tap"]') as HTMLElement;
     expect(card).toBeTruthy();
+    const titleSpan = card.querySelector('p > span') as HTMLElement;
+    expect(titleSpan).toBeTruthy();
 
     act(() => {
       card.dispatchEvent(makePointerEvent('pointerdown', { clientX: 50, clientY: 50 }));
       vi.advanceTimersByTime(100);
       window.dispatchEvent(makePointerEvent('pointerup', { clientX: 50, clientY: 50 }));
-      card.click();
+      titleSpan.click();
     });
 
     expect(document.querySelector('[data-drag-ghost="true"]')).toBeNull();

@@ -40,6 +40,7 @@ import { SubtaskBranchIcon } from '../common/SubtaskBranchIcon';
 import { isMinimalUiMode } from '../../ui/uiMode';
 import { CompletionPop } from '../../ui/MotionPrimitives';
 import { getProgressScaleStyle } from '../../utils/motion';
+import { captureCardExpandOrigin } from '../../ui/cardExpandOrigin';
 
 export interface WeekDayStripItem {
   dateStr: string;
@@ -208,7 +209,7 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
         const draggedId = e.dataTransfer.getData('text/plain');
         onReorderHabits(draggedId, habit.id);
       }}
-      onClick={() => onSelectDetail(habit)}
+      onClick={() => onToggleExpandSubSteps(habit.id)}
       style={{
         ...themeStyles.cardStyle,
         borderLeftWidth: '1.5px',
@@ -243,7 +244,12 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
             <div className="min-w-0 flex-1 overflow-hidden">
               <div className="flex items-center gap-1.5 min-w-0 w-full">
                 <h4
-                  className={`font-bold text-[13px] sm:text-[13.5px] lg:text-[14.5px] font-sans tracking-tight truncate min-w-0 leading-tight transition-colors ${
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    captureCardExpandOrigin(e.currentTarget, habit.id);
+                    onSelectDetail(habit);
+                  }}
+                  className={`font-bold text-[13px] sm:text-[13.5px] lg:text-[14.5px] font-sans tracking-tight truncate min-w-0 leading-tight transition-colors cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 ${
                     isCheckedToday
                       ? 'text-slate-500 dark:text-zinc-400 line-through decoration-slate-400/50'
                       : getSafeFontColor(habit.fontColor, isDarkMode) ? '' : 'text-slate-900 dark:text-white'

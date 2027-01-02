@@ -44,6 +44,7 @@ import {
   useUnifiedGestureSurface,
 } from '../../utils/motion';
 import { formatLocalDate } from '../../utils/date';
+import { captureCardExpandOrigin } from '../../ui/cardExpandOrigin';
 import {
   checkDoseSpacingWarning,
   formatMinutesCompact,
@@ -380,6 +381,7 @@ export const MedicationManager: React.FC = React.memo(() => {
   const [showModal, setShowModal] = useState(false);
   const [editingMed, setEditingMed] = useState<Medication | null>(null);
   const [selectedMedDetail, setSelectedMedDetail] = useState<Medication | null>(null);
+  const [expandedMedId, setExpandedMedId] = useState<string | null>(null);
   const [refillMedId, setRefillMedId] = useState<string | null>(null);
   const [refillAmount, setRefillAmount] = useState('30');
   const [confirmDeleteInvId, setConfirmDeleteInvId] = useState<string | null>(null);
@@ -490,6 +492,10 @@ export const MedicationManager: React.FC = React.memo(() => {
   const handleOpenEditModal = useCallback((med: Medication) => {
     setEditingMed(med);
     setShowModal(true);
+  }, []);
+
+  const handleToggleExpandMed = useCallback((medId: string) => {
+    setExpandedMedId(prev => (prev === medId ? null : medId));
   }, []);
 
   const handleRefillSubmit = (e: React.FormEvent) => {
@@ -996,7 +1002,10 @@ export const MedicationManager: React.FC = React.memo(() => {
                                 <div className="flex items-center justify-between gap-2.5">
                                   <button
                                     type="button"
-                                    onClick={() => setSelectedMedDetail(entry.med)}
+                                    onClick={(e) => {
+                                      captureCardExpandOrigin(e.currentTarget, entry.med.id);
+                                      setSelectedMedDetail(entry.med);
+                                    }}
                                     className="flex items-start gap-2 min-w-0 flex-1 text-left cursor-pointer"
                                   >
                                     <span
@@ -1156,6 +1165,8 @@ export const MedicationManager: React.FC = React.memo(() => {
                     pendingSpacingConfirm={pendingSpacingConfirm && pendingSpacingConfirm.medId === med.id ? pendingSpacingConfirm : null}
                     rowPerfClass={activeMedications.length > 150 ? 'cv-list-card' : ''}
                     uiMode={uiMode}
+                    isExpanded={expandedMedId === med.id}
+                    onToggleExpand={handleToggleExpandMed}
                     onSelectDetail={setSelectedMedDetail}
                     onAttemptTakeDose={attemptTakeDose}
                     onSkipDose={handleSkipDose}
@@ -1446,8 +1457,11 @@ export const MedicationManager: React.FC = React.memo(() => {
                     </PetalShapeBadge>
                     <div className="min-w-0 flex-1">
                       <h3
-                        onClick={() => setSelectedMedDetail(med)}
-                        className="text-[15px] font-bold text-slate-900 dark:text-white truncate cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+                        onClick={(e) => {
+                          captureCardExpandOrigin(e.currentTarget, med.id);
+                          setSelectedMedDetail(med);
+                        }}
+                        className="text-[15px] font-bold text-slate-900 dark:text-white truncate w-fit max-w-full cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
                       >
                         {med.name}
                       </h3>

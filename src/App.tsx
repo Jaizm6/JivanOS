@@ -71,10 +71,6 @@ import { isSafeModeActive, markStartupHealthy } from './utils/appSafety';
 import { centralScheduler } from './utils/centralScheduler';
 import { loadSessionSnapshot, saveSessionSnapshot } from './utils/sessionRestore';
 
-const DevPerfOverlay = import.meta.env.DEV
-  ? React.lazy(() => import('./components/dev/DevPerfOverlay').then(m => ({ default: m.DevPerfOverlay })))
-  : null;
-
 // Lazy-loaded secondary tabs and modals with automatic network retry + shared prefetch importers
 const MedicationManager = lazyWithRetry(tabImporters.medications);
 const HabitTracker = lazyWithRetry(tabImporters.habits);
@@ -1055,12 +1051,6 @@ const AppContent: React.FC = () => {
           </div>
         </div>
       </Presence>
-      {/* Dev-only perf readout (excluded from production bundle) */}
-      {DevPerfOverlay && (
-        <Suspense fallback={null}>
-          <DevPerfOverlay />
-        </Suspense>
-      )}
     </div>
   );
 };

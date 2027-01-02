@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TaskItem, Priority, EisenhowerQuadrant, ScheduleItem, TaskStatus } from '../../types';
 import { TaskForm } from './TaskForm';
@@ -9,6 +9,15 @@ import {
   useModalScrollLock,
 } from '../common/FormPrimitives';
 import { MOTION_TOKENS, useUnifiedGestureSurface } from '../../utils/motion';
+import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
+import {
+  CardExpandOrigin,
+  HERO_CARD_POSITION_CLASS,
+  HERO_CARD_SHELL_CLASS,
+  consumeCardExpandOrigin,
+  runHeroCardEnter,
+  runHeroCardExit,
+} from '../../ui/cardExpandOrigin';
 
 export interface TaskFormModalProps {
   isOpen: boolean;
@@ -88,21 +97,81 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
 
   const resolvedTask = taskToEdit || editingTask;
   const resolvedEvent = eventToEdit || editingEvent;
+  const resolvedItemId = resolvedTask?.id || resolvedEvent?.id;
   const resolvedDate =
     defaultDueDate || defaultDate || new Date().toISOString().split('T')[0];
 
-  useModalScrollLock(isOpen);
-
   const backdropRef = useRef<HTMLDivElement | null>(null);
+  const heroCardRef = useRef<HTMLDivElement | null>(null);
+  const heroOriginRef = useRef<CardExpandOrigin | null>(null);
+  const isHeroModeRef = useRef(false);
+  const isHeroClosingRef = useRef(false);
+  const prevOpenRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const [isHeroMode, setIsHeroMode] = useState(false);
+  const [heroShouldRender, setHeroShouldRender] = useState(false);
+
+  if (isOpen && !prevOpenRef.current) {
+    const captured = consumeCardExpandOrigin(resolvedItemId);
+    const shouldUseHero = Boolean(captured || resolvedItemId);
+    heroOriginRef.current = captured;
+    isHeroModeRef.current = shouldUseHero;
+    isHeroClosingRef.current = false;
+  }
+
+  useLayoutEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = isOpen;
+
+    if (isOpen && !wasOpen) {
+      const hero = isHeroModeRef.current;
+      setIsHeroMode(hero);
+      if (hero) {
+        setHeroShouldRender(true);
+      }
+      return;
+    }
+
+    if (!isOpen && wasOpen && isHeroModeRef.current && !isHeroClosingRef.current) {
+      isHeroClosingRef.current = true;
+      runHeroCardExit(
+        heroCardRef.current,
+        backdropRef.current,
+        heroOriginRef.current,
+        () => {
+          isHeroClosingRef.current = false;
+          isHeroModeRef.current = false;
+          heroOriginRef.current = null;
+          setIsHeroMode(false);
+          setHeroShouldRender(false);
+        },
+        'modal:task-card'
+      );
+    }
+  }, [isOpen]);
+
+  useLayoutEffect(() => {
+    if (!isOpen || !isHeroMode || !heroShouldRender) return;
+    const handle = runHeroCardEnter(
+      heroCardRef.current,
+      backdropRef.current,
+      heroOriginRef.current,
+      'modal:task-card'
+    );
+    return () => handle.cancel();
+  }, [isOpen, isHeroMode, heroShouldRender]);
+
   const {
-    shouldRender,
+    shouldRender: sheetShouldRender,
     attachRef,
     controller,
     dragHandlers,
   } = useUnifiedGestureSurface(
-    isOpen,
+    isOpen && !isHeroModeRef.current,
     next => {
-      if (!next) onClose();
+      if (!next && !isHeroModeRef.current) onCloseRef.current();
     },
     {
       axis: 'y',
@@ -111,26 +180,54 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
       openDurationMs: MOTION_TOKENS.durations.sheetOpen,
       closeDurationMs: MOTION_TOKENS.durations.sheetClose,
       onProgressFrame: p => {
-        if (backdropRef.current) {
+        if (backdropRef.current && !isHeroModeRef.current) {
           backdropRef.current.style.opacity = String(Math.max(0, Math.min(1, p)));
         }
       },
     }
   );
 
+  const requestClose = useCallback(() => {
+    if (isHeroModeRef.current) {
+      if (isHeroClosingRef.current) return;
+      isHeroClosingRef.current = true;
+      runHeroCardExit(
+        heroCardRef.current,
+        backdropRef.current,
+        heroOriginRef.current,
+        () => {
+          isHeroClosingRef.current = false;
+          isHeroModeRef.current = false;
+          heroOriginRef.current = null;
+          setIsHeroMode(false);
+          setHeroShouldRender(false);
+          onCloseRef.current();
+        },
+        'modal:task-card'
+      );
+      return;
+    }
+    controller.close();
+  }, [controller]);
+
+  useModalScrollLock(isOpen || heroShouldRender);
+  useBackHandler(isOpen, requestClose, { priority: BACK_PRIORITY.MODAL });
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        controller.close();
+        requestClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, controller]);
+  }, [isOpen, requestClose]);
 
-  if (typeof document === 'undefined' || (!shouldRender && !isOpen)) return null;
+  const activeHero = isHeroMode || isHeroModeRef.current;
+  const visible = activeHero ? (isOpen || heroShouldRender) : (sheetShouldRender || isOpen);
+  if (typeof document === 'undefined' || !visible) return null;
 
   const initialTaskObj: Partial<TaskItem> | undefined = resolvedTask
     ? resolvedTask
@@ -195,30 +292,33 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
     <div
       key="task-form-modal-root"
       data-unified-modal="true"
-      className={`${UNIFIED_MODAL_POSITION_CLASS} ${zIndexClass}`}
+      data-hero-card={activeHero ? 'true' : undefined}
+      className={`${activeHero ? HERO_CARD_POSITION_CLASS : UNIFIED_MODAL_POSITION_CLASS} ${zIndexClass} ${isOpen ? '' : 'pointer-events-none'}`}
     >
       {/* Separate GPU-light Backdrop Scrim */}
       <div
         ref={backdropRef}
         data-unified-modal="true"
         className="fixed inset-0 bg-black/55 dark:bg-black/75 touch-none overscroll-none"
-        onClick={() => controller.close()}
+        onClick={requestClose}
       />
 
-      {/* Separate Composited Modal Sheet / Card */}
+      {/* Separate Composited Modal Sheet / Floating Hero Card */}
       <div
-        ref={attachRef}
+        ref={activeHero ? heroCardRef : attachRef}
         data-unified-modal="true"
         onClick={e => e.stopPropagation()}
-        className={UNIFIED_FORM_SHEET_CLASS}
+        className={activeHero ? HERO_CARD_SHELL_CLASS : UNIFIED_FORM_SHEET_CLASS}
       >
-        {/* Mobile Drag Handle */}
-        <div
-          {...dragHandlers}
-          className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0 touch-none cursor-grab active:cursor-grabbing"
-        >
-          <div className="w-10 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
-        </div>
+        {/* Mobile Drag Handle (bottom-sheet mode only) */}
+        {!activeHero && (
+          <div
+            {...dragHandlers}
+            className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 dark:bg-[#141418]/95 shrink-0 touch-none cursor-grab active:cursor-grabbing"
+          >
+            <div className="w-10 h-1 rounded-full bg-zinc-300/90 dark:bg-zinc-700/90" />
+          </div>
+        )}
 
             <TaskForm
               initialTask={initialTaskObj}
@@ -235,7 +335,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
                   onCreatedTask?.(created);
                 }
                 onSaveSuccess?.();
-                onClose();
+                requestClose();
               }}
               onSubmitEvent={eventData => {
                 if (resolvedEvent && resolvedEvent.id) {
@@ -244,7 +344,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
                   addScheduleItem({ ...eventData, completed: false } as Omit<ScheduleItem, 'id' | 'createdAt'>);
                 }
                 onSaveSuccess?.();
-                onClose();
+                requestClose();
               }}
               onDelete={
                 resolvedTask && resolvedTask.id
@@ -254,7 +354,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
                       } else {
                         deleteTask(id);
                       }
-                      onClose();
+                      requestClose();
                     }
                   : undefined
               }
@@ -262,7 +362,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
                 resolvedEvent && resolvedEvent.id
                   ? id => {
                       deleteScheduleItem(id);
-                      onClose();
+                      requestClose();
                     }
                   : undefined
               }
@@ -285,11 +385,11 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
                           : `"${resolvedTask.title}" moved to Archive.`,
                         'task'
                       );
-                      onClose();
+                      requestClose();
                     }
                   : undefined
               }
-              onClose={() => controller.close()}
+              onClose={requestClose}
             />
       </div>
     </div>,
