@@ -216,7 +216,7 @@ describe('HOTFIX N+3 — Merged AIChatDrawer model & API settings toggle', () =>
 
     // Initial closed state
     expect(collapse.className).toContain('grid-rows-[0fr]');
-    expect(collapse.className).toContain('opacity-0');
+    expect(inner.style.opacity).toBe('0');
     expect(inner.className).toContain('self-start');
     expect(inner.className).toContain('translate-y-0');
     expect(inner.className).not.toContain('-translate-y-');
@@ -226,7 +226,7 @@ describe('HOTFIX N+3 — Merged AIChatDrawer model & API settings toggle', () =>
       toggleBtn.click();
     });
     expect(collapse.className).toContain('grid-rows-[1fr]');
-    expect(collapse.className).toContain('opacity-100');
+    expect(inner.style.opacity).toBe('1');
     expect(container.querySelector('#ai-model-config-panel')).toBeTruthy();
 
     // Close from bottom edge upward (no negative translateY pull, overflow clipped)
@@ -234,7 +234,7 @@ describe('HOTFIX N+3 — Merged AIChatDrawer model & API settings toggle', () =>
       toggleBtn.click();
     });
     expect(collapse.className).toContain('grid-rows-[0fr]');
-    expect(collapse.className).toContain('opacity-0');
+    expect(inner.style.opacity).toBe('0');
     expect(inner.className).toContain('overflow-hidden');
     expect(inner.className).toContain('translate-y-0');
     expect(inner.className).not.toContain('-translate-y-');

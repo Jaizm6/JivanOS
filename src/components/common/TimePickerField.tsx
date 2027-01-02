@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Clock, X, Check } from 'lucide-react';
 import { haptics } from '../../utils/haptics';
+import { usePresence } from '../../ui/motion';
 
 /**
  * Normalizes flexible time inputs ("9:5", "09:00:00", "9:30 PM", "14:15")
@@ -107,6 +108,10 @@ export const TimePickerField: React.FC<TimePickerFieldProps> = ({
 }) => {
   const normalizedValue = normalizeTimeHHMM(value);
   const [open, setOpen] = useState(false);
+  const { mounted: dialogMounted, state: dialogState, ref: dialogRef } = usePresence<HTMLDivElement>(
+    open,
+    'sheetUp'
+  );
 
   const initialParts = useMemo(
     () => splitTo12h(normalizedValue || normalizeTimeHHMM(defaultOpenValue) || '09:00'),
@@ -227,19 +232,23 @@ export const TimePickerField: React.FC<TimePickerFieldProps> = ({
         </span>
       </button>
 
-      {open &&
+      {dialogMounted &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
             data-unified-modal="true"
             data-testid="time-picker-backdrop"
-            className="fixed inset-0 z-[320] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55 dark:bg-black/75 touch-manipulation"
+            data-presence-state={dialogState}
+            className={`fixed inset-0 z-[320] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55 dark:bg-black/75 touch-manipulation transition-opacity duration-[220ms] ${
+              dialogState === 'exiting' ? 'opacity-0 pointer-events-none' : 'opacity-100'
+            }`}
             onClick={e => {
               e.stopPropagation();
               setOpen(false);
             }}
           >
             <div
+              ref={dialogRef}
               role="dialog"
               aria-modal="true"
               aria-label={dialogTitle || (label ? `Set ${label} Time` : 'Set Time')}

@@ -300,6 +300,7 @@ export const QuoteBanner: React.FC<QuoteBannerProps> = React.memo(({ className =
           maxHeight={360}
           role="menu"
           ariaLabel="Quote options and navigation"
+          path="popover:quote"
           className="w-56 rounded-2xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-lg p-1.5 text-xs space-y-1.5"
         >
             {/* Top Header Row: Quote Navigation (< Prev | Next >) */}

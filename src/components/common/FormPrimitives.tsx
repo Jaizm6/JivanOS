@@ -16,7 +16,7 @@ import {
 import { ReminderType, NotificationDisplayStyle } from '../../types';
 import { getAvailableAccentColors } from '../../utils/activityStyles';
 import { useAppActions } from '../../context/AppContext';
-import { PetalShapeBadge, PetalExpressiveShape } from './PetalExpressive';
+import { PetalShapeBadge, PetalExpressiveShape, SmoothCollapse } from './PetalExpressive';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 import {
   MOTION_DURATIONS,
@@ -538,66 +538,54 @@ export const FormHeroTitleCard: React.FC<FormHeroTitleCardProps> = ({
 
   return (
     <div className="space-y-2 shrink-0">
-      {/* Full-width Title Bar ABOVE the card (GPU-smooth grid-rows expansion, zero height: 'auto' layout animation) */}
-      <div
-        data-smooth-collapse="true"
-        aria-hidden={!isExpanded}
-        className={`grid transition-[grid-template-rows,opacity] duration-180 ease-out overflow-anchor-none ${
-          isExpanded
-            ? 'grid-rows-[1fr] opacity-100'
-            : 'grid-rows-[0fr] opacity-0 pointer-events-none'
-        }`}
-      >
-        <div className="overflow-hidden min-h-0">
-          {isExpanded && (
-            <div
-              className="relative w-full rounded-[22px] bg-white dark:bg-[#18181e] ring-1 px-3.5 py-2.5 shadow-xs"
-              style={{
-                ['--tw-ring-color' as string]: `${effectiveAccent}55`,
-              }}
-            >
-              <div
-                className="absolute left-0 top-3 bottom-3 w-1 rounded-r-full"
-                style={{ backgroundColor: effectiveAccent }}
-              />
-              <div className="flex items-start justify-between gap-2 pl-2">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 mb-0.5">
-                    <span
-                      className="text-[10px] font-bold uppercase tracking-wider"
-                      style={{ color: effectiveAccent }}
-                    >
-                      Full Title
-                    </span>
-                  </div>
-                  <textarea
-                    ref={fullTextareaRef}
-                    rows={1}
-                    value={value}
-                    onChange={e => onChange(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault();
-                        setIsExpanded(false);
-                      }
-                    }}
-                    placeholder={placeholder}
-                    className="w-full bg-transparent text-[15px] sm:text-base font-semibold font-sans text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none resize-none leading-snug break-words overflow-hidden"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsExpanded(false)}
-                  className="w-7 h-7 rounded-full bg-[#f1f4fa] dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                  title="Close full title view"
+      {/* Full-width Title Bar ABOVE the card (shared SmoothCollapse Grid height transition) */}
+      <SmoothCollapse isOpen={isExpanded} disableSiblingSlide path="section:form-title">
+        <div
+          className="relative w-full rounded-[22px] bg-white dark:bg-[#18181e] ring-1 px-3.5 py-2.5 shadow-xs"
+          style={{
+            ['--tw-ring-color' as string]: `${effectiveAccent}55`,
+          }}
+        >
+          <div
+            className="absolute left-0 top-3 bottom-3 w-1 rounded-r-full"
+            style={{ backgroundColor: effectiveAccent }}
+          />
+          <div className="flex items-start justify-between gap-2 pl-2">
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-1.5 mb-0.5">
+                <span
+                  className="text-[10px] font-bold uppercase tracking-wider"
+                  style={{ color: effectiveAccent }}
                 >
-                  <X size={13} />
-                </button>
+                  Full Title
+                </span>
               </div>
+              <textarea
+                ref={fullTextareaRef}
+                rows={1}
+                value={value}
+                onChange={e => onChange(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    setIsExpanded(false);
+                  }
+                }}
+                placeholder={placeholder}
+                className="w-full bg-transparent text-[15px] sm:text-base font-semibold font-sans text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none resize-none leading-snug break-words overflow-hidden"
+              />
             </div>
-          )}
+            <button
+              type="button"
+              onClick={() => setIsExpanded(false)}
+              className="w-7 h-7 rounded-full bg-[#f1f4fa] dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              title="Close full title view"
+            >
+              <X size={13} />
+            </button>
+          </div>
         </div>
-      </div>
+      </SmoothCollapse>
 
       {/* Main Expressive M3 Hero Card */}
       <div className="relative overflow-hidden bg-white dark:bg-[#18181e] ring-1 ring-black/[0.045] dark:ring-white/[0.07] rounded-[24px] p-3.5 shadow-2xs space-y-2.5">

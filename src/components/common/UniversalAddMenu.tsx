@@ -15,6 +15,7 @@ import {
   animateCompositor,
   useMotionProfile,
 } from '../../utils/motion';
+import { markExitStarted } from '../../ui/motion';
 
 interface UniversalAddMenuProps {
   isOpen: boolean;
@@ -32,6 +33,7 @@ export const UniversalAddMenu: React.FC<UniversalAddMenuProps> = ({
   useModalScrollLock(isOpen);
   const { allowStagger } = useMotionProfile();
   const [rendered, setRendered] = useState(isOpen);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const scrimRef = useRef<HTMLDivElement | null>(null);
   const fabRef = useRef<HTMLButtonElement | null>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -96,6 +98,8 @@ export const UniversalAddMenu: React.FC<UniversalAddMenuProps> = ({
 
     if (!rendered) return;
     const token = ++exitTokenRef.current;
+    markExitStarted(rootRef.current);
+    rootRef.current?.setAttribute('inert', '');
     if (scrimRef.current) {
       animateCompositor(
         scrimRef.current,
@@ -181,11 +185,13 @@ export const UniversalAddMenu: React.FC<UniversalAddMenuProps> = ({
 
   return createPortal(
     <div
+      ref={rootRef}
       key="m3-fab-menu-root"
       data-unified-modal="true"
       className={`fixed inset-0 z-[110] ${isOpen ? '' : 'pointer-events-none'}`}
       role="dialog"
       aria-modal="true"
+      aria-hidden={!isOpen || undefined}
       aria-label="Quick Create Menu"
     >
       {/* Separate GPU-light Opacity-Only Scrim */}

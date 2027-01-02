@@ -9,6 +9,8 @@ import {
   getSpringEasing,
   scaleMotionDuration,
 } from './ui/motion';
+import { Presence } from './ui/MotionPrimitives';
+import { startExitSafetyNet } from './ui/exitSafetyNet';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar } from './components/layout/Sidebar';
 import { BottomNav } from './components/layout/BottomNav';
@@ -217,7 +219,7 @@ const ActiveViewCanvas: React.FC<{
 
     const token = ++transitionTokenRef.current;
     const enterMs = scaleMotionDuration(MOTION_KIT_TOKENS.tabEnter, 'enter');
-    const exitMs = Math.max(160, Math.round(enterMs * MOTION_KIT_TOKENS.tabOverlapExitFactor));
+    const exitMs = scaleMotionDuration(MOTION_KIT_TOKENS.tabExit, 'exit');
     const incomingEl = panelRefs.current[activeKey];
     const outgoingEl = panelRefs.current[prevKey];
 
@@ -230,6 +232,7 @@ const ActiveViewCanvas: React.FC<{
         direction: dir,
         duration: enterMs,
         easing: getSpringEasing('tab'),
+        path: 'tab:switch',
       });
     }
 
@@ -240,6 +243,7 @@ const ActiveViewCanvas: React.FC<{
         direction: dir,
         duration: exitMs,
         easing: getExitEasing(),
+        path: 'tab:switch',
       }).then(() => {
         if (transitionTokenRef.current === token) {
           setExitingKey(null);
@@ -456,6 +460,16 @@ const AppContent: React.FC = () => {
   const [isSwipeDraggingDrawer, setIsSwipeDraggingDrawer] = useState(false);
   const [shouldRenderBackdrop, setShouldRenderBackdrop] = useState(() => isDrawerOpen);
   const [shouldMountAIChat, setShouldMountAIChat] = useState(() => isAIChatOpen);
+  const [shouldMountNotifications, setShouldMountNotifications] = useState(() => isNotificationDrawerOpen);
+  const [shouldMountInstall, setShouldMountInstall] = useState(() => isInstallModalOpen);
+  const [shouldMountQuickAdd, setShouldMountQuickAdd] = useState(() => isQuickAddOpen);
+
+  useEffect(() => {
+    if (!import.meta.env.PROD) {
+      return startExitSafetyNet(document.body);
+    }
+    return undefined;
+  }, []);
 
   useEffect(() => {
     if (isDrawerOpen || isSwipeDraggingDrawer) {
@@ -464,7 +478,7 @@ const AppContent: React.FC = () => {
     }
     const timer = window.setTimeout(() => {
       setShouldRenderBackdrop(false);
-    }, 230);
+    }, scaleMotionDuration(MOTION_KIT_TOKENS.sheetExit, 'exit') + 80);
     return () => window.clearTimeout(timer);
   }, [isDrawerOpen, isSwipeDraggingDrawer]);
 
@@ -476,9 +490,45 @@ const AppContent: React.FC = () => {
     if (!shouldMountAIChat) return;
     const timer = window.setTimeout(() => {
       setShouldMountAIChat(false);
-    }, 230);
+    }, scaleMotionDuration(MOTION_KIT_TOKENS.sheetExit, 'exit') + 80);
     return () => window.clearTimeout(timer);
   }, [isAIChatOpen, shouldMountAIChat]);
+
+  useEffect(() => {
+    if (isNotificationDrawerOpen) {
+      setShouldMountNotifications(true);
+      return;
+    }
+    if (!shouldMountNotifications) return;
+    const timer = window.setTimeout(() => {
+      setShouldMountNotifications(false);
+    }, scaleMotionDuration(MOTION_KIT_TOKENS.sheetExit, 'exit') + 80);
+    return () => window.clearTimeout(timer);
+  }, [isNotificationDrawerOpen, shouldMountNotifications]);
+
+  useEffect(() => {
+    if (isInstallModalOpen) {
+      setShouldMountInstall(true);
+      return;
+    }
+    if (!shouldMountInstall) return;
+    const timer = window.setTimeout(() => {
+      setShouldMountInstall(false);
+    }, scaleMotionDuration(MOTION_KIT_TOKENS.dialogExit, 'exit') + 80);
+    return () => window.clearTimeout(timer);
+  }, [isInstallModalOpen, shouldMountInstall]);
+
+  useEffect(() => {
+    if (isQuickAddOpen) {
+      setShouldMountQuickAdd(true);
+      return;
+    }
+    if (!shouldMountQuickAdd) return;
+    const timer = window.setTimeout(() => {
+      setShouldMountQuickAdd(false);
+    }, scaleMotionDuration(MOTION_KIT_TOKENS.sheetExit, 'exit') + 80);
+    return () => window.clearTimeout(timer);
+  }, [isQuickAddOpen, shouldMountQuickAdd]);
 
   useDrawerSwipe({
     isOpen: isDrawerOpen,
@@ -881,24 +931,28 @@ const AppContent: React.FC = () => {
 
       {/* Lazy-Loaded Modals & Drawers */}
       <Suspense fallback={null}>
-        {isWidgetModalOpen && <WidgetCustomizerModal />}
-        {isAuthModalOpen && <ProfileModal />}
+        <Presence show={isWidgetModalOpen} preset="fadeScale" path="dialog:widget" duration={MOTION_KIT_TOKENS.dialogEnter}>
+          <WidgetCustomizerModal />
+        </Presence>
+        <Presence show={isAuthModalOpen} preset="fadeScale" path="dialog:auth" duration={MOTION_KIT_TOKENS.dialogEnter}>
+          <ProfileModal />
+        </Presence>
         {shouldMountAIChat && (
           <AIChatDrawer isOpen={isAIChatOpen} onClose={() => setIsAIChatOpen(false)} />
         )}
-        {isNotificationDrawerOpen && (
+        {shouldMountNotifications && (
           <NotificationDrawer
             isOpen={isNotificationDrawerOpen}
             onClose={() => setIsNotificationDrawerOpen(false)}
           />
         )}
-        {isInstallModalOpen && (
+        {shouldMountInstall && (
           <InstallAppModal
             isOpen={isInstallModalOpen}
             onClose={() => setIsInstallModalOpen(false)}
           />
         )}
-        {isQuickAddOpen && (
+        {shouldMountQuickAdd && (
           <ActivityManager
             isOpen={isQuickAddOpen}
             onClose={() => setIsQuickAddOpen(false)}
@@ -911,16 +965,23 @@ const AppContent: React.FC = () => {
             }
           />
         )}
-        {externalCreateSearch && !isAppLocked && (
+        <Presence
+          show={Boolean(externalCreateSearch && !isAppLocked)}
+          preset="sheetUp"
+          path="sheet:external-create"
+          duration={MOTION_KIT_TOKENS.sheetEnter}
+        >
           <ExternalIntakeHost
-            search={externalCreateSearch}
+            search={externalCreateSearch || ''}
             onDone={clearExternalCreate}
           />
-        )}
+        </Presence>
       </Suspense>
 
       {/* Immediate Lock Screen Overlay (outside Suspense for zero flash on resume) */}
-      {isAppLocked && <AppLockScreen />}
+      <Presence show={isAppLocked} preset="fadeScale" path="dialog:lock" duration={MOTION_KIT_TOKENS.dialogEnter}>
+        <AppLockScreen />
+      </Presence>
 
       {/* Global Interactive Alarm & Action Banner (Audible chime, Snooze & Mark Done) */}
       <ActiveAlarmBanner />
@@ -947,49 +1008,53 @@ const AppContent: React.FC = () => {
       <GlobalMojsBurstOverlay />
 
       {/* In-app unsaved-changes guard for foreground notification deep links */}
-      {pendingDeepLinkConfirm && (
+      <Presence
+        show={Boolean(pendingDeepLinkConfirm)}
+        preset="fadeScale"
+        path="dialog:confirm"
+        duration={MOTION_KIT_TOKENS.dialogEnter}
+        className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/50 p-4"
+      >
         <div
-          className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="deeplink-unsaved-title"
           data-testid="deeplink-unsaved-dialog"
+          className="w-full max-w-sm rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 p-5 shadow-2xl space-y-4"
         >
-          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 p-5 shadow-2xl space-y-4">
-            <div className="space-y-1.5">
-              <h2
-                id="deeplink-unsaved-title"
-                className="text-base font-extrabold text-slate-900 dark:text-zinc-100"
-              >
-                Unsaved changes
-              </h2>
-              <p className="text-sm text-slate-600 dark:text-zinc-400 leading-relaxed">
-                Leave your current edits and open{' '}
-                <span className="font-bold text-slate-900 dark:text-zinc-100">
-                  {pendingDeepLinkConfirm.title}
-                </span>
-                ?
-              </p>
-            </div>
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={cancelPendingDeepLink}
-                className="min-h-[48px] px-5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 text-sm font-bold hover:opacity-90 transition cursor-pointer"
-              >
-                Stay
-              </button>
-              <button
-                type="button"
-                onClick={confirmPendingDeepLink}
-                className="min-h-[48px] px-5 rounded-full bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-500 transition cursor-pointer"
-              >
-                Leave &amp; Open
-              </button>
-            </div>
+          <div className="space-y-1.5">
+            <h2
+              id="deeplink-unsaved-title"
+              className="text-base font-extrabold text-slate-900 dark:text-zinc-100"
+            >
+              Unsaved changes
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-zinc-400 leading-relaxed">
+              Leave your current edits and open{' '}
+              <span className="font-bold text-slate-900 dark:text-zinc-100">
+                {pendingDeepLinkConfirm?.title}
+              </span>
+              ?
+            </p>
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={cancelPendingDeepLink}
+              className="min-h-[48px] px-5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 text-sm font-bold hover:opacity-90 transition cursor-pointer"
+            >
+              Stay
+            </button>
+            <button
+              type="button"
+              onClick={confirmPendingDeepLink}
+              className="min-h-[48px] px-5 rounded-full bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-500 transition cursor-pointer"
+            >
+              Leave &amp; Open
+            </button>
           </div>
         </div>
-      )}
+      </Presence>
       {/* Dev-only perf readout (excluded from production bundle) */}
       {DevPerfOverlay && (
         <Suspense fallback={null}>

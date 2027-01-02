@@ -67,6 +67,7 @@ import {
 } from '../common/TagVisuals';
 import { formatLocalDate } from '../../utils/date';
 import { TimePickerField, normalizeTimeHHMM } from '../common/TimePickerField';
+import { findClashesForCandidate, getSuggestedNextFreeSlot } from '../../utils/eventClash';
 
 export interface TaskFormProps {
   initialTask?: Partial<TaskItem>;
@@ -442,52 +443,30 @@ export const TaskForm: React.FC<TaskFormProps> = ({
 
   const eventConflicts = useMemo(() => {
     if (!isTimelineBlock || eventIsAllDay || !eventDate || !eventStartTime || !eventEndTime) return [];
-    const [sH, sM] = eventStartTime.split(':').map(Number);
-    const [eH, eM] = eventEndTime.split(':').map(Number);
-    if (isNaN(sH) || isNaN(eH)) return [];
-    const startMin = sH * 60 + (sM || 0);
-    const endMin = eH * 60 + (eM || 0);
-
-    return (scheduleItems || []).filter(s => {
-      if (s.date !== eventDate) return false;
-      if (initialEvent?.id && s.id === initialEvent.id) return false;
-      if (!s.startTime || !s.endTime) return false;
-      const [oSH, oSM] = s.startTime.split(':').map(Number);
-      const [oEH, oEM] = s.endTime.split(':').map(Number);
-      if (isNaN(oSH) || isNaN(oEH)) return false;
-      const oStartMin = oSH * 60 + (oSM || 0);
-      const oEndMin = oEH * 60 + (oEM || 0);
-      return startMin < oEndMin && endMin > oStartMin;
-    });
-  }, [isTimelineBlock, eventIsAllDay, eventDate, eventStartTime, eventEndTime, scheduleItems, initialEvent?.id]);
+    return findClashesForCandidate(
+      {
+        id: initialEvent?.id,
+        date: eventDate,
+        startTime: eventStartTime,
+        endTime: eventEndTime,
+        isAllDay: eventIsAllDay,
+        repeatType: eventRepeatType,
+      },
+      scheduleItems || []
+    );
+  }, [
+    isTimelineBlock,
+    eventIsAllDay,
+    eventDate,
+    eventStartTime,
+    eventEndTime,
+    eventRepeatType,
+    scheduleItems,
+    initialEvent?.id,
+  ]);
 
   const eventNextFreeSlot = useMemo(() => {
-    if (eventConflicts.length === 0) return null;
-    let latestConflictEnd = 0;
-    eventConflicts.forEach(c => {
-      const [h, m] = c.endTime.split(':').map(Number);
-      const mins = (isNaN(h) ? 0 : h) * 60 + (m || 0);
-      if (mins > latestConflictEnd) latestConflictEnd = mins;
-    });
-    const targetH = Math.floor(latestConflictEnd / 60);
-    const targetM = latestConflictEnd % 60;
-    if (targetH >= 24) return null;
-
-    const [curSH, curSM] = eventStartTime.split(':').map(Number);
-    const [curEH, curEM] = eventEndTime.split(':').map(Number);
-    const currentDur = Math.max(
-      30,
-      (isNaN(curEH) ? 0 : curEH) * 60 +
-        (curEM || 0) -
-        ((isNaN(curSH) ? 0 : curSH) * 60 + (curSM || 0))
-    );
-
-    const startStr = `${String(targetH).padStart(2, '0')}:${String(targetM).padStart(2, '0')}`;
-    const endMinutes = latestConflictEnd + currentDur;
-    const endH = Math.floor(endMinutes / 60) % 24;
-    const endM = endMinutes % 60;
-    const endStr = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
-    return { startStr, endStr, conflictNames: eventConflicts.map(c => c.title).join(', ') };
+    return getSuggestedNextFreeSlot(eventStartTime, eventEndTime, eventConflicts);
   }, [eventConflicts, eventStartTime, eventEndTime]);
 
   const handleSetEventDuration = (minutes: number) => {
@@ -1789,6 +1768,34 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                   </div>
                 </div>
 
+                {eventConflicts.length > 0 && (
+                  <div
+                    role="status"
+                    data-testid="event-clash-warning"
+                    className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2 flex-wrap"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                      <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span className="font-semibold truncate">
+                        {eventConflicts[0].message}
+                        {eventConflicts.length > 1 ? ` (+${eventConflicts.length - 1} more)` : ''}
+                      </span>
+                    </div>
+                    {eventNextFreeSlot && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEventStartTime(eventNextFreeSlot.startStr);
+                          setEventEndTime(eventNextFreeSlot.endStr);
+                        }}
+                        className="min-h-[44px] px-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition cursor-pointer shrink-0"
+                      >
+                        Use {eventNextFreeSlot.startStr}–{eventNextFreeSlot.endStr}
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {/* Quick Duration Chips & Reminder Chips — Responsive Wrap Prevents Clipping */}
                 <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800/70 flex items-center justify-between flex-wrap gap-1.5 w-full">
                   <div className="flex items-center gap-1 shrink-0">
@@ -1987,6 +1994,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                             maxHeight={208}
                             role="listbox"
                             ariaLabel="Select Sequence Rank (1–99)"
+                            path="popover:rank"
                             className="w-[236px] overscroll-contain rounded-[22px] bg-white dark:bg-[#18181e] ring-1 ring-black/[0.08] dark:ring-white/[0.1] shadow-lg p-2.5 space-y-1.5 custom-scrollbar"
                           >
                                 <div className="flex items-center justify-between px-1 pb-1 border-b border-zinc-100 dark:border-zinc-800">
@@ -2076,6 +2084,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                           maxHeight={208}
                           role="listbox"
                           ariaLabel="Used Ranks"
+                          path="popover:rank-used"
                           className="w-[240px] overscroll-contain rounded-[22px] bg-white dark:bg-[#18181e] ring-1 ring-black/[0.08] dark:ring-white/[0.1] shadow-lg p-2.5 space-y-1 custom-scrollbar"
                         >
                               <div className="flex items-center justify-between px-1 pb-1 border-b border-zinc-100 dark:border-zinc-800">

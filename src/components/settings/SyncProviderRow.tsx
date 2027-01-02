@@ -464,6 +464,7 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
                       offset={6}
                       role="menu"
                       ariaLabel={`More options for ${name}`}
+                      path="popover:sync-menu"
                       className="w-56 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg py-1.5"
                     >
                           {onOpenSyncOptions && (
@@ -616,8 +617,12 @@ export const SyncProviderRow: React.FC<SyncProviderRowProps> = ({
         </div>
       )}
 
-      {/* Expandable inline panel (CSS Grid 0fr -> 1fr, zero height:'auto' animation) */}
-      <SmoothCollapse isOpen={Boolean(isExpanded && expandedContent)}>
+      {/* Expandable inline panel (CSS Grid 0fr -> 1fr with frozen close snapshot) */}
+      <SmoothCollapse
+        isOpen={Boolean(isExpanded && expandedContent)}
+        disableSiblingSlide
+        path="drawer:sync-provider"
+      >
         {expandedContent && <div className="px-4 pb-3.5 pt-0.5">{expandedContent}</div>}
       </SmoothCollapse>
     </div>

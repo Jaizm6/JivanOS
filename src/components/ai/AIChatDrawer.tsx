@@ -30,6 +30,7 @@ import { useApp } from '../../context/AppContext';
 import { ActionableItem } from '../../types';
 import { SmoothCollapse } from '../common/PetalExpressive';
 import { MOTION_TOKENS, useUnifiedGestureSurface } from '../../utils/motion';
+import { markExitStarted } from '../../ui/motion';
 
 interface AIChatDrawerProps {
   isOpen: boolean;
@@ -159,6 +160,20 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
         },
       }
     );
+
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const prevOpenRef = useRef(isOpen);
+  useEffect(() => {
+    if (prevOpenRef.current && !isOpen) {
+      markExitStarted(rootRef.current);
+      if (rootRef.current) {
+        rootRef.current.setAttribute('inert', '');
+      }
+    } else if (isOpen && rootRef.current) {
+      rootRef.current.removeAttribute('inert');
+    }
+    prevOpenRef.current = isOpen;
+  }, [isOpen]);
 
   useBackHandler(isOpen && showConfig, () => setShowConfig(false), {
     priority: BACK_PRIORITY.SUB_MODAL,
@@ -339,10 +354,12 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
 
   return (
     <div
+      ref={rootRef}
       key="jivan-ai-drawer-root"
       role="dialog"
       aria-modal="true"
       aria-label="Jivan AI"
+      aria-hidden={!isOpen || undefined}
       data-unified-modal="true"
       data-gesture-state={gestureState}
       className={`fixed inset-0 z-50 flex items-center justify-center ${

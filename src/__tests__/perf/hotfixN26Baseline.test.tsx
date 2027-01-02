@@ -12,6 +12,7 @@ import { SyncProviderRow } from '../../components/settings/SyncProviderRow';
 import { SmoothCollapse } from '../../components/common/PetalExpressive';
 import { buildHotfixN22Dataset, N22_FROZEN_ANCHOR } from './hotfixN22Dataset';
 import type { Bill, Habit, TaskItem } from '../../types';
+import { setAnimationModePref } from '../../ui/motion';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -340,6 +341,7 @@ describe('HOTFIX N+26 — Baseline Measurements & Golden-Master Verification', (
       );
     };
 
+    setAnimationModePref('off');
     await act(async () => {
       root.render(<Harness />);
     });
@@ -369,6 +371,7 @@ describe('HOTFIX N+26 — Baseline Measurements & Golden-Master Verification', (
     expect(onSelectDetail).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).not.toContain('Full Details');
     const billNetListeners = listenerSpy.snapshot().net;
+    setAnimationModePref('full');
 
     await act(async () => {
       root.unmount();
@@ -408,6 +411,9 @@ describe('HOTFIX N+26 — Baseline Measurements & Golden-Master Verification', (
     expect(syncOpt).toBeDefined();
     await act(async () => {
       syncOpt!.click();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(220);
     });
     expect(onOpenSyncOptions).toHaveBeenCalledTimes(1);
     expect(document.body.querySelector('[role="menu"][data-open="true"]')).toBeNull();

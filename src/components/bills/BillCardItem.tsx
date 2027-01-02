@@ -315,6 +315,7 @@ export const BillCardItem: React.FC<BillCardItemProps> = React.memo(({
               offset={6}
               role="menu"
               ariaLabel="Bill options"
+              path="popover:bill-menu"
               className="w-44 bg-white dark:bg-[#121217] border border-slate-200/90 dark:border-zinc-800 rounded-[20px] shadow-lg p-1.5 text-xs space-y-0.5"
             >
               <button

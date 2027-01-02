@@ -15,6 +15,7 @@ import { shallowEqual, useAppSelector } from '../../context/AppContext';
 import { Bill, DoseLog, Habit, HydrationState, PomodoroSession, TaskItem } from '../../types';
 import { DashedDivider, SoftCard, StitchChip } from '../../ui';
 import { useUiMode } from '../../ui/uiMode';
+import { Presence } from '../../ui/MotionPrimitives';
 import { formatLocalDate } from '../../utils/date';
 import {
   AnalyticsMetricId,
@@ -690,14 +691,16 @@ export const AnalyticsView: React.FC = () => {
         </button>
       </div>
 
-      {selectedMetricId && (
-        <MetricDetailSheet
-          metricId={selectedMetricId}
-          range={range}
-          todayStr={todayStr}
-          onClose={handleCloseDetail}
-        />
-      )}
+      <Presence show={Boolean(selectedMetricId)} preset="sheetUp">
+        {selectedMetricId && (
+          <MetricDetailSheet
+            metricId={selectedMetricId}
+            range={range}
+            todayStr={todayStr}
+            onClose={handleCloseDetail}
+          />
+        )}
+      </Presence>
     </div>
   );
 };

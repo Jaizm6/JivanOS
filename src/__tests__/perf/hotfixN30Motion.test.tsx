@@ -201,8 +201,8 @@ describe('HOTFIX N+30 — Fluid Spring-Style Motion Invariants', () => {
       const exitRec = recorded[1];
       const exitDur = Number(exitRec.options.duration);
       const ratio = exitDur / enterDur;
-      expect(ratio, `${preset} exit/enter ratio ${ratio}`).toBeGreaterThanOrEqual(0.8);
-      expect(ratio, `${preset} exit/enter ratio ${ratio}`).toBeLessThanOrEqual(0.9);
+      expect(ratio, `${preset} exit/enter ratio ${ratio}`).toBeGreaterThanOrEqual(0.85);
+      expect(ratio, `${preset} exit/enter ratio ${ratio}`).toBeLessThanOrEqual(1.0);
       expect(exitRec.options.fill).toBe('both');
       exitRec.anim.finish();
       await exitP;
@@ -284,6 +284,12 @@ describe('HOTFIX N+30 — Fluid Spring-Style Motion Invariants', () => {
   it('adaptive guard waits for 5 consecutive >50ms interactions, logs anonymously, and fires one-time toast', () => {
     const toastSpy = vi.fn();
     window.addEventListener('jivan_android_toast', toastSpy);
+
+    // H4: first 3 startup interactions are ignored
+    for (let i = 0; i < 3; i += 1) {
+      recordInteractionFrameSamples([80, 90, 100]);
+    }
+    expect(isAdaptiveReducedActive()).toBe(false);
 
     for (let i = 0; i < 4; i += 1) {
       recordInteractionFrameSamples([52, 58, 60]);

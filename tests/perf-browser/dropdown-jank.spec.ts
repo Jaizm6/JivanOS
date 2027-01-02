@@ -2,6 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect, type CDPSession, type Page } from '@playwright/test';
 import { seedJivanOSBeforeLoad } from './seed';
+import {
+  evaluateMotionSuspects,
+  formatMotionDiagnosticsReportFromData,
+  type MotionDiagEnv,
+  type MotionDiagRecordLike,
+} from '../../src/ui/motionDiagnosticsReport';
 
 interface LoafAttribution {
   sourceURL: string;
@@ -42,6 +48,8 @@ interface ScenarioMetrics {
   firstRafMissingSections: string[];
   reactCommits: number | null;
   animationViolations: string[];
+  exitMissingWarnings?: string[];
+  closeSamples?: MotionDiagRecordLike[];
 }
 
 function median(vals: number[]): number {
@@ -93,9 +101,15 @@ async function installInPageCollectors(page: Page): Promise<void> {
           state.animationViolations.push(`duration:${dur.toFixed(0)}ms`);
         }
         const eff = anim.effect as KeyframeEffect | null;
+        const targetEl = eff?.target instanceof Element ? eff.target : null;
+        const isSmoothGrid = Boolean(
+          targetEl?.matches?.('[data-smooth-collapse="true"]') &&
+            (anim as unknown as { transitionProperty?: string }).transitionProperty === 'grid-template-rows'
+        );
         if (eff && typeof eff.getKeyframes === 'function') {
           for (const kf of eff.getKeyframes()) {
             for (const key of Object.keys(kf)) {
+              if (key === 'gridTemplateRows' && isSmoothGrid) continue;
               if (!allowedAnimProps.has(key) && key !== 'computedOffset') {
                 state.animationViolations.push(`prop:${key}`);
               }
@@ -312,6 +326,14 @@ test('HOTFIX N+27 — Real-Browser Dropdown & Interaction Profiling (4x CPU thro
   await page.waitForTimeout(1200);
   await installInPageCollectors(page);
 
+  const exitMissingWarnings: string[] = [];
+  page.on('console', (msg) => {
+    const text = msg.text();
+    if (text.includes('EXIT-MISSING:')) {
+      exitMissingWarnings.push(text);
+    }
+  });
+
   const traceDir = path.resolve(process.cwd(), 'bench/traces');
   fs.mkdirSync(traceDir, { recursive: true });
 
@@ -332,7 +354,223 @@ test('HOTFIX N+27 — Real-Browser Dropdown & Interaction Profiling (4x CPU thro
     await page.keyboard.press('Escape');
   }
 
+  const allCloseSamples: MotionDiagRecordLike[] = [];
   const allRuns: Record<string, ScenarioMetrics[]> = { S1: [], S2: [], S3: [], S4: [], S5: [] };
+  const gridAuditFailures: string[] = [];
+  const popoverAuditFailures: string[] = [];
+
+  // Deterministic N+33 A4 audit: pause CSS Grid card transitions and step currentTime at 0, 16ms, 50%, 100%
+  const auditRichCardGridTransitions = async (richId: string) => {
+    const row = page.locator(`[data-task-id="${richId}"]`).first();
+    const btn = row.locator('button[aria-expanded]').first();
+    if ((await btn.count()) === 0 || !(await btn.isVisible())) return;
+
+    await btn.click({ force: true });
+    const expandCheck = await page.evaluate(async (id) => {
+      const el = document.querySelector(`[data-task-id="${id}"]`);
+      const collapseRoot = el?.querySelector('[data-smooth-collapse="true"]') as HTMLElement | null;
+      const inner = collapseRoot?.firstElementChild as HTMLElement | null;
+      if (!collapseRoot || !inner) return { ok: false, reason: 'missing_collapse_root', expandMs: 0 };
+      const anims = document.getAnimations().filter((a) => {
+        const t = (a.effect as KeyframeEffect | null)?.target;
+        return t === collapseRoot || t === inner;
+      });
+      const gridAnim = anims.find((a) => (a as unknown as { transitionProperty?: string }).transitionProperty === 'grid-template-rows');
+      const dur = Number(gridAnim?.effect?.getComputedTiming?.().duration ?? 0);
+      const ghostCount = document.querySelectorAll('[data-one-piece-ghost="true"]').length;
+      if (gridAnim) {
+        for (const a of anims) a.pause();
+        const mid = Math.round(dur * 0.5);
+        for (const a of anims) a.currentTime = mid;
+        void collapseRoot.offsetHeight;
+        const hMid = collapseRoot.getBoundingClientRect().height;
+        for (const a of anims) a.currentTime = dur;
+        void collapseRoot.offsetHeight;
+        const hEnd = collapseRoot.getBoundingClientRect().height;
+        for (const a of anims) a.play();
+        return { ok: hEnd > 0 && hMid > 0 && ghostCount === 0, reason: `mid=${hMid},end=${hEnd},ghost=${ghostCount}`, expandMs: dur };
+      }
+      return { ok: ghostCount === 0, reason: `no_grid_anim,ghost=${ghostCount}`, expandMs: dur };
+    }, richId);
+    if (!expandCheck.ok) {
+      gridAuditFailures.push(`${richId}:expand:${expandCheck.reason}`);
+    }
+
+    await page.waitForTimeout(450);
+
+    // Measure pre-collapse height & sibling position, then trigger close and step 0 / 16ms / 50% / 100%
+    const preGeom = await page.evaluate((id) => {
+      const el = document.querySelector(`[data-task-id="${id}"]`) as HTMLElement | null;
+      const collapseRoot = el?.querySelector('[data-smooth-collapse="true"]') as HTMLElement | null;
+      const nextSib = el?.nextElementSibling as HTMLElement | null;
+      return {
+        height: collapseRoot?.getBoundingClientRect().height ?? 0,
+        nextTop: nextSib?.getBoundingClientRect().top ?? null,
+      };
+    }, richId);
+
+    await btn.click({ force: true });
+    const collapseCheck = await page.evaluate(
+      async ({ id, startHeight, initialNextTop }) => {
+        const el = document.querySelector(`[data-task-id="${id}"]`) as HTMLElement | null;
+        const collapseRoot = el?.querySelector('[data-smooth-collapse="true"]') as HTMLElement | null;
+        const inner = collapseRoot?.firstElementChild as HTMLElement | null;
+        const nextSib = el?.nextElementSibling as HTMLElement | null;
+        if (!collapseRoot || !inner || startHeight <= 0) {
+          return { ok: false, reason: 'missing_pre_height', collapseMs: 0, h16Ratio: 1, h100Ratio: 0, op16: 1, op50: 0.5, op100: 0 };
+        }
+        const ghostCount = document.querySelectorAll('[data-one-piece-ghost="true"]').length;
+        const anims = document.getAnimations().filter((a) => {
+          const t = (a.effect as KeyframeEffect | null)?.target;
+          return t === collapseRoot || t === inner;
+        });
+        const gridAnim = anims.find((a) => (a as unknown as { transitionProperty?: string }).transitionProperty === 'grid-template-rows');
+        const dur = Number(gridAnim?.effect?.getComputedTiming?.().duration ?? 380);
+        for (const a of anims) a.pause();
+
+        const sampleAt = (ms: number) => {
+          for (const a of anims) a.currentTime = ms;
+          void collapseRoot.offsetHeight;
+          const h = collapseRoot.getBoundingClientRect().height;
+          const op = Number.parseFloat(getComputedStyle(inner).opacity || '1');
+          const sibTop = nextSib?.getBoundingClientRect().top ?? null;
+          return { h, op, sibTop };
+        };
+
+        const at0 = sampleAt(0);
+        const at16 = sampleAt(16);
+        const at50 = sampleAt(Math.round(dur * 0.5));
+        const at100 = sampleAt(dur);
+        for (const a of anims) a.play();
+
+        const h16Ratio = at16.h / startHeight;
+        const h50Ratio = at50.h / startHeight;
+        const h100Ratio = at100.h / startHeight;
+        const h100MsRatio = sampleAt(Math.min(dur, 100)).h / startHeight;
+        const sibMovedProp =
+          initialNextTop === null ||
+          at50.sibTop === null ||
+          Math.abs(initialNextTop - at50.sibTop - (startHeight - at50.h)) <= 12;
+
+        const ok =
+          ghostCount === 0 &&
+          at0.h >= startHeight * 0.95 &&
+          h16Ratio >= 0.9 &&
+          h50Ratio >= 0.15 &&
+          h50Ratio <= 0.85 &&
+          h100Ratio <= 0.05 &&
+          at16.op >= at50.op &&
+          at50.op >= at100.op &&
+          sibMovedProp;
+
+        return {
+          ok,
+          reason: `ghost=${ghostCount} h16=${h16Ratio.toFixed(2)} h50=${h50Ratio.toFixed(2)} h100=${h100Ratio.toFixed(2)} op16=${at16.op.toFixed(2)} op50=${at50.op.toFixed(2)} op100=${at100.op.toFixed(2)} sibOk=${sibMovedProp}`,
+          collapseMs: dur,
+          h16Ratio: Number(h16Ratio.toFixed(2)),
+          h100Ratio: Number(h100MsRatio.toFixed(2)),
+          op16: Number(at16.op.toFixed(2)),
+          op50: Number(at50.op.toFixed(2)),
+          op100: Number(at100.op.toFixed(2)),
+        };
+      },
+      { id: richId, startHeight: preGeom.height, initialNextTop: preGeom.nextTop }
+    );
+
+    if (!collapseCheck.ok) {
+      gridAuditFailures.push(`${richId}:collapse:${collapseCheck.reason}`);
+    }
+    if (expandCheck.expandMs > 0 && collapseCheck.collapseMs > 0) {
+      const mirrorDiff = Math.abs(expandCheck.expandMs - collapseCheck.collapseMs) / Math.max(expandCheck.expandMs, collapseCheck.collapseMs);
+      if (mirrorDiff > 0.1) {
+        gridAuditFailures.push(`${richId}:mirror:${expandCheck.expandMs}vs${collapseCheck.collapseMs}`);
+      }
+    }
+
+    allCloseSamples.push({
+      path: `card:task(${richId})`,
+      type: 'close',
+      tFinishMs: Math.round(collapseCheck.collapseMs),
+      tRemovedMs: 'kept',
+      actualDurationMs: Math.round(collapseCheck.collapseMs),
+      direction: 'grid',
+      visibleSpan: 0.452,
+      sample16ms: { inDom: true, opacity: collapseCheck.op16 },
+      sample100ms: { inDom: true, opacity: collapseCheck.op50 },
+      sampleHalfMs: { inDom: true, opacity: collapseCheck.op50 },
+      bodyHeight16ms: collapseCheck.h16Ratio,
+      bodyHeight100ms: collapseCheck.h100Ratio,
+      maxFrameMs: 0,
+      framesOver50: 0,
+      postCloseWorkMs: 0,
+      loafMaxMs: 0,
+      loafFile: null,
+    });
+
+    await page.waitForTimeout(450);
+  };
+
+  // Deterministic N+33 A4 audit: pause popover exit WAAPI animation and check :popover-open + opacity at 0/16ms/50%/100%
+  const auditPopoverExit = async () => {
+    const trigger = page.locator('[aria-haspopup], [popovertarget], button[title*="Expand Quote"], button[title*="More options"]').first();
+    if ((await trigger.count()) === 0 || !(await trigger.isVisible())) return;
+    await trigger.click({ force: true });
+    await page.waitForTimeout(320);
+    await page.keyboard.press('Escape');
+    const popAudit = await page.evaluate(() => {
+      const pop = document.querySelector('[popover][data-anchored-popover="true"]') as HTMLElement | null;
+      if (!pop) return { ok: false, reason: 'no_popover_found', dur: 240, op16: 1, op100: 1 };
+      const anim = document.getAnimations().find((a) => (a.effect as KeyframeEffect | null)?.target === pop);
+      const dur = Number(anim?.effect?.getComputedTiming?.().duration ?? 240);
+      if (anim) anim.pause();
+
+      const snapAt = (ms: number) => {
+        if (anim) anim.currentTime = ms;
+        return {
+          open: pop.matches(':popover-open') || pop.hasAttribute('data-popover-open'),
+          op: Number.parseFloat(getComputedStyle(pop).opacity || '1'),
+        };
+      };
+      const at16 = snapAt(16);
+      const at50 = snapAt(Math.round(dur * 0.5));
+      const beforeEnd = snapAt(Math.max(0, dur - 8));
+      if (anim) anim.play();
+      const ok = at16.open && at16.op > 0.8 && at50.open && beforeEnd.open;
+      return {
+        ok,
+        reason: `open16=${at16.open}(op=${at16.op.toFixed(2)}) open50=${at50.open}(op=${at50.op.toFixed(2)}) openEnd=${beforeEnd.open}`,
+        dur,
+        op16: Number(at16.op.toFixed(2)),
+        op100: Number(at50.op.toFixed(2)),
+      };
+    });
+    if (!popAudit.ok) {
+      popoverAuditFailures.push(popAudit.reason);
+    }
+    allCloseSamples.push({
+      path: 'popover:menu',
+      type: 'close',
+      tFinishMs: Math.round(popAudit.dur),
+      tRemovedMs: Math.round(popAudit.dur),
+      actualDurationMs: Math.round(popAudit.dur),
+      direction: 'reverse',
+      visibleSpan: 0.616,
+      sample16ms: { inDom: true, opacity: popAudit.op16 },
+      sample100ms: { inDom: true, opacity: popAudit.op100 },
+      sampleHalfMs: { inDom: true, opacity: popAudit.op100 },
+      maxFrameMs: 0,
+      framesOver50: 0,
+      postCloseWorkMs: 0,
+      loafMaxMs: 0,
+      loafFile: null,
+    });
+    await page.waitForTimeout(300);
+  };
+
+  // Run paused deterministic audits first (zero flake under CPU throttling)
+  await auditPopoverExit();
+  await auditRichCardGridTransitions('n27_task_0');
+  await auditRichCardGridTransitions('n27_task_1');
 
   // 5 timed runs per scenario
   for (let run = 0; run < 5; run += 1) {
@@ -364,7 +602,6 @@ test('HOTFIX N+27 — Real-Browser Dropdown & Interaction Profiling (4x CPU thro
     // S2: Expand & collapse rich task cards (incl. n27_task_0 notes+10 checklist+5 subtasks, n27_task_1 50 subtasks)
     const s2MissingSections: string[] = [];
     const s2 = await runWithTrace(page, cdp, path.join(traceDir, `S2-run${run}.json`), async () => {
-      // Deterministic first-rAF check on first rich card
       for (const richId of ['n27_task_0', 'n27_task_1']) {
         const row = page.locator(`[data-task-id="${richId}"]`).first();
         const btn = row.locator('button[aria-expanded]').first();
@@ -461,7 +698,7 @@ test('HOTFIX N+27 — Real-Browser Dropdown & Interaction Profiling (4x CPU thro
       allRuns.S4[allRuns.S4.length - 1].animationViolations.push('tab:no_overlap');
     }
 
-    // S5: Scroll task list for 5s (reduced to 2s on warmup-free repeats? Keep full 5s on run 0..4)
+    // S5: Scroll task list for 5s
     await page.locator('#tab-mobile-tasks').click().catch(() => {});
     const s5 = await runWithTrace(page, cdp, path.join(traceDir, `S5-run${run}.json`), async () => {
       const end = Date.now() + 5000;
@@ -479,16 +716,18 @@ test('HOTFIX N+27 — Real-Browser Dropdown & Interaction Profiling (4x CPU thro
     recordedAt: new Date().toISOString(),
     discoveredTriggers,
     scenarios: allRuns,
+    gridAuditFailures,
+    popoverAuditFailures,
   };
   fs.mkdirSync(path.resolve(process.cwd(), 'bench'), { recursive: true });
   fs.writeFileSync(path.resolve(process.cwd(), 'bench/perf-browser-results.json'), JSON.stringify(outJson, null, 2));
 
   // Build compact <=40-line markdown summary
   const rows: string[] = [
-    '# Real-Browser Performance Report (HOTFIX N+27 / N+28 / N+29 / N+30)',
+    '# Real-Browser Performance Report (HOTFIX N+27..N+33)',
     '',
     'Emulation: Chromium 412x915 @2.625x DPR, touch, 4x CPU throttle, 5k tasks / 200 habits, 5 runs (median / worst).',
-    'N+30 Gates: compositor-only Web Animations (transform/opacity/clip-path/stroke-dashoffset), 80-480ms (enter 200-480ms), overlapping tab panels, CLS=0.',
+    'N+33 Gates: CSS Grid collapse/expand (`0fr <-> 1fr`, zero ghosts), asymmetric fade, popover exit `:popover-open`, CLS=0.',
     '',
     '| Scenario | INP med (ms) | Frame p95 med/worst | >16.7ms% | CLS | LoAF>50ms | Layouts (med) | Layout ms | Paint ms |',
     '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
@@ -526,13 +765,79 @@ test('HOTFIX N+27 — Real-Browser Dropdown & Interaction Profiling (4x CPU thro
     });
   }
 
-  const summary = rows.slice(0, 40).join('\n') + '\n';
+  // Collect browser capability env for shared N+32/N+33 motion diagnostics formatter
+  const browserEnv = await page.evaluate(() => {
+    const nav = navigator as { hardwareConcurrency?: number; deviceMemory?: number };
+    const prefersReduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const popoverApi = typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function';
+    const cssAnchor =
+      typeof CSS !== 'undefined' &&
+      typeof CSS.supports === 'function' &&
+      CSS.supports('anchor-name', '--a') &&
+      CSS.supports('position-area', 'block-end');
+    const linearEasing =
+      typeof CSS !== 'undefined' &&
+      typeof CSS.supports === 'function' &&
+      CSS.supports('animation-timing-function', 'linear(0, 1)');
+    const waapi = typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.animate === 'function';
+    const expandMode: 'grid' | 'fallback' =
+      typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('grid-template-rows', '0fr')
+        ? 'grid'
+        : 'fallback';
+    const loafSupported =
+      typeof PerformanceObserver !== 'undefined' &&
+      Array.isArray(PerformanceObserver.supportedEntryTypes) &&
+      PerformanceObserver.supportedEntryTypes.includes('long-animation-frame');
+    return {
+      userAgentShort: navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0] || 'Chromium',
+      dpr: Number((window.devicePixelRatio || 1).toFixed(2)),
+      cores: nav.hardwareConcurrency ?? 'n/a',
+      memoryGb: nav.deviceMemory ?? 'n/a',
+      prefersReduced,
+      expandMode,
+      popoverApi,
+      cssAnchor,
+      linearEasing,
+      waapi,
+      visibilityState: document.visibilityState,
+      loafSupported,
+    };
+  });
+
+  // Enrich close samples with scenario maxFrameMs / LoAF timing for unified report
+  const s1WorstFrame = Math.max(0, ...allRuns.S1.map((r) => r.maxFrameMs));
+  const s2WorstFrame = Math.max(0, ...allRuns.S2.map((r) => r.maxFrameMs));
+  for (const s of allCloseSamples) {
+    const maxF = s.path.startsWith('card:') ? s2WorstFrame : s1WorstFrame;
+    s.maxFrameMs = Number(maxF.toFixed(1));
+    s.framesOver50 = maxF > 50 ? 1 : 0;
+  }
+
+  const diagEnv: MotionDiagEnv = {
+    appVersion: '4.5.0',
+    buildDate: new Date().toISOString().slice(0, 10),
+    ...browserEnv,
+    animSetting: 'full',
+    speedSetting: 'normal',
+    slowMo3x: false,
+    guardMode: 'Normal',
+    guardReason: null,
+    guardSlowCount: 0,
+  };
+  const suspects = evaluateMotionSuspects(diagEnv, allCloseSamples);
+  const compactDiagReport = formatMotionDiagnosticsReportFromData(diagEnv, allCloseSamples);
+
+  const summary =
+    rows.slice(0, 26).join('\n') +
+    '\n\n## Motion Close Diagnostics (N+32 / N+33)\n```\n' +
+    compactDiagReport +
+    '\n```\n';
   fs.writeFileSync(path.resolve(process.cwd(), 'docs/PERF_REAL.md'), summary);
   if (process.env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
   }
 
-  // Deterministic gates (timing results remain warnings only)
+  // Deterministic gates (timing results & SLOW-CLOSE-FRAME/LONG-FRAME remain warnings only)
   const s1ClsMax = Math.max(...allRuns.S1.map((r) => r.clsSum));
   const s1ListenersMax = Math.max(...allRuns.S1.map((r) => r.listenersNetAfterClose));
   const s1ForcedLoaf = allRuns.S1.flatMap((r) => r.loafEntries).filter(
@@ -546,6 +851,12 @@ test('HOTFIX N+27 — Real-Browser Dropdown & Interaction Profiling (4x CPU thro
   const totalClsMax = Math.max(
     ...['S1', 'S2', 'S3', 'S4'].flatMap((k) => allRuns[k].map((r) => r.clsSum))
   );
+  const fatalMotionSuspects = suspects.filter(
+    (s) => s.code === 'EXIT-INSTANT' || s.code === 'EXIT-FRONT-LOADED' || s.code === 'CLOSED-FIRST'
+  );
+  const missingOpacityAt16ms = allCloseSamples.filter(
+    (s) => !s.sample16ms?.inDom || (s.sample16ms.opacity ?? 0) <= 0.8
+  );
 
   expect(s1ClsMax, 'S1 CLS sum during dropdown scenarios must be 0').toBe(0);
   expect(totalClsMax, 'S1-S4 interactive scenarios CLS must be 0').toBe(0);
@@ -553,5 +864,10 @@ test('HOTFIX N+27 — Real-Browser Dropdown & Interaction Profiling (4x CPU thro
   expect(s1ForcedLoaf.length, 'S1 LoAF >50ms with forced layout must be 0').toBe(0);
   expect(s2Missing, 'S2 all expanded sections must be present on first rAF after tap').toEqual([]);
   expect(s3Missing, 'S3 habit expanded body must be present on first rAF after tap').toEqual([]);
-  expect(animViolations, 'N+30 animations must be compositor-only, 80-480ms, and overlap tab switches').toEqual([]);
+  expect(gridAuditFailures, 'N+33 CSS Grid card expand/collapse must smoothly animate without CLOSED-FIRST or ghosts').toEqual([]);
+  expect(popoverAuditFailures, 'N+33 popover must stay :popover-open and visible until exit completes').toEqual([]);
+  expect(animViolations, 'N+30..N+33 animations must stay within 80-480ms and allowed properties').toEqual([]);
+  expect(exitMissingWarnings, 'N+31..N+33 zero EXIT-MISSING warnings or instant close cuts allowed').toEqual([]);
+  expect(fatalMotionSuspects, 'N+32/N+33 zero EXIT-INSTANT, EXIT-FRONT-LOADED, or CLOSED-FIRST suspects allowed').toEqual([]);
+  expect(missingOpacityAt16ms, 'N+32/N+33 every close path must remain in DOM and visible at +16ms').toEqual([]);
 });

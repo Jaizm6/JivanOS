@@ -14,6 +14,13 @@
 import { JoplinSyncSettings, SyncDriveConfig, SyncDriveId, UserProfile } from '../types';
 import { encryptText, decryptText } from './crypto';
 import {
+  mergeDatedRecordMap,
+  sanitizeCheckinSettings,
+  sanitizeCheckins,
+  sanitizeWaterEntries,
+  sanitizeWaterSettings,
+} from './healthPack';
+import {
   deriveFavoriteIdsFromQuoteSyncData,
   mergeQuoteSyncData,
 } from './quoteSync';
@@ -485,6 +492,24 @@ export function mergeSyncPayloads(
     tags: mergeEntityArray(localObj.tags, remoteObj.tags, deletedSet),
     widgets: preferRemoteScalar ? remoteObj.widgets || localObj.widgets : localObj.widgets || remoteObj.widgets,
     hydration: mergedHydration,
+    waterEntries: mergeDatedRecordMap(
+      sanitizeWaterEntries(localObj.waterEntries),
+      sanitizeWaterEntries(remoteObj.waterEntries),
+      deletedSet,
+      'water:'
+    ),
+    waterSettings: preferRemoteScalar
+      ? sanitizeWaterSettings(remoteObj.waterSettings ?? localObj.waterSettings)
+      : sanitizeWaterSettings(localObj.waterSettings ?? remoteObj.waterSettings),
+    checkins: mergeDatedRecordMap(
+      sanitizeCheckins(localObj.checkins),
+      sanitizeCheckins(remoteObj.checkins),
+      deletedSet,
+      'checkin:'
+    ),
+    checkinSettings: preferRemoteScalar
+      ? sanitizeCheckinSettings(remoteObj.checkinSettings ?? localObj.checkinSettings)
+      : sanitizeCheckinSettings(localObj.checkinSettings ?? remoteObj.checkinSettings),
     currency: mergedProfile?.preferredCurrency || (preferRemoteScalar ? remoteObj.currency : localObj.currency) || 'INR',
     theme: preferRemoteScalar ? remoteObj.theme || localObj.theme : localObj.theme || remoteObj.theme,
     themeStyle: preferRemoteScalar ? remoteObj.themeStyle || localObj.themeStyle : localObj.themeStyle || remoteObj.themeStyle,

@@ -18,6 +18,7 @@ import {
 import { useAppSelector, useAppActions } from '../../context/AppContext';
 import { TrashBinItem, TrashItemType } from '../../types';
 import { showAndroidToast } from './AndroidToast';
+import { MOTION_KIT_TOKENS, usePresence } from '../../ui/motion';
 
 interface TrashBinModalProps {
   isOpen: boolean;
@@ -79,7 +80,11 @@ export const TrashBinModal: React.FC<TrashBinModalProps> = React.memo(({ isOpen,
     );
   }, [trashBin, filterType]);
 
-  if (!isOpen) return null;
+  const { mounted, ref: dialogRef } = usePresence<HTMLDivElement>(isOpen, 'fadeScale', {
+    duration: MOTION_KIT_TOKENS.dialogEnter,
+  });
+
+  if (!mounted) return null;
 
   const handleRestore = (item: TrashBinItem) => {
     const ok = restoreFromTrash(item.id);
@@ -101,6 +106,7 @@ export const TrashBinModal: React.FC<TrashBinModalProps> = React.memo(({ isOpen,
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="trash-bin-modal-title"

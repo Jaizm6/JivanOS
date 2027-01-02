@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { isLowEffectsDevice } from './effectCapabilities';
+import { centralScheduler } from './centralScheduler';
 
 /**
  * ============================================================================
@@ -22,16 +23,16 @@ export const MOTION_TOKENS = {
     press: 160,
     tab: 160,
     innerTab: 160,
-    drawerOpen: 260,
-    drawerClose: 225,
-    sheetOpen: 260,
-    sheetClose: 225,
+    drawerOpen: 460,
+    drawerClose: 440,
+    sheetOpen: 460,
+    sheetClose: 440,
     toastOpen: 240,
-    toastClose: 200,
-    pop: 180,
+    toastClose: 240,
+    pop: 280,
     burst: 600,
     staggerStep: 20,
-    reducedFade: 100,
+    reducedFade: 220,
     perfLite: 150,
   },
   distances: {
@@ -52,7 +53,7 @@ export const MOTION_TOKENS = {
     /** Critically damped curve clamped strictly to [0, 1] — NO overshoot past screen edges. */
     criticallyDamped: 'cubic-bezier(0.22, 1, 0.36, 1)',
     standard: 'cubic-bezier(0.2, 0, 0, 1)',
-    exit: 'cubic-bezier(0.32, 0.72, 0, 1)',
+    exit: 'cubic-bezier(0.32, 0, 0.68, 1)',
     lite: 'ease-out',
     linear: 'linear',
   },
@@ -381,7 +382,7 @@ export function animateCompositor(
 
   const requestedEasing = options.easing ?? MOTION_TOKENS.easings.criticallyDamped;
   const easing = profile.reducedMotion
-    ? MOTION_TOKENS.easings.linear
+    ? MOTION_TOKENS.easings.exit
     : profile.perfLite
     ? MOTION_TOKENS.easings.lite
     : !options.floating && requestedEasing === MOTION_TOKENS.easings.floatingOvershoot
@@ -579,6 +580,7 @@ export function createUnifiedGestureController(
   let pointerSamples: Array<{ t: number; coord: number }> = [];
   let dragStartProgress = 1;
   let lockedAxis = false;
+  let activeSettleLock = false;
 
   const getSpanPx = (): number => {
     if (config.spanPx && config.spanPx > 0) return config.spanPx;
@@ -641,7 +643,7 @@ export function createUnifiedGestureController(
     const rawDuration = targetOpen ? openDurationMs : closeDurationMs;
     const minSettle = Math.min(240, rawDuration);
     const adjustedMs = resolveMotionDuration(
-      Math.max(minSettle, Math.min(440, Math.round(rawDuration * remainingRatio - speedBoost)))
+      Math.max(minSettle, Math.min(480, Math.round(rawDuration * remainingRatio - speedBoost)))
     );
 
     const fromTf = progressToTransform(currentP);
@@ -658,6 +660,12 @@ export function createUnifiedGestureController(
       return;
     }
 
+    const lockPadMs = 50;
+    if (!activeSettleLock) {
+      activeSettleLock = true;
+      centralScheduler.beginInteraction(adjustedMs + lockPadMs);
+    }
+
     animateCompositor(
       targetEl,
       [
@@ -672,6 +680,10 @@ export function createUnifiedGestureController(
         floating: false,
         onFinish: () => {
           if (myToken !== settleToken) return;
+          if (activeSettleLock) {
+            activeSettleLock = false;
+            centralScheduler.endInteraction(lockPadMs);
+          }
           progress = targetP;
           state = targetOpen ? 'open' : 'closed';
           if (targetEl) {
@@ -825,6 +837,10 @@ export function createUnifiedGestureController(
   const destroy = () => {
     settleToken += 1;
     cancelElementAnimation(targetEl);
+    if (activeSettleLock) {
+      activeSettleLock = false;
+      centralScheduler.endInteraction(50);
+    }
     targetEl = null;
     pointerActive = false;
   };

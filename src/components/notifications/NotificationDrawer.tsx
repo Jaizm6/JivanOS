@@ -37,6 +37,7 @@ import {
   MotionTabContent,
   useUnifiedGestureSurface,
 } from '../../utils/motion';
+import { markExitStarted } from '../../ui/motion';
 import { buildNotificationPayload, NOTIFICATION_ACTION_EVENT } from '../../utils/notificationDeepLink';
 
 interface NotificationDrawerProps {
@@ -243,6 +244,27 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
       }
     );
 
+  const dialogElRef = React.useRef<HTMLDivElement | null>(null);
+  const attachDialogRef = React.useCallback(
+    (el: HTMLDivElement | null) => {
+      dialogElRef.current = el;
+      attachRef(el);
+    },
+    [attachRef]
+  );
+  const prevOpenRef = React.useRef(isOpen);
+  useEffect(() => {
+    if (prevOpenRef.current && !isOpen) {
+      markExitStarted(dialogElRef.current);
+      if (dialogElRef.current) {
+        dialogElRef.current.setAttribute('inert', '');
+      }
+    } else if (isOpen && dialogElRef.current) {
+      dialogElRef.current.removeAttribute('inert');
+    }
+    prevOpenRef.current = isOpen;
+  }, [isOpen]);
+
   const selectSubTab = (next: 'reminders' | 'history' | 'alarm_history') => {
     const order = ['reminders', 'history', 'alarm_history'] as const;
     const prevIdx = order.indexOf(activeSubTab);
@@ -374,12 +396,13 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = React.memo(
       onClick={() => controller.close()}
     >
       <div
-        ref={attachRef}
+        ref={attachDialogRef}
         onClick={e => e.stopPropagation()}
         className="w-full max-w-[400px] h-full bg-[var(--ui-surface-2)] border-l border-slate-200/80 dark:border-zinc-800/90 rounded-l-[28px] shadow-2xl flex flex-col overflow-hidden"
         role="dialog"
         aria-modal="true"
         aria-label="Notification Center"
+        aria-hidden={!isOpen || undefined}
       >
         {/* Header (1:1 Pointer Capture horizontal swipe to close) */}
         <div

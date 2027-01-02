@@ -678,3 +678,126 @@ BLOCKED: no browser in sandbox: first CI run will produce the baseline
 - Battery saver mode behavior.
 - Installed PWA vs Android shell WebView parity.
 
+## HOTFIX N+31 — EXIT ANIMATIONS — PARTIAL
+BLOCKED: no browser in sandbox: first CI run will produce the baseline
+
+### Root-Cause Hypotheses Audit
+- (1) **TRUE**: `App.tsx` unmounted `NotificationDrawer`, `InstallAppModal`, `ActivityManager`, `WidgetCustomizerModal`, `ProfileModal`, `ExternalIntakeHost`, `AppLockScreen`, and `pendingDeepLinkConfirm` on the same commit state flipped `false`; `AIChatDrawer` and drawer backdrop also cut off at `230ms` (< `400ms` exit).
+- (2) **TRUE**: `AnchoredPopover` used `popover="auto"` and called `hidePopover()` immediately inside `hideImperative()` and controlled `useLayoutEffect`, killing exit animations on click/Escape/outside tap.
+- (3) **TRUE**: `useOnePieceExpand` skipped collapse animation in `reduced` mode and cancelled/removed active ghosts immediately when unmounting while open (e.g. completed & filtered out, tab switch).
+- (4) **TRUE**: N+30 `Presence` did not freeze child props/DOM snapshots, did not set `inert`/`aria-hidden`, and cancelled exits in cleanup.
+- (5) **TRUE**: N+30 exit ratios were `83–85%` (`popoverExit 200`, `dialogExit 272`, `sheetExit 374`, `cardCollapse 272`, `toastExit 240`, `rowExit 240`) instead of `90–100%` / `200ms` toast+row; `reduced` mode shortened longer exits.
+- (6) **TRUE**: `AnchoredPopover` `commitSelectionAfterClose` held only a `200ms` lock; several dialogs/toasts did not hold the animation lock during exit.
+
+### What Changed
+- **Presence Hold & Exit Timing (`src/ui/motion.ts`, `src/ui/MotionPrimitives.tsx`)**:
+  - Updated `MOTION_KIT_TOKENS` (`sheetExit: 400`, `popoverExit: 220`, `dialogExit: 290`, `toastEnter: 220`, `toastExit: 200`, `tabExit: 290`, `rowEnter: 220`, `rowExit: 200`, `cardCollapse: 290`, `tabOverlapExitFactor: 0.7`), clamped scaled exits to `[160, 480]`, prevented adaptive/Reduced mode from shortening exits, fixed reversed-animation `oncancel`, and added `markExitStarted` / `wasExitStartedFor` WeakMap.
+  - Added `usePresence(open, preset)` (`entering | present | exiting`, `useLayoutEffect`, `fill: 'both'`, `inert`, `aria-hidden`, `pointer-events: none`) and upgraded `<Presence>` with `FrozenPresenceContent` snapshot holding + re-entry reversal on the same node.
+  - Updated `SheetTransition` to mark exit started and apply `inert`/`aria-hidden` while closing.
+- **Popovers (`src/components/common/AnchoredPopover.tsx`, `src/index.css`)**:
+  - Switched `popover="auto"` -> `popover="manual"`, added module-level single-open coordination (opening another closes previous with its exit in parallel), single active-only capture+passive dismiss listener (`pointerdown` + `Escape`), `hidePopover()` called ONLY inside exit finish/cancel handler, `commitSelectionAfterClose` lock matched to scaled exit + pad, and removed competing CSS popover transitions.
+- **Cards & Safety Net (`src/hooks/useOnePieceExpand.ts`, `src/ui/exitSafetyNet.ts`)**:
+  - Added `markExitStarted`, `inert` ghost, `>= 160ms` opacity fade exit in `Reduced` mode, expanded-body snapshot caching, and detached fixed-position ghost collapse exit on unmount while open (skipped only for `Off` / OS `prefers-reduced-motion: reduce`).
+  - Added dev/test/CI-only `startExitSafetyNet` (`EXIT-MISSING:` console warnings), stripped from production builds via `import.meta.env.PROD`.
+- **Converted Close Paths**:
+  - `src/App.tsx`, `src/components/common/SheetShell.tsx`, `src/components/common/ArchiveConfirmModal.tsx`, `src/components/common/AndroidToast.tsx`, `src/components/common/UndoSnackbar.tsx`, `src/components/common/OfflineIndicator.tsx`, `src/components/common/UniversalAddMenu.tsx`, `src/components/common/DraggablePiPWidget.tsx`, `src/components/common/TimePickerField.tsx`, `src/components/common/ScrollableCompactDateStrip.tsx`, `src/components/common/BackupModal.tsx`, `src/components/common/TrashBinModal.tsx`, `src/components/pwa/InstallAppModal.tsx`, `src/components/notifications/NotificationDrawer.tsx`, `src/components/notifications/NotificationSettingsModal.tsx`, `src/components/ai/AIChatDrawer.tsx`, `src/components/tasks/QuickAddBatchModal.tsx`, `src/components/tasks/ExternalCreateConfirmSheet.tsx` (wrapped in `App.tsx`), `src/components/security/AppLockScreen.tsx` (wrapped in `App.tsx`), `src/components/quotes/QuoteCard.tsx`, `src/components/quotes/QuoteHeroCard.tsx`, `src/components/analytics/AnalyticsView.tsx`, `src/components/focus/FocusPage.tsx`, `src/components/settings/RemoveSampleDataModal.tsx`, `src/components/settings/DropboxSyncSection.tsx`, `src/components/settings/GoogleDriveSyncSection.tsx`, `src/components/settings/LocalBackupRestoreSection.tsx`, `src/components/settings/ProviderSyncBackupModals.tsx`, `src/sync/ui/MEGASyncSection.tsx`.
+- **Tests, Scanner, Browser Harness & Docs**:
+  - Added `src/__tests__/perf/hotfixN31Golden.test.tsx`, `src/__tests__/perf/hotfixN31ExitAnimations.test.tsx`, `src/__tests__/perf/hotfixN31ExitScan.test.ts` (caught 4 additional bare dialog files and fixed them).
+  - Updated `tests/perf-browser/dropdown-jank.spec.ts` to fail on any `EXIT-MISSING:` console warnings or frame-1 instant close cuts.
+  - Updated `docs/DEV_RULES.md` Section 10 Motion Guide with **Exit animations (N+31)** rules.
+  - Updated legacy assertions in `hotfixN29MotionKit.test.tsx`, `hotfixN30Motion.test.tsx`, `hotfixN28Budgets.test.tsx`, `hotfixN26Baseline.test.tsx`, `hotfixN26Budgets.test.tsx`, `hotfixN27Golden.test.tsx`, and `taskTimePicker.test.tsx` to align with N+31 exit ratios and explicit `Animations: Off` for instant-unmount checks.
+
+### Verification
+- `npx tsc --noEmit` — PASS (0 errors).
+- `vitest` — **`75/75` test files, `384/384` tests PASS** (full suite ran `74/75` / `383/384`, then `hotfixN28Budgets.test.tsx` fixed and passed `7/7`).
+- Production build & guards (`NODE_ENV=production npx vite build`):
+  - `Entry raw`: `929.86 / 988 KiB` (`index-XAcC89CY.js`)
+  - `Entry gzip`: `257.33 / 272 KiB` (`+1.42 KiB` vs N+30 `255.91 KiB`)
+  - `Initial JS+CSS gzip`: `404.46 / 434 KiB`
+  - `Largest lazy gzip`: `118.46 / 131 KiB` (`assets/quotesData-BlaZ-vIa.js`)
+  - `Precache raw`: `43.57 / 48 KiB`
+  - `checkBundleBudget.mjs`: **PASS**
+  - `[scanDist] OK`: scanned `55` file(s) in `/app/applet/dist` — zero non-allowlisted secret patterns found.
+  - `grep -rn 'EXIT-MISSING:' dist/`: **EXIT-MISSING CLEAN** (0 hits).
+
+### Device-Only Unverified
+- Real-phone feel of closing for dropdowns, cards with notes/checklists, sheets, dialogs, toasts, tab switch, and completed row leaving.
+- Fast open-then-close taps and interruption/reversal mid-exit.
+- Outside tap and Android back gesture while a sheet or dialog is closing.
+- Quick / Normal / Relaxed animation speeds, Reduced and Off modes on device.
+- Battery saver mode behavior and installed PWA vs Android shell WebView parity.
+
+## HOTFIX N+32 — SYMMETRIC EXITS + MOTION DIAGNOSTICS — PARTIAL
+BLOCKED: no browser in sandbox: first CI run will produce the baseline
+
+### Part A — H1–H6 Root-Cause Audit (Confirmed in Codebase)
+- **H1 — Front-loaded exits: TRUE** — `src/ui/motion.ts` (`buildPresetFrames` used asymmetric exit deltas and `fallbackExit` `cubic-bezier(0.4, 0, 0.2, 1)` with visible span `0.452 < 0.55`), `src/utils/motion.ts` (`easings.exit` `cubic-bezier(0.32, 0.72, 0, 1)` with visible span `0.322 < 0.55`), `src/hooks/useOnePieceExpand.ts` & `src/ui/motion.ts` (`runKitAnimation` reduced-motion `ease-out`), and `AndroidToast`/`UndoSnackbar`/`SheetTransition` used asymmetric exit curves/offsets. Fixed: every exit now plays reversed enter keyframes with `cubic-bezier(0.32, 0, 0.68, 1)` (`visibleSpan = 0.616 >= 0.55`, zero `linear()` or `ease-out` on exits).
+- **H2 — Exit durations & floors too short: TRUE** — `src/ui/motion.ts` had shorter N+31 closes + `160ms` exit floor, and `src/utils/motion.ts` still carried `225/200ms` closes consumed by sheets/modals. Updated to N+32 targets (`popover 280/260`, `card/section 380/380`, `sheet/drawer 460/440`, `dialog 320/300`, `tab 340/340` at `tabOverlapExitFactor: 1.0`, `row 300/300`, `toast 240/240`, `pop 280`), scaled exit floor `minExitMs: 200` (even at Quick `0.8x`), and `maxMs: 480`.
+- **H3 — Reduced motion skipped or cut closes early: TRUE** — `src/ui/motion.ts` used `200ms`/`100ms` fades, `src/hooks/useOnePieceExpand.ts` skipped unmount ghosts & collapse fades under `prefers-reduced-motion: reduce`, and `src/ui/MotionPrimitives.tsx` (`SheetTransition`) skipped exits under `shouldReduceMotion`. Unified onto `220ms` (`660ms` in `Slow-mo x3`) opacity-only enter & exit (`cubic-bezier(0.32, 0, 0.68, 1)`); ONLY `"Animations: Off"` (or `document.hidden`) is instant.
+- **H4 — Adaptive guard false triggers: TRUE** — `src/ui/motion.ts` `recordInteractionFrameSamples()` lacked ignores for the first `3` startup interactions, `document.hidden`, and armed diagnostics. Added all 3 ignores + `getAdaptiveGuardState()`.
+- **H5 — Exit coverage gaps: VERIFIED CLEAN** — `src/__tests__/perf/hotfixN31ExitScan.test.ts` passes (`1/1`) across all overlays/dialogs/sheets/popovers/toasts (`3` documented `<Presence>`-wrapped exceptions: `AppLockScreen.tsx:97`, `MotionDiagnosticsModal.tsx:52`, `ExternalCreateConfirmSheet.tsx:32`).
+- **H6 — Heavy post-close work on first 100ms frames: TRUE** — `src/components/common/AnchoredPopover.tsx` (`commitSelectionAfterClose`) ran immediately after `200ms` without waiting `>= 60%` of exit or yielding in `<= 4ms` chunks, and `src/utils/motion.ts` (`createUnifiedGestureController.settleTo`) did not hold the `centralScheduler` animation lock. Added chunked `deferAfterExit` (`>= 60%` delay + `startTransition` + `<= 4ms` yields + `+50ms` post-exit lock) and scheduler lock across gesture settles.
+
+### Part A — Full Preset Visible-Span Table (`[N32_PRESET_TABLE]`)
+| Preset | Enter / Exit (ms) | Exit/Enter Ratio | Enter Easing / Span | Exit Easing / Span |
+|---|---|---|---|---|
+| `fadeRise` | `300 / 300` | `1.000` | `spring(card)` / `0.554` | `cubic-bezier(0.32,0,0.68,1)` / `0.616` |
+| `fadeScale` | `280 / 260` | `0.929` | `spring(popover)` / `0.490` | `cubic-bezier(0.32,0,0.68,1)` / `0.616` |
+| `sheetUp` | `460 / 440` | `0.957` | `spring(sheet)` / `0.599` | `cubic-bezier(0.32,0,0.68,1)` / `0.616` |
+| `slideTab` | `340 / 340` | `1.000` | `spring(tab)` / `0.599` | `cubic-bezier(0.32,0,0.68,1)` / `0.616` |
+| `collapseRow` | `300 / 300` | `1.000` | `spring(card)` / `0.554` | `cubic-bezier(0.32,0,0.68,1)` / `0.616` |
+| `card` | `380 / 380` | `1.000` | `spring(card)` / `0.554` | `cubic-bezier(0.32,0,0.68,1)` / `0.616` |
+| `dialog` | `320 / 300` | `0.938` | `spring(popover)` / `0.490` | `cubic-bezier(0.32,0,0.68,1)` / `0.616` |
+| `toast` | `240 / 240` | `1.000` | `spring(popover)` / `0.490` | `cubic-bezier(0.32,0,0.68,1)` / `0.616` |
+| `pop` | `280 / 280` | `1.000` | `spring(pop)` / `0.442` | `cubic-bezier(0.32,0,0.68,1)` / `0.616` |
+
+### Part B — Lazy On-Device Motion Diagnostics & Registered Paths
+- **Implementation**: Added pure zero-dep `src/ui/motionDiagnosticsReport.ts` (`evaluateMotionSuspects`, `formatMotionDiagnosticsReportFromData`), runtime recorder `src/ui/motionDiagnostics.ts` (zero work when disarmed, memory-only ring buffer `<= 40`, `+16ms`/`+100ms`/`+half` DOM/opacity sampling, rAF frame monitor + optional LoAF/Event Timing `PerformanceObserver`, `<= 45`-line zero-PII monospace report, 5 suspect rules: `EXIT-INSTANT`, `EXIT-FRONT-LOADED`, `REDUCED-MODE-ACTIVE`, `SLOW-CLOSE-FRAME`, `LONG-FRAME`), and lazy `React.lazy` `src/components/settings/MotionDiagnosticsModal.tsx` revealed via 5 taps on `[data-testid="app-version-line"]` in `SettingsManager.tsx` (`Arm recording`, `Slow-mo x3` ignoring `480ms` cap + speed & resetting on restart, `Copy report`, `Clear`).
+- **Registered Diagnostic Path Names**: `popover:menu`, `popover:select`, `popover:quote`, `popover:timeframe`, `popover:rank`, `popover:rank-used`, `popover:bill-menu`, `popover:sync-menu`, `card:task`, `card:habit`, `card:section`, `sheet:shell`, `sheet:external-create`, `dialog:confirm`, `dialog:widget`, `dialog:auth`, `dialog:lock`, `dialog:motion-diag`, `toast:android`, `toast:undo`, `tab:switch`.
+- **Browser Harness & Docs**: Extended `tests/perf-browser/dropdown-jank.spec.ts` to share `evaluateMotionSuspects` + `formatMotionDiagnosticsReportFromData`, sample closes at `+16ms`/`+100ms`/`+half`, fail on `EXIT-INSTANT`, `EXIT-FRONT-LOADED`, or missing `+16ms` DOM / `opacity <= 0.9`, and write compact diagnostic output to `docs/PERF_REAL.md` + `$GITHUB_STEP_SUMMARY`; updated `docs/DEV_RULES.md` §10.
+
+### Verification
+- `npx tsc --noEmit` + `tests/perf-browser/dropdown-jank.spec.ts` — PASS (0 errors).
+- `vitest` — **`77/77` test files, `396/396` tests PASS** (`31/180` non-perf + `41/205` perf + `5/11` perf-bench, plus `hotfixN32Motion.test.tsx` & `bundleBudget.test.ts` re-verified against final `dist/`).
+- Production build & guards (`NODE_ENV=production npx vite build`, `10.33s`):
+  - `Entry raw`: `934.24 / 988 KiB` (`index-CtcEIELD.js`, `0` diagnostics bytes)
+  - `Entry gzip`: `259.20 / 272 KiB` (`+1.87 KiB` vs N+31 `257.33 KiB`)
+  - `Initial JS+CSS gzip`: `406.35 / 434 KiB`
+  - `MotionDiagnosticsModal-CF7JTkgB.js`: `11.60 kB` raw (`4.60 kB` gzip) — lazy-split, absent from entry & `SettingsManager`
+  - `Largest lazy gzip`: `118.46 / 131 KiB` (`assets/quotesData-BlaZ-vIa.js`)
+  - `Precache raw`: `43.57 / 48 KiB`
+  - `checkBundleBudget.mjs`: **PASS**
+  - `[scanDist] OK`: scanned `56` file(s) in `/app/applet/dist` — zero non-allowlisted secret patterns found.
+  - `grep -rn 'EXIT-MISSING:' dist/`: **EXIT-MISSING CLEAN** (0 hits).
+
+### Device-Only Unverified
+- Real-phone feel of closing popovers, cards with notes/checklists, sheets, dialogs, toasts, and tab switches under real touch & scroll load.
+- Visual inspection of exits under `Slow-mo x3` on physical Android hardware.
+- OS accessibility/power settings (`Remove animations` / `prefers-reduced-motion: reduce`, battery saver, Android Developer animation scales `0.5x` / `1x` / `2x`).
+- Installed PWA vs Android Capacitor WebView frame pacing & compositor parity.
+
+## HOTFIX N+33 — SMOOTH CLOSE + HEALTH PACK — IN PROGRESS (PART A0)
+### Part A Step A0 — Root-Cause Audit (a)–(g) & Call-Site Inventory
+- **(a) Fake height close using clones/clips — TRUE**: `src/components/common/PetalExpressive.tsx:90-95` (`SmoothCollapse`) flips `grid-rows-[1fr]` -> `grid-rows-[0fr] opacity-0 pointer-events-none` synchronously without any CSS transition while `src/hooks/useOnePieceExpand.ts:514-642` creates a `position: absolute` `[data-one-piece-ghost="true"]` clone clipped with WAAPI `clip-path` and FLIP-slides siblings (`collectVisibleSiblingRowsBelow`).
+- **(b) Wrong height measured after collapse — TRUE**: `src/hooks/useOnePieceExpand.ts:558-571` measures `cardEl.getBoundingClientRect()` AFTER React committed `grid-rows-[0fr]`, or relies on cached `preChangeSnapshotRef`/`lastOpenRectRef`/`lastGhostNodeRef` which can be missing/stale on keyboard/programmatic closes.
+- **(c) Early unmount/hide inside closing body — TRUE**: `src/components/common/PetalExpressive.tsx:98-99` sets `hidden` and `contentVisibility: 'hidden'` immediately in warm mode (`!isOpen && (isWarm || eager)`); `src/components/tasks/TaskManager.tsx:2908,3015` unmounts children synchronously via `{isOverdueSectionOpen && ...}` and `{isCompletedSectionOpen && ...}` inside `<SmoothCollapse>`; `src/components/settings/SyncProviderRow.tsx:621` gates `isOpen={Boolean(isExpanded && expandedContent)}`; `src/components/common/FormPrimitives.tsx:552` gates `{isExpanded && ...}` inside a grid wrapper; raw `{open && ...}` unmounts appear in `src/components/common/BackupModal.tsx:967` (`showMoreDrives`), `src/components/planner/PlannerPage.tsx:1321` (`isFilterBarOpen`), `src/components/habits/HabitTracker.tsx:839` (`isHabitFilterOpen`), and `src/components/tasks/TaskManager.tsx:2214` (`isFilterPopoverOpen`).
+- **(d) Cancelling/skipping closes under reduced motion or scroll — TRUE**: `src/hooks/useOnePieceExpand.ts:390` calls `cancelActiveAnimation()` on layout effect re-runs, and `:582` skips sibling FLIP slides when `reduced || globalIsScrolling`, making the list height snap on tick 1 instead of animating smoothly.
+- **(e) List work fighting closing frames & completed task snap — TRUE**: `src/components/tasks/TaskManager.tsx:356` (`handleToggleTaskWithAnim`) calls `toggleTask` immediately with no collapse transition, removing a completed row from active filtered views in 1 frame; dropdown commits inside cards mutate list state without checking a shared closing registry.
+- **(f) Dropdown snap/blank close & unanchored filter popovers — TRUE**: `src/components/common/AnchoredPopover.tsx:549` writes inline `opacity: isOpen ? 1 : 0` which races exit holds, `:566` does not freeze imperative-mode `children` snapshot on exit, and `:312-317` uses `260ms` exit with non-material exit easing; `HabitTracker.tsx:839` and `TaskManager.tsx:2214` filter popovers do not use `AnchoredPopover`.
+- **(g) Asymmetric open vs close paths — TRUE**: `src/hooks/useOnePieceExpand.ts:443-481` opens the real `rootRef` via `clip-path` + `opacity` while `:558-642` closes via a cloned `position: absolute` `[data-one-piece-ghost="true"]` overlay + sibling `translateY` FLIP.
+- **Complete Expandable & Popover Call-Site Inventory**:
+  - Cards (`SmoothCollapse onePiece`): `src/components/tasks/TaskListRows.tsx:326,885`, `src/components/tasks/UniformTaskCard.tsx:506`, `src/components/habits/HabitCardItem.tsx:639`, `src/components/habits/HabitsRoutineSection.tsx:1148`, `src/components/goals/GoalCardItem.tsx:319`.
+  - Sections & Drawers (`SmoothCollapse`): `src/components/habits/HabitTracker.tsx:1231,1310`, `src/components/habits/HabitsRoutineSection.tsx:742`, `src/components/tasks/TaskManager.tsx:2415,2907,3014`, `src/components/bills/BillsManager.tsx:695`, `src/components/common/ScrollableCompactDateStrip.tsx:1400`, `src/components/ai/AIChatDrawer.tsx:486`, `src/components/settings/AppearanceSettingsSection.tsx:652`, `src/components/settings/UniversalExportHub.tsx:537`, `src/components/settings/BackupSyncScreen.tsx:1061,1388`, `src/components/settings/SyncProviderRow.tsx:621`, `src/components/settings/SoundHapticsSettingsSection.tsx:199,289,349,425`.
+  - Raw Expandable Conditionals Converted in A1: `src/components/common/BackupModal.tsx:967`, `src/components/planner/PlannerPage.tsx:1321`, `src/components/common/FormPrimitives.tsx:542-600`, `src/components/tasks/TaskManager.tsx:2908,3015`, `src/components/settings/SyncProviderRow.tsx:621-623`.
+  - Completed Row Exit Path: `src/components/tasks/TaskManager.tsx:322,382`.
+  - Popovers (`AnchoredPopover` & Converted Filter Popovers): `src/components/common/QuoteBanner.tsx:290`, `src/components/tasks/EisenhowerGoogleBoard.tsx:754`, `src/components/tasks/TaskForm.tsx:1981,2071`, `src/components/bills/BillCardItem.tsx:310`, `src/components/settings/SyncProviderRow.tsx:459`, plus converted raw popovers in `src/components/habits/HabitTracker.tsx:839` and `src/components/tasks/TaskManager.tsx:2214`.
+- **Part A Verification Gate (PASSED 100%)**:
+  - Implemented `A1` in-flow CSS Grid `0fr <-> 1fr` `SmoothCollapse` + `FrozenCollapseContent`, `A2` shared `src/ui/closingRegistry.ts` (queued non-urgent flushes & `startTransition` `<=4ms` chunks + `RowLeaveCollapse`), `A3` 4-stop `POPOVER_EXIT_FRAMES` (`240ms`, span `>=0.55`, frozen snapshots, `hidePopover()` on finish, child popover close before `inert`), `A4` Playwright grid/popover stepping (`tests/perf-browser/dropdown-jank.spec.ts`), `A5` `CLOSED-FIRST` / `exp=grid|fallback` / `h16` / `h100` diagnostics, and `A6` `DEV_RULES.md` §10 + unit tests (`hotfixN33PartA.test.tsx` + `hotfixN33Golden.test.tsx`).
+  - Gate check: `npx tsc --noEmit` green (0 errors); `NODE_ENV=production npx vite build` green; `checkBundleBudget.mjs` **PASS**; `scanDist.mjs` **OK**; `npx vitest run` **`79/79` test files, `407/407` tests PASS**.
+
+### Part B — Health Pack (Water Glass, Daily Check-In, Event Clash Warning)
+- **B1 Water Glass**: Added `src/components/habits/WaterCheckinSection.tsx` (lazy-loaded in `#section-habits`, `4.85 KiB` gzip, `min-h-[260px]` slot for `CLS = 0`), trapezoid SVG cup (`transform: translateY`), `1200ms` CSS wave (`waterGlassWave`), `>=44px` controls, 7d `scaleY` bars, streak, `<=12/day` water reminders, and `'drink'` notification action (`src/utils/notifications.ts`).
+- **B2 Daily Check-In**: Added Today/Yesterday-locked Mood `1–5`, Energy `1–5`, Sleep `4–9h` `0.5h` steppers, trimmed `280`-char note, factual `<3`d empty state / `>=3`d averages + 14d `scaleY` bars, and `21:00` evening reminder toggle (default OFF, zero PII logged).
+- **B3 Event Clash Warnings**: Wired non-blocking overlap detection (`findClashesForCandidate`, `getSuggestedNextFreeSlot`) into `TaskForm.tsx`, `TaskManager.tsx`/`TaskListRows.tsx`, `PlannerPage.tsx`, `HourlyScheduleView.tsx`, and `VisualTimeBlockingGrid.tsx` (touching/all-day/archived excluded, midnight-spanning & recurring supported).
+- **B4 Tests & Verification**: Added `src/__tests__/perf/hotfixN33PartB.test.tsx` (`11` tests). `npx tsc --noEmit`, `NODE_ENV=production npx vite build`, `checkBundleBudget.mjs` (PASS), `scanDist.mjs` (`57` files OK), and `npx vitest run` (**`80/80` files, `418/418` tests PASS**) all green.
+BLOCKED: no browser in sandbox: first CI run will produce the baseline

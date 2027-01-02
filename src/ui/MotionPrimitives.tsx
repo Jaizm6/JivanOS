@@ -3,13 +3,15 @@ import {
   MOTION_DURATIONS,
   MOTION_KIT_TOKENS,
   type MotionPreset,
+  type PresenceState,
   cancelAll,
   enter,
-  exit,
   getEffectiveAnimationMode,
   getExitEasing,
   getSpringEasing,
+  markExitStarted,
   pop,
+  usePresence,
 } from './motion';
 import { useUiMode } from './uiMode';
 import {
@@ -19,94 +21,79 @@ import {
   useMotionProfile,
 } from '../utils/motion';
 
+export { usePresence, type PresenceState };
+
 export interface PresenceProps {
   show: boolean;
   preset?: MotionPreset;
   className?: string;
   direction?: 'left' | 'right';
+  duration?: number;
+  easing?: string;
+  origin?: string;
+  fromScale?: number;
+  path?: string;
   onExitComplete?: () => void;
   children: React.ReactNode;
 }
 
+const FrozenPresenceContent = React.memo<{
+  frozen: boolean;
+  children: React.ReactNode;
+}>(
+  ({ children }) => <>{children}</>,
+  (_prev, next) => next.frozen
+);
+
 /**
- * Shared stable Presence wrapper (HOTFIX N+30):
- * - Keeps the DOM element mounted and stable across parent re-renders.
+ * Shared stable Presence Hold wrapper (HOTFIX N+31):
+ * - Freezes the last rendered child snapshot while leaving so parent prop changes
+ *   never blank out or re-render the exiting UI and child effects never re-run.
  * - Starts enter/exit in `useLayoutEffect` (before paint) with `fill: "both"`.
- * - Interrupting `show` mid-animation reverses smoothly via the kit without unmounting.
+ * - Marks exiting node `inert`, `aria-hidden="true"`, and `pointer-events: none`.
+ * - Re-entering mid-exit reverses smoothly on the SAME element (zero duplicate).
  */
 export const Presence: React.FC<PresenceProps> = React.memo(({
   show,
   preset = 'fadeRise',
   className = '',
   direction,
+  duration,
+  easing,
+  origin,
+  fromScale,
+  path,
   onExitComplete,
   children,
 }) => {
-  const [rendered, setRendered] = useState(show);
-  const elRef = useRef<HTMLDivElement | null>(null);
-  const onExitRef = useRef(onExitComplete);
-  onExitRef.current = onExitComplete;
-  const exitTokenRef = useRef(0);
-  const prevShowRef = useRef(show);
+  const snapshotRef = useRef<React.ReactNode>(children);
+  if (show && children !== null && children !== undefined && children !== false) {
+    snapshotRef.current = children;
+  }
 
-  useLayoutEffect(() => {
-    const el = elRef.current;
-    const mode = getEffectiveAnimationMode();
+  const { mounted, state, ref } = usePresence<HTMLDivElement>(show, preset, {
+    direction,
+    duration,
+    easing,
+    origin,
+    fromScale,
+    path,
+    onExitComplete,
+  });
 
-    if (show) {
-      exitTokenRef.current += 1;
-      if (!rendered) {
-        prevShowRef.current = true;
-        setRendered(true);
-        return;
-      }
-      if (!el) return;
-      el.style.pointerEvents = '';
-      el.removeAttribute('aria-hidden');
-      if (mode !== 'off') {
-        enter(el, preset, { direction });
-      }
-      prevShowRef.current = true;
-      return;
-    }
+  if (!mounted) return null;
 
-    if (!rendered) {
-      prevShowRef.current = false;
-      return;
-    }
-
-    if (!el || mode === 'off') {
-      prevShowRef.current = false;
-      setRendered(false);
-      onExitRef.current?.();
-      return;
-    }
-
-    if (!prevShowRef.current) return;
-    prevShowRef.current = false;
-    const token = ++exitTokenRef.current;
-    el.style.pointerEvents = 'none';
-    el.setAttribute('aria-hidden', 'true');
-    void exit(el, preset, { direction }).then(() => {
-      if (exitTokenRef.current === token) {
-        setRendered(false);
-        onExitRef.current?.();
-      }
-    });
-  }, [show, rendered, preset, direction]);
-
-  useEffect(() => {
-    const node = elRef.current;
-    return () => {
-      if (node) cancelAll(node);
-    };
-  }, []);
-
-  if (!rendered) return null;
+  const isExiting = !show || state === 'exiting';
+  const renderedContent = isExiting ? snapshotRef.current : children;
 
   return (
-    <div ref={elRef} data-presence="true" className={className}>
-      {children}
+    <div
+      ref={ref}
+      data-presence="true"
+      data-presence-state={state}
+      className={className}
+    >
+      <FrozenPresenceContent frozen={isExiting}>{renderedContent}</FrozenPresenceContent>
     </div>
   );
 });
@@ -182,7 +169,9 @@ export const SheetTransition: React.FC<SheetTransitionProps> = ({
       }
       if (!el) return;
       el.style.pointerEvents = '';
-      if (shouldReduceMotion && !reducedMotion) {
+      el.removeAttribute('inert');
+      el.removeAttribute('aria-hidden');
+      if (getEffectiveAnimationMode() === 'off') {
         cancelElementAnimation(el);
         el.style.opacity = '1';
         el.style.transform = 'none';
@@ -211,7 +200,8 @@ export const SheetTransition: React.FC<SheetTransitionProps> = ({
     }
 
     if (!rendered) return;
-    if (!el || (shouldReduceMotion && !reducedMotion)) {
+    if (!el || getEffectiveAnimationMode() === 'off') {
+      if (el) markExitStarted(el);
       setRendered(false);
       onExitCompleteRef.current?.();
       return;
@@ -219,11 +209,17 @@ export const SheetTransition: React.FC<SheetTransitionProps> = ({
 
     const token = ++exitTokenRef.current;
     el.style.pointerEvents = 'none';
+    el.setAttribute('inert', '');
+    el.setAttribute('aria-hidden', 'true');
+    markExitStarted(el);
     animateCompositor(
       el,
       [
         { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
-        { opacity: 0, transform: 'translate3d(0, 10px, 0) scale(0.985)' },
+        {
+          opacity: 0,
+          transform: `translate3d(0, ${MOTION_TOKENS.distances.sheetTranslatePx}px, 0) scale(0.985)`,
+        },
       ],
       {
         duration: MOTION_KIT_TOKENS.sheetExit,

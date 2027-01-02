@@ -7,12 +7,14 @@ import {
   formatTime12hCompact,
 } from '../../components/common/TimePickerField';
 import { UNIFIED_MODAL_POSITION_CLASS } from '../../components/common/FormPrimitives';
+import { setAnimationModePref } from '../../ui/motion';
 
 describe('Task Time Picker fix', () => {
   let container: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
+    setAnimationModePref('off');
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -23,6 +25,7 @@ describe('Task Time Picker fix', () => {
       root.unmount();
     });
     container.remove();
+    setAnimationModePref('full');
     vi.restoreAllMocks();
   });
 

@@ -70,16 +70,16 @@ describe('Shared Zero-Dependency Motion System', () => {
     expect(MOTION_TOKENS.durations.press).toBe(160);
     expect(MOTION_TOKENS.durations.tab).toBe(160);
     expect(MOTION_TOKENS.durations.innerTab).toBe(160);
-    expect(MOTION_TOKENS.durations.drawerOpen).toBe(260);
-    expect(MOTION_TOKENS.durations.drawerClose).toBe(225);
-    expect(MOTION_TOKENS.durations.sheetOpen).toBe(260);
-    expect(MOTION_TOKENS.durations.sheetClose).toBe(225);
+    expect(MOTION_TOKENS.durations.drawerOpen).toBe(460);
+    expect(MOTION_TOKENS.durations.drawerClose).toBe(440);
+    expect(MOTION_TOKENS.durations.sheetOpen).toBe(460);
+    expect(MOTION_TOKENS.durations.sheetClose).toBe(440);
     expect(MOTION_TOKENS.durations.toastOpen).toBe(240);
-    expect(MOTION_TOKENS.durations.toastClose).toBe(200);
-    expect(MOTION_TOKENS.durations.pop).toBe(180);
+    expect(MOTION_TOKENS.durations.toastClose).toBe(240);
+    expect(MOTION_TOKENS.durations.pop).toBe(280);
     expect(MOTION_TOKENS.durations.burst).toBe(600);
     expect(MOTION_TOKENS.durations.staggerStep).toBe(20);
-    expect(MOTION_TOKENS.durations.reducedFade).toBe(100);
+    expect(MOTION_TOKENS.durations.reducedFade).toBe(220);
     expect(MOTION_TOKENS.durations.perfLite).toBe(150);
 
     expect(MOTION_TOKENS.distances.tabTranslatePx).toBe(6);
@@ -174,7 +174,7 @@ describe('Shared Zero-Dependency Motion System', () => {
       { duration: 260, easing: MOTION_TOKENS.easings.floatingOvershoot, floating: true }
     );
     const reducedCall = animateMock.mock.calls[0];
-    expect(reducedCall[1].duration).toBe(100);
+    expect(reducedCall[1].duration).toBe(220);
     expect(reducedCall[0][0].transform).toBeUndefined();
     expect((reducedCall[0][0] as any).width).toBeUndefined();
     expect(reducedCall[0][0].opacity).toBe(0);
@@ -235,7 +235,7 @@ describe('Shared Zero-Dependency Motion System', () => {
     expect(onOpenStateChange).toHaveBeenCalledWith(true);
     expect(controller.getSnapshot().state).toBe('opening');
     expect(controller.getSnapshot().isOpen).toBe(true);
-    vi.advanceTimersByTime(320);
+    vi.advanceTimersByTime(500);
     expect(controller.getSnapshot().state).toBe('open');
     expect(states).toContain('opening');
     expect(states).toContain('open');
@@ -291,7 +291,7 @@ describe('Shared Zero-Dependency Motion System', () => {
     } as unknown as React.PointerEvent<HTMLElement>);
     expect(onOpenStateChange).toHaveBeenLastCalledWith(false);
     expect(controller.getSnapshot().state).toBe('closing');
-    vi.advanceTimersByTime(320);
+    vi.advanceTimersByTime(500);
     expect(controller.getSnapshot().state).toBe('closed');
     expect(states).toContain('closing');
     expect(states).toContain('closed');

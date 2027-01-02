@@ -1,18 +1,28 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { startTransition, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { useVisualEffects } from '../../utils/visualEffects';
 import { haptics } from '../../utils/haptics';
-import { useOnePieceExpand } from '../../hooks/useOnePieceExpand';
+import { getExpandMode, useOnePieceExpand } from '../../hooks/useOnePieceExpand';
+import { getEffectiveAnimationMode } from '../../ui/motion';
+
+const FrozenCollapseContent = React.memo<{
+  frozen: boolean;
+  children: React.ReactNode;
+}>(
+  ({ children }) => <>{children}</>,
+  (_prev, next) => next.frozen
+);
 
 /**
  * ============================================================================
- * 1. SMOOTH COLLAPSE (HOTFIX N+28 — ONE-PIECE FLIP ON SHARED useOnePieceExpand)
+ * 1. SMOOTH COLLAPSE (HOTFIX N+33 — REAL CSS GRID HEIGHT TRANSITION + FROZEN CLOSE)
  * ============================================================================
- * Static CSS Grid 0fr <-> 1fr final layout (ZERO per-frame height/grid animation,
- * ZERO per-frame rAF layout polling). All motion runs through `useOnePieceExpand`
- * using compositor-only WAAPI animations (`clip-path`, `opacity`, sibling FLIP).
- * - Preserves HOTFIX N+2 bottom-edge collapse & synchronous toggle scrollTop pin.
- * - `onePiece` mode performs ZERO internal setState updates (1 commit open/close).
+ * Real in-flow `grid-template-rows: 0fr <-> 1fr` CSS transition with
+ * `{ overflow: hidden; min-height: 0; contain: layout paint style }` and asymmetric
+ * opacity on the inner wrapper (`1 -> 0` first 55% on close; `0 -> 1` last 70% on open).
+ * - Zero child re-renders while closing (frozen memoized snapshot).
+ * - Zero internal setState on open/close toggle (unmounts only once transition settles).
+ * - Preserves HOTFIX N+2 toggle-pin stability and LRU warm eviction.
  */
 interface SmoothCollapseProps {
   isOpen: boolean;
@@ -23,14 +33,16 @@ interface SmoothCollapseProps {
   eager?: boolean;
   /** Zero-extra-commit mode for expandable cards (Task/Habit/Goal/Event). */
   onePiece?: boolean;
-  /** Optional warm state controlled by parent/pointerdown (hidden via content-visibility). */
+  /** Optional warm state controlled by parent/pointerdown (hidden via content-visibility when idle). */
   isWarm?: boolean;
   /** Optional stable ID for LRU warm body eviction (max 10 rows near viewport). */
   warmId?: string;
   /** Called when a warm hidden body scrolls far away or is evicted from LRU cap. */
   onWarmEvict?: () => void;
-  /** Disable sibling FLIP row slide (e.g. drawer accordions). */
+  /** Disable sibling FLIP row slide on fallback path (Grid path never slides siblings via FLIP). */
   disableSiblingSlide?: boolean;
+  /** Stable diagnostic path name (e.g. "card:task", "card:habit", "drawer:section"). */
+  path?: string;
 }
 
 export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
@@ -45,57 +57,86 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
   warmId,
   onWarmEvict,
   disableSiblingSlide = false,
+  path,
 }) => {
-  // Legacy callers (without `onePiece`) keep deferred unmount after close animation settles
-  const [legacyMounted, setLegacyMounted] = useState(isOpen || eager);
+  const [, forceUpdate] = useReducer((x: number) => x + 1, 0);
+  const prevCommittedOpenRef = useRef<boolean>(isOpen);
+  const keepMountedClosingRef = useRef<boolean>(false);
+  const snapshotRef = useRef<React.ReactNode>(children);
 
-  useEffect(() => {
-    if (onePiece) return undefined;
-    if (isOpen) {
-      if (!legacyMounted) setLegacyMounted(true);
-      return undefined;
+  const mode = getEffectiveAnimationMode();
+  const expandMode = getExpandMode();
+
+  if (isOpen) {
+    keepMountedClosingRef.current = false;
+    if (children !== null && children !== undefined && children !== false) {
+      snapshotRef.current = children;
     }
-    if (!eager && legacyMounted) {
-      const unmountTimer = window.setTimeout(() => setLegacyMounted(false), 220);
-      return () => window.clearTimeout(unmountTimer);
+  } else if (prevCommittedOpenRef.current) {
+    if (mode !== 'off' && (expandMode === 'grid' || !onePiece)) {
+      keepMountedClosingRef.current = true;
+    } else {
+      keepMountedClosingRef.current = false;
     }
-    return undefined;
-  }, [onePiece, isOpen, eager, legacyMounted]);
+  } else if (mode === 'off') {
+    keepMountedClosingRef.current = false;
+  }
+
+  useLayoutEffect(() => {
+    prevCommittedOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  const handleCloseSettled = useCallback(() => {
+    if (!keepMountedClosingRef.current) return;
+    keepMountedClosingRef.current = false;
+    if (!eager && !isWarm) {
+      startTransition(() => {
+        forceUpdate();
+      });
+    } else {
+      forceUpdate();
+    }
+  }, [eager, isWarm]);
 
   const { rootRef, innerRef } = useOnePieceExpand({
     isOpen,
     warmId,
     onWarmEvict,
     disableSiblingSlide,
+    path,
+    onCloseSettled: handleCloseSettled,
   });
 
-  const shouldRenderChildren = onePiece
-    ? isOpen || isWarm || eager
-    : isOpen || legacyMounted || eager;
-
-  const isHiddenWarm = onePiece && !isOpen && (isWarm || eager);
+  const isClosing = !isOpen && keepMountedClosingRef.current;
+  const shouldRenderChildren = isOpen || isClosing || eager || (onePiece && isWarm);
+  const isHiddenWarm = !isOpen && !isClosing && (isWarm || eager);
+  const renderedContent = isClosing ? snapshotRef.current : children;
 
   return (
     <div
       ref={rootRef}
       data-smooth-collapse="true"
       data-one-piece={onePiece ? 'true' : undefined}
+      data-collapse-closing={isClosing ? 'true' : undefined}
       onClick={onClick}
       aria-hidden={!isOpen}
       inert={!isOpen ? true : undefined}
       className={`grid grid-cols-[minmax(0,1fr)] w-full min-w-0 overflow-anchor-none ${
-        isOpen
-          ? 'grid-rows-[1fr] opacity-100'
-          : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+        isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr] pointer-events-none'
       } ${className}`}
     >
       <div
         ref={innerRef}
         hidden={isHiddenWarm || undefined}
-        style={isHiddenWarm ? { contentVisibility: 'hidden' } : undefined}
+        style={{
+          contain: 'layout paint style',
+          ...(isHiddenWarm ? { contentVisibility: 'hidden' } : {}),
+        }}
         className={`overflow-hidden min-h-0 min-w-0 w-full self-start translate-y-0 overflow-anchor-none ${innerClassName}`}
       >
-        {shouldRenderChildren ? children : null}
+        {shouldRenderChildren ? (
+          <FrozenCollapseContent frozen={isClosing}>{renderedContent}</FrozenCollapseContent>
+        ) : null}
       </div>
     </div>
   );

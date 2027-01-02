@@ -2465,7 +2465,7 @@ html:not([data-ui-mode="minimal"]) .ui-analytics-bar--animate {
   }
 }
 
-/* HOTFIX N+27 / N+30 — Native Popover API top-layer dropdown rules (240ms spring in, 200ms out) */
+/* HOTFIX N+27 / N+31 — Native Popover API top-layer dropdown rules (WAAPI owns enter/exit) */
 @layer base {
   [popover][data-anchored-popover="true"] {
     margin: 0;
@@ -2476,17 +2476,12 @@ html:not([data-ui-mode="minimal"]) .ui-analytics-bar--animate {
 }
 
 [popover][data-anchored-popover="true"] {
-  opacity: 0;
-  transform: scale(0.92);
-  transition: opacity 200ms var(--ease-in), transform 200ms var(--ease-in);
   contain: layout paint style;
   touch-action: manipulation;
 }
 
 [popover][data-anchored-popover="true"]:popover-open {
   opacity: 1;
-  transform: scale(1);
-  transition: opacity 240ms var(--ease-spring-popover, var(--ease-out)), transform 240ms var(--ease-spring-popover, var(--ease-out));
 }
 
 /* HOTFIX N+30 — Checkbox SVG tick stroke draw (200ms) */
@@ -2512,11 +2507,6 @@ html[data-motion-mode="reduced"] .animate-check-draw {
   animation-delay: 0ms !important;
 }
 
-html[data-motion-mode="reduced"] [popover][data-anchored-popover="true"] {
-  transition: opacity 200ms ease-out !important;
-  transform: none !important;
-}
-
 html[data-motion-mode="off"] *,
 html[data-motion-mode="off"] *::before,
 html[data-motion-mode="off"] *::after {
@@ -2525,12 +2515,32 @@ html[data-motion-mode="off"] *::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [popover][data-anchored-popover="true"] {
-    transition: opacity 200ms ease-out !important;
-    transform: none !important;
-  }
   .animate-check-draw {
     animation: none !important;
     stroke-dashoffset: 0 !important;
   }
 }
+
+/* HOTFIX N+33 Part B1 — Water glass 1.2s surface wave (active only on log/undo, idle = zero animations) */
+@keyframes waterGlassWave {
+  0% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(-16px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.water-glass-wave--active {
+  animation: waterGlassWave 1200ms cubic-bezier(0.4, 0, 0.2, 1) 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .water-glass-wave--active {
+    animation: none !important;
+  }
+}
+

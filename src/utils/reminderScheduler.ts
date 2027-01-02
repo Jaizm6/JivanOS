@@ -1,10 +1,13 @@
 import {
   Bill,
+  CheckinSettings,
   Habit,
   Medication,
   Routine,
   ScheduleItem,
   TaskItem,
+  WaterEntriesMap,
+  WaterSettings,
 } from '../types';
 import { isHabitScheduledForDate, isRoutineItemDueOnDate } from './habitSchedule';
 import {
@@ -15,6 +18,7 @@ import {
 import { ScheduledSystemReminder } from './notifications';
 import { isScheduleItemOnDate } from './scheduleRecurrence';
 import { buildNotificationPayload } from './notificationDeepLink';
+import { generateWaterAndCheckinReminders } from './healthPack';
 
 export const MULTI_DAY_REMINDER_HORIZON_DAYS = 14;
 
@@ -411,6 +415,9 @@ export interface UpcomingReminderInputs {
   routines?: Routine[];
   scheduleItems: ScheduleItem[];
   bills: Bill[];
+  waterEntries?: WaterEntriesMap;
+  waterSettings?: WaterSettings;
+  checkinSettings?: CheckinSettings;
   now?: Date;
   horizonDays?: number;
 }
@@ -430,6 +437,9 @@ export function generateUpcomingReminders(
     routines = [],
     scheduleItems,
     bills,
+    waterEntries,
+    waterSettings,
+    checkinSettings,
     now = new Date(),
     horizonDays = MULTI_DAY_REMINDER_HORIZON_DAYS,
   } = inputs;
@@ -646,6 +656,18 @@ export function generateUpcomingReminders(
       });
     }
   });
+
+  if (waterSettings?.reminderEnabled || checkinSettings?.reminderEnabled) {
+    const healthReminders = generateWaterAndCheckinReminders({
+      now,
+      waterEntries,
+      waterSettings,
+      checkinSettings,
+    });
+    for (const hr of healthReminders) {
+      upcoming.push(hr);
+    }
+  }
 
   return upcoming;
 }

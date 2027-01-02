@@ -28,11 +28,13 @@ import { useApp } from '../../context/AppContext';
 import { useFocusSession } from '../../context/FocusSessionContext';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
 import { AnimatedStreakBadge } from '../common/AnimatedStreakBadge';
+import { EventClashInfo, buildEventClashesByDate } from '../../utils/eventClash';
 
 export interface HourlyScheduleViewProps {
   selectedDate: string;
   items: ScheduleItem[];
   timelineItems?: any[];
+  clashesByItemId?: Map<string, EventClashInfo[]>;
   onAddAtHour: (hour: string) => void;
   onEditItem: (item: ScheduleItem) => void;
   onEditTask?: (task: any) => void;
@@ -153,6 +155,7 @@ export const HourlyScheduleView: React.FC<HourlyScheduleViewProps> = ({
   selectedDate,
   items,
   timelineItems = [],
+  clashesByItemId,
   onAddAtHour,
   onEditItem,
   onEditTask,
@@ -164,6 +167,7 @@ export const HourlyScheduleView: React.FC<HourlyScheduleViewProps> = ({
   handleToggleWithCelebration,
 }) => {
   const {
+    scheduleItems: appScheduleItems,
     deleteScheduleItem,
     updateScheduleItem,
     addScheduleItem,
@@ -182,6 +186,16 @@ export const HourlyScheduleView: React.FC<HourlyScheduleViewProps> = ({
     setScheduleTimingPreset,
   } = useApp();
   const focus = useFocusSession();
+
+  const effectiveClashesByItemId = useMemo(() => {
+    if (clashesByItemId) return clashesByItemId;
+    const sourceItems =
+      appScheduleItems && appScheduleItems.length > 0 ? appScheduleItems : items;
+    return (
+      buildEventClashesByDate(sourceItems || [], [selectedDate]).get(selectedDate) ??
+      new Map<string, EventClashInfo[]>()
+    );
+  }, [clashesByItemId, appScheduleItems, items, selectedDate]);
 
   const [showTimingCustomizer, setShowTimingCustomizer] = useState(false);
   const [isAnytimeExpanded, setIsAnytimeExpanded] = useState(true);
@@ -903,6 +917,10 @@ export const HourlyScheduleView: React.FC<HourlyScheduleViewProps> = ({
                       const isPointTask = item.sourceType === 'task' || Boolean(item.rawSchedule?.taskId);
                       const durationLabel = isPointTask ? null : calculateDurationLabel(item.startTime, item.endTime);
                       const conflictInfo = itemsByHour.overlapsMap[item.id];
+                      const eventClash =
+                        item.sourceType === 'event'
+                          ? (effectiveClashesByItemId?.get(item.rawSchedule?.id || item.id.replace('event-', ''))?.[0] ?? null)
+                          : null;
                       const isAlignedFreeTime = itemsByHour.alignedInFreeTimeSet.has(item.id);
 
                       return (
@@ -1073,23 +1091,30 @@ export const HourlyScheduleView: React.FC<HourlyScheduleViewProps> = ({
                           </div>
 
                           {/* Conflict & Smart Free-Time Alignment Banner */}
-                          {conflictInfo && (
-                            <div className="mt-1 p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 text-[11px] text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+                          {(eventClash || conflictInfo) && (
+                            <div
+                              data-testid="hourly-clash-warning"
+                              className="mt-1 p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 text-[11px] text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2"
+                            >
                               <span className="flex items-center gap-1.5 min-w-0">
                                 <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                <span className="truncate">
-                                  Scheduled inside <strong>"{conflictInfo.conflictingItem.title}"</strong> ({conflictInfo.conflictingItem.startTime} – {conflictInfo.conflictingItem.endTime})
+                                <span className="truncate font-semibold">
+                                  {eventClash
+                                    ? eventClash.message
+                                    : `Overlaps with ${conflictInfo.conflictingItem.title} (${conflictInfo.conflictingItem.startTime}–${conflictInfo.conflictingItem.endTime})`}
                                 </span>
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => handleAlignItemToNextFreeSlot(item)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10.5px] cursor-pointer transition shadow-2xs shrink-0"
-                                title="Align to open free time slot"
-                              >
-                                <Sparkles className="w-3 h-3" />
-                                <span>Align to Free Time</span>
-                              </button>
+                              {conflictInfo && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleAlignItemToNextFreeSlot(item)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10.5px] cursor-pointer transition shadow-2xs shrink-0"
+                                  title="Align to open free time slot"
+                                >
+                                  <Sparkles className="w-3 h-3" />
+                                  <span>Align to Free Time</span>
+                                </button>
+                              )}
                             </div>
                           )}
 

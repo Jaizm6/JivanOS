@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Check,
   CloudDownload,
@@ -36,6 +36,7 @@ import {
 } from '../../utils/googleDriveSync';
 import { useApp } from '../../context/AppContext';
 import { showAndroidToast } from '../common/AndroidToast';
+import { usePresence } from '../../ui/motion';
 
 export type ProviderPopupTarget =
   | {
@@ -104,9 +105,22 @@ export const ProviderSyncBackupModals: React.FC<ProviderSyncBackupModalsProps> =
     () => joplinSyncSettings.e2eePassphrase || ''
   );
 
-  if (!target) return null;
+  const lastTargetRef = useRef<ProviderPopupTarget | null>(target);
+  if (target) {
+    lastTargetRef.current = target;
+  }
+  const { mounted, state: presenceState, ref: dialogRef } = usePresence<HTMLDivElement>(
+    Boolean(target),
+    'sheetUp'
+  );
+  const activeTarget = target ?? lastTargetRef.current;
 
-  if (target.mode === 'sync') {
+  if (!mounted || !activeTarget) return null;
+
+  const isExiting = !target || presenceState === 'exiting';
+
+  if (activeTarget.mode === 'sync') {
+    const target = activeTarget;
     const isGlobalSyncRules = !target.providerId;
     const effectiveProviderId: ActiveSyncProviderId =
       target.providerId || syncSettings.activeProvider;
@@ -147,9 +161,12 @@ export const ProviderSyncBackupModals: React.FC<ProviderSyncBackupModalsProps> =
 
     return (
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="provider-sync-modal-title"
+        data-presence-state={presenceState}
+        aria-hidden={isExiting || undefined}
         className="fixed inset-0 z-[100004] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
         onClick={onClose}
       >
@@ -402,19 +419,23 @@ export const ProviderSyncBackupModals: React.FC<ProviderSyncBackupModalsProps> =
   }
 
   // BACKUP OPTIONS / BACKUP RULES MODAL
-  const isGlobalBackupRules = !target.destinationId;
-  const destId: BackupDestinationId = target.destinationId || 'local';
+  const backupTarget = activeTarget;
+  const isGlobalBackupRules = !backupTarget.destinationId;
+  const destId: BackupDestinationId = backupTarget.destinationId || 'local';
   const isLocal = destId === 'local';
   const isScheduled = isLocal ? true : Boolean(backupSettings.destinations[destId]);
   const destStatus = backupSettings.destinationStatuses[destId];
   const isBackingUp = destStatus?.state === 'running';
-  const connectedDestinations = target.connectedDestinations || [];
+  const connectedDestinations = backupTarget.connectedDestinations || [];
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="provider-backup-modal-title"
+      data-presence-state={presenceState}
+      aria-hidden={isExiting || undefined}
       className="fixed inset-0 z-[100004] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
@@ -435,7 +456,7 @@ export const ProviderSyncBackupModals: React.FC<ProviderSyncBackupModalsProps> =
               >
                 {isGlobalBackupRules
                   ? 'Backup Rules'
-                  : `${target.providerName} · Backup Rules`}
+                  : `${backupTarget.providerName} · Backup Rules`}
               </h3>
               <p className="text-xs text-slate-500 dark:text-zinc-400">
                 {destStatus?.lastBackupAt
@@ -487,16 +508,16 @@ export const ProviderSyncBackupModals: React.FC<ProviderSyncBackupModalsProps> =
                 ? 'Backing up…'
                 : isGlobalBackupRules
                   ? 'Back up all enabled now'
-                  : `Back up ${target.providerName} now`}
+                  : `Back up ${backupTarget.providerName} now`}
             </span>
           </button>
 
-          {target.onRestoreFromProvider && (
+          {backupTarget.onRestoreFromProvider && (
             <button
               type="button"
               onClick={() => {
                 onClose();
-                target.onRestoreFromProvider?.();
+                backupTarget.onRestoreFromProvider?.();
               }}
               className="min-h-[44px] px-3.5 rounded-xl border border-slate-300 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer whitespace-nowrap"
             >
@@ -569,7 +590,7 @@ export const ProviderSyncBackupModals: React.FC<ProviderSyncBackupModalsProps> =
                   Include in scheduled backups
                 </div>
                 <div className="text-[11.5px] text-slate-500 dark:text-zinc-400 mt-0.5">
-                  Automatically save history snapshots to {target.providerName}
+                  Automatically save history snapshots to {backupTarget.providerName}
                 </div>
               </div>
               <input

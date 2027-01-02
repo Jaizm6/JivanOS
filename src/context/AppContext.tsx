@@ -5,6 +5,7 @@ import {
   reportStorageWriteFailure,
 } from '../utils/appSafety';
 import { centralScheduler } from '../utils/centralScheduler';
+import { closingRegistry } from '../ui/closingRegistry';
 import { recordDevSaveMetric } from '../utils/devPerfMetrics';
 import { loadSessionSnapshot, saveSessionSnapshot, scheduleIdleTask } from '../utils/sessionRestore';
 import {
@@ -29,6 +30,10 @@ import {
   AppTag,
   AppTheme,
   Bill,
+  CheckinMap,
+  CheckinScale,
+  CheckinSettings,
+  DailyCheckin,
   DashboardWidgetConfig,
   DoseLog,
   EisenhowerQuadrant,
@@ -55,8 +60,28 @@ import {
   TrashBinItem,
   TrashItemType,
   UserProfile,
+  WaterEntriesMap,
+  WaterSettings,
   WorkflowStage,
 } from '../types';
+import {
+  canEditCheckinDate,
+  CHECKIN_SETTINGS_STORAGE_KEY,
+  CHECKINS_STORAGE_KEY,
+  DEFAULT_CHECKIN_SETTINGS,
+  DEFAULT_WATER_SETTINGS,
+  getLocalDateKey,
+  msUntilNextLocalMidnight,
+  sanitizeCheckinNote,
+  sanitizeCheckinSettings,
+  sanitizeCheckins,
+  sanitizeScaleValue,
+  sanitizeSleepHours,
+  sanitizeWaterEntries,
+  sanitizeWaterSettings,
+  WATER_ENTRIES_STORAGE_KEY,
+  WATER_SETTINGS_STORAGE_KEY,
+} from '../utils/healthPack';
 import {
   DEFAULT_QUOTE_CATEGORIES,
   getLoadedCuratedQuotes,
@@ -298,9 +323,22 @@ export interface AppContextType {
   unlogDose: (medicationId: string, scheduledTime: string, dateStr?: string) => void;
   refillPills: (medicationId: string, quantity: number) => void;
 
-  // Hydration
+  // Hydration & Health Pack
+  currentLocalDate: string;
   hydration: HydrationState;
+  waterEntries: WaterEntriesMap;
+  waterSettings: WaterSettings;
+  checkins: CheckinMap;
+  checkinSettings: CheckinSettings;
   addWater: (amount: number, unit?: string) => void;
+  addWaterGlass: (delta?: number, dateKey?: string) => void;
+  undoLastWaterGlass: (dateKey?: string) => void;
+  updateWaterSettings: (patch: Partial<WaterSettings>) => void;
+  saveDailyCheckin: (
+    dateKey: string,
+    input: { mood: CheckinScale; energy: CheckinScale; sleepHours: number; note?: string }
+  ) => boolean;
+  updateCheckinSettings: (patch: Partial<CheckinSettings>) => void;
   deleteHydrationLog: (id: string) => void;
   setHydrationTarget: (targetMl: number, preferredUnit?: string) => void;
   setHydrationPreferredUnit: (unit: string) => void;
@@ -612,7 +650,8 @@ type AppActionKey =
   | 'addInboxItem' | 'updateInboxItem' | 'deleteInboxItem' | 'toggleInboxItemComplete' | 'convertInboxItemToTask'
   | 'setProfile' | 'clearAuthError' | 'loginWithGoogle' | 'logout'
   | 'addMedication' | 'updateMedication' | 'deleteMedication' | 'deleteDoseLog' | 'logDose' | 'unlogDose' | 'refillPills'
-  | 'addWater' | 'deleteHydrationLog' | 'setHydrationTarget' | 'setHydrationPreferredUnit' | 'setHydrationIntakePerClick'
+  | 'addWater' | 'addWaterGlass' | 'undoLastWaterGlass' | 'updateWaterSettings' | 'saveDailyCheckin' | 'updateCheckinSettings'
+  | 'deleteHydrationLog' | 'setHydrationTarget' | 'setHydrationPreferredUnit' | 'setHydrationIntakePerClick'
   | 'toggleWaterReminder' | 'toggleAdaptiveWaterReminder' | 'flushStorageWritesNow' | 'reloadStateFromLocalStorage'
   | 'sendAdaptiveHydrationNotification'
   | 'setTasks' | 'setSelectedListId' | 'addListGroup' | 'updateListGroup' | 'deleteListGroup'
@@ -806,7 +845,16 @@ const clearKeyTimers = (key: string) => {
   }
 };
 
-const flushSingleKey = (key: string) => {
+const flushSingleKey = (key: string, immediate = false) => {
+  if (!immediate && closingRegistry.isAnyClosing()) {
+    closingRegistry.queue(
+      () => {
+        flushSingleKey(key, true);
+      },
+      { key: `storage:${key}`, path: 'storage:flush' }
+    );
+    return;
+  }
   clearKeyTimers(key);
   if (key in pendingStorageValues) {
     const value = pendingStorageValues[key];
@@ -823,7 +871,7 @@ export const flushPendingStorageWrites = () => {
     ...Object.keys(pendingStorageValues),
   ]);
   for (const key of keys) {
-    flushSingleKey(key);
+    flushSingleKey(key, true);
   }
 };
 
@@ -904,6 +952,10 @@ export const scheduleStorageWrite = (key: string, value: unknown) => {
       delete pendingStorageIdleHandles[key];
       if (!(key in pendingStorageValues)) return;
       centralScheduler.deferDuringInteraction(() => {
+        if (closingRegistry.isAnyClosing()) {
+          flushSingleKey(key, false);
+          return;
+        }
         if (pendingStorageMaxWaitTimers[key]) {
           clearTimeout(pendingStorageMaxWaitTimers[key]);
           delete pendingStorageMaxWaitTimers[key];
@@ -1231,9 +1283,51 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     hydrateDoseLogsFromStorage(localStorage, LOCAL_STORAGE_KEY)
   );
 
+  const [currentLocalDate, setCurrentLocalDate] = useState<string>(() => getLocalDateKey());
+  const currentLocalDateRef = useRef<string>(currentLocalDate);
+  currentLocalDateRef.current = currentLocalDate;
+
   const [hydration, setHydration] = useState<HydrationState>(() =>
     hydrateHydrationFromStorage(localStorage, LOCAL_STORAGE_KEY)
   );
+
+  const [waterEntries, setWaterEntries] = useState<WaterEntriesMap>(() => {
+    try {
+      const saved = localStorage.getItem(WATER_ENTRIES_STORAGE_KEY);
+      return saved ? sanitizeWaterEntries(JSON.parse(saved)) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [waterSettings, setWaterSettings] = useState<WaterSettings>(() => {
+    try {
+      const saved = localStorage.getItem(WATER_SETTINGS_STORAGE_KEY);
+      return saved ? sanitizeWaterSettings(JSON.parse(saved)) : { ...DEFAULT_WATER_SETTINGS };
+    } catch {
+      return { ...DEFAULT_WATER_SETTINGS };
+    }
+  });
+
+  const [checkins, setCheckins] = useState<CheckinMap>(() => {
+    try {
+      const saved = localStorage.getItem(CHECKINS_STORAGE_KEY);
+      return saved ? sanitizeCheckins(JSON.parse(saved)) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [checkinSettings, setCheckinSettings] = useState<CheckinSettings>(() => {
+    try {
+      const saved = localStorage.getItem(CHECKIN_SETTINGS_STORAGE_KEY);
+      return saved ? sanitizeCheckinSettings(JSON.parse(saved)) : { ...DEFAULT_CHECKIN_SETTINGS };
+    } catch {
+      return { ...DEFAULT_CHECKIN_SETTINGS };
+    }
+  });
+
+  const addWaterGlassRef = useRef<(delta?: number, dateKey?: string) => void>(() => {});
 
   const [inboxItems, setInboxItems] = useState<InboxItem[]>(() =>
     hydrateInboxItemsFromStorage(localStorage, LOCAL_STORAGE_KEY)
@@ -2152,6 +2246,66 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     );
     recordHydrationDailyTotal(formatLocalDate(), totalTodayMl);
   }, [hydration]);
+  useEffect(() => {
+    scheduleStorageWrite(WATER_ENTRIES_STORAGE_KEY, waterEntries);
+  }, [waterEntries]);
+  useEffect(() => {
+    scheduleStorageWrite(WATER_SETTINGS_STORAGE_KEY, waterSettings);
+  }, [waterSettings]);
+  useEffect(() => {
+    scheduleStorageWrite(CHECKINS_STORAGE_KEY, checkins);
+  }, [checkins]);
+  useEffect(() => {
+    scheduleStorageWrite(CHECKIN_SETTINGS_STORAGE_KEY, checkinSettings);
+  }, [checkinSettings]);
+
+  // DST-safe midnight rollover (timer + visibilitychange)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let midnightTimer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+
+    const syncLocalDay = () => {
+      const nextDateKey = getLocalDateKey(new Date());
+      if (nextDateKey !== currentLocalDateRef.current) {
+        currentLocalDateRef.current = nextDateKey;
+        setCurrentLocalDate(nextDateKey);
+        runReminderSyncRef.current({ force: true });
+      }
+    };
+
+    const scheduleNextMidnightTick = () => {
+      if (midnightTimer) {
+        clearTimeout(midnightTimer);
+        midnightTimer = null;
+      }
+      if (cancelled) return;
+      const delayMs = msUntilNextLocalMidnight(new Date());
+      midnightTimer = setTimeout(() => {
+        syncLocalDay();
+        scheduleNextMidnightTick();
+      }, delayMs);
+    };
+
+    scheduleNextMidnightTick();
+    const onVisibility = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        syncLocalDay();
+        scheduleNextMidnightTick();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+
+    return () => {
+      cancelled = true;
+      if (midnightTimer) clearTimeout(midnightTimer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
+    };
+  }, []);
 
   // Bi-directional synchronization for Water habits and Hydration state
   useEffect(() => {
@@ -3887,7 +4041,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         return;
       }
 
-      if (action === 'complete' || action === 'done' || action === 'taken' || action === 'paid' || action === 'drink') {
+      if (action === 'complete' || action === 'done' || action === 'taken' || action === 'paid' || action === 'drink' || action === 'drink_glass') {
         if (category === 'medication' && entityId) {
           const med = reminderStateRef.current.medications.find(m => m.id === entityId);
           if (med) {
@@ -3984,20 +4138,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             showAndroidToast('That item is no longer available', 2400, 'default');
           }
         } else if (category === 'water') {
-          setHydration(prev => ({
-            ...prev,
-            todayLogs: [
-              ...(prev.todayLogs || []),
-              {
-                id: `water_${Date.now()}`,
-                amount: 250,
-                unit: 'ml',
-                amountMl: 250,
-                timestamp: fallbackTime,
-              },
-            ],
-          }));
-          showAndroidToast('+250ml water logged', 2200, 'success');
+          addWaterGlassRef.current(1, localTodayStr);
+          showAndroidToast('+1 glass water logged', 2200, 'success');
         } else if (entityId) {
           const taskExists = reminderStateRef.current.tasks.some(t => t.id === entityId);
           if (taskExists) {
@@ -4577,6 +4719,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         routines,
         scheduleItems,
         bills,
+        waterEntries,
+        waterSettings,
+        checkinSettings,
       });
       const dateKey = formatLocalDateStr(new Date());
       const hash = buildReminderSyncHash(upcoming, dateKey);
@@ -4600,7 +4745,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       clearTimeout(syncTimer);
       cancelIdleWork(idleHandle);
     };
-  }, [tasks, medications, doseLogs, habits, routines, scheduleItems, bills]);
+  }, [tasks, medications, doseLogs, habits, routines, scheduleItems, bills, waterEntries, waterSettings, checkinSettings, currentLocalDate]);
 
   // Coalesced resume sync: register listeners ONCE and debounce visibility/resume/appStateChange into a single sync
   useEffect(() => {
@@ -5086,6 +5231,90 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       adaptiveRemindersEnabled: enabled,
     }));
   };
+
+  const addWaterGlass = useCallback((delta = 1, dateKey?: string) => {
+    const targetDate = dateKey || currentLocalDateRef.current || getLocalDateKey();
+    const todayKey = getLocalDateKey();
+    const step = Math.round(delta);
+    if (!step) return;
+    const now = Date.now();
+    const mlStep = step * (waterSettings.mlPerGlass || 250);
+
+    setWaterEntries(prev => {
+      const current = prev[targetDate]?.glasses || 0;
+      const nextGlasses = Math.max(0, Math.min(64, current + step));
+      return {
+        ...prev,
+        [targetDate]: {
+          date: targetDate,
+          glasses: nextGlasses,
+          updatedAt: now,
+        },
+      };
+    });
+
+    if (targetDate === todayKey) {
+      addWater(mlStep, 'ml');
+    }
+  }, [addWater, waterSettings.mlPerGlass]);
+
+  addWaterGlassRef.current = addWaterGlass;
+
+  const undoLastWaterGlass = useCallback((dateKey?: string) => {
+    const todayKey = currentLocalDateRef.current || getLocalDateKey();
+    const targetDate = dateKey || todayKey;
+    const currentGlasses = waterEntries[targetDate]?.glasses || 0;
+    if (currentGlasses <= 0) return;
+    addWaterGlass(-1, targetDate);
+  }, [addWaterGlass, waterEntries]);
+
+  const updateWaterSettings = useCallback((patch: Partial<WaterSettings>) => {
+    setWaterSettings(prev => {
+      const merged = sanitizeWaterSettings({
+        ...prev,
+        ...patch,
+        updatedAt: Date.now(),
+      });
+      return merged;
+    });
+  }, []);
+
+  const saveDailyCheckin = useCallback(
+    (
+      dateKey: string,
+      input: { mood: CheckinScale; energy: CheckinScale; sleepHours: number; note?: string }
+    ): boolean => {
+      const todayKey = currentLocalDateRef.current || getLocalDateKey();
+      if (!canEditCheckinDate(dateKey, todayKey)) {
+        return false;
+      }
+      const cleanNote = sanitizeCheckinNote(input.note);
+      const nextEntry: DailyCheckin = {
+        date: dateKey,
+        mood: sanitizeScaleValue(input.mood, 3),
+        energy: sanitizeScaleValue(input.energy, 3),
+        sleepHours: sanitizeSleepHours(input.sleepHours, 7),
+        ...(cleanNote ? { note: cleanNote } : {}),
+        updatedAt: Date.now(),
+      };
+      setCheckins(prev => ({
+        ...prev,
+        [dateKey]: nextEntry,
+      }));
+      return true;
+    },
+    []
+  );
+
+  const updateCheckinSettings = useCallback((patch: Partial<CheckinSettings>) => {
+    setCheckinSettings(prev =>
+      sanitizeCheckinSettings({
+        ...prev,
+        ...patch,
+        updatedAt: Date.now(),
+      })
+    );
+  }, []);
 
   const sendAdaptiveHydrationNotification = useCallback((force: boolean = false) => {
     const now = new Date();
@@ -7990,6 +8219,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       medications,
       doseLogs,
       hydration,
+      waterEntries,
+      waterSettings,
+      checkins,
+      checkinSettings,
       tasks,
       goals,
       bills,
@@ -8339,6 +8572,26 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setHydration(data.hydration);
         try { localStorage.setItem(`${LOCAL_STORAGE_KEY}_hydration`, JSON.stringify(data.hydration)); } catch {}
       }
+      if (data.waterEntries && typeof data.waterEntries === 'object' && !Array.isArray(data.waterEntries)) {
+        const sanitized = sanitizeWaterEntries(data.waterEntries);
+        setWaterEntries(sanitized);
+        try { localStorage.setItem(WATER_ENTRIES_STORAGE_KEY, JSON.stringify(sanitized)); } catch {}
+      }
+      if (data.waterSettings && typeof data.waterSettings === 'object' && !Array.isArray(data.waterSettings)) {
+        const sanitized = sanitizeWaterSettings(data.waterSettings);
+        setWaterSettings(sanitized);
+        try { localStorage.setItem(WATER_SETTINGS_STORAGE_KEY, JSON.stringify(sanitized)); } catch {}
+      }
+      if (data.checkins && typeof data.checkins === 'object' && !Array.isArray(data.checkins)) {
+        const sanitized = sanitizeCheckins(data.checkins);
+        setCheckins(sanitized);
+        try { localStorage.setItem(CHECKINS_STORAGE_KEY, JSON.stringify(sanitized)); } catch {}
+      }
+      if (data.checkinSettings && typeof data.checkinSettings === 'object' && !Array.isArray(data.checkinSettings)) {
+        const sanitized = sanitizeCheckinSettings(data.checkinSettings);
+        setCheckinSettings(sanitized);
+        try { localStorage.setItem(CHECKIN_SETTINGS_STORAGE_KEY, JSON.stringify(sanitized)); } catch {}
+      }
       if (data.habits || data.routines) {
         const baseHabits: Habit[] = Array.isArray(data.habits) ? data.habits : habits;
         const baseTags: AppTag[] = Array.isArray(data.tags) ? data.tags : tags;
@@ -8506,6 +8759,22 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           : { ...initialHydration };
       setHydration(nextHydration);
       try { localStorage.setItem(`${LOCAL_STORAGE_KEY}_hydration`, JSON.stringify(nextHydration)); } catch {}
+
+      const nextWaterEntries = sanitizeWaterEntries(data.waterEntries);
+      setWaterEntries(nextWaterEntries);
+      try { localStorage.setItem(WATER_ENTRIES_STORAGE_KEY, JSON.stringify(nextWaterEntries)); } catch {}
+
+      const nextWaterSettings = sanitizeWaterSettings(data.waterSettings);
+      setWaterSettings(nextWaterSettings);
+      try { localStorage.setItem(WATER_SETTINGS_STORAGE_KEY, JSON.stringify(nextWaterSettings)); } catch {}
+
+      const nextCheckins = sanitizeCheckins(data.checkins);
+      setCheckins(nextCheckins);
+      try { localStorage.setItem(CHECKINS_STORAGE_KEY, JSON.stringify(nextCheckins)); } catch {}
+
+      const nextCheckinSettings = sanitizeCheckinSettings(data.checkinSettings);
+      setCheckinSettings(nextCheckinSettings);
+      try { localStorage.setItem(CHECKIN_SETTINGS_STORAGE_KEY, JSON.stringify(nextCheckinSettings)); } catch {}
 
       const nextTasks: TaskItem[] = Array.isArray(data.tasks) ? data.tasks : [];
       setTasks(nextTasks);
@@ -8679,6 +8948,30 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       setMedications(hydrateMedicationsFromStorage(localStorage, LOCAL_STORAGE_KEY));
       setDoseLogs(hydrateDoseLogsFromStorage(localStorage, LOCAL_STORAGE_KEY));
       setHydration(hydrateHydrationFromStorage(localStorage, LOCAL_STORAGE_KEY));
+      try {
+        const we = localStorage.getItem(WATER_ENTRIES_STORAGE_KEY);
+        setWaterEntries(we ? sanitizeWaterEntries(JSON.parse(we)) : {});
+      } catch {
+        setWaterEntries({});
+      }
+      try {
+        const ws = localStorage.getItem(WATER_SETTINGS_STORAGE_KEY);
+        setWaterSettings(ws ? sanitizeWaterSettings(JSON.parse(ws)) : { ...DEFAULT_WATER_SETTINGS });
+      } catch {
+        setWaterSettings({ ...DEFAULT_WATER_SETTINGS });
+      }
+      try {
+        const ci = localStorage.getItem(CHECKINS_STORAGE_KEY);
+        setCheckins(ci ? sanitizeCheckins(JSON.parse(ci)) : {});
+      } catch {
+        setCheckins({});
+      }
+      try {
+        const cs = localStorage.getItem(CHECKIN_SETTINGS_STORAGE_KEY);
+        setCheckinSettings(cs ? sanitizeCheckinSettings(JSON.parse(cs)) : { ...DEFAULT_CHECKIN_SETTINGS });
+      } catch {
+        setCheckinSettings({ ...DEFAULT_CHECKIN_SETTINGS });
+      }
       setInboxItems(hydrateInboxItemsFromStorage(localStorage, LOCAL_STORAGE_KEY));
       setTasks(hydrateTasksFromStorage(localStorage, LOCAL_STORAGE_KEY));
       setScheduleItems(hydrateScheduleItemsFromStorage(localStorage, LOCAL_STORAGE_KEY));
@@ -8996,6 +9289,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     unlogDose,
     refillPills,
     addWater,
+    addWaterGlass,
+    undoLastWaterGlass,
+    updateWaterSettings,
+    saveDailyCheckin,
+    updateCheckinSettings,
     deleteHydrationLog,
     setHydrationTarget,
     setHydrationPreferredUnit,
@@ -9187,6 +9485,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       unlogDose: fwd('unlogDose'),
       refillPills: fwd('refillPills'),
       addWater: fwd('addWater'),
+      addWaterGlass: fwd('addWaterGlass'),
+      undoLastWaterGlass: fwd('undoLastWaterGlass'),
+      updateWaterSettings: fwd('updateWaterSettings'),
+      saveDailyCheckin: fwd('saveDailyCheckin'),
+      updateCheckinSettings: fwd('updateCheckinSettings'),
       deleteHydrationLog: fwd('deleteHydrationLog'),
       setHydrationTarget: fwd('setHydrationTarget'),
       setHydrationPreferredUnit: fwd('setHydrationPreferredUnit'),
@@ -9368,7 +9671,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       authError,
       medications,
       doseLogs,
+      currentLocalDate,
       hydration,
+      waterEntries,
+      waterSettings,
+      checkins,
+      checkinSettings,
       tasks,
       listGroups,
       todoLists,
@@ -9445,7 +9753,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       authError,
       medications,
       doseLogs,
+      currentLocalDate,
       hydration,
+      waterEntries,
+      waterSettings,
+      checkins,
+      checkinSettings,
       tasks,
       listGroups,
       todoLists,

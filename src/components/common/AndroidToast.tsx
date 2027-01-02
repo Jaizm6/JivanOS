@@ -1,6 +1,17 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { animateCompositor, MOTION_TOKENS } from '../../utils/motion';
-import { MOTION_KIT_TOKENS, cancelAll, getExitEasing, getSpringEasing, scaleMotionDuration } from '../../ui/motion';
+import {
+  MOTION_KIT_TOKENS,
+  acquireAnimationLock,
+  cancelAll,
+  getExitEasing,
+  getSpringEasing,
+  markExitStarted,
+  notifyDiagnosticAnimFinish,
+  notifyDiagnosticAnimStart,
+  releaseAnimationLock,
+  scaleMotionDuration,
+} from '../../ui/motion';
 
 export interface AndroidToastPayload {
   id: number;
@@ -67,17 +78,26 @@ export const AndroidToastContainer: React.FC = () => {
       return;
     }
     el.style.pointerEvents = 'none';
-    animateCompositor(
+    el.setAttribute('inert', '');
+    el.setAttribute('aria-hidden', 'true');
+    markExitStarted(el);
+    acquireAnimationLock();
+    const exitMs = scaleMotionDuration(MOTION_KIT_TOKENS.toastExit, 'exit');
+    const exitEase = getExitEasing();
+    let diagId = 0;
+    const anim = animateCompositor(
       el,
       [
         { transform: `translate3d(${exitX}px, ${exitY === 8 ? 0 : exitY}px, 0) scale(1)`, opacity: 1 },
-        { transform: `translate3d(${exitX * 1.4}px, ${exitY + 8}px, 0) scale(0.95)`, opacity: 0 },
+        { transform: `translate3d(${exitX * 1.4}px, ${exitY === 8 ? 12 : exitY + 12}px, 0) scale(0.96)`, opacity: 0 },
       ],
       {
-        duration: scaleMotionDuration(MOTION_KIT_TOKENS.toastExit, 'exit'),
-        easing: getExitEasing(),
+        duration: exitMs,
+        easing: exitEase,
         fill: 'both',
         onFinish: () => {
+          notifyDiagnosticAnimFinish(diagId, el, true);
+          releaseAnimationLock();
           if (dismissTokenRef.current !== token) return;
           setToast(null);
           setDragX(0);
@@ -86,6 +106,7 @@ export const AndroidToastContainer: React.FC = () => {
         },
       }
     );
+    diagId = notifyDiagnosticAnimStart('toast:android', 'close', el, anim, MOTION_KIT_TOKENS.toastExit, exitMs, exitEase, 'reverse');
   }, [clearTimers]);
 
   const scheduleAutoDismiss = useCallback(
@@ -121,18 +142,21 @@ export const AndroidToastContainer: React.FC = () => {
   useLayoutEffect(() => {
     if (!toast || !cardRef.current) return;
     cardRef.current.style.pointerEvents = '';
-    animateCompositor(
+    const enterMs = scaleMotionDuration(MOTION_KIT_TOKENS.toastEnter, 'enter');
+    const enterEase = getSpringEasing('popover');
+    const anim = animateCompositor(
       cardRef.current,
       [
         { transform: 'translate3d(0, 12px, 0) scale(0.96)', opacity: 0 },
         { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
       ],
       {
-        duration: scaleMotionDuration(MOTION_KIT_TOKENS.toastEnter, 'enter'),
-        easing: getSpringEasing('popover'),
+        duration: enterMs,
+        easing: enterEase,
         fill: 'both',
       }
     );
+    notifyDiagnosticAnimStart('toast:android', 'open', cardRef.current, anim, MOTION_KIT_TOKENS.toastEnter, enterMs, enterEase, 'normal');
   }, [toast?.id]);
 
   useEffect(() => {
@@ -155,6 +179,7 @@ export const AndroidToastContainer: React.FC = () => {
     >
       <div
         ref={cardRef}
+        data-toast="true"
         onPointerDown={e => {
           if (e.button !== 0 && e.pointerType === 'mouse') return;
           e.stopPropagation();

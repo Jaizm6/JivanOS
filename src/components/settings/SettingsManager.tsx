@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   ChevronRight,
@@ -21,6 +21,10 @@ import { APP_GITHUB_REPO, APP_VERSION } from '../../utils/appVersion';
 import { APP_BUILD_ID } from '../../utils/dataMigrations';
 import { checkForAppUpdate } from '../../utils/appSafety';
 import { soundEngine } from '../../utils/audio';
+import { Presence } from '../../ui/MotionPrimitives';
+import { MOTION_KIT_TOKENS } from '../../ui/motion';
+
+const LazyMotionDiagnosticsModal = lazy(() => import('./MotionDiagnosticsModal'));
 
 declare const __JIVANOS_BUILD_DATE__: string | undefined;
 import { NotificationSettingsModal } from '../notifications/NotificationSettingsModal';
@@ -150,6 +154,10 @@ export const SettingsManager: React.FC = () => {
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const versionLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressNextAboutClickRef = useRef(false);
+  const versionTapCountRef = useRef(0);
+  const versionTapResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [showMotionDiagEntry, setShowMotionDiagEntry] = useState(false);
+  const [isMotionDiagOpen, setIsMotionDiagOpen] = useState(false);
 
   const buildDateLabel =
     typeof __JIVANOS_BUILD_DATE__ !== 'undefined' && __JIVANOS_BUILD_DATE__
@@ -191,6 +199,26 @@ export const SettingsManager: React.FC = () => {
         .then(report => setCoreCheckText(report.text))
         .catch(err => setCoreCheckText(`Core Check failed: ${err instanceof Error ? err.message : String(err)}`));
     }, 600);
+  };
+
+  const handleVersionTap = (e: React.MouseEvent) => {
+    if (suppressNextAboutClickRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (versionTapResetTimerRef.current) {
+      clearTimeout(versionTapResetTimerRef.current);
+    }
+    versionTapCountRef.current += 1;
+    if (versionTapCountRef.current >= 5) {
+      versionTapCountRef.current = 0;
+      setShowMotionDiagEntry(true);
+      setIsMotionDiagOpen(true);
+      return;
+    }
+    versionTapResetTimerRef.current = setTimeout(() => {
+      versionTapCountRef.current = 0;
+      versionTapResetTimerRef.current = null;
+    }, 1500);
   };
   const desktopRuntime = isDesktop();
   const [autoLaunchEnabled, setAutoLaunchEnabled] = useState(false);
@@ -709,6 +737,8 @@ export const SettingsManager: React.FC = () => {
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0 text-[13px] text-slate-400 dark:text-zinc-500 tabular-nums">
                     <span
+                      data-testid="app-version-line"
+                      onClick={handleVersionTap}
                       onPointerDown={handleVersionPointerDown}
                       onPointerUp={clearVersionLongPress}
                       onPointerLeave={clearVersionLongPress}
@@ -726,16 +756,28 @@ export const SettingsManager: React.FC = () => {
                   <span className="text-xs text-slate-500 dark:text-zinc-400 truncate">
                     {updateCheckStatus || `Built ${buildDateLabel}`}
                   </span>
-                  <button
-                    type="button"
-                    disabled={isCheckingUpdate}
-                    onClick={() => {
-                      void handleCheckForUpdate();
-                    }}
-                    className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-800 disabled:opacity-60 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition cursor-pointer shrink-0 whitespace-nowrap"
-                  >
-                    {isCheckingUpdate ? 'Checking…' : 'Check for update'}
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {showMotionDiagEntry && (
+                      <button
+                        type="button"
+                        data-testid="open-motion-diagnostics"
+                        onClick={() => setIsMotionDiagOpen(true)}
+                        className="min-h-[44px] px-3 rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-950/40 text-xs font-semibold text-indigo-700 dark:text-indigo-300 transition cursor-pointer whitespace-nowrap"
+                      >
+                        Motion diagnostics
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={isCheckingUpdate}
+                      onClick={() => {
+                        void handleCheckForUpdate();
+                      }}
+                      className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-800 disabled:opacity-60 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      {isCheckingUpdate ? 'Checking…' : 'Check for update'}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -856,6 +898,12 @@ export const SettingsManager: React.FC = () => {
           </div>
         </div>
       )}
+
+      <Presence show={isMotionDiagOpen} preset="fadeScale" path="dialog:motion-diag" duration={MOTION_KIT_TOKENS.dialogEnter}>
+        <Suspense fallback={null}>
+          <LazyMotionDiagnosticsModal onClose={() => setIsMotionDiagOpen(false)} />
+        </Suspense>
+      </Presence>
     </div>
   );
 };

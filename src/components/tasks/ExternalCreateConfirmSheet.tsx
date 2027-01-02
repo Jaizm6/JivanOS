@@ -28,6 +28,7 @@ export const ExternalCreateConfirmSheet: React.FC<ExternalCreateConfirmSheetProp
   return (
     <div
       className="fixed inset-0 z-[100001] flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4"
+      // no-exit-animation: wrapped in <Presence> by App.tsx
       role="dialog"
       aria-modal="true"
       aria-labelledby="external-create-title"

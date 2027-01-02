@@ -14,6 +14,7 @@ import { useAppSelector, shallowEqual } from '../../context/AppContext';
 import { isScheduleItemOnDate } from '../../utils/scheduleRecurrence';
 import { isHabitScheduledForDate } from '../../utils/habitSchedule';
 import { SmoothCollapse } from './PetalExpressive';
+import { Presence } from '../../ui/MotionPrimitives';
 
 interface ScrollableCompactDateStripProps {
   selectedDateStr: string; // "YYYY-MM-DD"
@@ -1167,9 +1168,14 @@ export const ScrollableCompactDateStrip: React.FC<ScrollableCompactDateStripProp
       </div>
 
       {/* Compact Anchored Floating Monthly Calendar Popover (Fixed compact width on all screens; never stretches or shifts layout) */}
-      {isCalendarOpen &&
-        typeof document !== 'undefined' &&
+      {typeof document !== 'undefined' &&
         createPortal(
+          <Presence
+            show={isCalendarOpen}
+            preset="fadeScale"
+            origin="top left"
+            className="fixed inset-0 z-[140] pointer-events-none"
+          >
           <div
             ref={popoverRef}
             role="dialog"
@@ -1181,7 +1187,7 @@ export const ScrollableCompactDateStrip: React.FC<ScrollableCompactDateStripProp
               width: `${popoverCoords.width}px`,
               zIndex: 140,
             }}
-            className="rounded-[24px] bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 shadow-[0_22px_52px_-12px_rgba(15,23,42,0.24)] dark:shadow-[0_22px_52px_-12px_rgba(0,0,0,0.68)] p-3.5 space-y-2.5 select-none animate-in fade-in zoom-in-95 duration-150"
+            className="pointer-events-auto rounded-[24px] bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 shadow-[0_22px_52px_-12px_rgba(15,23,42,0.24)] dark:shadow-[0_22px_52px_-12px_rgba(0,0,0,0.68)] p-3.5 space-y-2.5 select-none"
           >
             {/* Compact Popover Header: Month Year > + Arrows + Today + Circular Close (x) */}
             <div className="flex items-center justify-between gap-1.5">
@@ -1385,7 +1391,8 @@ export const ScrollableCompactDateStrip: React.FC<ScrollableCompactDateStripProp
                 <span>= 2+</span>
               </span>
             </div>
-          </div>,
+          </div>
+          </Presence>,
           document.body
         )}
 

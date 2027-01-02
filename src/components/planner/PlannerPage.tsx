@@ -6,6 +6,7 @@ import {
   scrollAndHighlightElement,
 } from '../../utils/notificationDeepLink';
 import { createPortal } from 'react-dom';
+import { SmoothCollapse } from '../common/PetalExpressive';
 import {
   Calendar as CalendarIcon,
   ChevronLeft,
@@ -63,6 +64,7 @@ import { DeadlineScheduleView } from '../schedule/DeadlineScheduleView';
 import { PrintableScheduleView } from '../schedule/PrintableScheduleView';
 import { ScheduleEventModal } from '../schedule/ScheduleEventModal';
 import { isScheduleItemOnDate } from '../../utils/scheduleRecurrence';
+import { buildEventClashesByDate } from '../../utils/eventClash';
 import { CompletionPop } from '../../ui/MotionPrimitives';
 import { getProgressScaleStyle } from '../../utils/motion';
 import { CheckmarkCelebration, AnimatedCheckIcon } from '../common/CheckmarkCelebration';
@@ -682,6 +684,17 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
       return matchesDate && matchesSearch;
     });
   }, [scheduleItems, selectedDate, searchQuery]);
+
+  const plannerClashDates = useMemo(() => {
+    const dates = new Set<string>([selectedDate, todayStr]);
+    weekDays.forEach(w => dates.add(w.dateStr));
+    return Array.from(dates);
+  }, [selectedDate, todayStr, weekDays]);
+
+  const plannerClashesByDate = useMemo(
+    () => buildEventClashesByDate(scheduleItems, plannerClashDates),
+    [scheduleItems, plannerClashDates]
+  );
 
   // Formatted date title
   const formattedDateTitle = useMemo(() => {
@@ -1318,8 +1331,8 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
         </div>
 
         {/* Collapsible Filter, Search, System Toggles & Print Bar */}
-        {isFilterBarOpen && (
-          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-zinc-800/80 flex-wrap animate-in fade-in duration-150">
+        <SmoothCollapse isOpen={isFilterBarOpen} disableSiblingSlide path="section:planner-filters">
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-zinc-800/80 flex-wrap">
             <div className="flex items-center gap-1.5 overflow-x-auto max-w-full text-xs">
               <button
                 type="button"
@@ -1384,7 +1397,7 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
               </select>
             </div>
           </div>
-        )}
+        </SmoothCollapse>
       </div>
       )}
 
@@ -1574,6 +1587,16 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
                           {ev.time ? `${ev.time} • ` : ''}
                           {ev.subtitle}
                         </span>
+                        {ev.type === 'schedule' &&
+                          ev.rawItem?.id &&
+                          plannerClashesByDate.get(selectedDate)?.get(ev.rawItem.id)?.[0] && (
+                            <span
+                              data-testid="planner-agenda-clash-badge"
+                              className="text-[10px] font-semibold text-amber-700 dark:text-amber-300 block truncate mt-0.5"
+                            >
+                              {plannerClashesByDate.get(selectedDate)!.get(ev.rawItem.id)![0].message}
+                            </span>
+                          )}
                       </div>
                     </div>
 
@@ -1737,6 +1760,7 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
                         selectedDate={selectedDate}
                         items={scheduleDateItems}
                         timelineItems={timelineItems}
+                        clashesByItemId={plannerClashesByDate.get(selectedDate)}
                         onAddAtHour={handleOpenAddAtHour}
                         onEditItem={handleEditScheduleItem}
                         onEditTask={setEditingTask}
@@ -1752,6 +1776,7 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
                         selectedDate={selectedDate}
                         items={scheduleDateItems}
                         timelineItems={timelineItems}
+                        clashesByItemId={plannerClashesByDate.get(selectedDate)}
                         onAddAtTime={handleOpenAddAtTime}
                         onEditItem={handleEditScheduleItem}
                         onEditTask={setEditingTask}
@@ -2083,6 +2108,16 @@ export const PlannerPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
                                       {ev.time}
                                     </span>
                                   )}
+                                  {ev.type === 'schedule' &&
+                                    ev.rawItem?.id &&
+                                    plannerClashesByDate.get(dateStr)?.get(ev.rawItem.id)?.[0] && (
+                                      <span
+                                        data-testid="planner-week-clash-badge"
+                                        className="text-[9.5px] font-semibold text-amber-700 dark:text-amber-300 truncate block mt-0.5"
+                                      >
+                                        {plannerClashesByDate.get(dateStr)!.get(ev.rawItem.id)![0].message}
+                                      </span>
+                                    )}
                                 </div>
                                 <span
                                   className="w-1.5 h-1.5 rounded-full shrink-0"

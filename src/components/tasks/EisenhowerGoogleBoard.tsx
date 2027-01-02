@@ -758,6 +758,7 @@ export const EisenhowerGoogleBoard: React.FC<EisenhowerGoogleBoardProps> = React
               offset={4}
               role="menu"
               ariaLabel="Timeframe Filter"
+              path="popover:timeframe"
               className="w-44 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg py-1 text-xs"
             >
                   <div className="px-2.5 py-1 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">

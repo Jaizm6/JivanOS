@@ -1,6 +1,17 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAppActions, useAppSelector } from '../../context/AppContext';
 import { MOTION_TOKENS, animateCompositor } from '../../utils/motion';
+import {
+  MOTION_KIT_TOKENS,
+  acquireAnimationLock,
+  getExitEasing,
+  getSpringEasing,
+  markExitStarted,
+  notifyDiagnosticAnimFinish,
+  notifyDiagnosticAnimStart,
+  releaseAnimationLock,
+  scaleMotionDuration,
+} from '../../ui/motion';
 
 export interface UndoSnackbarProps {
   className?: string;
@@ -65,36 +76,53 @@ export const UndoSnackbar: React.FC<UndoSnackbarProps> = React.memo(({ className
       return;
     }
     el.style.pointerEvents = 'none';
-    animateCompositor(
+    el.setAttribute('inert', '');
+    el.setAttribute('aria-hidden', 'true');
+    markExitStarted(el);
+    acquireAnimationLock();
+    const exitMs = scaleMotionDuration(MOTION_KIT_TOKENS.toastExit, 'exit');
+    const exitEase = getExitEasing();
+    let diagId = 0;
+    const anim = animateCompositor(
       el,
       [
         { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
-        { opacity: 0, transform: 'translate3d(0, 8px, 0) scale(0.96)' },
+        { opacity: 0, transform: 'translate3d(0, 12px, 0) scale(0.96)' },
       ],
       {
-        duration: MOTION_TOKENS.durations.toastClose,
-        easing: MOTION_TOKENS.easings.exit,
+        duration: exitMs,
+        easing: exitEase,
+        fill: 'both',
         onFinish: () => {
+          notifyDiagnosticAnimFinish(diagId, el, true);
+          releaseAnimationLock();
           if (exitTokenRef.current === token) setRenderedItem(null);
         },
       }
     );
+    diagId = notifyDiagnosticAnimStart('toast:undo', 'close', el, anim, MOTION_KIT_TOKENS.toastExit, exitMs, exitEase, 'reverse');
   }, [undoSnackbar, renderedItem]);
 
   useLayoutEffect(() => {
     if (!undoSnackbar || !toastRef.current) return;
     toastRef.current.style.pointerEvents = '';
-    animateCompositor(
+    toastRef.current.removeAttribute('inert');
+    toastRef.current.removeAttribute('aria-hidden');
+    const enterMs = scaleMotionDuration(MOTION_KIT_TOKENS.toastEnter, 'enter');
+    const enterEase = getSpringEasing('popover');
+    const anim = animateCompositor(
       toastRef.current,
       [
         { opacity: 0, transform: 'translate3d(0, 12px, 0) scale(0.96)' },
         { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
       ],
       {
-        duration: MOTION_TOKENS.durations.toastOpen,
-        easing: MOTION_TOKENS.easings.criticallyDamped,
+        duration: enterMs,
+        easing: enterEase,
+        fill: 'both',
       }
     );
+    notifyDiagnosticAnimStart('toast:undo', 'open', toastRef.current, anim, MOTION_KIT_TOKENS.toastEnter, enterMs, enterEase, 'normal');
   }, [renderedItem?.id, undoSnackbar]);
 
   // Preserve silent Ctrl+Z / Cmd+Z keyboard undo while toast is visible
@@ -135,6 +163,7 @@ export const UndoSnackbar: React.FC<UndoSnackbarProps> = React.memo(({ className
     >
       <div
         ref={toastRef}
+        data-toast="true"
         onClick={() => hideUndoSnackbar()}
         onPointerDown={e => {
           if (e.button !== 0 && e.pointerType === 'mouse') return;

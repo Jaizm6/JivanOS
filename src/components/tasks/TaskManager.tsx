@@ -69,10 +69,23 @@ import { makeFocusItemKey, useFocusSession } from '../../context/FocusSessionCon
 import { Priority, TaskItem, TaskStatus, EisenhowerQuadrant, DEFAULT_TASK_CATEGORIES, TaskCategory, ScheduleItem } from '../../types';
 import { compareTasksByDoPlanPassSkip, compareTasksWithRank, sortTasksByDoPlanPassSkip, getQuadrantLabel } from '../../utils/taskSorter';
 import { matchesTaskSearch } from '../../utils/taskSearch';
+import { buildEventClashesByDate } from '../../utils/eventClash';
 import { MAX_RENDERED_SEARCH_ROWS, sharedTaskIndex } from '../../data/derivedIndex';
 import { recordDevRender, recordDevSearchMs } from '../../utils/devPerfMetrics';
 import { ListWindowSentinel } from '../common/ListWindowSentinel';
 import { SmoothCollapse, getPetalPosition } from '../common/PetalExpressive';
+import { AnchoredPopover } from '../common/AnchoredPopover';
+import {
+  MOTION_KIT_TOKENS,
+  finishClosing,
+  getEffectiveAnimationMode,
+  isSlowMo3xEnabled,
+  markExitStarted,
+  notifyDiagnosticAnimFinish,
+  notifyDiagnosticAnimStart,
+  registerClosing,
+  scaleCardDuration,
+} from '../../ui/motion';
 import {
   InteractiveTagButton,
   InlineTagMeta,
@@ -198,6 +211,131 @@ export const WalkingTaskTitle: React.FC<{
   );
 });
 
+const RowLeaveCollapse: React.FC<{
+  entryId: string;
+  isLeaving: boolean;
+  onLeaveDone: (id: string) => void;
+  children: React.ReactNode;
+}> = React.memo(({ entryId, isLeaving, onLeaveDone, children }) => {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const innerRef = useRef<HTMLDivElement | null>(null);
+  const onLeaveDoneRef = useRef(onLeaveDone);
+  onLeaveDoneRef.current = onLeaveDone;
+
+  useLayoutEffect(() => {
+    if (!isLeaving) return undefined;
+    const root = rootRef.current;
+    const inner = innerRef.current;
+    if (!root || !inner) return undefined;
+
+    const mode = getEffectiveAnimationMode();
+    if (mode === 'off') {
+      onLeaveDoneRef.current(entryId);
+      return undefined;
+    }
+
+    const dur =
+      mode === 'reduced'
+        ? isSlowMo3xEnabled()
+          ? Math.round(MOTION_KIT_TOKENS.reducedFade * 3)
+          : MOTION_KIT_TOKENS.reducedFade
+        : scaleCardDuration(MOTION_KIT_TOKENS.cardCollapse);
+    const easing = MOTION_KIT_TOKENS.cardEasing;
+    const fadeDur = Math.max(1, Math.round(dur * 0.55));
+    const closeId = `row:${entryId}`;
+
+    markExitStarted(root);
+    const startHeight = inner.getBoundingClientRect?.().height || root.getBoundingClientRect?.().height || 0;
+    registerClosing(closeId, dur, 'row:complete-leave');
+
+    root.style.gridTemplateRows = '1fr';
+    inner.style.opacity = '1';
+    void root.offsetHeight;
+
+    root.style.willChange = 'grid-template-rows';
+    root.style.overflowAnchor = 'none';
+    root.style.transition = `grid-template-rows ${dur}ms ${easing}`;
+    root.style.gridTemplateRows = '0fr';
+
+    inner.style.willChange = 'opacity';
+    inner.style.transition = `opacity ${fadeDur}ms ${easing} 0ms`;
+    inner.style.opacity = '0';
+
+    const diagId = notifyDiagnosticAnimStart(
+      'row:complete-leave',
+      'close',
+      inner,
+      null,
+      MOTION_KIT_TOKENS.cardCollapse,
+      dur,
+      easing,
+      'grid',
+      undefined,
+      startHeight
+    );
+
+    let settled = false;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (fallbackTimer !== null) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      root.removeEventListener('transitionend', onEnd);
+      root.removeEventListener('transitioncancel', onCancel);
+      notifyDiagnosticAnimFinish(diagId, inner, false);
+      finishClosing(closeId);
+      onLeaveDoneRef.current(entryId);
+    };
+    const onEnd = (e: Event) => {
+      if (e.target !== root) return;
+      const prop = (e as TransitionEvent).propertyName;
+      if (prop && prop !== 'grid-template-rows') return;
+      finish();
+    };
+    const onCancel = (e: Event) => {
+      if (e.target !== root) return;
+      finish();
+    };
+    root.addEventListener('transitionend', onEnd);
+    root.addEventListener('transitioncancel', onCancel);
+    fallbackTimer = setTimeout(finish, dur + 100);
+
+    return () => {
+      if (fallbackTimer !== null) clearTimeout(fallbackTimer);
+      root.removeEventListener('transitionend', onEnd);
+      root.removeEventListener('transitioncancel', onCancel);
+      finishClosing(closeId);
+    };
+  }, [entryId, isLeaving]);
+
+  if (!isLeaving) {
+    return <>{children}</>;
+  }
+
+  return (
+    <div
+      ref={rootRef}
+      data-smooth-collapse="true"
+      data-row-leaving="true"
+      aria-hidden="true"
+      inert={true}
+      className="grid grid-cols-[minmax(0,1fr)] w-full min-w-0 overflow-anchor-none pointer-events-none"
+    >
+      <div
+        ref={innerRef}
+        style={{ overflow: 'hidden', minHeight: 0, contain: 'layout paint style' }}
+        className="w-full min-w-0 self-start"
+      >
+        {children}
+      </div>
+    </div>
+  );
+});
+RowLeaveCollapse.displayName = 'RowLeaveCollapse';
+
 export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanban' | 'matrix' | 'reports' }> = React.memo(({
   initialViewMode = 'list',
 }) => {
@@ -290,14 +428,17 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   const { shouldAnimateItem: shouldStaggerTask, getItemStaggerStyle: getTaskStaggerStyle } =
     useFirstRenderStagger(tasks.length);
   const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
+  const taskFilterAnchorRef = useRef<HTMLSpanElement | null>(null);
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [animatingTaskId, setAnimatingTaskId] = useState<string | null>(null);
   const [celebratingTaskId, setCelebratingTaskId] = useState<string | null>(null);
   const [taskCelebrationKey, setTaskCelebrationKey] = useState<number>(0);
   const [completingTaskIds, setCompletingTaskIds] = useState<Set<string>>(new Set());
   const [fadingTaskIds, setFadingTaskIds] = useState<Set<string>>(new Set());
+  const [leavingTaskIds, setLeavingTaskIds] = useState<Set<string>>(new Set());
   const [completingScheduleIds, setCompletingScheduleIds] = useState<Set<string>>(new Set());
   const [fadingScheduleIds, setFadingScheduleIds] = useState<Set<string>>(new Set());
+  const [leavingScheduleIds, setLeavingScheduleIds] = useState<Set<string>>(new Set());
   const activeAnimTimeoutsRef = useRef<Record<string, NodeJS.Timeout[]>>({});
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
@@ -309,6 +450,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   completingScheduleIdsRef.current = completingScheduleIds;
   const goalsRef = useRef(goals);
   goalsRef.current = goals;
+  const filterRef = useRef<'all' | 'today' | 'overdue' | 'upcoming' | 'completed' | 'date' | 'archived'>('today');
 
   // Cleanup timeouts on unmount
   useEffect(() => {
@@ -317,6 +459,36 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
         timeouts.forEach(t => clearTimeout(t));
       });
     };
+  }, []);
+
+  const handleTaskLeaveDone = useCallback((taskId: string) => {
+    setCompletingTaskIds(prev => {
+      if (!prev.has(taskId)) return prev;
+      const next = new Set(prev);
+      next.delete(taskId);
+      return next;
+    });
+    setLeavingTaskIds(prev => {
+      if (!prev.has(taskId)) return prev;
+      const next = new Set(prev);
+      next.delete(taskId);
+      return next;
+    });
+  }, []);
+
+  const handleScheduleLeaveDone = useCallback((schedId: string) => {
+    setCompletingScheduleIds(prev => {
+      if (!prev.has(schedId)) return prev;
+      const next = new Set(prev);
+      next.delete(schedId);
+      return next;
+    });
+    setLeavingScheduleIds(prev => {
+      if (!prev.has(schedId)) return prev;
+      const next = new Set(prev);
+      next.delete(schedId);
+      return next;
+    });
   }, []);
 
   const handleToggleTaskWithAnim = useCallback((taskId: string) => {
@@ -340,6 +512,12 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
         next.delete(taskId);
         return next;
       });
+      setLeavingTaskIds(prev => {
+        if (!prev.has(taskId)) return prev;
+        const next = new Set(prev);
+        next.delete(taskId);
+        return next;
+      });
       setAnimatingTaskId(prev => (prev === taskId ? null : prev));
       setCelebratingTaskId(prev => (prev === taskId ? null : prev));
       toggleTask(taskId);
@@ -347,13 +525,39 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
       return;
     }
 
-    // Commit completion immediately on tap so task moves without 760ms wait and triggers UndoSnackbar cleanly
+    // Commit completion immediately on tap so task counts & UndoSnackbar update immediately
     if (activeAnimTimeoutsRef.current[taskId]) {
       activeAnimTimeoutsRef.current[taskId].forEach(t => clearTimeout(t));
       delete activeAnimTimeoutsRef.current[taskId];
     }
 
     toggleTask(taskId, { skipSound: true });
+
+    const willLeaveFilteredList =
+      viewMode === 'list' &&
+      filterRef.current !== 'completed' &&
+      filterRef.current !== 'archived' &&
+      getEffectiveAnimationMode() !== 'off';
+
+    if (willLeaveFilteredList) {
+      setExpandedSubtasks(prev => {
+        if (!prev[taskId]) return prev;
+        const next = { ...prev };
+        delete next[taskId];
+        return next;
+      });
+      setCompletingTaskIds(prev => {
+        const next = new Set(prev);
+        next.add(taskId);
+        return next;
+      });
+      setLeavingTaskIds(prev => {
+        const next = new Set(prev);
+        next.add(taskId);
+        return next;
+      });
+    }
+
     setAnimatingTaskId(taskId);
     setCelebratingTaskId(taskId);
     setTaskCelebrationKey(prev => prev + 1);
@@ -377,7 +581,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     }, 420);
 
     activeAnimTimeoutsRef.current[taskId] = [clearTimer];
-  }, [toggleTask, soundEngine]);
+  }, [toggleTask, soundEngine, viewMode]);
 
   const handleToggleScheduleWithAnim = useCallback((schedId: string) => {
     const sched = (scheduleItemsRef.current || []).find(s => s.id === schedId);
@@ -399,6 +603,12 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
         next.delete(schedId);
         return next;
       });
+      setLeavingScheduleIds(prev => {
+        if (!prev.has(schedId)) return prev;
+        const next = new Set(prev);
+        next.delete(schedId);
+        return next;
+      });
       toggleScheduleItem(schedId);
       haptics.toggle();
       return;
@@ -410,6 +620,32 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     }
 
     toggleScheduleItem(schedId);
+
+    const willLeaveFilteredList =
+      viewMode === 'list' &&
+      filterRef.current !== 'completed' &&
+      filterRef.current !== 'archived' &&
+      getEffectiveAnimationMode() !== 'off';
+
+    if (willLeaveFilteredList) {
+      setExpandedSubtasks(prev => {
+        if (!prev[schedId]) return prev;
+        const next = { ...prev };
+        delete next[schedId];
+        return next;
+      });
+      setCompletingScheduleIds(prev => {
+        const next = new Set(prev);
+        next.add(schedId);
+        return next;
+      });
+      setLeavingScheduleIds(prev => {
+        const next = new Set(prev);
+        next.add(schedId);
+        return next;
+      });
+    }
+
     setAnimatingTaskId(key);
     setCelebratingTaskId(key);
     setTaskCelebrationKey(prev => prev + 1);
@@ -433,7 +669,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
     }, 420);
 
     activeAnimTimeoutsRef.current[key] = [clearTimer];
-  }, [toggleScheduleItem, soundEngine]);
+  }, [toggleScheduleItem, soundEngine, viewMode]);
 
   const sortedStages = [...(workflowStages || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const [selectedStageFilter, setSelectedStageFilter] = useState<string>('all');
@@ -579,6 +815,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   const [isExportImportModalOpen, setIsExportImportModalOpen] = useState(false);
   type TaskFilterTab = 'all' | 'today' | 'overdue' | 'upcoming' | 'completed' | 'date' | 'archived';
   const [filter, setFilterState] = useState<TaskFilterTab>('today');
+  filterRef.current = filter;
   const scrollByFilterRef = useRef<Record<TaskFilterTab, number>>({
     today: 0,
     overdue: 0,
@@ -1113,6 +1350,19 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   }, [updateTask, soundEngine]);
 
   const todayStr = useMemo(() => formatLocalDate(new Date()), []);
+
+  const clashDatesList = useMemo(() => {
+    const dates = new Set<string>([todayStr, selectedTaskDate]);
+    for (const s of scheduleItems || []) {
+      if (s?.date) dates.add(s.date);
+    }
+    return Array.from(dates);
+  }, [scheduleItems, todayStr, selectedTaskDate]);
+
+  const eventClashesByDate = useMemo(
+    () => buildEventClashesByDate(scheduleItems || [], clashDatesList),
+    [scheduleItems, clashDatesList]
+  );
 
   // Auto-reveal newly created tasks: whenever tasks count increases, ensure no active filter hides the new task!
   const prevTasksCountRef = useRef(tasks.length);
@@ -2201,192 +2451,195 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
 
           {viewMode === 'list' && (
             <div className="relative shrink-0">
-              <ToolbarIconButton
-                id="btn-task-filters-popover"
-                testId="toolbar-filter"
-                active={isFilterPopoverOpen}
-                hasDot={activeFilterCount > 0}
-                label={activeFilterCount > 0 ? `Filters & Smart Sort (${activeFilterCount} active)` : 'Filters & Smart Sort'}
-                icon={<Sliders className="w-4 h-4" />}
-                onClick={() => setIsFilterPopoverOpen(prev => !prev)}
-              />
+              <span ref={taskFilterAnchorRef} className="inline-flex shrink-0">
+                <ToolbarIconButton
+                  id="btn-task-filters-popover"
+                  testId="toolbar-filter"
+                  active={isFilterPopoverOpen}
+                  hasDot={activeFilterCount > 0}
+                  label={activeFilterCount > 0 ? `Filters & Smart Sort (${activeFilterCount} active)` : 'Filters & Smart Sort'}
+                  icon={<Sliders className="w-4 h-4" />}
+                  onClick={() => setIsFilterPopoverOpen(prev => !prev)}
+                />
+              </span>
 
-              {isFilterPopoverOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setIsFilterPopoverOpen(false)}
-                  />
-                  <div className="absolute right-0 top-full mt-1.5 w-72 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-xl z-50 p-3 space-y-3 text-xs animate-view-enter">
-                    <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800 pb-2">
-                      <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <Sliders className="w-3.5 h-3.5 text-indigo-500" />
-                        <span>Filters & Sort</span>
-                      </span>
-                      {activeFilterCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedCategory('all');
-                            setSelectedSourceFilter('all');
-                            setSelectedListId('all');
-                            setSelectedPriority('all');
-                            setSelectedProject('all');
-                            setSelectedGoal('all');
-                            setTaskTypeFilter('all');
-                          }}
-                          className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
-                        >
-                          Reset all
-                        </button>
-                      )}
-                    </div>
+              <AnchoredPopover
+                isOpen={isFilterPopoverOpen}
+                anchorRef={taskFilterAnchorRef}
+                onClose={() => setIsFilterPopoverOpen(false)}
+                placement="bottom-end"
+                path="popover:task-filter"
+                role="dialog"
+                ariaLabel="Task filters and sort"
+                className="w-72 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-xl p-3 space-y-3 text-xs"
+              >
+                <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800 pb-2">
+                  <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <Sliders className="w-3.5 h-3.5 text-indigo-500" />
+                    <span>Filters & Sort</span>
+                  </span>
+                  {activeFilterCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory('all');
+                        setSelectedSourceFilter('all');
+                        setSelectedListId('all');
+                        setSelectedPriority('all');
+                        setSelectedProject('all');
+                        setSelectedGoal('all');
+                        setTaskTypeFilter('all');
+                      }}
+                      className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                    >
+                      Reset all
+                    </button>
+                  )}
+                </div>
 
-                    {/* Filter by Tag */}
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                        Tag
-                      </label>
-                      <select
-                        id="select-task-category-filter"
-                        value={selectedCategory}
-                        onChange={e => {
-                          setSelectedCategory(e.target.value);
-                          setSelectedListId('all');
-                        }}
-                        className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 font-medium cursor-pointer focus:outline-none"
-                      >
-                        <option value="all">All Tags</option>
-                        {tags.map(t => (
-                          <option key={t.id || t.name} value={t.name}>
-                            {formatTagLabel(t.name)}
+                {/* Filter by Tag */}
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                    Tag
+                  </label>
+                  <select
+                    id="select-task-category-filter"
+                    value={selectedCategory}
+                    onChange={e => {
+                      setSelectedCategory(e.target.value);
+                      setSelectedListId('all');
+                    }}
+                    className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 font-medium cursor-pointer focus:outline-none"
+                  >
+                    <option value="all">All Tags</option>
+                    {tags.map(t => (
+                      <option key={t.id || t.name} value={t.name}>
+                        {formatTagLabel(t.name)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Filter by External Source */}
+                {(availableSourceApps.length > 0 || selectedSourceFilter !== 'all') && (
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="select-task-source-filter"
+                      className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500"
+                    >
+                      Source
+                    </label>
+                    <select
+                      id="select-task-source-filter"
+                      value={selectedSourceFilter}
+                      onChange={e => setSelectedSourceFilter(e.target.value)}
+                      className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 font-medium cursor-pointer focus:outline-none"
+                    >
+                      <option value="all">All Sources</option>
+                      <option value="linked">Linked (Any App)</option>
+                      {availableSourceApps.map(app => (
+                        <option key={app} value={`app:${app}`}>
+                          {app.charAt(0).toUpperCase() + app.slice(1)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Filter by Goal / Project */}
+                {(goals || []).length > 0 && (
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                      Goal / Project
+                    </label>
+                    <select
+                      value={selectedGoal}
+                      onChange={e => {
+                        const val = e.target.value;
+                        setSelectedGoal(val);
+                        if (val === 'all') {
+                          setSelectedProject('all');
+                        } else {
+                          const matched = goals.find(g => g.id === val);
+                          setSelectedProject(matched?.title || 'all');
+                        }
+                      }}
+                      className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 font-medium cursor-pointer focus:outline-none"
+                    >
+                      <option value="all">All Goals</option>
+                      {(goals || [])
+                        .filter(g => !g.archived || g.id === selectedGoal)
+                        .map(g => (
+                          <option key={g.id} value={g.id}>
+                            {g.title}
                           </option>
                         ))}
-                      </select>
-                    </div>
-
-                    {/* Filter by External Source */}
-                    {(availableSourceApps.length > 0 || selectedSourceFilter !== 'all') && (
-                      <div className="space-y-1">
-                        <label
-                          htmlFor="select-task-source-filter"
-                          className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500"
-                        >
-                          Source
-                        </label>
-                        <select
-                          id="select-task-source-filter"
-                          value={selectedSourceFilter}
-                          onChange={e => setSelectedSourceFilter(e.target.value)}
-                          className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 font-medium cursor-pointer focus:outline-none"
-                        >
-                          <option value="all">All Sources</option>
-                          <option value="linked">Linked (Any App)</option>
-                          {availableSourceApps.map(app => (
-                            <option key={app} value={`app:${app}`}>
-                              {app.charAt(0).toUpperCase() + app.slice(1)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-
-                    {/* Filter by Goal / Project */}
-                    {(goals || []).length > 0 && (
-                      <div className="space-y-1">
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                          Goal / Project
-                        </label>
-                        <select
-                          value={selectedGoal}
-                          onChange={e => {
-                            const val = e.target.value;
-                            setSelectedGoal(val);
-                            if (val === 'all') {
-                              setSelectedProject('all');
-                            } else {
-                              const matched = goals.find(g => g.id === val);
-                              setSelectedProject(matched?.title || 'all');
-                            }
-                          }}
-                          className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 font-medium cursor-pointer focus:outline-none"
-                        >
-                          <option value="all">All Goals</option>
-                          {(goals || [])
-                            .filter(g => !g.archived || g.id === selectedGoal)
-                            .map(g => (
-                              <option key={g.id} value={g.id}>
-                                {g.title}
-                              </option>
-                            ))}
-                        </select>
-                      </div>
-                    )}
-
-                    {/* Smart Sort & Quick Utilities */}
-                    <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-1">
-                      <button
-                        id="btn-task-smart-sort"
-                        type="button"
-                        onClick={toggleSmartSort}
-                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2">
-                          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                          <span>Eisenhower Smart Sort</span>
-                        </span>
-                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase ${
-                          isSmartSort
-                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                            : 'bg-slate-200 dark:bg-zinc-800 text-slate-500'
-                        }`}>
-                          {isSmartSort ? 'ON' : 'OFF'}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsFilterPopoverOpen(false);
-                          openEntitiesModal('tags');
-                        }}
-                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
-                      >
-                        <Tag className="w-3.5 h-3.5 text-indigo-500" />
-                        <span>Manage Tags</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsFilterPopoverOpen(false);
-                          setIsBulkSelectMode(!isBulkSelectMode);
-                          if (isBulkSelectMode) setSelectedBulkIds(new Set());
-                        }}
-                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2">
-                          <CheckSquare className="w-3.5 h-3.5 text-indigo-500" />
-                          <span>Bulk Selection Mode</span>
-                        </span>
-                        {isBulkSelectMode && <span className="text-[10px] font-bold text-indigo-600">Active</span>}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsFilterPopoverOpen(false);
-                          setIsBatchModalOpen(true);
-                        }}
-                        className="min-[360px]:hidden w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
-                      >
-                        <ListTodo className="w-3.5 h-3.5 text-indigo-500" />
-                        <span>Batch Quick-Add Tasks</span>
-                      </button>
-                    </div>
+                    </select>
                   </div>
-                </>
-              )}
+                )}
+
+                {/* Smart Sort & Quick Utilities */}
+                <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-1">
+                  <button
+                    id="btn-task-smart-sort"
+                    type="button"
+                    onClick={toggleSmartSort}
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                      <span>Eisenhower Smart Sort</span>
+                    </span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase ${
+                      isSmartSort
+                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                        : 'bg-slate-200 dark:bg-zinc-800 text-slate-500'
+                    }`}>
+                      {isSmartSort ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsFilterPopoverOpen(false);
+                      openEntitiesModal('tags');
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
+                  >
+                    <Tag className="w-3.5 h-3.5 text-indigo-500" />
+                    <span>Manage Tags</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsFilterPopoverOpen(false);
+                      setIsBulkSelectMode(!isBulkSelectMode);
+                      if (isBulkSelectMode) setSelectedBulkIds(new Set());
+                    }}
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <CheckSquare className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>Bulk Selection Mode</span>
+                    </span>
+                    {isBulkSelectMode && <span className="text-[10px] font-bold text-indigo-600">Active</span>}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsFilterPopoverOpen(false);
+                      setIsBatchModalOpen(true);
+                    }}
+                    className="min-[360px]:hidden w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
+                  >
+                    <ListTodo className="w-3.5 h-3.5 text-indigo-500" />
+                    <span>Batch Quick-Add Tasks</span>
+                  </button>
+                </div>
+              </AnchoredPopover>
             </div>
           )}
 
@@ -2704,32 +2957,52 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                 const sched = entry.event;
                 const schedAnimKey = `sched_${sched.id}`;
                 const isCelebratingSched = celebratingTaskId === schedAnimKey;
+                const isSchedLeaving = leavingScheduleIds.has(sched.id);
                 return wrapFirstStagger(
-                  <ScheduleEventListRow
-                    sched={sched}
-                    todayStr={todayStr}
-                    groupRadiusClass={groupRadiusClass}
-                    rowPerfClass={groupRowPerfClass}
-                    isExpanded={isExpanded}
-                    isCompletingSched={completingScheduleIds.has(sched.id)}
-                    isFadingSched={fadingScheduleIds.has(sched.id)}
-                    isAnimating={animatingTaskId === schedAnimKey}
-                    isCelebrating={isCelebratingSched}
-                    celebrationKey={isCelebratingSched ? taskCelebrationKey : 0}
-                    isDraggingThis={draggedTaskId === sched.id}
-                    dropPositionOnThis={dragOverTaskId === sched.id ? dropPosition : null}
-                    onRowPointerDown={rowDragHandlers.onPointerDown}
-                    onRowContextMenu={rowDragHandlers.onContextMenu}
-                    onOpenEditEvent={openEditEvent}
-                    onToggleScheduleWithAnim={handleToggleScheduleWithAnim}
-                    onToggleExpand={toggleSubtasksView}
-                    onDeleteScheduleItem={deleteScheduleItem}
-                  />,
+                  <RowLeaveCollapse
+                    entryId={sched.id}
+                    isLeaving={isSchedLeaving}
+                    onLeaveDone={handleScheduleLeaveDone}
+                  >
+                    <ScheduleEventListRow
+                      sched={sched}
+                      todayStr={todayStr}
+                      groupRadiusClass={groupRadiusClass}
+                      rowPerfClass={groupRowPerfClass}
+                      isExpanded={isExpanded && !isSchedLeaving}
+                      isCompletingSched={completingScheduleIds.has(sched.id)}
+                      isFadingSched={fadingScheduleIds.has(sched.id)}
+                      isAnimating={animatingTaskId === schedAnimKey}
+                      isCelebrating={isCelebratingSched}
+                      celebrationKey={isCelebratingSched ? taskCelebrationKey : 0}
+                      isDraggingThis={draggedTaskId === sched.id}
+                      dropPositionOnThis={dragOverTaskId === sched.id ? dropPosition : null}
+                      clashWarning={
+                        eventClashesByDate
+                          .get(
+                            filter === 'date'
+                              ? selectedTaskDate
+                              : groupKey === 'today'
+                              ? todayStr
+                              : sched.date
+                          )
+                          ?.get(sched.id)?.[0]?.message ||
+                        eventClashesByDate.get(sched.date)?.get(sched.id)?.[0]?.message
+                      }
+                      onRowPointerDown={rowDragHandlers.onPointerDown}
+                      onRowContextMenu={rowDragHandlers.onContextMenu}
+                      onOpenEditEvent={openEditEvent}
+                      onToggleScheduleWithAnim={handleToggleScheduleWithAnim}
+                      onToggleExpand={toggleSubtasksView}
+                      onDeleteScheduleItem={deleteScheduleItem}
+                    />
+                  </RowLeaveCollapse>,
                   `event_${sched.id}`
                 );
               }
 
               const task = entry.task;
+              const isTaskLeaving = leavingTaskIds.has(task.id);
               const isActiveFocusTask =
                 focus.session.itemType === 'task' &&
                 focus.session.itemId === task.id &&
@@ -2740,53 +3013,59 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
               const isCelebratingTask = celebratingTaskId === task.id;
 
               return wrapFirstStagger(
-                <TaskListRow
-                  task={task}
-                  linkedSched={linkedScheduleByTaskId.get(task.id)}
-                  todayStr={todayStr}
-                  groupRadiusClass={groupRadiusClass}
-                  rowPerfClass={groupRowPerfClass}
-                  uiMode={effectiveMode}
-                  isExpanded={isExpanded}
-                  inlineSubtaskDraft={isExpanded ? (inlineSubtaskText[task.id] || '') : ''}
-                  isCompleting={completingTaskIds.has(task.id)}
-                  isFading={fadingTaskIds.has(task.id)}
-                  isAnimating={animatingTaskId === task.id}
-                  isCelebrating={isCelebratingTask}
-                  celebrationKey={isCelebratingTask ? taskCelebrationKey : 0}
-                  isBulkSelectMode={isBulkSelectMode}
-                  isBulkSelected={selectedBulkIds.has(task.id)}
-                  isDraggingThis={draggedTaskId === task.id}
-                  dropPositionOnThis={dragOverTaskId === task.id ? dropPosition : null}
-                  isRecentlyCreated={recentlyCreatedTaskId === task.id}
-                  isTaskRunningInPiP={isTaskRunningInPiP}
-                  isThisTaskFocused={isThisTaskFocused}
-                  isPomRunning={isActiveFocusTask && focus.session.status === 'running'}
-                  focusTimeRemaining={
-                    isActiveFocusTask
-                      ? focus.session.remainingSec
-                      : savedTaskFocus?.remainingSec || 0
-                  }
-                  isArchived={isTaskArchived(task)}
-                  activeTagFilterLower={isExpanded ? activeTagFilterLower : ''}
-                  goals={goals}
-                  tags={tags}
-                  onRowPointerDown={rowDragHandlers.onPointerDown}
-                  onRowContextMenu={rowDragHandlers.onContextMenu}
-                  onRowClick={handleRowClick}
-                  onToggleBulkId={handleToggleBulkId}
-                  onToggleTaskWithAnim={handleToggleTaskWithAnim}
-                  onToggleExpand={toggleSubtasksView}
-                  onToggleArchiveTask={handleToggleArchiveTask}
-                  onToggleSubtask={handleToggleSubtaskRow}
-                  onInlineSubtaskChange={handleInlineSubtaskChange}
-                  onAddInlineSubtask={handleAddInlineSubtask}
-                  onCycleEisenhower={handleCycleEisenhower}
-                  onTagFilterClick={handleTagFilterClick}
-                  onUpdateTaskGoal={handleUpdateTaskGoal}
-                  onOpenEditTask={openEditTask}
-                  onFocusAction={handleFocusAction}
-                />,
+                <RowLeaveCollapse
+                  entryId={task.id}
+                  isLeaving={isTaskLeaving}
+                  onLeaveDone={handleTaskLeaveDone}
+                >
+                  <TaskListRow
+                    task={task}
+                    linkedSched={linkedScheduleByTaskId.get(task.id)}
+                    todayStr={todayStr}
+                    groupRadiusClass={groupRadiusClass}
+                    rowPerfClass={groupRowPerfClass}
+                    uiMode={effectiveMode}
+                    isExpanded={isExpanded && !isTaskLeaving}
+                    inlineSubtaskDraft={isExpanded ? (inlineSubtaskText[task.id] || '') : ''}
+                    isCompleting={completingTaskIds.has(task.id)}
+                    isFading={fadingTaskIds.has(task.id)}
+                    isAnimating={animatingTaskId === task.id}
+                    isCelebrating={isCelebratingTask}
+                    celebrationKey={isCelebratingTask ? taskCelebrationKey : 0}
+                    isBulkSelectMode={isBulkSelectMode}
+                    isBulkSelected={selectedBulkIds.has(task.id)}
+                    isDraggingThis={draggedTaskId === task.id}
+                    dropPositionOnThis={dragOverTaskId === task.id ? dropPosition : null}
+                    isRecentlyCreated={recentlyCreatedTaskId === task.id}
+                    isTaskRunningInPiP={isTaskRunningInPiP}
+                    isThisTaskFocused={isThisTaskFocused}
+                    isPomRunning={isActiveFocusTask && focus.session.status === 'running'}
+                    focusTimeRemaining={
+                      isActiveFocusTask
+                        ? focus.session.remainingSec
+                        : savedTaskFocus?.remainingSec || 0
+                    }
+                    isArchived={isTaskArchived(task)}
+                    activeTagFilterLower={isExpanded ? activeTagFilterLower : ''}
+                    goals={goals}
+                    tags={tags}
+                    onRowPointerDown={rowDragHandlers.onPointerDown}
+                    onRowContextMenu={rowDragHandlers.onContextMenu}
+                    onRowClick={handleRowClick}
+                    onToggleBulkId={handleToggleBulkId}
+                    onToggleTaskWithAnim={handleToggleTaskWithAnim}
+                    onToggleExpand={toggleSubtasksView}
+                    onToggleArchiveTask={handleToggleArchiveTask}
+                    onToggleSubtask={handleToggleSubtaskRow}
+                    onInlineSubtaskChange={handleInlineSubtaskChange}
+                    onAddInlineSubtask={handleAddInlineSubtask}
+                    onCycleEisenhower={handleCycleEisenhower}
+                    onTagFilterClick={handleTagFilterClick}
+                    onUpdateTaskGoal={handleUpdateTaskGoal}
+                    onOpenEditTask={openEditTask}
+                    onFocusAction={handleFocusAction}
+                  />
+                </RowLeaveCollapse>,
                 task.id
               );
             })}
@@ -2904,12 +3183,10 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                       </div>
                     </div>
 
-                    <SmoothCollapse isOpen={isOverdueSectionOpen}>
-                      {isOverdueSectionOpen && (
-                        <div className="p-1.5 pt-1 border-t border-rose-200/70 dark:border-rose-900/50">
-                          {renderEntriesGroup(overdueListEntries, `overdue-in-today-${todayStr}`)}
-                        </div>
-                      )}
+                    <SmoothCollapse isOpen={isOverdueSectionOpen} disableSiblingSlide path="section:overdue">
+                      <div className="p-1.5 pt-1 border-t border-rose-200/70 dark:border-rose-900/50">
+                        {renderEntriesGroup(overdueListEntries, `overdue-in-today-${todayStr}`)}
+                      </div>
                     </SmoothCollapse>
                   </div>
                 )}
@@ -3011,8 +3288,7 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                 </span>
               </button>
 
-              <SmoothCollapse isOpen={isCompletedSectionOpen}>
-                {isCompletedSectionOpen && (
+              <SmoothCollapse isOpen={isCompletedSectionOpen} disableSiblingSlide path="section:completed">
                 <div className="mt-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/40 divide-y divide-slate-100 dark:divide-slate-800/70 overflow-hidden">
                   {completedTasks.slice(0, getGroupWindowLimit('completed-drawer')).map(cTask => (
                     <div
@@ -3123,7 +3399,6 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
                     </div>
                   )}
                 </div>
-                )}
               </SmoothCollapse>
             </div>
           )}

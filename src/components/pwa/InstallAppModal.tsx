@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { usePWAInstall } from './usePWAInstall';
 import { useCachedImage } from '../../utils/motion';
+import { MOTION_KIT_TOKENS, usePresence } from '../../ui/motion';
 
 interface InstallAppModalProps {
   isOpen: boolean;
@@ -41,8 +42,11 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
 
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(appUrl)}&margin=4`;
   const qrImgProps = useCachedImage(isOpen && showQR ? qrCodeUrl : null);
+  const { mounted, ref: dialogRef } = usePresence<HTMLDivElement>(isOpen, 'fadeScale', {
+    duration: MOTION_KIT_TOKENS.dialogEnter,
+  });
 
-  if (!isOpen) return null;
+  if (!mounted) return null;
 
   const handleCopyLink = async () => {
     try {
@@ -79,9 +83,10 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-[9999] h-[100dvh] flex items-end sm:items-center justify-center bg-black/70 p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] overflow-hidden animate-in fade-in duration-150"
+      className="fixed inset-0 z-[9999] h-[100dvh] flex items-end sm:items-center justify-center bg-black/70 p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] overflow-hidden"
     >
       <div className="w-full sm:max-w-xl rounded-t-[28px] sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6 space-y-4 h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[80svh] max-h-[100dvh] sm:h-auto sm:min-h-0 sm:max-h-[92dvh] overflow-y-auto overscroll-contain custom-scrollbar">
         {/* Header */}

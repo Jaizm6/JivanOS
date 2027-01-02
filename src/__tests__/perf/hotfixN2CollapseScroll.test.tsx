@@ -119,7 +119,7 @@ describe('HOTFIX N+2 — SmoothCollapse Direction & Scroll Stability', () => {
     // Unmounts content only after transition settles
     expect(container.querySelector('[data-testid="body"]')).toBeTruthy();
     act(() => {
-      vi.advanceTimersByTime(300);
+      vi.advanceTimersByTime(500);
     });
     expect(container.querySelector('[data-testid="body"]')).toBeNull();
   });

@@ -7,6 +7,7 @@ import { HabitCardItem } from '../../components/habits/HabitCardItem';
 import { centralScheduler } from '../../utils/centralScheduler';
 import { N22_FROZEN_ANCHOR } from './hotfixN22Dataset';
 import type { Habit, TaskItem } from '../../types';
+import { setAnimationModePref } from '../../ui/motion';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -167,7 +168,8 @@ describe('HOTFIX N+27 — Golden-Master Pre-Change Suite (Frozen Clock)', () => 
     expect(onChange).toHaveBeenCalledWith({ value: 'opt_1', label: 'Option #2' });
     expect(trigger.textContent).toBe('opt_1');
 
-    // Escape closes when open
+    // Escape closes when open (Animations: Off checks immediate unmount)
+    setAnimationModePref('off');
     await act(async () => {
       trigger.click();
     });
@@ -175,6 +177,7 @@ describe('HOTFIX N+27 — Golden-Master Pre-Change Suite (Frozen Clock)', () => 
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(document.body.querySelectorAll('[role="option"]').length).toBe(0);
+    setAnimationModePref('full');
 
     // Empty state renders cleanly
     await act(async () => {

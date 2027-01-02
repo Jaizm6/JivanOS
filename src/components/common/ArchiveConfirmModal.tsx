@@ -5,7 +5,15 @@ import { PetalShapeBadge } from './PetalExpressive';
 import { useModalScrollLock } from './FormPrimitives';
 import { haptics } from '../../utils/haptics';
 import { animateCompositor } from '../../utils/motion';
-import { MOTION_KIT_TOKENS, getExitEasing, getSpringEasing, scaleMotionDuration } from '../../ui/motion';
+import {
+  MOTION_KIT_TOKENS,
+  acquireAnimationLock,
+  getExitEasing,
+  getSpringEasing,
+  markExitStarted,
+  releaseAnimationLock,
+  scaleMotionDuration,
+} from '../../ui/motion';
 
 export interface ArchiveConfirmModalProps {
   isOpen: boolean;
@@ -79,13 +87,21 @@ export const ArchiveConfirmModal: React.FC<ArchiveConfirmModalProps> = ({
     const token = ++exitTokenRef.current;
     const exitMs = scaleMotionDuration(MOTION_KIT_TOKENS.dialogExit, 'exit');
     const exitEase = getExitEasing();
+    const dialogRoot = cardRef.current?.parentElement ?? null;
+    if (dialogRoot) {
+      dialogRoot.setAttribute('inert', '');
+      dialogRoot.setAttribute('aria-hidden', 'true');
+      markExitStarted(dialogRoot);
+    }
     if (scrimRef.current) {
+      markExitStarted(scrimRef.current);
       animateCompositor(scrimRef.current, [{ opacity: 1 }, { opacity: 0 }], {
         duration: exitMs,
         easing: exitEase,
         fill: 'both',
       });
     }
+    acquireAnimationLock();
     animateCompositor(
       cardRef.current,
       [
@@ -97,6 +113,7 @@ export const ArchiveConfirmModal: React.FC<ArchiveConfirmModalProps> = ({
         easing: exitEase,
         fill: 'both',
         onFinish: () => {
+          releaseAnimationLock();
           if (exitTokenRef.current === token) setRendered(false);
         },
       }

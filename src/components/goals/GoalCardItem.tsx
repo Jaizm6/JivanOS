@@ -316,7 +316,7 @@ export const GoalCardItem: React.FC<GoalCardItemProps> = React.memo(({
           </div>
         </button>
 
-        <SmoothCollapse onePiece={true} warmId={`goal_${goal.id}`} isOpen={isExpanded}>
+        <SmoothCollapse onePiece={true} warmId={`goal_${goal.id}`} isOpen={isExpanded} path="card:goal">
           <div className="pt-1.5 min-w-0 w-full">
             {totalCount > 0 ? (
               <div className="space-y-[3px] min-w-0 w-full">

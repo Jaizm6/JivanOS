@@ -67,6 +67,10 @@ export const STATE_OBJECT_KEYS = [
   'jivanos_state_v1_profile',
   'jivanos_state_v1_applock',
   'jivanos_state_v1_hydration',
+  'jivanos_state_v1_water_entries',
+  'jivanos_state_v1_water_settings',
+  'jivanos_state_v1_checkins',
+  'jivanos_state_v1_checkin_settings',
 ] as const;
 
 function sanitizeLogMessage(raw: unknown): string {

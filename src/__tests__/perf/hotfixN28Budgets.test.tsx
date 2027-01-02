@@ -174,6 +174,7 @@ describe('HOTFIX N+28 — One-Piece Card Open/Close Budgets', () => {
       root.unmount();
     });
     container.remove();
+    document.querySelectorAll('[data-one-piece-ghost="true"]').forEach((g) => g.remove());
     clearAllWarmExpandablesForTest();
     vi.restoreAllMocks();
     vi.useRealTimers();
@@ -416,8 +417,9 @@ describe('HOTFIX N+28 — One-Piece Card Open/Close Budgets', () => {
     expect(btnA.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('removes collapse ghost on both finish and cancel, and handles rapid double-tap cleanly', async () => {
+  it('removes collapse ghost on fallback finish/cancel, uses zero ghosts on Grid mode, and handles rapid double-tap cleanly', async () => {
     const stub = installStubAnimations();
+    const { setExpandModeForTest } = await import('../../hooks/useOnePieceExpand');
 
     const Harness: React.FC = () => {
       const [open, setOpen] = useState(false);
@@ -438,6 +440,7 @@ describe('HOTFIX N+28 — One-Piece Card Open/Close Budgets', () => {
       );
     };
 
+    // 1) Default Grid mode: zero ghosts, in-flow grid-template-rows collapse, rapid double-tap retargets cleanly
     await act(async () => {
       root.render(<Harness />);
     });
@@ -446,37 +449,27 @@ describe('HOTFIX N+28 — One-Piece Card Open/Close Budgets', () => {
     const collapseRoot = container.querySelector('[data-smooth-collapse="true"]') as HTMLElement;
     mockElementRect(collapseRoot, { top: 40, bottom: 180, height: 140 });
 
-    // Open then close -> finish removes ghost
     await act(async () => {
       toggle.click();
     });
-    await act(async () => {
-      toggle.click();
-    });
+    expect(collapseRoot.style.gridTemplateRows).toBe('1fr');
 
-    const ghostFinish = container.querySelector('[data-one-piece-ghost="true"]');
-    expect(ghostFinish).not.toBeNull();
-    const finishAnim = stub.created.find((a) => a.el === ghostFinish);
-    expect(finishAnim).toBeDefined();
-    finishAnim!.finish();
-    expect(container.querySelector('[data-one-piece-ghost="true"]')).toBeNull();
-
-    // Open then close -> cancel removes ghost
-    stub.created.length = 0;
     await act(async () => {
       toggle.click();
     });
-    await act(async () => {
-      toggle.click();
-    });
-    const ghostCancel = container.querySelector('[data-one-piece-ghost="true"]');
-    expect(ghostCancel).not.toBeNull();
-    const cancelAnim = stub.created.find((a) => a.el === ghostCancel);
-    cancelAnim!.cancel();
-    expect(container.querySelector('[data-one-piece-ghost="true"]')).toBeNull();
+    expect(collapseRoot.style.gridTemplateRows).toBe('0fr');
+    expect(container.querySelectorAll('[data-one-piece-ghost="true"]').length).toBe(0);
+    // Still mounted until transitionend settles
+    expect(container.querySelectorAll('[data-testid="content"]').length).toBe(1);
 
-    // Rapid double tap cancels previous animation and leaves 1 body & 0 stale ghosts
-    stub.created.length = 0;
+    await act(async () => {
+      const ev = new Event('transitionend');
+      Object.defineProperty(ev, 'propertyName', { value: 'grid-template-rows' });
+      collapseRoot.dispatchEvent(ev);
+    });
+    expect(container.querySelectorAll('[data-testid="content"]').length).toBe(0);
+
+    // Rapid double tap on Grid leaves 1 body & 0 stale ghosts
     await act(async () => {
       toggle.click(); // open
       toggle.click(); // close
@@ -486,11 +479,52 @@ describe('HOTFIX N+28 — One-Piece Card Open/Close Budgets', () => {
     expect(container.querySelectorAll('[data-testid="content"]').length).toBe(1);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
 
+    // 2) Fallback mode: removes collapse ghost on both finish and cancel
+    setExpandModeForTest('fallback');
+    await act(async () => {
+      root.unmount();
+    });
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<Harness />);
+    });
+    const fbToggle = container.querySelector('[data-testid="toggle"]') as HTMLButtonElement;
+    const fbCollapse = container.querySelector('[data-smooth-collapse="true"]') as HTMLElement;
+    mockElementRect(fbCollapse, { top: 40, bottom: 180, height: 140 });
+
+    await act(async () => {
+      fbToggle.click();
+    });
+    await act(async () => {
+      fbToggle.click();
+    });
+    const ghostFinish = container.querySelector('[data-one-piece-ghost="true"]');
+    expect(ghostFinish).not.toBeNull();
+    const finishAnim = stub.created.find((a) => a.el === ghostFinish);
+    expect(finishAnim).toBeDefined();
+    finishAnim!.finish();
+    expect(container.querySelector('[data-one-piece-ghost="true"]')).toBeNull();
+
+    stub.created.length = 0;
+    await act(async () => {
+      fbToggle.click();
+    });
+    await act(async () => {
+      fbToggle.click();
+    });
+    const ghostCancel = container.querySelector('[data-one-piece-ghost="true"]');
+    expect(ghostCancel).not.toBeNull();
+    const cancelAnim = stub.created.find((a) => a.el === ghostCancel);
+    cancelAnim!.cancel();
+    expect(container.querySelector('[data-one-piece-ghost="true"]')).toBeNull();
+
+    setExpandModeForTest(null);
     stub.restore();
   });
 
-  it('respects prefers-reduced-motion (0 animations, 0 ghosts) and skips sibling slide when delta > viewportHeight', async () => {
+  it('uses 220ms transition in Reduced mode, skips ghosts on grid path, and skips sibling slide on fallback when delta > viewportHeight', async () => {
     const stub = installStubAnimations();
+    const { setExpandModeForTest } = await import('../../hooks/useOnePieceExpand');
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 400 });
 
     const ReducedHarness: React.FC<{ reduced: boolean }> = ({ reduced }) => {
@@ -514,7 +548,7 @@ describe('HOTFIX N+28 — One-Piece Card Open/Close Budgets', () => {
       );
     };
 
-    // 1) Reduced motion -> 0 animations, 0 ghosts
+    // 1) Grid path Reduced mode -> 220ms transition, 0 WAAPI ghosts
     await act(async () => {
       root.render(<ReducedHarness reduced={true} />);
     });
@@ -523,13 +557,19 @@ describe('HOTFIX N+28 — One-Piece Card Open/Close Budgets', () => {
     await act(async () => {
       (container.querySelector('[data-testid="t"]') as HTMLButtonElement).click();
     });
+    expect(r1.style.transition).toContain('220ms');
     await act(async () => {
       (container.querySelector('[data-testid="t"]') as HTMLButtonElement).click();
     });
-    expect(stub.created.length).toBe(0);
-    expect(container.querySelector('[data-one-piece-ghost="true"]')).toBeNull();
+    expect(r1.style.gridTemplateRows).toBe('0fr');
+    expect(r1.style.transition).toContain('220ms');
 
-    // 2) Large delta > viewportHeight (600 > 400) -> sibling row NOT animated
+    // 2) Fallback mode large delta > viewportHeight (600 > 400) -> sibling row NOT animated
+    setExpandModeForTest('fallback');
+    await act(async () => {
+      root.unmount();
+    });
+    root = createRoot(container);
     await act(async () => {
       root.render(<ReducedHarness reduced={false} />);
     });
@@ -544,6 +584,7 @@ describe('HOTFIX N+28 — One-Piece Card Open/Close Budgets', () => {
     expect(stub.created.some((a) => a.el === sib)).toBe(false);
     expect(stub.created.some((a) => a.el === r2)).toBe(true);
 
+    setExpandModeForTest(null);
     stub.restore();
   });
 
@@ -648,8 +689,10 @@ describe('HOTFIX N+28 — One-Piece Card Open/Close Budgets', () => {
     expect(bodyRenders).toBe(1);
   });
 
-  it('cancels animations and leaves 0 stale ghosts on unmount', async () => {
+  it('cancels animations and leaves 0 stale ghosts on fallback unmount', async () => {
     const stub = installStubAnimations();
+    const { setExpandModeForTest } = await import('../../hooks/useOnePieceExpand');
+    setExpandModeForTest('fallback');
     const Harness: React.FC = () => {
       const [open, setOpen] = useState(false);
       return (
@@ -684,6 +727,7 @@ describe('HOTFIX N+28 — One-Piece Card Open/Close Budgets', () => {
     expect(stub.created.every((a) => a.canceled || a.el === r)).toBe(true);
     expect(document.querySelector('[data-one-piece-ghost="true"]')).toBeNull();
 
+    setExpandModeForTest(null);
     root = createRoot(container);
     stub.restore();
   });

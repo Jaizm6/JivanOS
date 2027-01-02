@@ -399,12 +399,12 @@ describe('HOTFIX 2 (REVISED) & HOTFIX 3 — Add controls, compact cards, toolbar
     expect(searchBtn.getAttribute('data-active')).toBe('true');
     expect(container.querySelector('#input-task-global-search')).toBeTruthy();
 
-    // Tapping Filter opens the popover
+    // Tapping Filter opens the popover (portaled to document.body when native Popover API is unavailable)
     const filterBtn = container.querySelector('[data-testid="toolbar-filter"]') as HTMLButtonElement;
     act(() => {
       filterBtn.click();
     });
-    expect(container.textContent).toContain('Filters & Sort');
+    expect(document.body.textContent).toContain('Filters & Sort');
   });
 
   it('enforces FilterChip contract: unselected icon-only, selected icon+label+count, aria-label, long-press tooltip, haptics.select()', () => {

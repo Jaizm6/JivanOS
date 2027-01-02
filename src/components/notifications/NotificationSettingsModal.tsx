@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { MOTION_KIT_TOKENS, usePresence } from '../../ui/motion';
 import {
   Bell,
   BellDot,
@@ -145,7 +146,11 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
     };
   }, [isOpen, oneMinTest]);
 
-  if (!isOpen) return null;
+  const { mounted, ref: dialogRef } = usePresence<HTMLDivElement>(isOpen, 'fadeScale', {
+    duration: MOTION_KIT_TOKENS.dialogEnter,
+  });
+
+  if (!mounted) return null;
 
   const handleRequestPermission = async () => {
     const granted = await notificationService.requestPermission();
@@ -301,9 +306,9 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-in fade-in duration-150">
+    <div ref={dialogRef} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
       <div
-        className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
+        className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col"
         role="dialog"
         aria-modal="true"
         aria-label="Notification & Audio Alarm Settings"

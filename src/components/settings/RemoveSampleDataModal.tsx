@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { MOTION_KIT_TOKENS, usePresence } from '../../ui/motion';
 import { AlertTriangle, Check, RotateCcw, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
@@ -189,7 +190,11 @@ export const RemoveSampleDataModal: React.FC<RemoveSampleDataModalProps> = ({
     return map;
   }, [scan.items]);
 
-  if (!isOpen) return null;
+  const { mounted, ref: dialogRef } = usePresence<HTMLDivElement>(isOpen, 'fadeScale', {
+    duration: MOTION_KIT_TOKENS.dialogEnter,
+  });
+
+  if (!mounted) return null;
 
   const itemKey = (item: DetectedSampleItem) => `${item.source}:${item.id}`;
 
@@ -349,6 +354,7 @@ export const RemoveSampleDataModal: React.FC<RemoveSampleDataModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/60"
       onClick={onClose}
     >

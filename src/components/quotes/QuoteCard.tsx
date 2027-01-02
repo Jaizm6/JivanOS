@@ -1,4 +1,5 @@
 import React from 'react';
+import { Presence } from '../../ui/MotionPrimitives';
 import {
   Quote,
   MoreVertical,
@@ -139,7 +140,7 @@ const QuoteCardInner: React.FC<QuoteCardProps> = ({
             <MoreVertical size={17} strokeWidth={2} />
           </button>
 
-          {isMenuOpen && (
+          <Presence show={isMenuOpen} preset="fadeScale" origin="top right" className="absolute right-0 top-full mt-1 z-50">
             <div
               role="menu"
               onClick={e => e.stopPropagation()}
@@ -152,7 +153,7 @@ const QuoteCardInner: React.FC<QuoteCardProps> = ({
                   ? '0 10px 28px -4px rgba(0, 0, 0, 0.75)'
                   : '0 8px 24px -4px rgba(15, 23, 42, 0.18)',
               }}
-              className="absolute right-0 top-full mt-1 z-50 rounded-[14px] p-[4px] min-w-[120px]"
+              className="rounded-[14px] p-[4px] min-w-[120px]"
             >
               <button
                 type="button"
@@ -185,7 +186,7 @@ const QuoteCardInner: React.FC<QuoteCardProps> = ({
                 <span>Delete</span>
               </button>
             </div>
-          )}
+          </Presence>
         </div>
       </div>
 

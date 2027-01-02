@@ -13,6 +13,7 @@ import {
   Target,
   Bell,
   Plus,
+  AlertTriangle,
 } from 'lucide-react';
 import { Goal, ScheduleItem, AppTag, TaskItem } from '../../types';
 import { getQuadrantLabel } from '../../utils/taskSorter';
@@ -120,6 +121,7 @@ export interface ScheduleEventListRowProps {
   rowPerfClass?: string;
   isDraggingThis?: boolean;
   dropPositionOnThis?: 'before' | 'after' | null;
+  clashWarning?: string;
   onRowPointerDown?: (e: React.PointerEvent<HTMLDivElement>) => void;
   onRowContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void;
   onOpenEditEvent: (sched: ScheduleItem) => void;
@@ -141,6 +143,7 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
   rowPerfClass = '',
   isDraggingThis = false,
   dropPositionOnThis = null,
+  clashWarning,
   onRowPointerDown,
   onRowContextMenu,
   onOpenEditEvent,
@@ -301,6 +304,16 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
 
             {sched.source && <SourceLinkChip source={sched.source} compact />}
           </div>
+
+          {clashWarning && (
+            <div
+              data-testid="event-clash-badge"
+              className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 truncate max-w-full"
+            >
+              <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span className="truncate">{clashWarning}</span>
+            </div>
+          )}
         </div>
 
         <div className="shrink-0 flex items-center gap-1.5 h-[20px] self-start ml-1.5">
@@ -323,7 +336,7 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
         </div>
       </div>
 
-      <SmoothCollapse onePiece={true} warmId={`sched_${sched.id}`} isOpen={isExpanded} onClick={e => e.stopPropagation()}>
+      <SmoothCollapse onePiece={true} warmId={`sched_${sched.id}`} isOpen={isExpanded} path="card:schedule" onClick={e => e.stopPropagation()}>
         <div className="pt-2.5">
           <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 space-y-2.5">
             {sched.notes && sched.notes.trim().length > 0 && (
@@ -888,6 +901,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
         warmId={`task_${task.id}`}
         onWarmEvict={() => setIsWarm(false)}
         isOpen={isExpanded}
+        path="card:task"
         onClick={e => e.stopPropagation()}
       >
         <div className="pt-2.5" data-expanded-section="root">

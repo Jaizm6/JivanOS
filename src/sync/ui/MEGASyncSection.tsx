@@ -17,6 +17,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { showAndroidToast } from '../../components/common/AndroidToast';
 import { M3Switch } from '../../components/common/PetalExpressive';
+import { Presence } from '../../ui/MotionPrimitives';
 import { centralScheduler } from '../../utils/centralScheduler';
 import {
   AutoSyncIntervalMinutes,
@@ -548,11 +549,12 @@ export const MEGASyncSection: React.FC<MEGASyncSectionProps> = ({
       />
 
       {/* Conflict Resolution Dialog */}
-      {conflictState && (
+      <Presence show={Boolean(conflictState)} preset="fadeScale" className="fixed inset-0 z-[100001] flex items-center justify-center">
+        {conflictState && (
         <div
           role="alertdialog"
           aria-modal="true"
-          className="fixed inset-0 z-[100001] bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4"
           onClick={() => !isResolvingConflict && setConflictState(null)}
         >
           <div
@@ -605,14 +607,15 @@ export const MEGASyncSection: React.FC<MEGASyncSectionProps> = ({
             </div>
           </div>
         </div>
-      )}
+        )}
+      </Presence>
 
       {/* Disconnect Confirmation */}
-      {showDisconnectConfirm && (
+      <Presence show={showDisconnectConfirm} preset="fadeScale" className="fixed inset-0 z-[100001] flex items-center justify-center">
         <div
           role="alertdialog"
           aria-modal="true"
-          className="fixed inset-0 z-[100001] bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4"
           onClick={() => setShowDisconnectConfirm(false)}
         >
           <div
@@ -645,7 +648,7 @@ export const MEGASyncSection: React.FC<MEGASyncSectionProps> = ({
             </div>
           </div>
         </div>
-      )}
+      </Presence>
     </>
   );
 };

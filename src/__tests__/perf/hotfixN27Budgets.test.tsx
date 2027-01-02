@@ -122,6 +122,7 @@ describe('HOTFIX N+27 — Structural Dropdown Jank Budgets', () => {
   });
 
   it('commitSelectionAfterClose closes synchronously before committing selection state', async () => {
+    vi.useFakeTimers();
     const order: string[] = [];
     await act(async () => {
       commitSelectionAfterClose(
@@ -130,6 +131,9 @@ describe('HOTFIX N+27 — Structural Dropdown Jank Budgets', () => {
       );
     });
     expect(order[0]).toBe('close');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
     expect(order).toEqual(['close', 'commit']);
   });
 

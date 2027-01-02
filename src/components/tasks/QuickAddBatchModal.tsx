@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { MOTION_KIT_TOKENS, usePresence } from '../../ui/motion';
 import {
   X,
   Sparkles,
@@ -176,7 +177,11 @@ export const QuickAddBatchModal: React.FC<QuickAddBatchModalProps> = ({
     });
   }, [batchText, selectedCategory, selectedPriority, selectedDueDate]);
 
-  if (!isOpen) return null;
+  const { mounted, ref: dialogRef } = usePresence<HTMLDivElement>(isOpen, 'fadeScale', {
+    duration: MOTION_KIT_TOKENS.dialogEnter,
+  });
+
+  if (!mounted) return null;
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -242,9 +247,9 @@ export const QuickAddBatchModal: React.FC<QuickAddBatchModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] bg-black/60 overflow-hidden animate-in fade-in duration-150">
+    <div ref={dialogRef} className="fixed inset-0 z-50 h-[100dvh] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)] bg-black/60 overflow-hidden">
       <div
-        className="w-full sm:max-w-2xl h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
+        className="w-full sm:max-w-2xl h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px))] min-h-[82svh] max-h-[100dvh] sm:h-[min(90dvh,780px)] sm:min-h-0 sm:max-h-[92dvh] bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col"
         role="dialog"
         aria-modal="true"
         aria-label="Super Productivity Quick-Add Batching"

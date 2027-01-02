@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useContext } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useContext, Suspense } from 'react';
 import {
   Flame,
   Plus,
@@ -36,11 +36,25 @@ import {
 import { HabitsSelfCareSection } from './HabitsSelfCareSection';
 import { ScrollableCompactDateStrip } from '../common/ScrollableCompactDateStrip';
 import { HabitsReportSection } from './HabitsReportSection';
+
+const WaterCheckinSection = React.lazy(() => import('./WaterCheckinSection'));
+
+const HealthPackPlaceholder: React.FC = () => (
+  <div
+    data-testid="habits-health-pack-placeholder"
+    aria-hidden="true"
+    className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 w-full min-w-0 min-h-[260px]"
+  >
+    <div className="rounded-[20px] min-h-[260px] bg-slate-100/70 dark:bg-zinc-900/40 border border-slate-200/50 dark:border-zinc-800/50" />
+    <div className="rounded-[20px] min-h-[260px] bg-slate-100/70 dark:bg-zinc-900/40 border border-slate-200/50 dark:border-zinc-800/50" />
+  </div>
+);
 import { IconRenderer } from '../common/IconRenderer';
 import { ActivityManager } from '../common/ActivityManager';
 import { HabitFormModal } from './HabitFormModal';
 import { HabitDetailModal } from './HabitDetailModal';
 import { ArchiveConfirmModal } from '../common/ArchiveConfirmModal';
+import { AnchoredPopover } from '../common/AnchoredPopover';
 import { formatLocalDate } from '../../utils/date';
 import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
@@ -178,6 +192,7 @@ export const HabitTracker: React.FC = React.memo(() => {
   const [expandedSubStepHabitId, setExpandedSubStepHabitId] = useState<string | null>(null);
   const [showQuickTypePicker, setShowQuickTypePicker] = useState(false);
   const [isHabitFilterOpen, setIsHabitFilterOpen] = useState(false);
+  const habitFilterAnchorRef = useRef<HTMLSpanElement | null>(null);
   const [collapsedTagGroups, setCollapsedTagGroups] = useState<Record<string, boolean>>({});
   const [expandedRestGroups, setExpandedRestGroups] = useState<Record<string, boolean>>({});
   const [addModalDefaults, setAddModalDefaults] = useState<{ tags?: string[]; color?: string }>({});
@@ -827,98 +842,101 @@ export const HabitTracker: React.FC = React.memo(() => {
                   Reset
                 </button>
               )}
-              <ToolbarIconButton
-                testId="toolbar-filter"
-                active={isHabitFilterOpen}
-                hasDot={selectedCategory !== 'all' || habitSort !== 'custom'}
-                label="Filter by Tag, Sort & Manage Tags"
-                icon={<Sliders className="w-4 h-4" />}
-                onClick={() => setIsHabitFilterOpen(prev => !prev)}
-              />
+              <span ref={habitFilterAnchorRef} className="inline-flex shrink-0">
+                <ToolbarIconButton
+                  testId="toolbar-filter"
+                  active={isHabitFilterOpen}
+                  hasDot={selectedCategory !== 'all' || habitSort !== 'custom'}
+                  label="Filter by Tag, Sort & Manage Tags"
+                  icon={<Sliders className="w-4 h-4" />}
+                  onClick={() => setIsHabitFilterOpen(prev => !prev)}
+                />
+              </span>
 
-              {isHabitFilterOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setIsHabitFilterOpen(false)}
-                  />
-                  <div className="absolute right-0 top-full mt-1.5 w-64 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-xl z-50 p-3 space-y-3 text-xs animate-view-enter">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                        Filter by Tag
-                      </label>
-                      <select
-                        value={selectedCategory}
-                        onChange={e => {
-                          haptics.toggle();
-                          setSelectedCategory(e.target.value);
-                        }}
-                        className="w-full h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 font-medium cursor-pointer focus:outline-hidden"
-                      >
-                        <option value="all">
-                          All Tags ({showArchivedHabits ? archivedHabits.length : activeHabits.length})
-                        </option>
-                        {allUniqueTags.map(t => (
-                          <option key={t} value={t}>
-                            {formatTagLabel(t)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+              <AnchoredPopover
+                isOpen={isHabitFilterOpen}
+                anchorRef={habitFilterAnchorRef}
+                onClose={() => setIsHabitFilterOpen(false)}
+                placement="bottom-end"
+                path="popover:habit-filter"
+                role="dialog"
+                ariaLabel="Filter and sort habits"
+                className="w-64 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-xl p-3 space-y-3 text-xs"
+              >
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                    Filter by Tag
+                  </label>
+                  <select
+                    value={selectedCategory}
+                    onChange={e => {
+                      haptics.toggle();
+                      setSelectedCategory(e.target.value);
+                    }}
+                    className="w-full h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 font-medium cursor-pointer focus:outline-hidden"
+                  >
+                    <option value="all">
+                      All Tags ({showArchivedHabits ? archivedHabits.length : activeHabits.length})
+                    </option>
+                    {allUniqueTags.map(t => (
+                      <option key={t} value={t}>
+                        {formatTagLabel(t)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                        Sort Order
-                      </label>
-                      <select
-                        value={habitSort}
-                        onChange={e => {
-                          haptics.toggle();
-                          setHabitSort(e.target.value as any);
-                        }}
-                        className="w-full h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 font-medium cursor-pointer focus:outline-hidden"
-                      >
-                        <option value="custom">Default (Drag Order)</option>
-                        <option value="alphabetical">Alphabetical (A-Z)</option>
-                        <option value="completion">Highest Streak</option>
-                        <option value="recent">Recently Added</option>
-                      </select>
-                    </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                    Sort Order
+                  </label>
+                  <select
+                    value={habitSort}
+                    onChange={e => {
+                      haptics.toggle();
+                      setHabitSort(e.target.value as any);
+                    }}
+                    className="w-full h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 font-medium cursor-pointer focus:outline-hidden"
+                  >
+                    <option value="custom">Default (Drag Order)</option>
+                    <option value="alphabetical">Alphabetical (A-Z)</option>
+                    <option value="completion">Highest Streak</option>
+                    <option value="recent">Recently Added</option>
+                  </select>
+                </div>
 
-                    <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsHabitFilterOpen(false);
-                          setShowArchivedHabits(prev => !prev);
-                          setSelectedCategory('all');
-                        }}
-                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2">
-                          <Archive className="w-3.5 h-3.5 text-slate-500" />
-                          <span>{showArchivedHabits ? 'View Active Habits' : 'View Archived Habits'}</span>
-                        </span>
-                        <span className="text-[10px] font-mono font-bold text-slate-500">
-                          {showArchivedHabits ? activeHabits.length : archivedHabits.length}
-                        </span>
-                      </button>
+                <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsHabitFilterOpen(false);
+                      setShowArchivedHabits(prev => !prev);
+                      setSelectedCategory('all');
+                    }}
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Archive className="w-3.5 h-3.5 text-slate-500" />
+                      <span>{showArchivedHabits ? 'View Active Habits' : 'View Archived Habits'}</span>
+                    </span>
+                    <span className="text-[10px] font-mono font-bold text-slate-500">
+                      {showArchivedHabits ? activeHabits.length : archivedHabits.length}
+                    </span>
+                  </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsHabitFilterOpen(false);
-                          openEntitiesModal('tags');
-                        }}
-                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
-                      >
-                        <Tag className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>Manage Tags Hub</span>
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsHabitFilterOpen(false);
+                      openEntitiesModal('tags');
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-medium transition cursor-pointer"
+                  >
+                    <Tag className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Manage Tags Hub</span>
+                  </button>
+                </div>
+              </AnchoredPopover>
             </>
           )}
 
@@ -1343,6 +1361,14 @@ export const HabitTracker: React.FC = React.memo(() => {
               })()
               )}
             </div>
+
+            {!showArchivedHabits && (
+              <div data-testid="habits-health-pack-slot" className="min-h-[260px] w-full min-w-0 pt-1">
+                <Suspense fallback={<HealthPackPlaceholder />}>
+                  <WaterCheckinSection selectedDateStr={selectedDateStr} />
+                </Suspense>
+              </div>
+            )}
           </div>
       </MotionTabContent>
 

@@ -642,6 +642,7 @@ export const HabitCardItem: React.FC<HabitCardItemProps> = React.memo(({
         warmId={`habit_${habit.id}`}
         onWarmEvict={() => setIsWarm(false)}
         isOpen={isSubStepsExpanded}
+        path="card:habit"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mt-1 pt-1 border-t border-slate-200/60 dark:border-zinc-800/70 space-y-1" data-expanded-section="root">

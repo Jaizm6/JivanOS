@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { MOTION_KIT_TOKENS, usePresence } from '../../ui/motion';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -26,6 +27,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { SyncDriveId } from '../../types';
 import { ProviderLogo } from './ProviderLogo';
+import { SmoothCollapse } from './PetalExpressive';
 import { SnapshotInspectorModal } from './SnapshotInspectorModal';
 import { LocalBackupRestoreSection } from '../settings/LocalBackupRestoreSection';
 import { isRunningInIframe, isCapacitorNative } from '../../lib/googleAuth';
@@ -248,7 +250,11 @@ export const BackupModal: React.FC = () => {
       .catch(() => {});
   }, [isBackupModalOpen, selectedDriveId, dropboxAccount?.connected]);
 
-  if (!isBackupModalOpen) return null;
+  const { mounted, ref: dialogRef } = usePresence<HTMLDivElement>(isBackupModalOpen, 'fadeScale', {
+    duration: MOTION_KIT_TOKENS.dialogEnter,
+  });
+
+  if (!mounted) return null;
 
   const selectedDriveConfig = joplinSyncSettings.drives[selectedDriveId];
   const selectedDriveMeta = ALL_DRIVES.find((d) => d.id === selectedDriveId) || ALL_DRIVES[0];
@@ -646,10 +652,11 @@ export const BackupModal: React.FC = () => {
 
   return createPortal(
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Sync and Backups"
-      className="fixed inset-0 z-[99990] bg-black/60 sm:p-4 md:p-6 flex items-stretch sm:items-center justify-center animate-in fade-in duration-150"
+      className="fixed inset-0 z-[99990] bg-black/60 sm:p-4 md:p-6 flex items-stretch sm:items-center justify-center"
       onClick={() => setIsBackupModalOpen(false)}
     >
       <div
@@ -958,11 +965,11 @@ export const BackupModal: React.FC = () => {
                     </span>
                   </button>
 
-                  {showMoreDrives && (
+                  <SmoothCollapse isOpen={showMoreDrives} disableSiblingSlide path="drawer:more-drives">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-2">
                       {EXTRA_DRIVES.map((drive) => renderDriveCard(drive))}
                     </div>
-                  )}
+                  </SmoothCollapse>
                 </div>
               </div>
 

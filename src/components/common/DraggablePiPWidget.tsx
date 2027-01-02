@@ -12,6 +12,7 @@ import {
 import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
 import { useFocusSession } from '../../context/FocusSessionContext';
 import { formatTimer } from '../../utils/formatTimer';
+import { Presence } from '../../ui/MotionPrimitives';
 
 const PILL_POS_STORAGE_KEY = 'jivanos_focus_pill_pos';
 const PILL_HEIGHT = 48;
@@ -370,15 +371,20 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
           </span>
         </button>
 
-        {isMenuOpen && (
+        <Presence
+          show={isMenuOpen}
+          preset="fadeScale"
+          origin={openMenuAbove ? 'bottom right' : 'top right'}
+          className={`absolute right-0 ${
+            openMenuAbove ? 'bottom-[38px]' : 'top-[38px]'
+          } z-[100]`}
+        >
           <div
             ref={menuRef}
             role="menu"
             aria-label="Focus pill actions"
             style={{ contain: 'layout paint', touchAction: 'manipulation' }}
-            className={`absolute right-0 ${
-              openMenuAbove ? 'bottom-[38px]' : 'top-[38px]'
-            } z-[100] w-[164px] rounded-[16px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-lg p-1.5 flex flex-col gap-0.5`}
+            className="w-[164px] rounded-[16px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-lg p-1.5 flex flex-col gap-0.5"
           >
             <button
               type="button"
@@ -418,7 +424,7 @@ export const DraggablePiPWidget: React.FC = React.memo(() => {
               <span>Close</span>
             </button>
           </div>
-        )}
+        </Presence>
       </div>
     </div>,
     document.body

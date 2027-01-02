@@ -27,6 +27,7 @@ import {
   useFocusSession,
 } from '../../context/FocusSessionContext';
 import { formatTimer } from '../../utils/formatTimer';
+import { Presence } from '../../ui/MotionPrimitives';
 
 function getLocalDateKey(date: Date): string {
   const y = date.getFullYear();
@@ -484,12 +485,17 @@ export const FocusPage: React.FC = () => {
             </span>
           </button>
 
-          {isMenuOpen && (
+          <Presence
+            show={isMenuOpen}
+            preset="fadeScale"
+            origin="top right"
+            className="absolute right-0 top-[44px] z-50"
+          >
             <div
               ref={menuRef}
               role="menu"
               aria-label="Focus menu"
-              className="absolute right-0 top-[44px] z-50 w-[196px] rounded-[16px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-lg p-1.5 flex flex-col gap-0.5"
+              className="w-[196px] rounded-[16px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-lg p-1.5 flex flex-col gap-0.5"
             >
               <button
                 type="button"
@@ -546,7 +552,7 @@ export const FocusPage: React.FC = () => {
                 </button>
               )}
             </div>
-          )}
+          </Presence>
         </div>
       </header>
 
@@ -777,9 +783,9 @@ export const FocusPage: React.FC = () => {
       </div>
 
       {/* Item Picker Bottom Sheet */}
-      {isPickerOpen && (
+      <Presence show={isPickerOpen} preset="sheetUp" className="fixed inset-0 z-[120] flex items-end justify-center">
         <div
-          className="fixed inset-0 z-[120] bg-zinc-900/50 flex items-end justify-center"
+          className="fixed inset-0 bg-zinc-900/50 flex items-end justify-center"
           onClick={closePicker}
         >
           <div
@@ -917,12 +923,12 @@ export const FocusPage: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
+      </Presence>
 
       {/* Focus / Break Duration Settings Sheet */}
-      {isSettingsOpen && (
+      <Presence show={isSettingsOpen} preset="sheetUp" className="fixed inset-0 z-[120] flex items-end justify-center">
         <div
-          className="fixed inset-0 z-[120] bg-zinc-900/50 flex items-end justify-center"
+          className="fixed inset-0 bg-zinc-900/50 flex items-end justify-center"
           onClick={closeSettings}
         >
           <div
@@ -992,7 +998,7 @@ export const FocusPage: React.FC = () => {
             </button>
           </div>
         </div>
-      )}
+      </Presence>
     </div>
   );
 };

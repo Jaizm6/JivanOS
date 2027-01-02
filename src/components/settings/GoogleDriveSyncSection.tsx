@@ -41,6 +41,7 @@ import {
 } from '../../sync/unifiedSyncBackupEngine';
 
 import { SyncProviderRow } from './SyncProviderRow';
+import { Presence } from '../../ui/MotionPrimitives';
 
 interface ConflictDialogState {
   remoteEnvelope: DriveBackupEnvelope;
@@ -477,13 +478,14 @@ export const GoogleDriveSyncSection: React.FC<GoogleDriveSyncSectionProps> = ({
       />
 
       {/* CONFLICT RESOLUTION DIALOG (Remote updatedAt > Local lastSyncedAt) */}
-      {conflictState && (
+      <Presence show={Boolean(conflictState)} preset="fadeScale" className="fixed inset-0 z-[100002] flex items-center justify-center">
+        {conflictState && (
         <div
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="m3-drive-conflict-title"
           aria-describedby="m3-drive-conflict-desc"
-          className="fixed inset-0 z-[100002] bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4"
           onClick={() => !isResolvingConflict && setConflictState(null)}
         >
           <div
@@ -571,15 +573,16 @@ export const GoogleDriveSyncSection: React.FC<GoogleDriveSyncSectionProps> = ({
             </div>
           </div>
         </div>
-      )}
+        )}
+      </Presence>
 
       {/* EXPLICIT CONFIRMATION DIALOG FOR UPLOADING / OVERWRITING DRIVE BACKUP */}
-      {showUploadConfirm && (
+      <Presence show={showUploadConfirm} preset="fadeScale" className="fixed inset-0 z-[100002] flex items-center justify-center">
         <div
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="m3-drive-upload-title"
-          className="fixed inset-0 z-[100002] bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4"
           onClick={() => setShowUploadConfirm(false)}
         >
           <div
@@ -619,15 +622,15 @@ export const GoogleDriveSyncSection: React.FC<GoogleDriveSyncSectionProps> = ({
             </div>
           </div>
         </div>
-      )}
+      </Presence>
 
       {/* EXPLICIT CONFIRMATION DIALOG FOR DISCONNECT */}
-      {showDisconnectConfirm && (
+      <Presence show={showDisconnectConfirm} preset="fadeScale" className="fixed inset-0 z-[100002] flex items-center justify-center">
         <div
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="m3-drive-disconnect-title"
-          className="fixed inset-0 z-[100002] bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4"
           onClick={() => setShowDisconnectConfirm(false)}
         >
           <div
@@ -666,7 +669,7 @@ export const GoogleDriveSyncSection: React.FC<GoogleDriveSyncSectionProps> = ({
             </div>
           </div>
         </div>
-      )}
+      </Presence>
     </>
   );
 };

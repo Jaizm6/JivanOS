@@ -218,14 +218,14 @@ function getActionTypeIdForCategory(category?: string): string {
   return TASK_ACTION_TYPE_ID;
 }
 
-function getCategoryWebActions(
+export function getCategoryWebActions(
   category?: string,
   hasEntity = true
 ): Array<{ action: string; title: string }> {
   const cat = (category || 'task').toLowerCase();
   if (cat === 'water') {
     return [
-      { action: 'drink', title: '💧 +250 ml' },
+      { action: 'drink', title: '💧 Drink 1 glass' },
       { action: 'snooze_15', title: '⏱ Snooze 15m' },
       { action: 'skip', title: 'Skip' },
     ];
@@ -698,7 +698,7 @@ export class NotificationService {
             {
               id: WATER_ACTION_TYPE_ID,
               actions: [
-                { id: 'drink', title: '+250 ml' },
+                { id: 'drink', title: 'Drink 1 glass' },
                 { id: 'snooze_15', title: 'Snooze 15m' },
                 { id: 'skip', title: 'Skip' },
               ],

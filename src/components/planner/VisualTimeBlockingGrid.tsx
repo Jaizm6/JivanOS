@@ -54,11 +54,13 @@ import { StructuredIconColorPicker } from '../common/StructuredIconColorPicker';
 import { ScrollableCompactDateStrip } from '../common/ScrollableCompactDateStrip';
 import { BackButton } from '../common/BackButton';
 import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
+import { EventClashInfo, buildEventClashesByDate } from '../../utils/eventClash';
 
 export interface VisualTimeBlockingGridProps {
   selectedDate: string;
   items: ScheduleItem[];
   timelineItems?: any[];
+  clashesByItemId?: Map<string, EventClashInfo[]>;
   onAddAtTime: (startTime: string, endTime?: string, isAllDay?: boolean) => void;
   onEditItem: (item: ScheduleItem) => void;
   onEditTask?: (task: any) => void;
@@ -624,6 +626,7 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
   selectedDate,
   items,
   timelineItems,
+  clashesByItemId,
   onAddAtTime,
   onEditItem,
   onEditTask,
@@ -635,6 +638,7 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
 }) => {
   const {
     tasks,
+    scheduleItems: appScheduleItems,
     updateTask,
     deleteTask,
     toggleSubtask,
@@ -651,6 +655,12 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
     autoScheduleTasksForDate,
   } = useApp();
   const focus = useFocusSession();
+
+  const resolvedClashesByItemId = useMemo(() => {
+    if (clashesByItemId) return clashesByItemId;
+    const sourceItems = (appScheduleItems && appScheduleItems.length > 0 ? appScheduleItems : items) || [];
+    return buildEventClashesByDate(sourceItems, [selectedDate]).get(selectedDate) ?? new Map<string, EventClashInfo[]>();
+  }, [clashesByItemId, appScheduleItems, items, selectedDate]);
 
   const [useAMPM, setUseAMPM] = useState<boolean>(() => {
     try {
@@ -2600,6 +2610,21 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                                                 >
                                                   {block.title}
                                                 </h4>
+                                                {(block.itemKind === 'event' || block.sourceType === 'event') &&
+                                                  resolvedClashesByItemId.get(
+                                                    block.rawSchedule?.id || block.id.replace('event-', '')
+                                                  )?.[0] && (
+                                                    <p
+                                                      data-testid="timeline-clash-warning"
+                                                      className="mt-0.5 text-[10.5px] font-semibold text-amber-700 dark:text-amber-300 truncate"
+                                                    >
+                                                      {
+                                                        resolvedClashesByItemId.get(
+                                                          block.rawSchedule?.id || block.id.replace('event-', '')
+                                                        )![0].message
+                                                      }
+                                                    </p>
+                                                  )}
                                                 {measurableInfo && (
                                                   <div className="mt-1 h-1 w-full max-w-[110px] rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
                                                     <div
@@ -2900,6 +2925,22 @@ export const VisualTimeBlockingGrid: React.FC<VisualTimeBlockingGridProps> = ({
                                     >
                                       {block.title}
                                     </h4>
+
+                                    {(block.itemKind === 'event' || block.sourceType === 'event') &&
+                                      resolvedClashesByItemId.get(
+                                        block.rawSchedule?.id || block.id.replace('event-', '')
+                                      )?.[0] && (
+                                        <p
+                                          data-testid="timeline-clash-warning"
+                                          className="mt-0.5 text-[10.5px] font-semibold text-amber-700 dark:text-amber-300 truncate"
+                                        >
+                                          {
+                                            resolvedClashesByItemId.get(
+                                              block.rawSchedule?.id || block.id.replace('event-', '')
+                                            )![0].message
+                                          }
+                                        </p>
+                                      )}
 
                                     {measurableInfo && (
                                       <div className="mt-1 flex items-center gap-1.5">

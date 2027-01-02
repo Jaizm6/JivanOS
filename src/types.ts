@@ -276,6 +276,43 @@ export interface HydrationState {
   intakePerClick?: number;
 }
 
+export interface WaterEntry {
+  date: string; // Local YYYY-MM-DD
+  glasses: number;
+  updatedAt: number;
+}
+
+export type WaterEntriesMap = Record<string, WaterEntry>;
+
+export interface WaterSettings {
+  dailyGoal: number;
+  intervalMinutes: number;
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  reminderEnabled: boolean;
+  mlPerGlass: number;
+  updatedAt?: number;
+}
+
+export type CheckinScale = 1 | 2 | 3 | 4 | 5;
+
+export interface DailyCheckin {
+  date: string; // Local YYYY-MM-DD
+  mood: CheckinScale;
+  energy: CheckinScale;
+  sleepHours: number; // 4..9 in 0.5h increments
+  note?: string; // <= 280 chars
+  updatedAt: number;
+}
+
+export type CheckinMap = Record<string, DailyCheckin>;
+
+export interface CheckinSettings {
+  reminderEnabled: boolean;
+  reminderTime: string; // HH:mm (default '21:00')
+  updatedAt?: number;
+}
+
 export type TaskAlertType =
   | 'on_time'
   | '5m'

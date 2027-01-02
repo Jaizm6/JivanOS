@@ -5,7 +5,17 @@ import { BACK_PRIORITY, useBackHandler } from '../../utils/backNavigation';
 import {
   useUnifiedGestureSurface,
 } from '../../utils/motion';
-import { MOTION_KIT_TOKENS, getExitEasing, getSpringEasing } from '../../ui/motion';
+import {
+  MOTION_KIT_TOKENS,
+  acquireAnimationLock,
+  getExitEasing,
+  getSpringEasing,
+  markExitStarted,
+  notifyDiagnosticAnimFinish,
+  notifyDiagnosticAnimStart,
+  releaseAnimationLock,
+  scaleMotionDuration,
+} from '../../ui/motion';
 
 /**
  * Shared full-height sheet & sticky footer primitives using dynamic viewport units (dvh/svh)
@@ -53,6 +63,8 @@ export interface SheetShellProps {
   panelClassName?: string;
   bodyClassName?: string;
   ariaLabel?: string;
+  /** Stable diagnostic path name (never user text), e.g. "sheet:task-edit" */
+  path?: string;
   usePortal?: boolean;
   children: React.ReactNode;
 }
@@ -72,12 +84,15 @@ export const SheetShell: React.FC<SheetShellProps> = ({
   panelClassName = '',
   bodyClassName = 'p-4 sm:p-5 space-y-4',
   ariaLabel,
+  path = 'sheet:shell',
   usePortal = true,
   children,
 }) => {
   useBackHandler(isOpen, onClose, { priority: BACK_PRIORITY.MODAL });
 
   const backdropRef = useRef<HTMLDivElement | null>(null);
+  const activeDiagIdRef = useRef(0);
+  const lockHeldRef = useRef(false);
   const { state: gestureState, shouldRender, attachRef, controller, dragHandlers } =
     useUnifiedGestureSurface(isOpen, (next) => {
       if (!next) onClose();
@@ -108,6 +123,65 @@ export const SheetShell: React.FC<SheetShellProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, controller]);
 
+  useEffect(() => {
+    if (!isOpen && backdropRef.current) {
+      markExitStarted(backdropRef.current);
+      backdropRef.current.setAttribute('inert', '');
+      backdropRef.current.setAttribute('aria-hidden', 'true');
+      const exitMs = scaleMotionDuration(MOTION_KIT_TOKENS.sheetExit, 'exit');
+      if (!lockHeldRef.current) {
+        lockHeldRef.current = true;
+        acquireAnimationLock();
+      }
+      activeDiagIdRef.current = notifyDiagnosticAnimStart(
+        path,
+        'close',
+        backdropRef.current,
+        null,
+        MOTION_KIT_TOKENS.sheetExit,
+        exitMs,
+        getExitEasing(),
+        'reverse'
+      );
+    } else if (isOpen && backdropRef.current) {
+      backdropRef.current.removeAttribute('inert');
+      backdropRef.current.removeAttribute('aria-hidden');
+      const enterMs = scaleMotionDuration(MOTION_KIT_TOKENS.sheetEnter, 'enter');
+      activeDiagIdRef.current = notifyDiagnosticAnimStart(
+        path,
+        'open',
+        backdropRef.current,
+        null,
+        MOTION_KIT_TOKENS.sheetEnter,
+        enterMs,
+        getSpringEasing('sheet'),
+        'normal'
+      );
+    }
+  }, [isOpen, path]);
+
+  useEffect(() => {
+    if (gestureState === 'closed' || gestureState === 'open') {
+      if (activeDiagIdRef.current) {
+        notifyDiagnosticAnimFinish(activeDiagIdRef.current, backdropRef.current, gestureState === 'closed');
+        activeDiagIdRef.current = 0;
+      }
+      if (lockHeldRef.current) {
+        lockHeldRef.current = false;
+        releaseAnimationLock();
+      }
+    }
+  }, [gestureState]);
+
+  useEffect(() => {
+    return () => {
+      if (lockHeldRef.current) {
+        lockHeldRef.current = false;
+        releaseAnimationLock();
+      }
+    };
+  }, []);
+
   if (!shouldRender && !isOpen) return null;
 
   const basePanel = variant === 'compact' ? SHEET_PANEL_COMPACT_CLASS : SHEET_PANEL_FULL_CLASS;
@@ -118,10 +192,14 @@ export const SheetShell: React.FC<SheetShellProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={typeof ariaLabel === 'string' ? ariaLabel : typeof title === 'string' ? title : undefined}
+      data-sheet="true"
       data-sheet-shell="true"
       data-gesture-state={gestureState}
       className={`${SHEET_OVERLAY_CLASS} ${zIndexClass} ${isOpen ? '' : 'pointer-events-none'}`}
-      onClick={() => controller.close()}
+      onClick={() => {
+        markExitStarted(backdropRef.current);
+        controller.close();
+      }}
     >
       <div
         ref={attachRef}

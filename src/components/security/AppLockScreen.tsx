@@ -93,6 +93,7 @@ export const AppLockScreen: React.FC = () => {
   return (
     <div
       data-app-lock-screen="true"
+      // no-exit-animation: wrapped in <Presence> by App.tsx
       role="dialog"
       aria-modal="true"
       aria-label="App lock"

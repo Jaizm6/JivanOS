@@ -25,6 +25,7 @@ import {
 } from '../../utils/localBackupEngine';
 import { GoogleDriveSyncSection } from './GoogleDriveSyncSection';
 import { DropboxSyncSection } from './DropboxSyncSection';
+import { Presence } from '../../ui/MotionPrimitives';
 
 interface PendingRestorePayload {
   sourceLabel: string;
@@ -321,13 +322,14 @@ export const LocalBackupRestoreSection: React.FC = () => {
       </section>
 
       {/* Material Design 3 Confirmation Dialog (shared by Restore from File & Snapshots) */}
-      {pendingRestore && (
+      <Presence show={Boolean(pendingRestore)} preset="fadeScale" className="fixed inset-0 z-[100001] flex items-center justify-center">
+        {pendingRestore && (
         <div
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="m3-restore-dialog-title"
           aria-describedby="m3-restore-dialog-desc"
-          className="fixed inset-0 z-[100001] bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4"
           onClick={() => !isRestoring && setPendingRestore(null)}
         >
           <div
@@ -384,7 +386,8 @@ export const LocalBackupRestoreSection: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
+        )}
+      </Presence>
     </div>
   );
 };

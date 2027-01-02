@@ -161,8 +161,8 @@ describe('HOTFIX N+29 — Shared Motion Kit Unit Guarantees', () => {
       const exitDur = Number(exitRec.options.duration ?? 0);
       expect(exitDur).toBeGreaterThanOrEqual(160);
       expect(exitDur).toBeLessThanOrEqual(480);
-      expect(exitDur / enterDur).toBeGreaterThanOrEqual(0.8);
-      expect(exitDur / enterDur).toBeLessThanOrEqual(0.9);
+      expect(exitDur / enterDur).toBeGreaterThanOrEqual(0.85);
+      expect(exitDur / enterDur).toBeLessThanOrEqual(1.0);
       for (const kf of exitRec.frames) {
         for (const prop of Object.keys(kf)) {
           expect(ALLOWED_PROPS.has(prop), `${preset} exit disallowed prop: ${prop}`).toBe(true);
@@ -222,6 +222,11 @@ describe('HOTFIX N+29 — Shared Motion Kit Unit Guarantees', () => {
   });
 
   it('adaptive guard flips session to reduced after 5 slow interactions (p95 > 50ms) and logs anonymously', () => {
+    expect(isAdaptiveReducedActive()).toBe(false);
+    // H4: first 3 startup interactions are ignored
+    recordInteractionFrameSamples([80, 90, 100]);
+    recordInteractionFrameSamples([80, 90, 100]);
+    recordInteractionFrameSamples([80, 90, 100]);
     expect(isAdaptiveReducedActive()).toBe(false);
     recordInteractionFrameSamples([52, 56, 60]);
     recordInteractionFrameSamples([54, 58, 62]);

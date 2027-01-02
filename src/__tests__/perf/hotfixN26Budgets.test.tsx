@@ -9,6 +9,7 @@ import { TaskListRow } from '../../components/tasks/TaskListRows';
 import { HabitCardItem } from '../../components/habits/HabitCardItem';
 import { N22_FROZEN_ANCHOR } from './hotfixN22Dataset';
 import type { Bill, Habit, TaskItem } from '../../types';
+import { setAnimationModePref } from '../../ui/motion';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -197,6 +198,7 @@ describe('HOTFIX N+26 — Deterministic Interaction Smoothness Budgets', () => {
       );
     };
 
+    setAnimationModePref('off');
     await act(async () => {
       root.render(<Harness />);
     });
@@ -249,6 +251,7 @@ describe('HOTFIX N+26 — Deterministic Interaction Smoothness Budgets', () => {
 
     document.addEventListener = origAdd;
     document.removeEventListener = origRemove;
+    setAnimationModePref('full');
 
     await act(async () => {
       root.unmount();
@@ -481,6 +484,7 @@ describe('HOTFIX N+26 — Deterministic Interaction Smoothness Budgets', () => {
       );
     };
 
+    setAnimationModePref('off');
     await act(async () => {
       root.render(<BillHarness />);
     });
@@ -526,6 +530,7 @@ describe('HOTFIX N+26 — Deterministic Interaction Smoothness Budgets', () => {
     expect(closedPanel?.dataset.open).toBe('false');
     expect(closedPanel?.style.pointerEvents).toBe('none');
     expect((syncContainer.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement).getAttribute('aria-expanded')).toBe('false');
+    setAnimationModePref('full');
     await act(async () => {
       syncRoot.unmount();
     });

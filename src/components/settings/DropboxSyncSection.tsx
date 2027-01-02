@@ -42,6 +42,7 @@ import { isDesktop } from '../../desktop/KeychainService';
 import { activateSyncProviderIfNone } from '../../sync/unifiedSyncBackupEngine';
 
 import { SyncProviderRow } from './SyncProviderRow';
+import { Presence } from '../../ui/MotionPrimitives';
 
 interface DropboxConflictDialogState {
   remoteEnvelope: DriveBackupEnvelope;
@@ -470,12 +471,12 @@ export const DropboxSyncSection: React.FC<DropboxSyncSectionProps> = ({
       />
 
       {/* CONNECT DROPBOX BOTTOM SHEET (Web / Mobile Preview) */}
-      {isConnectSheetOpen && (
+      <Presence show={isConnectSheetOpen} preset="sheetUp" className="fixed inset-0 z-[100002] flex items-end sm:items-center justify-center">
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="m3-dropbox-connect-title"
-          className="fixed inset-0 z-[100002] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => !isCompletingManual && !isConnecting && setIsConnectSheetOpen(false)}
         >
           <div
@@ -671,16 +672,17 @@ export const DropboxSyncSection: React.FC<DropboxSyncSectionProps> = ({
             </div>
           </div>
         </div>
-      )}
+      </Presence>
 
       {/* CONFLICT RESOLUTION DIALOG */}
-      {conflictState && (
+      <Presence show={Boolean(conflictState)} preset="fadeScale" className="fixed inset-0 z-[100002] flex items-center justify-center">
+        {conflictState && (
         <div
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="m3-dropbox-conflict-title"
           aria-describedby="m3-dropbox-conflict-desc"
-          className="fixed inset-0 z-[100002] bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4"
           onClick={() => !isResolvingConflict && setConflictState(null)}
         >
           <div
@@ -768,15 +770,16 @@ export const DropboxSyncSection: React.FC<DropboxSyncSectionProps> = ({
             </div>
           </div>
         </div>
-      )}
+        )}
+      </Presence>
 
       {/* DISCONNECT CONFIRMATION DIALOG */}
-      {showDisconnectConfirm && (
+      <Presence show={showDisconnectConfirm} preset="fadeScale" className="fixed inset-0 z-[100002] flex items-center justify-center">
         <div
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="m3-dropbox-disconnect-title"
-          className="fixed inset-0 z-[100002] bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4"
           onClick={() => setShowDisconnectConfirm(false)}
         >
           <div
@@ -815,7 +818,7 @@ export const DropboxSyncSection: React.FC<DropboxSyncSectionProps> = ({
             </div>
           </div>
         </div>
-      )}
+      </Presence>
     </>
   );
 };
