@@ -3,6 +3,7 @@ import { Check, Clock, Plus, Trash2, Edit2, Play, Sparkles } from 'lucide-react'
 import { useApp } from '../../context/AppContext';
 import { useFocusSession } from '../../context/FocusSessionContext';
 import { Priority, ScheduleItem } from '../../types';
+import { LEVEL_META } from '../../ui/levelScale';
 
 interface PriorityScheduleViewProps {
   items: ScheduleItem[];
@@ -25,35 +26,35 @@ interface PriorityGroupConfig {
 const PRIORITY_GROUPS: PriorityGroupConfig[] = [
   {
     key: 'high',
-    title: 'Urgent & Critical (High)',
-    dotColor: 'bg-rose-500',
-    ringColor: 'ring-rose-300 dark:ring-rose-900',
-    headerBg: 'bg-rose-500 text-white',
-    headerText: 'text-rose-900 dark:text-rose-200',
-    badgeBg: 'bg-rose-100 dark:bg-rose-950 text-rose-900 dark:text-rose-200 font-bold border border-rose-300 dark:border-rose-800',
-    badgeText: 'High',
-    desc: 'High-impact deadlines & critical obligations',
+    title: `${LEVEL_META.P1.longLabel} Priority`,
+    dotColor: 'bg-[var(--level-1-dot)]',
+    ringColor: 'ring-[var(--level-1-border)]',
+    headerBg: 'bg-[var(--level-1-dot)] text-white',
+    headerText: 'text-[var(--level-1-ink)]',
+    badgeBg: 'bg-[var(--level-1-tint)] text-[var(--level-1-ink)] font-bold border border-[var(--level-1-border)]',
+    badgeText: LEVEL_META.P1.longLabel,
+    desc: 'High-impact deadlines & urgent obligations',
   },
   {
     key: 'medium',
-    title: 'Medium Priority',
-    dotColor: 'bg-amber-500',
-    ringColor: 'ring-amber-300 dark:ring-amber-900',
-    headerBg: 'bg-amber-500 text-white',
-    headerText: 'text-amber-900 dark:text-amber-200',
-    badgeBg: 'bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200 font-bold border border-amber-300 dark:border-amber-800',
-    badgeText: 'Medium',
+    title: `${LEVEL_META.P2.longLabel} Priority`,
+    dotColor: 'bg-[var(--level-2-dot)]',
+    ringColor: 'ring-[var(--level-2-border)]',
+    headerBg: 'bg-[var(--level-2-dot)] text-white',
+    headerText: 'text-[var(--level-2-ink)]',
+    badgeBg: 'bg-[var(--level-2-tint)] text-[var(--level-2-ink)] font-bold border border-[var(--level-2-border)]',
+    badgeText: LEVEL_META.P2.longLabel,
     desc: 'Key operations, scheduled calls & errands',
   },
   {
     key: 'low',
-    title: 'Low Priority (Routine & Flexible)',
-    dotColor: 'bg-blue-500',
-    ringColor: 'ring-blue-300 dark:ring-blue-900',
-    headerBg: 'bg-blue-600 text-white',
-    headerText: 'text-blue-900 dark:text-blue-200',
-    badgeBg: 'bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-blue-200 font-bold border border-blue-300 dark:border-blue-800',
-    badgeText: 'Low',
+    title: `${LEVEL_META.P3.longLabel} Priority (Routine & Flexible)`,
+    dotColor: 'bg-[var(--level-3-dot)]',
+    ringColor: 'ring-[var(--level-3-border)]',
+    headerBg: 'bg-[var(--level-3-dot)] text-white',
+    headerText: 'text-[var(--level-3-ink)]',
+    badgeBg: 'bg-[var(--level-3-tint)] text-[var(--level-3-ink)] font-bold border border-[var(--level-3-border)]',
+    badgeText: LEVEL_META.P3.longLabel,
     desc: 'Routine items, low pressure tasks & flexible activities',
   },
 ];

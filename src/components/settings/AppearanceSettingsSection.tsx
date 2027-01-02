@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Check, ChevronDown, ChevronRight } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Check, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { showAndroidToast } from '../common/AndroidToast';
 import { soundEngine } from '../../utils/audio';
@@ -7,6 +7,14 @@ import { haptics } from '../../utils/haptics';
 import { useUiMode, type UiModePreference } from '../../ui/uiMode';
 import { useMotionProfile, type PerfLitePreference } from '../../utils/motion';
 import { useAnimationMode, useAnimationSpeed, type AnimationMode, type AnimationSpeed } from '../../ui/motion';
+import {
+  CURATED_LEVEL_SWATCHES,
+  LEVEL_META,
+  LEVEL_SLOTS,
+  type LevelSlot,
+  syncLevelColorsToDOM,
+  useLevelColors,
+} from '../../ui/levelScale';
 import {
   getVisualPaletteMode,
   setVisualPaletteMode,
@@ -85,6 +93,12 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
   );
 
   const [isHarmonyExpanded, setIsHarmonyExpanded] = useState(false);
+  const { colors: levelColors, setColor: setLevelColor, resetColors: resetLevelColorPrefs } = useLevelColors();
+  const [activeLevelSlot, setActiveLevelSlot] = useState<LevelSlot | null>(null);
+
+  useEffect(() => {
+    syncLevelColorsToDOM(theme === 'dark');
+  }, [theme]);
 
   const handleSelectPalette = (opt: (typeof PETAL_PALETTE_OPTIONS)[number]) => {
     if (opt.accentTone) setAccentTone(opt.accentTone);
@@ -680,6 +694,114 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
               })}
             </div>
           </SmoothCollapse>
+        </div>
+
+        {/* Level colours (P1..P4 / DO..SKIP) */}
+        <div
+          data-testid="level-colors-card"
+          className="rounded-[22px] bg-white dark:bg-zinc-900 border border-[#E5E7EB]/80 dark:border-zinc-800/90 overflow-hidden p-4 space-y-3 mt-3"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[15px] font-medium text-slate-900 dark:text-zinc-100">
+                Level colours
+              </div>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
+                Shared across priority chips, forms, and Eisenhower quadrants
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="level-colors-reset"
+              onClick={() => {
+                resetLevelColorPrefs();
+                setActiveLevelSlot(null);
+                haptics.select();
+                showAndroidToast('Level colours reset');
+              }}
+              className="min-h-[36px] px-2.5 inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-zinc-700 text-xs font-semibold text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {LEVEL_SLOTS.map(slot => {
+              const meta = LEVEL_META[slot];
+              const isDark = theme === 'dark';
+              const swatch =
+                CURATED_LEVEL_SWATCHES.find(s => s.id === levelColors[slot]) ||
+                CURATED_LEVEL_SWATCHES[meta.slotNum - 1];
+              const tone = isDark ? swatch.dark : swatch.light;
+              const isActive = activeLevelSlot === slot;
+              return (
+                <button
+                  key={slot}
+                  type="button"
+                  data-testid={`level-swatch-${slot}`}
+                  aria-pressed={isActive}
+                  onClick={() => setActiveLevelSlot(prev => (prev === slot ? null : slot))}
+                  className={`min-h-[44px] px-2.5 py-2 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
+                    isActive
+                      ? 'ring-2 ring-indigo-500/40 border-indigo-400'
+                      : 'border-slate-200/80 dark:border-zinc-700/80'
+                  }`}
+                  style={{ backgroundColor: tone.tint, color: tone.ink }}
+                >
+                  <span
+                    className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/10"
+                    style={{ backgroundColor: tone.dot }}
+                  />
+                  <span className="min-w-0 leading-tight">
+                    <span className="block text-[11px] font-bold truncate">
+                      {slot} · {meta.longLabel}
+                    </span>
+                    <span className="block text-[10px] opacity-80 truncate">
+                      {meta.eisenhowerWord}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {activeLevelSlot && (
+            <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-2">
+              <div className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">
+                Choose colour for {activeLevelSlot} ({LEVEL_META[activeLevelSlot].longLabel} / {LEVEL_META[activeLevelSlot].eisenhowerWord})
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {CURATED_LEVEL_SWATCHES.map(sw => {
+                  const selected = levelColors[activeLevelSlot] === sw.id;
+                  const tone = theme === 'dark' ? sw.dark : sw.light;
+                  return (
+                    <button
+                      key={sw.id}
+                      type="button"
+                      data-testid={`level-palette-${sw.id}`}
+                      aria-label={sw.name}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setLevelColor(activeLevelSlot, sw.id);
+                        haptics.select();
+                      }}
+                      className={`min-h-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-full border text-xs font-semibold cursor-pointer ${
+                        selected ? 'ring-2 ring-indigo-500/50 border-indigo-500' : 'border-slate-200 dark:border-zinc-700'
+                      }`}
+                      style={{ backgroundColor: tone.tint, color: tone.ink }}
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: tone.dot }}
+                      />
+                      <span>{sw.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

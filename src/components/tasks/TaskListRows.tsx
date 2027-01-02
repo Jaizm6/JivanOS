@@ -6,17 +6,14 @@ import {
   Repeat,
   Timer,
   ChevronDown,
-  MessageSquare,
   Pencil,
   Archive,
   ArchiveRestore,
   Target,
   Bell,
-  Plus,
   AlertTriangle,
 } from 'lucide-react';
 import { Goal, ScheduleItem, AppTag, TaskItem } from '../../types';
-import { getQuadrantLabel } from '../../utils/taskSorter';
 import { SmoothCollapse } from '../common/PetalExpressive';
 import { registerWarmExpandable } from '../../hooks/useOnePieceExpand';
 import { InteractiveTagButton, cleanTagName } from '../common/TagVisuals';
@@ -27,8 +24,22 @@ import { formatOSDate } from '../../utils/date';
 import { formatTimer } from '../../utils/formatTimer';
 import { isMinimalUiMode } from '../../ui/uiMode';
 import { CompletionPop } from '../../ui/MotionPrimitives';
-import { getProgressScaleStyle } from '../../utils/motion';
-import { PriorityChip, mapTaskPriorityLevel } from '../../ui/PriorityChip';
+import { mapTaskPriorityLevel } from '../../ui/PriorityChip';
+import { LevelChip } from '../../ui/LevelChip';
+import { OverdueMark } from '../../ui/OverdueMark';
+import {
+  CardActionsRow,
+  CardChecklistAddRow,
+  CardChecklistBlock,
+  CardChipsRow,
+  CardExpandedContent,
+  CardNoteBubble,
+  CardProgressBar,
+} from '../../ui/CardSharedBlocks';
+import {
+  getLevelMeta,
+  resolveLevelSlot,
+} from '../../ui/levelScale';
 import { SourceLinkChip } from '../common/SourceLinkChip';
 import { captureCardExpandOrigin } from '../../ui/cardExpandOrigin';
 export { mapTaskPriorityLevel };
@@ -47,66 +58,37 @@ export const formatCompactTime12h = (tStr?: string): string => {
 };
 
 export const getTaskPriorityBarClass = (task?: { priority?: string; quadrant?: string } | null): string => {
-  if (!task) return 'bg-violet-500';
-  const q = (task.quadrant || '').toString().toLowerCase().trim();
-  if (q === 'urgent_important' || q === 'urgent-important') return 'bg-rose-500';
-  if (q === 'not_urgent_important' || q === 'not-urgent-important') return 'bg-amber-500';
-  if (q === 'urgent_not_important' || q === 'urgent-not-important') return 'bg-blue-500';
-  if (q === 'not_urgent_not_important' || q === 'not-urgent-not-important' || q === 'neither') return 'bg-violet-500';
-  const p = (task.priority || 'low').toString().toLowerCase().trim();
-  if (p === 'high' || p === 'p1') return 'bg-rose-500';
-  if (p === 'medium' || p === 'p2') return 'bg-amber-500';
-  if (p === 'p3') return 'bg-blue-500';
-  return 'bg-violet-500';
+  const slot = resolveLevelSlot(task);
+  if (slot === 'P1') return 'bg-[var(--level-1-dot)]';
+  if (slot === 'P2') return 'bg-[var(--level-2-dot)]';
+  if (slot === 'P3') return 'bg-[var(--level-3-dot)]';
+  return 'bg-[var(--level-4-dot)]';
 };
 
 export const getTaskCheckboxPriorityClass = (
   task?: { priority?: string; quadrant?: string; completed?: boolean } | null,
   isVisuallyDone?: boolean
 ): string => {
-  if (!task) return 'border-2 border-violet-500 dark:border-violet-400 bg-violet-500/8';
-  const isDone = isVisuallyDone || task.completed;
-  const q = (task.quadrant || '').toString().toLowerCase().trim();
-
-  if (q === 'urgent_important' || q === 'urgent-important') {
+  const isDone = Boolean(isVisuallyDone || task?.completed);
+  const slot = resolveLevelSlot(task);
+  if (slot === 'P1') {
     return isDone
-      ? 'bg-rose-500 border-2 border-rose-500 text-white shadow-2xs'
-      : 'border-2 border-rose-500 dark:border-rose-400 bg-rose-500/8 dark:bg-rose-500/15 hover:bg-rose-500/18 hover:scale-105';
+      ? 'bg-[var(--level-1-dot)] border-2 border-[var(--level-1-dot)] text-white shadow-2xs'
+      : 'border-2 border-[var(--level-1-dot)] bg-[var(--level-1-tint)] hover:scale-105';
   }
-  if (q === 'not_urgent_important' || q === 'not-urgent-important') {
+  if (slot === 'P2') {
     return isDone
-      ? 'bg-amber-500 border-2 border-amber-500 text-white shadow-2xs'
-      : 'border-2 border-amber-500 dark:border-amber-400 bg-amber-500/8 dark:bg-amber-500/15 hover:bg-amber-500/18 hover:scale-105';
+      ? 'bg-[var(--level-2-dot)] border-2 border-[var(--level-2-dot)] text-white shadow-2xs'
+      : 'border-2 border-[var(--level-2-dot)] bg-[var(--level-2-tint)] hover:scale-105';
   }
-  if (q === 'urgent_not_important' || q === 'urgent-not-important') {
+  if (slot === 'P3') {
     return isDone
-      ? 'bg-blue-500 border-2 border-blue-500 text-white shadow-2xs'
-      : 'border-2 border-blue-500 dark:border-blue-400 bg-blue-500/8 dark:bg-blue-500/15 hover:bg-blue-500/18 hover:scale-105';
-  }
-  if (q === 'not_urgent_not_important' || q === 'not-urgent-not-important' || q === 'neither') {
-    return isDone
-      ? 'bg-violet-500 border-2 border-violet-500 text-white shadow-2xs'
-      : 'border-2 border-violet-500 dark:border-violet-400 bg-violet-500/8 dark:bg-violet-500/15 hover:bg-violet-500/18 hover:scale-105';
-  }
-  const p = (task.priority || 'low').toString().toLowerCase().trim();
-  if (p === 'high' || p === 'p1') {
-    return isDone
-      ? 'bg-rose-500 border-2 border-rose-500 text-white shadow-2xs'
-      : 'border-2 border-rose-500 dark:border-rose-400 bg-rose-500/8 dark:bg-rose-500/15 hover:bg-rose-500/18 hover:scale-105';
-  }
-  if (p === 'medium' || p === 'p2') {
-    return isDone
-      ? 'bg-amber-500 border-2 border-amber-500 text-white shadow-2xs'
-      : 'border-2 border-amber-500 dark:border-amber-400 bg-amber-500/8 dark:bg-amber-500/15 hover:bg-amber-500/18 hover:scale-105';
-  }
-  if (p === 'p3') {
-    return isDone
-      ? 'bg-blue-500 border-2 border-blue-500 text-white shadow-2xs'
-      : 'border-2 border-blue-500 dark:border-blue-400 bg-blue-500/8 dark:bg-blue-500/15 hover:bg-blue-500/18 hover:scale-105';
+      ? 'bg-[var(--level-3-dot)] border-2 border-[var(--level-3-dot)] text-white shadow-2xs'
+      : 'border-2 border-[var(--level-3-dot)] bg-[var(--level-3-tint)] hover:scale-105';
   }
   return isDone
-    ? 'bg-violet-500 border-2 border-violet-500 text-white shadow-2xs'
-    : 'border-2 border-violet-500 dark:border-violet-400 bg-violet-500/8 dark:bg-violet-500/15 hover:bg-violet-500/18 hover:scale-105';
+    ? 'bg-[var(--level-4-dot)] border-2 border-[var(--level-4-dot)] text-white shadow-2xs'
+    : 'border-2 border-[var(--level-4-dot)] bg-[var(--level-4-tint)] hover:scale-105';
 };
 
 export interface ScheduleEventListRowProps {
@@ -153,16 +135,7 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
   onDeleteScheduleItem,
 }) => {
   const isVisuallyDone = Boolean(sched.completed) || isCompletingSched;
-  const rawP = (sched.priority || 'medium').toString().toUpperCase();
-  const pDisplay = rawP === 'HIGH' ? 'P1' : rawP === 'MEDIUM' ? 'P2' : rawP === 'LOW' ? 'P4' : rawP;
-  const pChipClass =
-    pDisplay === 'P1'
-      ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-800/70'
-      : pDisplay === 'P2'
-      ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/70'
-      : pDisplay === 'P3'
-      ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200/80 dark:border-blue-800/70'
-      : 'bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border-violet-200/80 dark:border-violet-800/70';
+  const pDisplay = resolveLevelSlot({ priority: sched.priority });
 
   const timeWindowLabel = sched.isAllDay
     ? 'All day'
@@ -344,52 +317,57 @@ export const ScheduleEventListRow: React.FC<ScheduleEventListRowProps> = React.m
 
       <SmoothCollapse onePiece={true} warmId={`sched_${sched.id}`} isOpen={isExpanded} path="card:schedule" onClick={e => e.stopPropagation()}>
         <div className="pt-2.5">
-          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 space-y-2.5">
-            {sched.notes && sched.notes.trim().length > 0 && (
-              <div className="py-1.5 px-3 rounded-r-xl rounded-l-sm border-l-[3px] border-l-amber-400 bg-amber-50/60 dark:bg-amber-950/25 border border-amber-200/40 dark:border-amber-800/30 text-[11.5px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
-                <MessageSquare className="w-3.5 h-3.5 shrink-0 text-amber-500 mt-0.5" />
-                <span className="line-clamp-3 flex-1 min-w-0 leading-relaxed">{sched.notes}</span>
-              </div>
-            )}
-            <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border text-[10.5px] font-bold ${pChipClass}`}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${getTaskPriorityBarClass({ priority: sched.priority })}`} />
-                  <span>{pDisplay} · Time Block</span>
-                </span>
-                {sched.category && (
-                  <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700 text-[10.5px] font-semibold capitalize">
-                    {sched.category}
+          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
+            <CardExpandedContent
+              note={
+                sched.notes && sched.notes.trim().length > 0 ? (
+                  <CardNoteBubble note={sched.notes} />
+                ) : undefined
+              }
+              chips={
+                <CardChipsRow>
+                  <LevelChip slot={resolveLevelSlot({ priority: sched.priority })} variant="long" />
+                  {sched.category && (
+                    <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700 text-[10.5px] font-semibold capitalize">
+                      {sched.category}
+                    </span>
+                  )}
+                  {sched.source && <SourceLinkChip source={sched.source} showExternalIcon />}
+                </CardChipsRow>
+              }
+              actions={
+                <CardActionsRow>
+                  <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                    Time Block
                   </span>
-                )}
-                {sched.source && <SourceLinkChip source={sched.source} showExternalIcon />}
-              </div>
-              <div className="flex items-center gap-1.5 ml-auto">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    captureCardExpandOrigin(e.currentTarget, sched.id);
-                    onOpenEditEvent(sched);
-                  }}
-                  className="h-7 px-2.5 inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 text-[11px] font-semibold transition cursor-pointer"
-                >
-                  <Pencil className="w-3 h-3" />
-                  <span>Edit</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDeleteScheduleItem(sched.id);
-                  }}
-                  className="h-7 px-2.5 inline-flex items-center gap-1 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800/70 text-[11px] font-semibold transition cursor-pointer"
-                >
-                  <Trash2 className="w-3 h-3" />
-                  <span>Delete</span>
-                </button>
-              </div>
-            </div>
+                  <div className="flex items-center gap-1.5 ml-auto">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        captureCardExpandOrigin(e.currentTarget, sched.id);
+                        onOpenEditEvent(sched);
+                      }}
+                      className="h-7 px-2.5 inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 text-[11px] font-semibold transition cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteScheduleItem(sched.id);
+                      }}
+                      className="h-7 px-2.5 inline-flex items-center gap-1 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800/70 text-[11px] font-semibold transition cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </CardActionsRow>
+              }
+            />
           </div>
         </div>
       </SmoothCollapse>
@@ -531,7 +509,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
     }
     onRowPointerDown(e);
   };
-  const qLabel = getQuadrantLabel(task.quadrant);
+
   const taskSubtasks = (Array.isArray(task.subtasks) && task.subtasks.length > 0)
     ? task.subtasks
     : (Array.isArray(task.checklist) && task.checklist.length > 0)
@@ -543,15 +521,8 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
   const subsProgressPct = hasChecklist ? Math.round((completedSubs / taskSubtasks.length) * 100) : 0;
 
   const isVisuallyDone = task.completed || isCompleting;
-
-  const priorityChipClass =
-    qLabel.tag === 'DO'
-      ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-800/70'
-      : qLabel.tag === 'PLAN'
-      ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/70'
-      : qLabel.tag === 'PASS'
-      ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200/80 dark:border-blue-800/70'
-      : 'bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border-violet-200/80 dark:border-violet-800/70';
+  const taskSlot = resolveLevelSlot(task);
+  const taskLevelMeta = getLevelMeta(taskSlot);
 
   const hasAlarmSet = Boolean(
     task.dueTime ||
@@ -699,7 +670,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                 onToggleTaskWithAnim(task.id);
               }}
               className="absolute -inset-2.5 flex items-center justify-center rounded-full cursor-pointer touch-manipulation z-10 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 active:scale-[0.92] transition-[transform,background-color] duration-[160ms]"
-              title={`Priority: ${qLabel.name} — Click to toggle completion`}
+              title={`Priority: ${taskLevelMeta.longLabel} — Click to toggle completion`}
               aria-label={isVisuallyDone ? 'Mark task incomplete' : 'Mark task complete'}
             >
               <CompletionPop triggeredKey={isAnimating ? (celebrationKey || 1) : false}>
@@ -761,14 +732,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
                 </span>
               )}
 
-              {isOverdueRow && (
-                <span
-                  data-task-overdue-chip="true"
-                  className="inline-flex items-center px-1.5 py-[1px] rounded-full text-[9.5px] font-bold leading-tight bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/70 shrink-0 whitespace-nowrap"
-                >
-                  Overdue
-                </span>
-              )}
+              {isOverdueRow && <OverdueMark />}
 
               {(hasAlarmSet || hasRepeatSet) && (
                 <span
@@ -806,36 +770,25 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
               )}
 
               {hasChecklist && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleExpand(task.id);
-                  }}
-                  className={`inline-flex items-center gap-1.5 h-[16px] text-[11.5px] leading-[16px] font-sans transition-colors shrink-0 cursor-pointer ${
+                <span
+                  className={`pointer-events-none inline-flex items-center gap-1.5 h-[16px] text-[11.5px] leading-[16px] font-sans shrink-0 ${
                     isVisuallyDone
                       ? 'text-slate-400 dark:text-slate-500'
                       : allSubsDone
                       ? 'text-emerald-600 dark:text-emerald-400 font-medium'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 font-normal'
+                      : 'text-slate-500 dark:text-slate-400 font-normal'
                   }`}
                   title={`Subtasks: ${completedSubs}/${taskSubtasks.length} completed`}
                 >
                   <SubtaskBranchIcon className="w-[13px] h-[13px] shrink-0" />
                   <span className="tabular-nums leading-[16px]">{completedSubs}/{taskSubtasks.length}</span>
-                  <span
-                    aria-hidden="true"
-                    data-checklist-progress-bar="true"
-                    className="w-10 h-1 rounded-full bg-slate-200/90 dark:bg-slate-700/80 overflow-hidden inline-flex shrink-0"
-                  >
-                    <span
-                      className={`w-full h-full rounded-full transition-transform duration-[220ms] ${
-                        allSubsDone ? 'bg-emerald-500' : 'bg-[var(--ui-brand)]'
-                      }`}
-                      style={getProgressScaleStyle(subsProgressPct, 'x')}
-                    />
-                  </span>
-                </button>
+                  <CardProgressBar
+                    pct={subsProgressPct}
+                    size="sm"
+                    done={allSubsDone}
+                    dataChecklistProgressBar={true}
+                  />
+                </span>
               )}
 
               {task.source && (
@@ -843,14 +796,14 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
               )}
 
               {mappedPriority !== 'none' && (
-                <PriorityChip priority={mappedPriority} uiMode={effectiveMode} className="scale-[0.9] origin-left" />
+                <LevelChip slot={taskSlot} variant="short" className="scale-[0.92] origin-left" />
               )}
             </div>
           )}
 
           {!hasBottomMetaLine && mappedPriority !== 'none' && (
             <div className="mt-0.5 flex items-center gap-1.5">
-              <PriorityChip priority={mappedPriority} uiMode={effectiveMode} className="scale-[0.9] origin-left" />
+              <LevelChip slot={taskSlot} variant="short" className="scale-[0.92] origin-left" />
             </div>
           )}
         </div>
@@ -916,243 +869,203 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(({
         path="card:task"
         onClick={e => e.stopPropagation()}
       >
-        <div className="pt-2.5" data-expanded-section="root">
-          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 space-y-2.5">
-            <div className="rounded-2xl bg-slate-50/90 dark:bg-slate-800/45 border border-slate-200/70 dark:border-slate-800/90 p-2 space-y-1" data-expanded-section="checklist">
-              {hasChecklist && (
-                <div className="flex items-center justify-between gap-2 px-1.5 pb-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                    Checklist ({completedSubs}/{taskSubtasks.length})
-                  </span>
-                  <div className="w-20 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                    <div
-                      className={`w-full h-full rounded-full transition-transform duration-[220ms] ${
-                        allSubsDone ? 'bg-emerald-500' : 'bg-indigo-500'
-                      }`}
-                      style={getProgressScaleStyle(subsProgressPct, 'x')}
+        <div className="pt-2.5">
+          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
+            <CardExpandedContent
+              checklist={
+                <CardChecklistBlock
+                  completed={completedSubs}
+                  total={taskSubtasks.length}
+                  addRow={
+                    <CardChecklistAddRow
+                      value={inlineSubtaskDraft}
+                      onChange={v => onInlineSubtaskChange(task.id, v)}
+                      onSubmit={() => onAddInlineSubtask(task)}
                     />
-                  </div>
-                </div>
-              )}
-
-              {hasChecklist && taskSubtasks.map(sub => (
-                <TaskChecklistItemRow
-                  key={sub.id}
-                  taskId={task.id}
-                  sub={sub}
-                  onToggleSubtask={onToggleSubtask}
-                />
-              ))}
-
-              <div className="flex items-center gap-2 px-2 py-1 rounded-xl bg-white/70 dark:bg-slate-900/50 border border-dashed border-slate-200/80 dark:border-slate-700/70">
-                <Plus className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                <input
-                  type="text"
-                  value={inlineSubtaskDraft}
-                  onChange={e => onInlineSubtaskChange(task.id, e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onAddInlineSubtask(task);
-                    }
-                  }}
-                  placeholder="Add step or subtask..."
-                  className="w-full bg-transparent text-xs text-slate-700 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
-                />
-                {inlineSubtaskDraft.trim().length > 0 && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onAddInlineSubtask(task);
-                    }}
-                    className="px-2.5 py-0.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold shrink-0 cursor-pointer transition"
-                  >
-                    Add
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {task.notes && task.notes.trim().length > 0 && (
-              <div data-expanded-section="notes" className="py-1.5 px-3 rounded-r-xl rounded-l-sm border-l-[3px] border-l-amber-400 bg-amber-50/60 dark:bg-amber-950/25 border border-amber-200/40 dark:border-amber-800/30 text-[11.5px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
-                <MessageSquare className="w-3.5 h-3.5 shrink-0 text-amber-500 mt-0.5" />
-                <span className="line-clamp-3 flex-1 min-w-0 leading-relaxed">{task.notes}</span>
-              </div>
-            )}
-
-            <div data-expanded-section="chips" className="flex items-center gap-1.5 flex-wrap text-[11px]">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onCycleEisenhower(task);
-                }}
-                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border text-[10.5px] font-bold transition cursor-pointer active:scale-95 shrink-0 ${priorityChipClass}`}
-                title={`Eisenhower Matrix: ${qLabel.name} (Tap to cycle priority)`}
-              >
-                <span className={`w-1.5 h-1.5 rounded-full ${getTaskPriorityBarClass(task)}`} />
-                <span>{qLabel.tag}</span>
-                <span className="opacity-75 font-medium">
-                  · {qLabel.subLabel}
-                </span>
-              </button>
-
-              {task.dueDate && (
-                <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10.5px] font-semibold shrink-0 ${
-                    !task.completed && task.dueDate < todayStr
-                      ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border-rose-200/80 dark:border-rose-800/70'
-                      : 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200/70 dark:border-slate-700/70'
-                  }`}
-                >
-                  <Calendar className="w-3 h-3 shrink-0 opacity-80" />
-                  <span>
-                    {formatOSDate(task.dueDate, 'DDMonthYYYY')}
-                    {task.dueTime ? `, ${task.dueTime}` : ''}
-                  </span>
-                </span>
-              )}
-
-              {task.recurring && task.recurring !== 'none' && (
-                <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50/80 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 text-[10.5px] font-semibold shrink-0"
-                  title={`Repeats: ${task.recurring}`}
-                >
-                  <Repeat className="w-3 h-3 stroke-[2.2]" />
-                  <span className="capitalize">{task.recurring}</span>
-                </span>
-              )}
-
-              {task.source && (
-                <SourceLinkChip source={task.source} showExternalIcon />
-              )}
-
-              {task.tags && task.tags.length > 0 && task.tags.map(t => {
-                const cleanT = cleanTagName(t);
-                const isActiveTagFilter = activeTagFilterLower === cleanT.toLowerCase();
-                return (
-                  <InteractiveTagButton
-                    key={t}
-                    tag={t}
-                    selected={isActiveTagFilter}
-                    appTags={activeTags}
-                    variant="card"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onTagFilterClick(cleanT);
-                    }}
-                  />
-                );
-              })}
-            </div>
-
-            <div data-expanded-section="actions" className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/70">
-              <div
-                onClick={e => e.stopPropagation()}
-                className="relative inline-flex items-center h-7 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/80 hover:border-indigo-300 dark:hover:border-indigo-700 transition min-w-0 max-w-[165px] sm:max-w-[200px]"
-              >
-                <Target className="w-3.5 h-3.5 text-indigo-500 shrink-0 ml-2.5 pointer-events-none" />
-                <select
-                  value={task.goalId || task.projectId || ''}
-                  onChange={e => {
-                    e.stopPropagation();
-                    onUpdateTaskGoal(task, e.target.value);
-                  }}
-                  className="w-full appearance-none bg-transparent pl-1.5 pr-6 h-full text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer truncate focus:outline-none"
-                  title="Link task to a Goal"
-                >
-                  <option value="" className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200">Goal: None</option>
-                  {activeGoals
-                    .filter(g => !g.archived || g.id === task.goalId || g.id === task.projectId)
-                    .map(g => (
-                      <option key={g.id} value={g.id} className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200">
-                        {g.title}
-                      </option>
-                    ))}
-                </select>
-                <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 pointer-events-none" />
-              </div>
-
-              <div className="shrink-0 flex items-center gap-1.5 ml-auto flex-wrap justify-end">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleArchiveTask(task);
-                  }}
-                  className={`h-7 px-2.5 inline-flex items-center justify-center gap-1 rounded-xl border text-[11px] font-semibold transition cursor-pointer active:scale-95 shadow-2xs whitespace-nowrap shrink-0 ${
-                    isArchived
-                      ? 'bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-800/80'
-                      : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700'
-                  }`}
-                  title={isArchived ? 'Restore Task' : 'Archive Task'}
-                >
-                  {isArchived ? (
-                    <ArchiveRestore className="w-3 h-3 shrink-0" />
-                  ) : (
-                    <Archive className="w-3 h-3 shrink-0" />
-                  )}
-                  <span>{isArchived ? 'Restore' : 'Archive'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    captureCardExpandOrigin(e.currentTarget, task.id);
-                    onOpenEditTask(task);
-                  }}
-                  className="h-7 px-2.5 inline-flex items-center justify-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 text-[11px] font-semibold transition cursor-pointer active:scale-95 shadow-2xs whitespace-nowrap shrink-0"
-                  title="Edit Task"
-                >
-                  <Pencil className="w-3 h-3 shrink-0" />
-                  <span>Edit</span>
-                </button>
-
-                <CardCalendarButton
-                  className="h-7 px-2.5 rounded-xl text-[11px]"
-                  item={{
-                    id: task.id,
-                    title: task.title,
-                    type: 'task',
-                    dueDate: task.dueDate,
-                    dueTime: task.dueTime,
-                    isAllDay: task.isAllDay,
-                    repeatType: task.repeatType || task.recurring,
-                    repeatUntil: task.repeatUntil,
-                    reminderType: task.reminderType || (task.dueDate ? 'notification' : 'none'),
-                    reminderTiming: task.reminderTiming,
-                  }}
-                />
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onFocusAction(task);
-                  }}
-                  className={`h-7 px-2.5 inline-flex items-center justify-center rounded-xl transition cursor-pointer shrink-0 active:scale-95 shadow-2xs text-[11px] font-semibold ${
-                    isPomRunning
-                      ? 'gap-1 bg-rose-500 hover:bg-rose-600 text-white border border-rose-400 font-mono font-bold'
-                      : isThisTaskFocused && focusTimeRemaining > 0
-                      ? 'gap-1 bg-amber-500 hover:bg-amber-600 text-white border border-amber-400 font-mono font-bold'
-                      : 'gap-1 bg-indigo-50/90 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80'
-                  }`}
-                  title={
-                    isPomRunning
-                      ? `Focus active: ${formattedFocusTimer} (tap to open)`
-                      : isThisTaskFocused
-                      ? `Focus paused: ${formattedFocusTimer} (tap to open)`
-                      : 'Open Focus timer'
                   }
                 >
-                  <Timer className={`w-3 h-3 shrink-0 ${isPomRunning ? 'animate-pulse text-white' : ''}`} />
-                  <span>{isThisTaskFocused ? formattedFocusTimer : 'Focus'}</span>
-                </button>
-              </div>
-            </div>
+                  {hasChecklist && taskSubtasks.map(sub => (
+                    <TaskChecklistItemRow
+                      key={sub.id}
+                      taskId={task.id}
+                      sub={sub}
+                      onToggleSubtask={onToggleSubtask}
+                    />
+                  ))}
+                </CardChecklistBlock>
+              }
+              note={
+                task.notes && task.notes.trim().length > 0 ? (
+                  <CardNoteBubble note={task.notes} />
+                ) : undefined
+              }
+              chips={
+                <CardChipsRow>
+                  <LevelChip
+                    slot={taskSlot}
+                    variant="eisenhower"
+                    showSubLabel={true}
+                    onClick={() => onCycleEisenhower(task)}
+                    title={`Eisenhower Matrix: ${taskLevelMeta.eisenhowerWord} · ${taskLevelMeta.longLabel} (Tap to cycle)`}
+                  />
+
+                  {task.dueDate && (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10.5px] font-semibold shrink-0 ${
+                        !task.completed && task.dueDate < todayStr
+                          ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border-rose-200/80 dark:border-rose-800/70'
+                          : 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200/70 dark:border-slate-700/70'
+                      }`}
+                    >
+                      <Calendar className="w-3 h-3 shrink-0 opacity-80" />
+                      <span>
+                        {formatOSDate(task.dueDate, 'DDMonthYYYY')}
+                        {task.dueTime ? `, ${task.dueTime}` : ''}
+                      </span>
+                    </span>
+                  )}
+
+                  {task.recurring && task.recurring !== 'none' && (
+                    <span
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50/80 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 text-[10.5px] font-semibold shrink-0"
+                      title={`Repeats: ${task.recurring}`}
+                    >
+                      <Repeat className="w-3 h-3 stroke-[2.2]" />
+                      <span className="capitalize">{task.recurring}</span>
+                    </span>
+                  )}
+
+                  {task.source && (
+                    <SourceLinkChip source={task.source} showExternalIcon />
+                  )}
+
+                  {task.tags && task.tags.length > 0 && task.tags.map(t => {
+                    const cleanT = cleanTagName(t);
+                    const isActiveTagFilter = activeTagFilterLower === cleanT.toLowerCase();
+                    return (
+                      <InteractiveTagButton
+                        key={t}
+                        tag={t}
+                        selected={isActiveTagFilter}
+                        appTags={activeTags}
+                        variant="card"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onTagFilterClick(cleanT);
+                        }}
+                      />
+                    );
+                  })}
+                </CardChipsRow>
+              }
+              actions={
+                <CardActionsRow>
+                  <div
+                    onClick={e => e.stopPropagation()}
+                    className="relative inline-flex items-center h-7 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/80 hover:border-indigo-300 dark:hover:border-indigo-700 transition min-w-0 max-w-[165px] sm:max-w-[200px]"
+                  >
+                    <Target className="w-3.5 h-3.5 text-indigo-500 shrink-0 ml-2.5 pointer-events-none" />
+                    <select
+                      value={task.goalId || task.projectId || ''}
+                      onChange={e => {
+                        e.stopPropagation();
+                        onUpdateTaskGoal(task, e.target.value);
+                      }}
+                      className="w-full appearance-none bg-transparent pl-1.5 pr-6 h-full text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer truncate focus:outline-none"
+                      title="Link task to a Goal"
+                    >
+                      <option value="" className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200">Goal: None</option>
+                      {activeGoals
+                        .filter(g => !g.archived || g.id === task.goalId || g.id === task.projectId)
+                        .map(g => (
+                          <option key={g.id} value={g.id} className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200">
+                            {g.title}
+                          </option>
+                        ))}
+                    </select>
+                    <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 pointer-events-none" />
+                  </div>
+
+                  <div className="shrink-0 flex items-center gap-1.5 ml-auto flex-wrap justify-end">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleArchiveTask(task);
+                      }}
+                      className={`h-7 px-2.5 inline-flex items-center justify-center gap-1 rounded-xl border text-[11px] font-semibold transition cursor-pointer active:scale-95 shadow-2xs whitespace-nowrap shrink-0 ${
+                        isArchived
+                          ? 'bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-800/80'
+                          : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700'
+                      }`}
+                      title={isArchived ? 'Restore Task' : 'Archive Task'}
+                    >
+                      {isArchived ? (
+                        <ArchiveRestore className="w-3 h-3 shrink-0" />
+                      ) : (
+                        <Archive className="w-3 h-3 shrink-0" />
+                      )}
+                      <span>{isArchived ? 'Restore' : 'Archive'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        captureCardExpandOrigin(e.currentTarget, task.id);
+                        onOpenEditTask(task);
+                      }}
+                      className="h-7 px-2.5 inline-flex items-center justify-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 text-[11px] font-semibold transition cursor-pointer active:scale-95 shadow-2xs whitespace-nowrap shrink-0"
+                      title="Edit Task"
+                    >
+                      <Pencil className="w-3 h-3 shrink-0" />
+                      <span>Edit</span>
+                    </button>
+
+                    <CardCalendarButton
+                      className="h-7 px-2.5 rounded-xl text-[11px]"
+                      item={{
+                        id: task.id,
+                        title: task.title,
+                        type: 'task',
+                        dueDate: task.dueDate,
+                        dueTime: task.dueTime,
+                        isAllDay: task.isAllDay,
+                        repeatType: task.repeatType || task.recurring,
+                        repeatUntil: task.repeatUntil,
+                        reminderType: task.reminderType || (task.dueDate ? 'notification' : 'none'),
+                        reminderTiming: task.reminderTiming,
+                      }}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onFocusAction(task);
+                      }}
+                      className={`h-7 px-2.5 inline-flex items-center justify-center rounded-xl transition cursor-pointer shrink-0 active:scale-95 shadow-2xs text-[11px] font-semibold ${
+                        isPomRunning
+                          ? 'gap-1 bg-rose-500 hover:bg-rose-600 text-white border border-rose-400 font-mono font-bold'
+                          : isThisTaskFocused && focusTimeRemaining > 0
+                          ? 'gap-1 bg-amber-500 hover:bg-amber-600 text-white border border-amber-400 font-mono font-bold'
+                          : 'gap-1 bg-indigo-50/90 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80'
+                      }`}
+                      title={
+                        isPomRunning
+                          ? `Focus active: ${formattedFocusTimer} (tap to open)`
+                          : isThisTaskFocused
+                          ? `Focus paused: ${formattedFocusTimer} (tap to open)`
+                          : 'Open Focus timer'
+                      }
+                    >
+                      <Timer className={`w-3 h-3 shrink-0 ${isPomRunning ? 'animate-pulse text-white' : ''}`} />
+                      <span>{isThisTaskFocused ? formattedFocusTimer : 'Focus'}</span>
+                    </button>
+                  </div>
+                </CardActionsRow>
+              }
+            />
           </div>
         </div>
       </SmoothCollapse>

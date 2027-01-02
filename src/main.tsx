@@ -7,6 +7,7 @@ import { runStartupDataSafety } from './utils/dataMigrations';
 import { shouldEnableServiceWorker } from './utils/swRouting';
 import { scheduleIdleTask } from './utils/sessionRestore';
 import { syncAnimationModeToDOM } from './ui/motion';
+import { syncLevelColorsToDOM } from './ui/levelScale';
 import {
   appendSafetyLog,
   bindGlobalCrashLogging,
@@ -20,6 +21,7 @@ import {
 // Bind global sanitized error / rejection logging & quiet persistent storage request
 bindGlobalCrashLogging();
 syncAnimationModeToDOM();
+syncLevelColorsToDOM();
 void requestPersistentStorageOnce();
 
 function setupServiceWorker() {

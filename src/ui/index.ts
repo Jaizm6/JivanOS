@@ -20,5 +20,36 @@ export { FilterChip } from './FilterChip';
 export type { FilterChipProps, FilterChipTone } from './FilterChip';
 export { ToolbarIconButton } from './ToolbarIconButton';
 export type { ToolbarIconButtonProps } from './ToolbarIconButton';
-
-
+export { LevelChip } from './LevelChip';
+export type { LevelChipProps } from './LevelChip';
+export { OverdueMark } from './OverdueMark';
+export type { OverdueMarkProps } from './OverdueMark';
+export {
+  CardProgressBar,
+  CardChecklistBlock,
+  CardChecklistAddRow,
+  CardChecklistToggleRow,
+  CardNoteBubble,
+  CardChipsRow,
+  CardActionsRow,
+  CardExpandedContent,
+} from './CardSharedBlocks';
+export {
+  LEVEL_SLOTS,
+  LEVEL_META,
+  CURATED_LEVEL_SWATCHES,
+  DEFAULT_LEVEL_COLOR_IDS,
+  LEVEL_COLORS_STORAGE_KEY,
+  resolveLevelSlot,
+  getLevelLabel,
+  getLevelMeta,
+  getLevelChipStyle,
+  getLevelDotStyle,
+  getSavedLevelColors,
+  setSavedLevelColor,
+  resetLevelColors,
+  syncLevelColorsToDOM,
+  useLevelColors,
+  getContrastRatio,
+} from './levelScale';
+export type { LevelSlot, LevelMeta, LevelToneTokens, LevelSwatchDef } from './levelScale';

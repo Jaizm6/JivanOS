@@ -667,7 +667,7 @@ export const HabitsRoutineSection: React.FC<HabitsRoutineSectionProps> = ({
 
                     {/* Clean Unboxed Metadata + Slim Progress Track */}
                     <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
-                      <div className="w-16 sm:w-24 h-1 rounded-full bg-slate-200/80 dark:bg-zinc-800 overflow-hidden shrink-0">
+                      <div data-ui-primitive="card-progress-bar" data-progress-size="sm" className="progress-track-sm rounded-full bg-slate-200/80 dark:bg-zinc-800 overflow-hidden shrink-0">
                         <div
                           className="w-full h-full rounded-full"
                           style={{ ...getProgressScaleStyle(progressPercent, 'x'), backgroundColor: accent }}

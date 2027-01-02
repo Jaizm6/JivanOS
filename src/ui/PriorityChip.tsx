@@ -1,10 +1,18 @@
 import React from 'react';
 import { useUiMode } from './uiMode';
+import {
+  LevelSlot,
+  getLevelChipStyle,
+  getLevelDotStyle,
+  getLevelLabel,
+  resolveLevelSlot,
+} from './levelScale';
 
 export type PriorityLevel = 'high' | 'medium' | 'low' | 'none';
 
 /**
  * Maps a task's priority or Eisenhower quadrant into the restrained 4-level PriorityChip scale.
+ * Kept stable for legacy callers & tests; display labels and colors come from levelScale.ts.
  */
 export function mapTaskPriorityLevel(task?: {
   priority?: string | null;
@@ -29,76 +37,72 @@ export function mapTaskPriorityLevel(task?: {
   return 'none';
 }
 
-const PRIORITY_META: Record<
-  PriorityLevel,
-  { label: string; dotClass: string; textClass: string }
-> = {
-  high: {
-    label: 'High',
-    dotClass: 'bg-rose-500 dark:bg-rose-400',
-    textClass: 'text-rose-700 dark:text-rose-300',
-  },
-  medium: {
-    label: 'Med',
-    dotClass: 'bg-amber-500 dark:bg-amber-400',
-    textClass: 'text-amber-700 dark:text-amber-300',
-  },
-  low: {
-    label: 'Low',
-    dotClass: 'bg-emerald-500 dark:bg-emerald-400',
-    textClass: 'text-emerald-700 dark:text-emerald-300',
-  },
-  none: {
-    label: 'None',
-    dotClass: 'bg-slate-400 dark:bg-zinc-500',
-    textClass: 'text-[var(--ui-muted)]',
-  },
-};
+function priorityLevelToSlot(priority: PriorityLevel): LevelSlot {
+  if (priority === 'high') return 'P1';
+  if (priority === 'medium') return 'P2';
+  if (priority === 'low') return 'P3';
+  return 'P4';
+}
 
 export interface PriorityChipProps {
   priority: PriorityLevel;
+  slot?: LevelSlot;
   uiMode?: 'funky' | 'minimal';
   className?: string;
 }
 
 const PriorityChipInner: React.FC<{
   priority: PriorityLevel;
+  slot?: LevelSlot;
   effectiveMode: 'funky' | 'minimal';
   className?: string;
-}> = ({ priority, effectiveMode, className = '' }) => {
+}> = ({ priority, slot: explicitSlot, effectiveMode, className = '' }) => {
   const isMinimal = effectiveMode === 'minimal';
-  const meta = PRIORITY_META[priority] || PRIORITY_META.none;
+  const slot = explicitSlot ?? priorityLevelToSlot(priority);
+  const label = priority === 'none' && !explicitSlot ? getLevelLabel('P4', 'short') : getLevelLabel(slot, 'short');
+  const chipStyle = getLevelChipStyle(slot);
+  const dotStyle = getLevelDotStyle(slot);
 
   return (
     <span
       data-ui-primitive="priority-chip"
       data-priority={priority}
+      data-level-slot={slot}
       data-ui-mode={effectiveMode}
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold leading-tight bg-[var(--ui-surface-2)] ${
-        isMinimal
-          ? 'border border-[var(--ui-divider-dash)] border-solid'
-          : 'border border-dashed border-[var(--ui-stitch-border)]'
-      } ${meta.textClass} shrink-0 whitespace-nowrap ${className}`}
+      style={chipStyle}
+      className={`pointer-events-none inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold leading-tight ${
+        isMinimal ? 'border border-solid' : 'border border-dashed'
+      } shrink-0 whitespace-nowrap ${className}`}
     >
       <span
         aria-hidden="true"
-        className={`w-1.5 h-1.5 rounded-full shrink-0 ${meta.dotClass}`}
+        className="w-1.5 h-1.5 rounded-full shrink-0"
+        style={dotStyle}
       />
-      <span>{meta.label}</span>
+      <span>{label}</span>
     </span>
   );
 };
 
 const PriorityChipWithContext: React.FC<{
   priority: PriorityLevel;
+  slot?: LevelSlot;
   className?: string;
-}> = ({ priority, className }) => {
+}> = ({ priority, slot, className }) => {
   const { effectiveMode } = useUiMode();
-  return <PriorityChipInner priority={priority} effectiveMode={effectiveMode} className={className} />;
+  return (
+    <PriorityChipInner
+      priority={priority}
+      slot={slot}
+      effectiveMode={effectiveMode}
+      className={className}
+    />
+  );
 };
 
 export const PriorityChip: React.FC<PriorityChipProps> = ({
   priority,
+  slot,
   uiMode,
   className = '',
 }) => {
@@ -106,10 +110,13 @@ export const PriorityChip: React.FC<PriorityChipProps> = ({
     return (
       <PriorityChipInner
         priority={priority}
+        slot={slot}
         effectiveMode={uiMode}
         className={className}
       />
     );
   }
-  return <PriorityChipWithContext priority={priority} className={className} />;
+  return <PriorityChipWithContext priority={priority} slot={slot} className={className} />;
 };
+
+export { resolveLevelSlot };

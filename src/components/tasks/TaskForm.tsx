@@ -43,6 +43,8 @@ import {
 } from '../../types';
 import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppContext';
 import { getProgressScaleStyle } from '../../utils/motion';
+import { LEVEL_META, LEVEL_SLOTS, getLevelChipStyle, getLevelDotStyle } from '../../ui/levelScale';
+import { CardProgressBar } from '../../ui/CardSharedBlocks';
 import { SourceLinkChip } from '../common/SourceLinkChip';
 import {
   AnchoredPopover,
@@ -115,42 +117,42 @@ interface QuadrantInfo {
 const EISENHOWER_QUADRANTS: QuadrantInfo[] = [
   {
     id: 'urgent_important',
-    label: 'URG & IMP',
-    action: 'DO',
-    color: '#ef4444',
-    badgeBg: 'bg-rose-100 dark:bg-rose-950/80',
-    badgeText: 'text-rose-800 dark:text-rose-200',
-    badgeBorder: 'border-rose-300 dark:border-rose-800',
+    label: LEVEL_META.P1.eisenhowerSubLabel,
+    action: LEVEL_META.P1.eisenhowerWord,
+    color: LEVEL_META.P1.light.dot,
+    badgeBg: 'bg-[var(--level-1-tint)]',
+    badgeText: 'text-[var(--level-1-ink)]',
+    badgeBorder: 'border-[var(--level-1-border)]',
     icon: '🚨',
   },
   {
     id: 'not_urgent_important',
-    label: 'IMP',
-    action: 'PLAN',
-    color: '#f59e0b',
-    badgeBg: 'bg-amber-100 dark:bg-amber-950/80',
-    badgeText: 'text-amber-800 dark:text-amber-200',
-    badgeBorder: 'border-amber-300 dark:border-amber-800',
+    label: LEVEL_META.P2.eisenhowerSubLabel,
+    action: LEVEL_META.P2.eisenhowerWord,
+    color: LEVEL_META.P2.light.dot,
+    badgeBg: 'bg-[var(--level-2-tint)]',
+    badgeText: 'text-[var(--level-2-ink)]',
+    badgeBorder: 'border-[var(--level-2-border)]',
     icon: '⏳',
   },
   {
     id: 'urgent_not_important',
-    label: 'URG',
-    action: 'PASS',
-    color: '#3b82f6',
-    badgeBg: 'bg-blue-100 dark:bg-blue-950/80',
-    badgeText: 'text-blue-800 dark:text-blue-200',
-    badgeBorder: 'border-blue-300 dark:border-blue-800',
+    label: LEVEL_META.P3.eisenhowerSubLabel,
+    action: LEVEL_META.P3.eisenhowerWord,
+    color: LEVEL_META.P3.light.dot,
+    badgeBg: 'bg-[var(--level-3-tint)]',
+    badgeText: 'text-[var(--level-3-ink)]',
+    badgeBorder: 'border-[var(--level-3-border)]',
     icon: '⏩',
   },
   {
     id: 'not_urgent_not_important',
-    label: 'NONE',
-    action: 'SKIP',
-    color: '#8b5cf6',
-    badgeBg: 'bg-violet-100 dark:bg-violet-950/80',
-    badgeText: 'text-violet-800 dark:text-violet-200',
-    badgeBorder: 'border-violet-300 dark:border-violet-800',
+    label: LEVEL_META.P4.eisenhowerSubLabel,
+    action: LEVEL_META.P4.eisenhowerWord,
+    color: LEVEL_META.P4.light.dot,
+    badgeBg: 'bg-[var(--level-4-tint)]',
+    badgeText: 'text-[var(--level-4-ink)]',
+    badgeBorder: 'border-[var(--level-4-border)]',
     icon: '💤',
   },
 ];
@@ -1210,51 +1212,11 @@ export const TaskForm: React.FC<TaskFormProps> = ({
 
   const isEditingExisting = Boolean(initialTask?.id || initialEvent?.id);
 
-  const PRIORITY_LEVELS: {
-    id: 'P1' | 'P2' | 'P3' | 'P4';
-    label: string;
-    short: string;
-    desc: string;
-    activeCls: string;
-    dotCls: string;
-  }[] = [
-    {
-      id: 'P1',
-      label: 'Priority 1',
-      short: 'P1',
-      desc: 'Critical',
-      activeCls:
-        'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-bold shadow-2xs ring-1 ring-rose-500/40',
-      dotCls: 'bg-rose-500',
-    },
-    {
-      id: 'P2',
-      label: 'Priority 2',
-      short: 'P2',
-      desc: 'High',
-      activeCls:
-        'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-bold shadow-2xs ring-1 ring-amber-500/40',
-      dotCls: 'bg-amber-500',
-    },
-    {
-      id: 'P3',
-      label: 'Priority 3',
-      short: 'P3',
-      desc: 'Medium',
-      activeCls:
-        'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold shadow-2xs ring-1 ring-blue-500/40',
-      dotCls: 'bg-blue-500',
-    },
-    {
-      id: 'P4',
-      label: 'Priority 4',
-      short: 'P4',
-      desc: 'Low',
-      activeCls:
-        'bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 font-bold shadow-2xs ring-1 ring-violet-500/40',
-      dotCls: 'bg-violet-500',
-    },
-  ];
+  const PRIORITY_LEVELS = LEVEL_SLOTS.map(slot => ({
+    id: slot,
+    label: LEVEL_META[slot].longLabel,
+    short: slot,
+  }));
 
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden bg-[#f6f8fc] dark:bg-[#0d0d11] text-zinc-900 dark:text-zinc-100">
@@ -1457,15 +1419,11 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                         <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 tabular-nums">
                           Checklist ({subtasks.filter(s => s.completed).length}/{subtasks.length})
                         </span>
-                        <div className="w-14 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-emerald-500 transition-transform duration-[220ms]"
-                            style={getProgressScaleStyle(
-                              Math.round((subtasks.filter(s => s.completed).length / subtasks.length) * 100),
-                              'x'
-                            )}
-                          />
-                        </div>
+                        <CardProgressBar
+                          pct={Math.round((subtasks.filter(s => s.completed).length / subtasks.length) * 100)}
+                          size="md"
+                          done={subtasks.every(s => s.completed)}
+                        />
                       </div>
                       <div className="space-y-0.5 max-h-24 overflow-y-auto pr-0.5 custom-scrollbar">
                         {subtasks.map(s => (
@@ -2166,19 +2124,21 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                             key={p.id}
                             type="button"
                             data-no-press-scale="true"
+                            data-priority-slot={p.id}
+                            aria-pressed={isSelected}
                             onClick={() => setEventPriority(p.id)}
+                            style={isSelected ? getLevelChipStyle(p.id) : undefined}
                             className={`py-2 px-1 text-center transition-colors cursor-pointer flex flex-col items-center gap-0.5 ${
                               isSelected
-                                ? `rounded-[20px] ${p.activeCls}`
+                                ? 'rounded-[20px] font-bold shadow-2xs border'
                                 : 'rounded-[14px] bg-[#f3f5fa] dark:bg-[#111116] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/70'
                             }`}
                           >
-                            <div className="flex items-center gap-1">
-                              <span className={`w-2 h-2 rounded-full ${p.dotCls}`} />
+                            <span className="flex items-center gap-1">
+                              <span className="w-2 h-2 rounded-full" style={getLevelDotStyle(p.id)} />
                               <span className="text-xs font-extrabold">{p.short}</span>
-                            </div>
+                            </span>
                             <span className="text-[10px] font-bold leading-tight">{p.label}</span>
-                            <span className="text-[9px] opacity-75">{p.desc}</span>
                           </button>
                         );
                       })}

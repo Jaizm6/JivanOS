@@ -401,9 +401,9 @@ const resolveEisenhowerTickMeta = (
       code: 'Do',
       label: 'Do',
       shortLabel: 'Do',
-      hex: '#f43f5e',
-      fillTint: 'rgba(244, 63, 94, 0.09)',
-      textClass: 'text-rose-600 dark:text-rose-400 font-semibold',
+      hex: '#B42318',
+      fillTint: 'rgba(180, 35, 24, 0.10)',
+      textClass: 'text-[var(--level-1-ink)] font-semibold',
     };
   }
   if (q === 'not_urgent_important' || q === 'not-urgent-important') {
@@ -411,9 +411,9 @@ const resolveEisenhowerTickMeta = (
       code: 'Plan',
       label: 'Plan',
       shortLabel: 'Plan',
-      hex: '#f59e0b',
-      fillTint: 'rgba(245, 158, 11, 0.09)',
-      textClass: 'text-amber-600 dark:text-amber-400 font-semibold',
+      hex: '#D97706',
+      fillTint: 'rgba(217, 119, 6, 0.10)',
+      textClass: 'text-[var(--level-2-ink)] font-semibold',
     };
   }
   if (q === 'urgent_not_important' || q === 'urgent-not-important') {
@@ -421,9 +421,9 @@ const resolveEisenhowerTickMeta = (
       code: 'Pass',
       label: 'Pass',
       shortLabel: 'Pass',
-      hex: '#3b82f6',
-      fillTint: 'rgba(59, 130, 246, 0.09)',
-      textClass: 'text-blue-600 dark:text-blue-400 font-semibold',
+      hex: '#7C3AED',
+      fillTint: 'rgba(124, 58, 237, 0.10)',
+      textClass: 'text-[var(--level-3-ink)] font-semibold',
     };
   }
   if (q === 'not_urgent_not_important' || q === 'not-urgent-not-important' || q === 'neither') {
@@ -431,9 +431,9 @@ const resolveEisenhowerTickMeta = (
       code: 'Skip',
       label: 'Skip',
       shortLabel: 'Skip',
-      hex: '#8b5cf6',
-      fillTint: 'rgba(139, 92, 246, 0.09)',
-      textClass: 'text-violet-600 dark:text-violet-400 font-semibold',
+      hex: '#64748B',
+      fillTint: 'rgba(100, 116, 139, 0.10)',
+      textClass: 'text-[var(--level-4-ink)] font-semibold',
     };
   }
 
@@ -442,9 +442,9 @@ const resolveEisenhowerTickMeta = (
       code: 'Do',
       label: 'Do',
       shortLabel: 'Do',
-      hex: '#f43f5e',
-      fillTint: 'rgba(244, 63, 94, 0.09)',
-      textClass: 'text-rose-600 dark:text-rose-400 font-semibold',
+      hex: '#B42318',
+      fillTint: 'rgba(180, 35, 24, 0.10)',
+      textClass: 'text-[var(--level-1-ink)] font-semibold',
     };
   }
   if (p === 'medium' || p === 'p2') {
@@ -452,9 +452,9 @@ const resolveEisenhowerTickMeta = (
       code: 'Plan',
       label: 'Plan',
       shortLabel: 'Plan',
-      hex: '#f59e0b',
-      fillTint: 'rgba(245, 158, 11, 0.09)',
-      textClass: 'text-amber-600 dark:text-amber-400 font-semibold',
+      hex: '#D97706',
+      fillTint: 'rgba(217, 119, 6, 0.10)',
+      textClass: 'text-[var(--level-2-ink)] font-semibold',
     };
   }
   if (p === 'p3') {
@@ -462,18 +462,18 @@ const resolveEisenhowerTickMeta = (
       code: 'Pass',
       label: 'Pass',
       shortLabel: 'Pass',
-      hex: '#3b82f6',
-      fillTint: 'rgba(59, 130, 246, 0.09)',
-      textClass: 'text-blue-600 dark:text-blue-400 font-semibold',
+      hex: '#7C3AED',
+      fillTint: 'rgba(124, 58, 237, 0.10)',
+      textClass: 'text-[var(--level-3-ink)] font-semibold',
     };
   }
   return {
     code: 'Skip',
     label: 'Skip',
     shortLabel: 'Skip',
-    hex: '#8b5cf6',
-    fillTint: 'rgba(139, 92, 246, 0.09)',
-    textClass: 'text-violet-600 dark:text-violet-400 font-semibold',
+    hex: '#64748B',
+    fillTint: 'rgba(100, 116, 139, 0.10)',
+    textClass: 'text-[var(--level-4-ink)] font-semibold',
   };
 };
 
@@ -485,9 +485,9 @@ const resolvePriorityTickMeta = (priority?: string): EisenhowerTickMeta | null =
       code: 'P1',
       label: 'P1',
       shortLabel: 'P1',
-      hex: '#f43f5e',
-      fillTint: 'rgba(244, 63, 94, 0.09)',
-      textClass: 'text-rose-600 dark:text-rose-400 font-semibold',
+      hex: '#B42318',
+      fillTint: 'rgba(180, 35, 24, 0.10)',
+      textClass: 'text-[var(--level-1-ink)] font-semibold',
     };
   }
   if (p === 'p2' || p === 'medium') {
@@ -495,9 +495,9 @@ const resolvePriorityTickMeta = (priority?: string): EisenhowerTickMeta | null =
       code: 'P2',
       label: 'P2',
       shortLabel: 'P2',
-      hex: '#f59e0b',
-      fillTint: 'rgba(245, 158, 11, 0.09)',
-      textClass: 'text-amber-600 dark:text-amber-400 font-semibold',
+      hex: '#D97706',
+      fillTint: 'rgba(217, 119, 6, 0.10)',
+      textClass: 'text-[var(--level-2-ink)] font-semibold',
     };
   }
   if (p === 'p3') {
@@ -505,9 +505,9 @@ const resolvePriorityTickMeta = (priority?: string): EisenhowerTickMeta | null =
       code: 'P3',
       label: 'P3',
       shortLabel: 'P3',
-      hex: '#3b82f6',
-      fillTint: 'rgba(59, 130, 246, 0.09)',
-      textClass: 'text-blue-600 dark:text-blue-400 font-semibold',
+      hex: '#7C3AED',
+      fillTint: 'rgba(124, 58, 237, 0.10)',
+      textClass: 'text-[var(--level-3-ink)] font-semibold',
     };
   }
   if (p === 'p4' || p === 'low') {
@@ -515,9 +515,9 @@ const resolvePriorityTickMeta = (priority?: string): EisenhowerTickMeta | null =
       code: 'P4',
       label: 'P4',
       shortLabel: 'P4',
-      hex: '#8b5cf6',
-      fillTint: 'rgba(139, 92, 246, 0.09)',
-      textClass: 'text-violet-600 dark:text-violet-400 font-semibold',
+      hex: '#64748B',
+      fillTint: 'rgba(100, 116, 139, 0.10)',
+      textClass: 'text-[var(--level-4-ink)] font-semibold',
     };
   }
   return null;

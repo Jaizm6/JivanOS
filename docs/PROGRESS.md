@@ -807,3 +807,20 @@ BLOCKED: no browser in sandbox: first CI run will produce the baseline
 - **Floating Hero Expand & Collapse**: Added `src/ui/cardExpandOrigin.ts` (`captureCardExpandOrigin`, `runHeroCardEnter`, `runHeroCardExit`) and wired floating `rounded-[28px]` hero card expansion/reverse exit into `TaskFormModal.tsx`, `FormPrimitives.tsx` (`UnifiedFormModal`), `BillDetailModal.tsx`, `MedicationDetailModal.tsx`, and `HabitDetailModal.tsx` using compositor-only `transform`, `clipPath`, and `opacity`.
 - **Verification**: Removed `<DevPerfOverlay />` in `src/App.tsx`; added `src/__tests__/perf/cardTitlePopupAndHeroExpand.test.tsx`; `npx tsc --noEmit` green; `NODE_ENV=production npx vite build`, `checkBundleBudget.mjs`, and `scanDist.mjs` PASS; `npx vitest run` **`81/81` files, `423/423` tests PASS**.
 
+## HOTFIX N+34 — LEVEL CHIP, OVERDUE MARK, CLEAN CARD, PRIORITY SCALE — COMPLETE
+- **Note**: Only the N+34 Amendment prompt was attached (base N+34 items 1–5 were not included); all items referenced by the Amendment (`LevelChip`, `OverdueMark`, clean expanded order `header -> checklist -> note -> chips -> actions`, shared `CardExpandedContent` for inline & hero popup, `"Level colours"` 4-swatch setting + Reset, and shorter inline progress bar tokens) were applied without touching `src/ui/cardExpandOrigin.ts` hero animation mechanics or stored data formats.
+- **Priority Scale Map (`src/ui/levelScale.ts`, `--level-{1..4}-*`, `jivanos_level_colors_v1` additive)**:
+  | Stored value | Slot | Old label | New label (long / chip) | Eisenhower | Default colour (light ink/tint, dark ink/tint) |
+  | --- | --- | --- | --- | --- | --- |
+  | `P1` / `high` / `urgent_important` | `P1` | Critical / High | `High` / `High` | `DO` | Dark red (`#B42318` / `#FEF3F2`, `#FCA5A5` / `#3B1210`) |
+  | `P2` / `medium` / `not_urgent_important` | `P2` | Medium | `Medium` / `Med` | `PLAN` | Amber (`#92400E` / `#FFFBEB`, `#FCD34D` / `#332006`) |
+  | `P3` / `urgent_not_important` | `P3` | Low | `Low` / `Low` | `PASS` | Violet (`#5B21B6` / `#F5F3FF`, `#DDD6FE` / `#251545`) |
+  | `P4` / `low` / `not_urgent_not_important` / `neither` | `P4` | None / Low | `Very low` / `V. low` | `SKIP` | Neutral (`#334155` / `#F1F5F9`, `#CBD5E1` / `#1E293B`) |
+- **Legacy Named Value Mapping**: `resolveLevelSlot()` maps `p1`/`high`/`urgent`/`1`/`urgent_important`/`urgent-important`/`do` -> `P1`; `p2`/`medium`/`med`/`normal`/`2`/`not_urgent_important`/`not-urgent-important`/`plan` -> `P2`; `p3`/`3`/`urgent_not_important`/`urgent-not-important`/`pass` -> `P3`; `p4`/`low`/`very low`/`v. low`/`4`/`not_urgent_not_important`/`not-urgent-not-important`/`neither`/`skip` -> `P4`. Quadrant takes precedence over priority; `exportTasksMarkdown`, `exportPlannerCsv`, and `BackupModal` CSV exports pass full items to `getLevelLabel()`. Todoist numeric priorities untouched; `persistenceGoldenMaster.test.tsx` unchanged.
+- **Progress Bar Inventory**:
+  - Updated to `--progress-w-sm: 24px` / `--progress-w-md: 48px` (`3px` tall, rounded): `CardProgressBar` (`src/ui/CardSharedBlocks.tsx`), `TaskListRows.tsx` (collapsed `sm`, expanded `md`), `UniformTaskCard.tsx` (`sm`), `TaskForm.tsx` (`md`), `TaskDetailModal.tsx` (`md`), `HabitsRoutineSection.tsx:670` (`sm`), `HabitCardItem.tsx:496,546` (`sm`).
+  - Untouched large standalone bars: Goal progress bars, Reports/Analytics charts, Hero summary bars.
+- **Notification Text Audit**: `grep` found only Android channel description `'High-priority alarms...'` in `src/utils/notifications.ts:655` (not a task priority word). Zero notification timing/text/sound changes.
+- **Device-Only Unverified**: Real-phone look of dark red P1 & neutral P4 in light/dark themes; 24px/48px inline progress bars on narrow screens; tap-region feel (title popup vs non-interactive chips/bar dropdown toggle); hero popup scroll with long notes & checklists.
+
+

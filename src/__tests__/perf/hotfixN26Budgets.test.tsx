@@ -335,11 +335,8 @@ describe('HOTFIX N+26 — Deterministic Interaction Smoothness Budgets', () => {
     renderCounts.t2 = 0;
     renderCounts.t3 = 0;
 
-    // Expand middle row t2 directly via button
-    const expandButtons = Array.from(container.querySelectorAll('button')).filter((b) =>
-      (b.getAttribute('title') || '').toLowerCase().includes('subtask') ||
-      (b.getAttribute('aria-label') || '').toLowerCase().includes('subtask')
-    );
+    // Expand middle row t2 directly via its chevron expand button
+    const expandButtons = Array.from(container.querySelectorAll('button[aria-expanded]')) as HTMLButtonElement[];
     // Use middle row's toggle button
     const midBtn = expandButtons[1] ?? expandButtons[0];
     expect(midBtn).toBeDefined();

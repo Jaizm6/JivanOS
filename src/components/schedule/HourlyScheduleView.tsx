@@ -88,10 +88,10 @@ const calculateDurationLabel = (start?: string, end?: string): string | null => 
 };
 
 const PRIORITY_DOTS: Record<string, string> = {
-  P1: 'bg-rose-500 ring-rose-300 dark:ring-rose-900',
-  P2: 'bg-amber-500 ring-amber-300 dark:ring-amber-900',
-  P3: 'bg-indigo-500 ring-indigo-300 dark:ring-indigo-900',
-  P4: 'bg-slate-400 ring-slate-200 dark:ring-slate-700',
+  P1: 'bg-[var(--level-1-dot)] ring-[var(--level-1-border)]',
+  P2: 'bg-[var(--level-2-dot)] ring-[var(--level-2-border)]',
+  P3: 'bg-[var(--level-3-dot)] ring-[var(--level-3-border)]',
+  P4: 'bg-[var(--level-4-dot)] ring-[var(--level-4-border)]',
 };
 
 const getCategoryAccent = (sourceType: string, category?: string) => {

@@ -439,7 +439,7 @@ describe('Part 7 — Design Foundation, Home Clock & Notification Cleanup', () =
           'High',
           'Med',
           'Low',
-          'None',
+          'V. low',
         ]);
         priorityChips.forEach(el => {
           expect(el.querySelector('span[aria-hidden="true"]')?.className).toContain('rounded-full');

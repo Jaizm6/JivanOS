@@ -28,6 +28,7 @@ import { useApp } from '../../context/AppContext';
 import { SyncDriveId } from '../../types';
 import { ProviderLogo } from './ProviderLogo';
 import { SmoothCollapse } from './PetalExpressive';
+import { getLevelLabel } from '../../ui/levelScale';
 import { SnapshotInspectorModal } from './SnapshotInspectorModal';
 import { LocalBackupRestoreSection } from '../settings/LocalBackupRestoreSection';
 import { isRunningInIframe, isCapacitorNative } from '../../lib/googleAuth';
@@ -320,7 +321,7 @@ export const BackupModal: React.FC = () => {
     const rows = tasks.map((t) => [
       `"${t.title.replace(/"/g, '""')}"`,
       t.category,
-      t.priority || 'P2',
+      getLevelLabel(t, 'long'),
       t.status || 'todo',
       `"${t.project || 'General'}"`,
       t.dueDate || '',
@@ -338,7 +339,7 @@ export const BackupModal: React.FC = () => {
       s.startTime,
       s.endTime,
       s.category,
-      s.priority || 'P2',
+      getLevelLabel(s.priority || 'P2', 'long'),
       s.completed ? 'Yes' : 'No',
     ]);
     const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');

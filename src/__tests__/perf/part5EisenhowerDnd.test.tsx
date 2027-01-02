@@ -308,9 +308,10 @@ describe('Part 5 — Restore Eisenhower Drag-and-Drop (Pointer Events)', () => {
       window.dispatchEvent(makePointerEvent('pointermove', { pointerId: 7, clientX: 320, clientY: 80 }));
     });
 
-    const targetSection = targetDropZone.closest('.border-amber-500');
+    const targetSection = targetDropZone.closest('[data-drop-type="quadrant"]');
     expect(targetSection).toBeTruthy();
     expect(targetSection?.className).toContain('ring-2');
+    expect(targetSection?.className).toContain('--level-2-dot');
 
     // Release pointer -> moves quadrant, fires success haptic, clears ghost & highlight
     act(() => {

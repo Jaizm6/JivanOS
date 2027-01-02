@@ -367,7 +367,7 @@ describe('Part 8 — Tasks and Habits', () => {
       // Task rows have SoftCard mode attribute, PriorityChip, overdue chip, and checklist progress bar
       const todayRow = container.querySelector('[data-task-id="t_today_high"]')!;
       expect(todayRow.getAttribute('data-ui-mode')).toBe(mode);
-      expect(todayRow.querySelector('[data-ui-primitive="priority-chip"]')?.getAttribute('data-priority')).toBe('high');
+      expect(todayRow.querySelector('[data-ui-primitive="level-chip"]')?.getAttribute('data-level-slot')).toBe('P1');
       expect(todayRow.querySelector('[data-checklist-progress-bar="true"]')).toBeTruthy();
 
       const overdueRow = container.querySelector('[data-task-id="t_overdue"]')!;

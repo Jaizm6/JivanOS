@@ -11,6 +11,54 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-sheet: cubic-bezier(0.22, 1, 0.36, 1);
+  --progress-w-sm: 24px;
+  --progress-w-md: 48px;
+  --level-1-dot: #B42318;
+  --level-1-ink: #B42318;
+  --level-1-tint: #FEF3F2;
+  --level-1-border: #FECDCA;
+  --level-2-dot: #D97706;
+  --level-2-ink: #92400E;
+  --level-2-tint: #FFFBEB;
+  --level-2-border: #FDE68A;
+  --level-3-dot: #7C3AED;
+  --level-3-ink: #5B21B6;
+  --level-3-tint: #F5F3FF;
+  --level-3-border: #DDD6FE;
+  --level-4-dot: #64748B;
+  --level-4-ink: #334155;
+  --level-4-tint: #F1F5F9;
+  --level-4-border: #CBD5E1;
+}
+
+html.dark,
+[data-theme="dark"] {
+  --level-1-dot: #F87171;
+  --level-1-ink: #FCA5A5;
+  --level-1-tint: #3B1210;
+  --level-1-border: #7F1D1D;
+  --level-2-dot: #FBBF24;
+  --level-2-ink: #FCD34D;
+  --level-2-tint: #332006;
+  --level-2-border: #78350F;
+  --level-3-dot: #A78BFA;
+  --level-3-ink: #DDD6FE;
+  --level-3-tint: #251545;
+  --level-3-border: #5B21B6;
+  --level-4-dot: #94A3B8;
+  --level-4-ink: #CBD5E1;
+  --level-4-tint: #1E293B;
+  --level-4-border: #475569;
+}
+
+.progress-track-sm {
+  width: var(--progress-w-sm);
+  height: 3px;
+}
+
+.progress-track-md {
+  width: var(--progress-w-md);
+  height: 3px;
 }
 
 @variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));

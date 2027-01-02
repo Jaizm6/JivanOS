@@ -254,10 +254,10 @@ describe('Eisenhower Matrix Drag-and-Drop — Full Acceptance Suite', () => {
   it('preserves exact DO, PLAN, PASS, SKIP names, tags, emojis, and color identity', () => {
     mountWithTasks([]);
     const expected = [
-      { id: 'urgent_important', title: 'DO', tag: '(URG & IMP)', emoji: '🚨', hexBg: '#991b1b12' },
-      { id: 'not_urgent_important', title: 'PLAN', tag: '(IMP)', emoji: '⏳', hexBg: '#f59e0b12' },
-      { id: 'urgent_not_important', title: 'PASS', tag: '(URG)', emoji: '⏩', hexBg: '#3b82f612' },
-      { id: 'not_urgent_not_important', title: 'SKIP', tag: '(NONE)', emoji: '💤', hexBg: '#8b5cf612' },
+      { id: 'urgent_important', title: 'DO', tag: '(URG & IMP)', emoji: '🚨', hexBg: '#b4231812' },
+      { id: 'not_urgent_important', title: 'PLAN', tag: '(IMP)', emoji: '⏳', hexBg: '#d9770612' },
+      { id: 'urgent_not_important', title: 'PASS', tag: '(URG)', emoji: '⏩', hexBg: '#7c3aed12' },
+      { id: 'not_urgent_not_important', title: 'SKIP', tag: '(NONE)', emoji: '💤', hexBg: '#64748b12' },
     ];
 
     for (const q of expected) {

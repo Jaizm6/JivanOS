@@ -30,6 +30,9 @@ import { CardCalendarButton } from '../common/CardReminderCalendarModal';
 import { SmoothCollapse } from '../common/PetalExpressive';
 import { animateCompositor, MOTION_TOKENS } from '../../utils/motion';
 import { captureCardExpandOrigin } from '../../ui/cardExpandOrigin';
+import { CardProgressBar } from '../../ui/CardSharedBlocks';
+import { LevelChip } from '../../ui/LevelChip';
+import { resolveLevelSlot } from '../../ui/levelScale';
 
 interface UniformTaskCardProps {
   task: TaskItem;
@@ -222,25 +225,26 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
   // Compute Eisenhower matrix border class for the tick box
   const qStr = (task.quadrant || '').toString().toLowerCase();
   const isDone = task.completed || isAnimating;
+  const taskSlot = resolveLevelSlot(task);
   const checkboxClasses = (() => {
-    if (qStr === 'urgent_important' || qStr === 'urgent-important' || (!task.quadrant && (task.priority === 'high' || (task.priority as string) === 'p1'))) {
+    if (taskSlot === 'P1') {
       return isDone
-        ? 'bg-rose-500 border-[2px] border-rose-500 text-white shadow-2xs'
-        : 'border-[2px] border-rose-500 dark:border-rose-400 bg-rose-50/40 dark:bg-rose-950/30 hover:bg-rose-100/60 hover:scale-105';
+        ? 'bg-[var(--level-1-dot)] border-[2px] border-[var(--level-1-dot)] text-white shadow-2xs'
+        : 'border-[2px] border-[var(--level-1-dot)] bg-[var(--level-1-tint)] hover:scale-105';
     }
-    if (qStr === 'not_urgent_important' || qStr === 'not-urgent-important' || (!task.quadrant && (task.priority === 'medium' || (task.priority as string) === 'p2'))) {
+    if (taskSlot === 'P2') {
       return isDone
-        ? 'bg-amber-500 border-[2px] border-amber-500 text-white shadow-2xs'
-        : 'border-[2px] border-amber-500 dark:border-amber-400 bg-amber-50/40 dark:bg-amber-950/30 hover:bg-amber-100/60 hover:scale-105';
+        ? 'bg-[var(--level-2-dot)] border-[2px] border-[var(--level-2-dot)] text-white shadow-2xs'
+        : 'border-[2px] border-[var(--level-2-dot)] bg-[var(--level-2-tint)] hover:scale-105';
     }
-    if (qStr === 'urgent_not_important' || qStr === 'urgent-not-important') {
+    if (taskSlot === 'P3') {
       return isDone
-        ? 'bg-blue-500 border-[2px] border-blue-500 text-white shadow-2xs'
-        : 'border-[2px] border-blue-500 dark:border-blue-400 bg-blue-50/40 dark:bg-blue-950/30 hover:bg-blue-100/60 hover:scale-105';
+        ? 'bg-[var(--level-3-dot)] border-[2px] border-[var(--level-3-dot)] text-white shadow-2xs'
+        : 'border-[2px] border-[var(--level-3-dot)] bg-[var(--level-3-tint)] hover:scale-105';
     }
     return isDone
-      ? 'bg-violet-500 border-[2px] border-violet-500 text-white shadow-2xs'
-      : 'border-[2px] border-violet-500 dark:border-violet-400 bg-violet-50/40 dark:bg-violet-950/30 hover:bg-violet-100/60 hover:scale-105';
+      ? 'bg-[var(--level-4-dot)] border-[2px] border-[var(--level-4-dot)] text-white shadow-2xs'
+      : 'border-[2px] border-[var(--level-4-dot)] bg-[var(--level-4-tint)] hover:scale-105';
   })();
 
   return (
@@ -445,25 +449,27 @@ export const UniformTaskCard = React.memo<UniformTaskCardProps>(({
                     )}
 
                     {hasSubtasks && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setIsSubtasksExpanded(!isSubtasksExpanded);
-                        }}
-                        className={`inline-flex items-center gap-1 h-[15px] text-[11px] leading-[15px] font-sans transition-colors shrink-0 cursor-pointer ${
+                      <span
+                        className={`pointer-events-none inline-flex items-center gap-1 h-[15px] text-[11px] leading-[15px] font-sans shrink-0 ${
                           task.completed
                             ? 'text-slate-400 dark:text-slate-500'
                             : allSubsDone
                             ? 'text-emerald-600 dark:text-emerald-400 font-medium'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 font-normal'
+                            : 'text-slate-500 dark:text-slate-400 font-normal'
                         }`}
                         title={`Subtasks: ${completedSubs}/${subtasks.length} completed`}
                       >
                         <SubtaskBranchIcon className="w-[12.5px] h-[12.5px] shrink-0" />
                         <span className="tabular-nums leading-[15px]">{completedSubs}/{subtasks.length}</span>
-                      </button>
+                        <CardProgressBar
+                          pct={Math.round((completedSubs / subtasks.length) * 100)}
+                          size="sm"
+                          done={allSubsDone}
+                          dataChecklistProgressBar={true}
+                        />
+                      </span>
                     )}
+                    <LevelChip slot={taskSlot} variant="short" className="scale-[0.9] origin-left" />
                   </div>
                 )}
               </>

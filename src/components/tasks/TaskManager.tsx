@@ -68,6 +68,7 @@ import { shallowEqual, useAppActions, useAppSelector } from '../../context/AppCo
 import { makeFocusItemKey, useFocusSession } from '../../context/FocusSessionContext';
 import { Priority, TaskItem, TaskStatus, EisenhowerQuadrant, DEFAULT_TASK_CATEGORIES, TaskCategory, ScheduleItem } from '../../types';
 import { compareTasksByDoPlanPassSkip, compareTasksWithRank, sortTasksByDoPlanPassSkip, getQuadrantLabel } from '../../utils/taskSorter';
+import { resolveLevelSlot } from '../../ui/levelScale';
 import { matchesTaskSearch } from '../../utils/taskSearch';
 import { buildEventClashesByDate } from '../../utils/eventClash';
 import { MAX_RENDERED_SEARCH_ROWS, sharedTaskIndex } from '../../data/derivedIndex';
@@ -1493,95 +1494,62 @@ export const TaskManager: React.FC<{ initialViewMode?: 'list' | 'events' | 'kanb
   };
 
   const priorityMeta: Record<Priority, { text: string; bg: string; badge: string; bar: string }> = {
-    high: { 
-      text: 'text-rose-950 dark:text-rose-200 font-semibold', 
-      bg: 'bg-rose-50 dark:bg-rose-950/40', 
-      badge: 'bg-rose-100 dark:bg-rose-900/60 text-rose-900 dark:text-rose-200 font-bold',
-      bar: 'bg-rose-500'
+    high: {
+      text: 'text-[var(--level-1-ink)] font-semibold',
+      bg: 'bg-[var(--level-1-tint)]',
+      badge: 'bg-[var(--level-1-tint)] text-[var(--level-1-ink)] font-bold',
+      bar: 'bg-[var(--level-1-dot)]',
     },
-    medium: { 
-      text: 'text-amber-950 dark:text-amber-200 font-semibold', 
-      bg: 'bg-amber-50 dark:bg-amber-950/40', 
-      badge: 'bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 font-bold',
-      bar: 'bg-amber-500'
+    medium: {
+      text: 'text-[var(--level-2-ink)] font-semibold',
+      bg: 'bg-[var(--level-2-tint)]',
+      badge: 'bg-[var(--level-2-tint)] text-[var(--level-2-ink)] font-bold',
+      bar: 'bg-[var(--level-2-dot)]',
     },
-    low: { 
-      text: 'text-violet-950 dark:text-violet-200 font-semibold', 
-      bg: 'bg-violet-50 dark:bg-violet-950/40', 
-      badge: 'bg-violet-100 dark:bg-violet-900/60 text-violet-900 dark:text-violet-200 font-bold',
-      bar: 'bg-violet-500'
+    low: {
+      text: 'text-[var(--level-3-ink)] font-semibold',
+      bg: 'bg-[var(--level-3-tint)]',
+      badge: 'bg-[var(--level-3-tint)] text-[var(--level-3-ink)] font-bold',
+      bar: 'bg-[var(--level-3-dot)]',
     },
   };
 
   const getPriorityMeta = (taskPriority?: string, taskQuadrant?: string) => {
-    const p = (taskPriority || taskQuadrant || 'low').toString().toLowerCase().trim();
-    if (p === 'high' || p === 'p1' || p === 'urgent_important' || p === 'urgent-important') {
-      return priorityMeta.high;
-    }
-    if (p === 'medium' || p === 'p2' || p === 'not_urgent_important' || p === 'not-urgent-important') {
-      return priorityMeta.medium;
-    }
+    const slot = resolveLevelSlot({ priority: taskPriority, quadrant: taskQuadrant });
+    if (slot === 'P1') return priorityMeta.high;
+    if (slot === 'P2') return priorityMeta.medium;
     return priorityMeta.low;
   };
 
   const getTaskPriorityBarClass = (task?: { priority?: string; quadrant?: string } | null) => {
-    if (!task) return 'bg-violet-500';
-    const q = (task.quadrant || '').toString().toLowerCase().trim();
-    if (q === 'urgent_important' || q === 'urgent-important') return 'bg-rose-500';
-    if (q === 'not_urgent_important' || q === 'not-urgent-important') return 'bg-amber-500';
-    if (q === 'urgent_not_important' || q === 'urgent-not-important') return 'bg-blue-500';
-    if (q === 'not_urgent_not_important' || q === 'not-urgent-not-important' || q === 'neither') return 'bg-violet-500';
-    const p = (task.priority || 'low').toString().toLowerCase().trim();
-    if (p === 'high' || p === 'p1') return 'bg-rose-500';
-    if (p === 'medium' || p === 'p2') return 'bg-amber-500';
-    if (p === 'p3') return 'bg-blue-500';
-    return 'bg-violet-500';
+    const slot = resolveLevelSlot(task);
+    if (slot === 'P1') return 'bg-[var(--level-1-dot)]';
+    if (slot === 'P2') return 'bg-[var(--level-2-dot)]';
+    if (slot === 'P3') return 'bg-[var(--level-3-dot)]';
+    return 'bg-[var(--level-4-dot)]';
   };
 
   const getTaskCheckboxPriorityClass = (task?: { priority?: string; quadrant?: string; completed?: boolean } | null, isVisuallyDone?: boolean) => {
-    if (!task) return 'border-2 border-violet-500 dark:border-violet-400 bg-violet-500/8';
-    const isDone = isVisuallyDone || task.completed;
-    const q = (task.quadrant || '').toString().toLowerCase().trim();
-
-    if (q === 'urgent_important' || q === 'urgent-important') {
+    const isDone = Boolean(isVisuallyDone || task?.completed);
+    const slot = resolveLevelSlot(task);
+    if (slot === 'P1') {
       return isDone
-        ? 'bg-rose-500 border-2 border-rose-500 text-white shadow-2xs'
-        : 'border-2 border-rose-500 dark:border-rose-400 bg-rose-500/8 dark:bg-rose-500/15 hover:bg-rose-500/18 hover:scale-105';
+        ? 'bg-[var(--level-1-dot)] border-2 border-[var(--level-1-dot)] text-white shadow-2xs'
+        : 'border-2 border-[var(--level-1-dot)] bg-[var(--level-1-tint)] hover:scale-105';
     }
-    if (q === 'not_urgent_important' || q === 'not-urgent-important') {
+    if (slot === 'P2') {
       return isDone
-        ? 'bg-amber-500 border-2 border-amber-500 text-white shadow-2xs'
-        : 'border-2 border-amber-500 dark:border-amber-400 bg-amber-500/8 dark:bg-amber-500/15 hover:bg-amber-500/18 hover:scale-105';
+        ? 'bg-[var(--level-2-dot)] border-2 border-[var(--level-2-dot)] text-white shadow-2xs'
+        : 'border-2 border-[var(--level-2-dot)] bg-[var(--level-2-tint)] hover:scale-105';
     }
-    if (q === 'urgent_not_important' || q === 'urgent-not-important') {
+    if (slot === 'P3') {
       return isDone
-        ? 'bg-blue-500 border-2 border-blue-500 text-white shadow-2xs'
-        : 'border-2 border-blue-500 dark:border-blue-400 bg-blue-500/8 dark:bg-blue-500/15 hover:bg-blue-500/18 hover:scale-105';
-    }
-    if (q === 'not_urgent_not_important' || q === 'not-urgent-not-important' || q === 'neither') {
-      return isDone
-        ? 'bg-violet-500 border-2 border-violet-500 text-white shadow-2xs'
-        : 'border-2 border-violet-500 dark:border-violet-400 bg-violet-500/8 dark:bg-violet-500/15 hover:bg-violet-500/18 hover:scale-105';
-    }
-    const p = (task.priority || 'low').toString().toLowerCase().trim();
-    if (p === 'high' || p === 'p1') {
-      return isDone
-        ? 'bg-rose-500 border-2 border-rose-500 text-white shadow-2xs'
-        : 'border-2 border-rose-500 dark:border-rose-400 bg-rose-500/8 dark:bg-rose-500/15 hover:bg-rose-500/18 hover:scale-105';
-    }
-    if (p === 'medium' || p === 'p2') {
-      return isDone
-        ? 'bg-amber-500 border-2 border-amber-500 text-white shadow-2xs'
-        : 'border-2 border-amber-500 dark:border-amber-400 bg-amber-500/8 dark:bg-amber-500/15 hover:bg-amber-500/18 hover:scale-105';
-    }
-    if (p === 'p3') {
-      return isDone
-        ? 'bg-blue-500 border-2 border-blue-500 text-white shadow-2xs'
-        : 'border-2 border-blue-500 dark:border-blue-400 bg-blue-500/8 dark:bg-blue-500/15 hover:bg-blue-500/18 hover:scale-105';
+        ? 'bg-[var(--level-3-dot)] border-2 border-[var(--level-3-dot)] text-white shadow-2xs'
+        : 'border-2 border-[var(--level-3-dot)] bg-[var(--level-3-tint)] hover:scale-105';
     }
     return isDone
-      ? 'bg-violet-500 border-2 border-violet-500 text-white shadow-2xs'
-      : 'border-2 border-violet-500 dark:border-violet-400 bg-violet-500/8 dark:bg-violet-500/15 hover:bg-violet-500/18 hover:scale-105';
+      ? 'bg-[var(--level-4-dot)] border-2 border-[var(--level-4-dot)] text-white shadow-2xs'
+      : 'border-2 border-[var(--level-4-dot)] bg-[var(--level-4-tint)] hover:scale-105';
   };
 
   // Distinct projects and tags memoized

@@ -8,6 +8,7 @@ import {
   Goal,
   Quote,
 } from '../types';
+import { getLevelLabel } from '../ui/levelScale';
 
 /**
  * Universal browser file download trigger
@@ -174,7 +175,7 @@ export function exportTasksMarkdown(tasks: TaskItem[]): string {
     pending.forEach((t) => {
       const meta: string[] = [];
       if (t.dueDate) meta.push(`due: ${t.dueDate}${t.dueTime ? ` ${t.dueTime}` : ''}`);
-      if (t.priority) meta.push(`priority: ${t.priority}`);
+      if (t.priority || t.quadrant) meta.push(`priority: ${getLevelLabel(t, 'long')}`);
       if (t.tags && t.tags.length > 0) meta.push(t.tags.map((tg) => `#${tg}`).join(' '));
       const metaStr = meta.length > 0 ? ` (${meta.join(' | ')})` : '';
       lines.push(`- [ ] **${t.title}**${metaStr}`);
@@ -261,7 +262,7 @@ export function exportPlannerCsv(items: ScheduleItem[]): string {
       escapeCsv(item.endTime),
       escapeCsv(item.title),
       escapeCsv(item.category),
-      escapeCsv(item.priority),
+      escapeCsv(getLevelLabel(item, 'long')),
       escapeCsv(item.completed ? 'Yes' : 'No'),
       escapeCsv(item.notes || ''),
       escapeCsv(item.location || ''),
